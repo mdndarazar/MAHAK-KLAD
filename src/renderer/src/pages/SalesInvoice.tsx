@@ -208,6 +208,11 @@ export default function SalesInvoice() {
   const [methodId, setMethodId] = useState<number | null>(null)
   const [paid, setPaid] = useState(0)
   const [paidTouched, setPaidTouched] = useState(false)
+  /** دفتر آزمون ۴-۵۷ — مشخصات بدهکار، همان کادرهای پنل فروش تکی؛ تلفن `null` = تلفن خریدار انتخاب‌شده. */
+  const [debtorFirst, setDebtorFirst] = useState('')
+  const [debtorLast, setDebtorLast] = useState('')
+  const [debtorPhoneTyped, setDebtorPhoneTyped] = useState<string | null>(null)
+  const [debtorNationalId, setDebtorNationalId] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -542,6 +547,12 @@ export default function SalesInvoice() {
     if (!paidTouched) setPaid(cashDue)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cashDue, paidTouched])
+  /** ۴-۵۷ — بدهی همین فاکتور تازه، همان‌طور که سرور می‌شمارد (ردیف پرداخت فقط با روش پرداخت می‌رود). */
+  const saleDebt = editId ? 0 : Math.max(0, cashDue - (methodId ? Math.max(0, Math.round(paid)) : 0))
+  const debtorPhone = debtorPhoneTyped ?? customer?.phone ?? ''
+  const debtorReady =
+    debtorFirst.trim().length > 0 && debtorLast.trim().length > 0 && (debtorPhone.match(/[0-9۰-۹]/g) ?? []).length >= 8
+  useEffect(() => setDebtorPhoneTyped(null), [customer?.id])
 
   const setLine = (key: string, patch: Partial<WLine>) =>
     setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)))
@@ -589,6 +600,11 @@ export default function SalesInvoice() {
     setNote('')
     setPaidTouched(false)
     setPaid(0)
+    // ۴-۵۷: مشخصات بدهکار فقط مال همان فاکتور است
+    setDebtorFirst('')
+    setDebtorLast('')
+    setDebtorPhoneTyped(null)
+    setDebtorNationalId('')
     // بخش ۶: کد اعتبار یک‌بارمصرف است و نباید روی فاکتور بعدی باقی بماند
     setCreditCode('')
     setCreditInfo(null)
@@ -670,6 +686,9 @@ export default function SalesInvoice() {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خالی است؛ حداقل یک قلم اضافه کنید')
     if (!isValidJalaliDate(dateJalali)) return setErr('تاریخ فاکتور معتبر نیست')
+    // ۴-۵۷: همان پیام پنل فروش تکی، پیش از هر تماسی (سرور همین قاعده را داخل تراکنش هم دارد)
+    if (saleDebt > 0 && !debtorReady)
+      return setErr('این فاکتور بدهی دارد: نام، نام خانوادگی و شماره تلفن بدهکار الزامی است (شماره تلفن دست‌کم ۸ رقم).')
     setBusy(true)
     setOverpayFlow(null)
     setSessionBlock(null)
@@ -717,7 +736,18 @@ export default function SalesInvoice() {
          * اعتبار مصرف‌شده) دست‌نخورده می‌مانند، وگرنه یک اعتبار دو بار خرج می‌شد.
          */
         storeCreditCode: editId ? null : creditCode.trim() || null,
-        payments: methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : []
+        payments: methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : [],
+        // ۴-۵۷ (مورد ۷): هویت بدهکار فقط برای فاکتور تازه‌ای که بدهی می‌سازد
+        ...(saleDebt > 0
+          ? {
+              debtor: {
+                firstName: debtorFirst.trim(),
+                lastName: debtorLast.trim(),
+                phone: debtorPhone.trim(),
+                nationalId: debtorNationalId.trim() || null
+              }
+            }
+          : {})
       }
       /**
        * ---------------------------------------------------------------------
@@ -887,6 +917,7 @@ export default function SalesInvoice() {
     autoCentral,
     remoteCustomer,
     chargePw,
+    saleDebt, debtorReady, debtorFirst, debtorLast, debtorPhone, debtorNationalId,
     // جلسه ۵۱ — مبدأ کسر
     planPathActive,
     resolveStockPlan,
@@ -1678,6 +1709,33 @@ export default function SalesInvoice() {
                   )}
               </div>
             </label>
+            {/* ۴-۵۷ — مشخصات بدهکار (مثل پنل فروش تکی)؛ فقط وقتی همین فاکتور تازه بدهی می‌سازد */}
+            {saleDebt > 0 ? (
+              <div className="col-span-12 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
+                <div className="font-bold text-amber-900">مشخصات بدهکار · بدهی این فاکتور: {money(saleDebt)} ریال</div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {(
+                    [
+                      ['نام *', debtorFirst, setDebtorFirst, 'مثلاً مریم'],
+                      ['نام خانوادگی *', debtorLast, setDebtorLast, 'مثلاً رضایی'],
+                      ['شماره تلفن *', debtorPhone, setDebtorPhoneTyped, '۰۹۱۲…'],
+                      ['کد ملی (اختیاری)', debtorNationalId, setDebtorNationalId, '']
+                    ] as const
+                  ).map(([label, value, set, hint]) => (
+                    <label key={label} className="block">
+                      <div className="kbd">{label}</div>
+                      <input className="inp bg-white" value={value} placeholder={hint} onChange={(e) => set(e.target.value)} />
+                    </label>
+                  ))}
+                </div>
+                <div className="kbd leading-6">
+                  {debtorReady
+                    ? 'این مشخصات فقط روی همین فاکتور ثبت می‌شود و کارت مشتری سراسری نمی‌سازد.'
+                    : 'بدون نام، نام خانوادگی و شماره تلفن بدهکار، فاکتور نسیه ثبت نمی‌شود.'}
+                  {debtorPhoneTyped == null && customer?.phone ? ' · تلفن از خریدار انتخاب‌شده آمد و قابل تغییر است.' : ''}
+                </div>
+              </div>
+            ) : null}
             <label className="col-span-12">
               <div className="mb-1">یادداشت</div>
               <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
