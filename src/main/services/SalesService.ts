@@ -5874,7 +5874,8 @@ export const salesService = {
       if (cash.length !== 1 || card.length !== 1)
         throw new BusinessError('پرداخت ترکیبی فقط یک سهم نقدی با مقصد صندوق و یک سهم کارتی با مقصد کارت‌خوان می‌پذیرد.')
       const totals = saleTotals(input)
-      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true)
+      // دفتر آزمون ۴-۶۸: با بارکد، همین بررسی پس از اعمال بارکدها و داخل تراکنش انجام می‌شود (پایین‌تر)
+      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true && !creditTenders.length)
         throw new BusinessError('جمع نقد و کارت از مبلغ فاکتور کمتر است. برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید.')
     }
 
@@ -6448,6 +6449,18 @@ export const salesService = {
       if (storeCreditApplied > 0) {
         const settle = await recalcSettlement(tx, invoice.id)
         settledPaidTotal = settle.paidTotal
+      }
+      /**
+       * دفتر آزمون ۴-۶۸ — ترکیبی با بارکد: «نقد + کارت + بارکد» با مبلغ فاکتور سنجیده می‌شود، پس از اعمال بارکدها. کسریِ
+       * بی پرچم صریح نسیه ⇐ برگشت کل تراکنش (مصرف بارکدها هم)، با دلیل بارکد ردشده؛ بدهی ساخته نمی‌شود. منطق بارکد همان است.
+       */
+      if (input.splitPayment === true && creditTenders.length && input.allowPartial !== true && settledPaidTotal < t.grandTotal) {
+        const rejected = creditOutcomes.filter((o) => o.status === 'REJECTED').map((o) => o.message)
+        throw new BusinessError(
+          `جمع نقد، کارت و بارکد اعتبار ${money(t.grandTotal - settledPaidTotal)} ریال از مبلغ فاکتور کمتر است.` +
+            (rejected.length ? ` بارکد پذیرفته نشد: ${rejected.join(' · ')}` : '') +
+            ' برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید. هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.'
+        )
       }
       /**
        * نشست ۲۲۳ · مورد ۷ — هر بدهیِ نسیه باید هویت بدهکار را روی همان فاکتور
