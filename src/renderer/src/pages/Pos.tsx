@@ -875,8 +875,9 @@ export default function Pos() {
    * مبلغ پرداختی واردشده. در حالت عادی (تیک نسیه خاموش) همیشه صفر است.
    */
   const creditRemaining = useMemo(
-    () => (creditMode ? Math.max(0, cashDue - Math.min(Math.max(0, Math.round(creditPaid || 0)), cashDue)) : 0),
-    [creditMode, creditPaid, cashDue]
+    // ۴-۵۶: با پرداخت ترکیبی، مبلغ «همین حالا» = نقد + کارت
+    () => (creditMode ? Math.max(0, cashDue - Math.min(Math.max(0, Math.round((splitPayment ? splitTotal ?? 0 : creditPaid) || 0)), cashDue)) : 0),
+    [creditMode, creditPaid, cashDue, splitPayment, splitTotal]
   )
   /**
    * مورد ۷ — شرط «بدهکار شناسایی‌شده»: نام و نام خانوادگی و شماره‌ای که
@@ -1065,7 +1066,6 @@ export default function Pos() {
       const cardMethod = directPaymentMethods.find((m) => m.id === splitCardMethodId) ?? directPaymentMethods.find((m) => m.kind === 'CARD')
       if (!isSplit && !method) return setErr('روش پرداخت پیدا نشد')
       if (isSplit && (!cashMethod || !cardMethod)) return setErr('برای پرداخت ترکیبی باید یک روش نقدی و یک روش کارتی فعال باشد.')
-      if (isSplit && creditMode) return setErr('پرداخت ترکیبی نقد + کارت با نسیه/پرداخت جزئی هم‌زمان نیست؛ ابتدا مبلغ کامل را تسویه کنید.')
       if (custodyGoverned && saleOperatorMode === 'OPERATOR_PIN' && (!saleOperatorUserId || !saleOperatorPassword.trim()))
         return setErr('برای ثبت فروش توسط اپراتور دیگر، نام اپراتور و رمز شخصی حضانت او را وارد کنید.')
       if (custodyGoverned && saleOperatorMode === 'MANAGER_SESSION' && !isManager)
@@ -1122,7 +1122,10 @@ export default function Pos() {
         if (isSplit && ((splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0))
           return setErr('پرداخت ترکیبی باید یک سهم نقدیِ مثبت و یک سهم کارتیِ مثبت داشته باشد.')
         const paidNow = isSplit ? splitTotal! : creditMode ? Math.min(Math.max(0, Math.round(creditPaid || 0)), cashDue) : cashDue
-        if (isSplit && splitTotal !== cashDue)
+        // ۴-۵۶: «جمع دقیقاً کل» فقط با نسیهٔ خاموش؛ با نسیه کمتر از کل بدهی می‌شود (بیشتر از کل هرگز)
+        if (isSplit && creditMode && splitTotal! > cashDue)
+          return setErr(`جمع نقد و کارت از قابل پرداخت (${money(cashDue)} ریال) بیشتر است؛ اکنون ${money(splitTotal!)} ریال است.`)
+        if (isSplit && !creditMode && splitTotal !== cashDue)
           return setErr(`جمع نقد و کارت باید دقیقاً ${money(cashDue)} ریال باشد؛ اکنون ${money(splitTotal!)} ریال است.`)
         /**
          * مورد ۷ — اگر همین فاکتور بدهی دارد، هویت بدهکار قبل از هر تماسی
@@ -1220,6 +1223,8 @@ export default function Pos() {
             : {}),
           // بخش ۷: پرداختی جزئی یا هیچ پرداختی (نسیه‌ی کامل)
           splitPayment: isSplit || undefined,
+          // ۴-۵۶: کسری ترکیبی فقط با نسیهٔ روشن و پرچم صریح هسته (همراه بدهکار بالا)
+          allowPartial: isSplit && saleDebt > 0 ? true : undefined,
           payments: isSplit
             ? [
                 { methodId: cashMethod!.id, amount: splitCashAmount!, destination: 'CASH' },
@@ -2405,6 +2410,9 @@ export default function Pos() {
           </label>
           {creditMode ? (
             <>
+              {splitPayment ? (
+                <div className="kbd leading-6">پرداخت ترکیبی روشن است: مبلغ همین حالا = نقد + کارت پایین؛ هرچه از قابل پرداخت کمتر باشد، نسیه می‌شود.</div>
+              ) : <>
               <label className="block">
                 <div className="kbd">مبلغ پرداختی (همین حالا)</div>
                 <input
@@ -2428,6 +2436,7 @@ export default function Pos() {
                   نصف
                 </button>
               </div>
+              </>}
               <div className="flex justify-between font-bold text-amber-900 border-t pt-1">
                 <span>بدهی باقی‌مانده</span>
                 <b>{money(creditRemaining)} ریال</b>
@@ -2497,7 +2506,7 @@ export default function Pos() {
                 پولی که به حساب مدیر رفته.
                 ================================================================
               */}
-              {creditPaid > 0 ? (
+              {creditPaid > 0 && !splitPayment ? (
                 <div className="space-y-1">
                   <PaymentDestinationBox
                     value={creditDestination}
@@ -2528,7 +2537,7 @@ export default function Pos() {
 
         <div className="order-3 space-y-2">
           <label className="flex items-center gap-2 font-bold cursor-pointer rounded border px-2 py-1.5">
-            <input type="checkbox" className="w-4 h-4" checked={splitPayment} onChange={(e) => setSplitPayment(e.target.checked)} disabled={creditMode} />
+            <input type="checkbox" className="w-4 h-4" checked={splitPayment} onChange={(e) => setSplitPayment(e.target.checked)} />
             پرداخت ترکیبی نقد + کارت
           </label>
           {splitPayment && (
@@ -2571,12 +2580,15 @@ export default function Pos() {
                   </select>
                 </label>
               </div>
-              <div className="kbd">جمع: {money(splitTotal ?? 0)} ریال · قابل پرداخت: {money(cashDue)} ریال</div>
+              <div className="kbd">
+                جمع: {money(splitTotal ?? 0)} ریال · قابل پرداخت: {money(cashDue)} ریال
+                {creditMode && splitTotal != null && splitTotal < cashDue ? ` · نسیه: ${money(cashDue - splitTotal)} ریال` : ''}
+              </div>
               <div className="flex gap-2">
                 <button className="btn" onClick={() => setSplitCard(String(Math.max(0, cashDue - (splitCashAmount ?? 0))))}>باقی را کارت کن</button>
                 <button
                   className="btn btn-primary"
-                  disabled={busy || splitTotal == null || splitTotal !== cashDue || (splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0}
+                  disabled={busy || splitTotal == null || (creditMode ? splitTotal > cashDue : splitTotal !== cashDue) || (splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0}
                   onClick={() => void settle('__SPLIT__')}
                 >
                   ثبت نقد + کارت

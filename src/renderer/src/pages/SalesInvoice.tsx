@@ -30,6 +30,7 @@ import StockSourceModal from '../components/StockSourceModal'
 import { usePanelOpen } from '../hooks/usePanelLocks'
 import { CENTRAL_WITHDRAW_GATE, PANEL_KEYS } from '@shared/panels'
 import PartyPicker, { type Party } from '../components/PartyPicker'
+import AmountInput from '../components/AmountInput'
 import JalaliDateInput from '../components/JalaliDateInput'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { SHORTCUTS } from '../lib/shortcuts'
@@ -213,6 +214,8 @@ export default function SalesInvoice() {
   const [debtorLast, setDebtorLast] = useState('')
   const [debtorPhoneTyped, setDebtorPhoneTyped] = useState<string | null>(null)
   const [debtorNationalId, setDebtorNationalId] = useState('')
+  /** ۴-۵۶ — ردیف دوم پرداخت در فاکتور تازه: نقد + کارت (رقم‌های لاتین)؛ روش کارت `null` = اولین روش کارتی */
+  const [split2, setSplit2] = useState({ on: false, cash: '', card: '', cardId: null as number | null })
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -547,6 +550,13 @@ export default function SalesInvoice() {
     if (!paidTouched) setPaid(cashDue)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cashDue, paidTouched])
+  /** ۴-۵۶ — نقد + کارت فقط با یک روش نقدی و یک روش کارتی؛ «مبلغ دریافتی» همان جمع دو سهم است. */
+  const cashMethod = methods.find((m) => m.kind === 'CASH')
+  const cardMethod = methods.find((m) => m.kind === 'CARD' && m.id === split2.cardId) ?? methods.find((m) => m.kind === 'CARD')
+  const split = split2.on && !editId && !!cashMethod && !!cardMethod
+  const splitCashAmount = Number(split2.cash || 0)
+  const splitCardAmount = Number(split2.card || 0)
+  useEffect(() => void (split && (setPaidTouched(true), setPaid(splitCashAmount + splitCardAmount))), [split, splitCashAmount, splitCardAmount])
   /** ۴-۵۷ — بدهی همین فاکتور تازه، همان‌طور که سرور می‌شمارد (ردیف پرداخت فقط با روش پرداخت می‌رود). */
   const saleDebt = editId ? 0 : Math.max(0, cashDue - (methodId ? Math.max(0, Math.round(paid)) : 0))
   const debtorPhone = debtorPhoneTyped ?? customer?.phone ?? ''
@@ -600,11 +610,6 @@ export default function SalesInvoice() {
     setNote('')
     setPaidTouched(false)
     setPaid(0)
-    // ۴-۵۷: مشخصات بدهکار فقط مال همان فاکتور است
-    setDebtorFirst('')
-    setDebtorLast('')
-    setDebtorPhoneTyped(null)
-    setDebtorNationalId('')
     // بخش ۶: کد اعتبار یک‌بارمصرف است و نباید روی فاکتور بعدی باقی بماند
     setCreditCode('')
     setCreditInfo(null)
@@ -612,6 +617,12 @@ export default function SalesInvoice() {
     setErr(null)
     // نشست ۱۶۷ (S167-D3) — کادر رمز قیمت مرجع خصوصیت همان فاکتور است
     setPriceNeedPw(null)
+    // ۴-۵۷ و ۴-۵۶: مشخصات بدهکار و ردیف دوم پرداخت فقط مال همان فاکتورند
+    setDebtorFirst('')
+    setDebtorLast('')
+    setDebtorPhoneTyped(null)
+    setDebtorNationalId('')
+    setSplit2((s) => ({ ...s, on: false, cash: '', card: '' }))
     setEditId(null)
     setEditNo(null)
     // جلسه ۵۱ — «دفتر مبدأ داشتن» خصوصیتِ همان فاکتورِ در حال ویرایش است
@@ -686,6 +697,11 @@ export default function SalesInvoice() {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خالی است؛ حداقل یک قلم اضافه کنید')
     if (!isValidJalaliDate(dateJalali)) return setErr('تاریخ فاکتور معتبر نیست')
+    // ۴-۵۶: همان قاعده‌های پنل فروش تکی برای نقد + کارت؛ کمتر از قابل پرداخت ⇐ باقی نسیه با کادرهای بدهکار
+    if (split && !(splitCashAmount > 0 && splitCardAmount > 0))
+      return setErr('پرداخت ترکیبی باید یک سهم نقدیِ مثبت و یک سهم کارتیِ مثبت داشته باشد.')
+    if (split && splitCashAmount + splitCardAmount > cashDue)
+      return setErr(`جمع نقد و کارت از قابل پرداخت (${money(cashDue)} ریال) بیشتر است؛ اکنون ${money(splitCashAmount + splitCardAmount)} ریال است.`)
     // ۴-۵۷: همان پیام پنل فروش تکی، پیش از هر تماسی (سرور همین قاعده را داخل تراکنش هم دارد)
     if (saleDebt > 0 && !debtorReady)
       return setErr('این فاکتور بدهی دارد: نام، نام خانوادگی و شماره تلفن بدهکار الزامی است (شماره تلفن دست‌کم ۸ رقم).')
@@ -736,7 +752,11 @@ export default function SalesInvoice() {
          * اعتبار مصرف‌شده) دست‌نخورده می‌مانند، وگرنه یک اعتبار دو بار خرج می‌شد.
          */
         storeCreditCode: editId ? null : creditCode.trim() || null,
-        payments: methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : [],
+        payments: split
+          ? [{ methodId: cashMethod!.id, amount: splitCashAmount, destination: 'CASH' }, { methodId: cardMethod!.id, amount: splitCardAmount, destination: 'CARD' }]
+          : methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : [],
+        // ۴-۵۶: همان مسیر آمادهٔ هسته؛ کسری فقط با پرچم صریح `allowPartial` و بدهکارِ ۴-۵۷
+        ...(split ? { splitPayment: true, ...(saleDebt > 0 ? { allowPartial: true } : {}) } : {}),
         // ۴-۵۷ (مورد ۷): هویت بدهکار فقط برای فاکتور تازه‌ای که بدهی می‌سازد
         ...(saleDebt > 0
           ? {
@@ -918,6 +938,7 @@ export default function SalesInvoice() {
     remoteCustomer,
     chargePw,
     saleDebt, debtorReady, debtorFirst, debtorLast, debtorPhone, debtorNationalId,
+    split, splitCashAmount, splitCardAmount, cashMethod, cardMethod,
     // جلسه ۵۱ — مبدأ کسر
     planPathActive,
     resolveStockPlan,
@@ -1375,6 +1396,7 @@ export default function SalesInvoice() {
               <div className="mb-1">وضعیت تسویه</div>
               <select
                 className="inp"
+                disabled={split}
                 value={methodId ?? ''}
                 onChange={(e) => setMethodId(e.target.value ? Number(e.target.value) : null)}
               >
@@ -1685,7 +1707,7 @@ export default function SalesInvoice() {
                 min={0}
                 className="inp"
                 value={paid}
-                disabled={!!editId}
+                disabled={!!editId || split}
                 onChange={(e) => {
                   setPaidTouched(true)
                   setPaid(Math.max(0, +e.target.value || 0))
@@ -1709,6 +1731,25 @@ export default function SalesInvoice() {
                   )}
               </div>
             </label>
+            {/* ۴-۵۶ — ردیف دوم پرداخت (فاکتور تازه): نقد + کارت با هم؛ کمتر از قابل پرداخت ⇐ باقی نسیه با کادرهای بدهکار */}
+            {!editId && cashMethod && cardMethod ? (
+              <div className="col-span-12 rounded border border-sky-300 bg-sky-50 p-2 space-y-1">
+                <label className="flex items-center gap-2 font-bold cursor-pointer">
+                  <input type="checkbox" className="w-4 h-4" checked={split2.on} onChange={(e) => (setSplit2((s) => ({ ...s, on: e.target.checked })), e.target.checked || setPaidTouched(false))} />
+                  پرداخت ترکیبی نقد + کارت
+                </label>
+                {split ? (
+                  <div className="grid grid-cols-3 gap-2 items-start">
+                    <label><div className="kbd">نقد (صندوق)</div><AmountInput className="inp bg-white" value={split2.cash} onChange={(cash) => setSplit2((s) => ({ ...s, cash }))} /></label>
+                    <label><div className="kbd">کارت (کارت‌خوان)</div><AmountInput className="inp bg-white" value={split2.card} onChange={(card) => setSplit2((s) => ({ ...s, card }))} /></label>
+                    <label><div className="kbd">روش کارت</div><select className="inp" value={cardMethod.id} onChange={(e) => setSplit2((s) => ({ ...s, cardId: Number(e.target.value) }))}>
+                      {methods.filter((m) => m.kind === 'CARD').map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                    </select></label>
+                    <div className="col-span-3 kbd">جمع: {money(splitCashAmount + splitCardAmount)} ریال · قابل پرداخت: {money(cashDue)} ریال{saleDebt > 0 ? ` · نسیه: ${money(saleDebt)} ریال` : ''}</div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {/* ۴-۵۷ — مشخصات بدهکار (مثل پنل فروش تکی)؛ فقط وقتی همین فاکتور تازه بدهی می‌سازد */}
             {saleDebt > 0 ? (
               <div className="col-span-12 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
