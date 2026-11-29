@@ -72,6 +72,18 @@ function newPaymentRequestKey(): string {
     : `payment-add-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`
 }
 
+/**
+ * دفتر آزمون ۴-۵۹ — چکِ بیشتر از «ماندهٔ فاکتور منهای چک‌های در جریان»: فقط هشدار (ثبت با «بله، ثبت کن» همان ثبت امروز است).
+ * `null` ⇐ بی هشدار. نقد و کارت این‌جا نمی‌آیند؛ سرور بیشتر از مانده را برایشان مثل امروز رد می‌کند.
+ */
+export function chequeOverText(value: number, remaining: number, pending: number): string | null {
+  const free = Math.max(0, Math.round(remaining) - Math.max(0, Math.round(pending)))
+  if (!(value > free)) return null
+  return pending > 0
+    ? `مبلغ چک ${money(value)} ریال، ${money(value - free)} ریال بیشتر از ماندهٔ آزاد ${money(free)} ریال است؛ از ماندهٔ ${money(remaining)} ریال، ${money(pending)} ریال در چک‌های در جریان است.`
+    : `مبلغ چک ${money(value)} ریال، ${money(value - free)} ریال از ماندهٔ ${money(free)} بیشتر است.`
+}
+
 export default function InvoicePaymentsModal({
   open,
   invoiceId,
@@ -157,6 +169,9 @@ export default function InvoicePaymentsModal({
    */
   const [destination, setDestination] = useState<PaymentDestination | null>(null)
   const [destWarn, setDestWarn] = useState<string | null>(null)
+  /** ۴-۵۹ — هشدار چکِ بیشتر از مانده (پیش از هر ثبتی) */
+  const [chequeOver, setChequeOver] = useState<string | null>(null)
+  useEffect(() => setChequeOver(null), [amount, kind])
   const [clearing, setClearing] = useState<{ id: number; amount: number; methodKind?: string | null } | null>(null)
   const [clearDest, setClearDest] = useState<PaymentDestination | null>(null)
   const [clearWarn, setClearWarn] = useState<string | null>(null)
@@ -329,10 +344,14 @@ export default function InvoicePaymentsModal({
     }
   }
 
-  const addPayment = async (req: OverpayRequest = {}) => {
+  const addPayment = async (req: OverpayRequest = {}, chequeOverOk = false) => {
     if (busy) return
     const value = Math.round(amount || 0)
     if (value <= 0) return setErr('مبلغ پرداختی باید بزرگ‌تر از صفر باشد.')
+    // دفتر آزمون ۴-۵۹ — فقط هشدار، بی رمز و بی جلوگیری: «بله، ثبت کن» همان ثبت امروز و «اصلاح مبلغ» هیچ ثبتی
+    const over = kind === 'CHEQUE' && !chequeOverOk ? chequeOverText(value, view?.remaining ?? 0, view?.pendingChequeTotal ?? 0) : null
+    setChequeOver(over)
+    if (over) return
     /**
      * کار الف — مقصد پول برای پرداختیِ *دریافت‌شده* اجباری است. ثبت خودِ چک
      * مقصد نمی‌خواهد (چکِ در جریان هنوز پولی نیست و مقصدش لحظه‌ی «پاس شد»
@@ -888,6 +907,15 @@ export default function InvoicePaymentsModal({
               <div className="kbd rounded border border-slate-300 bg-white px-2 py-1 leading-6">
                 برای ثبت خودِ چک، مقصد پول پرسیده نمی‌شود: چکِ در جریان هنوز پولی نیست. همان لحظه که «پاس شد» را
                 بزنید، کادر مقصد پول باز می‌شود.
+              </div>
+            )}
+            {chequeOver && (
+              <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">
+                {chequeOver}
+                <div className="mt-2 flex gap-2">
+                  <button className="btn btn-primary py-1" onClick={() => void addPayment({}, true)} disabled={busy}>بله، ثبت کن</button>
+                  <button className="btn py-1" onClick={() => setChequeOver(null)} disabled={busy}>اصلاح مبلغ</button>
+                </div>
               </div>
             )}
             <button className="btn btn-primary" onClick={() => void addPayment({})} disabled={busy || !invoiceId}>
