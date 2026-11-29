@@ -2414,7 +2414,7 @@ async function insertCreditRows(
   }
 }
 
-export interface BulkIssueInput {
+export interface BulkIssueInput extends Pick<IssueCreditInput, 'holderNationalId' | 'holderAddress' | 'holderAgent' | 'holderNote' | 'overrideReason'> {
   /** نشست ۱۴۳ · بند ۴-۲۹ — رمز مدیر اجباری برای تولید گروهی. */
   managerPassword?: string | null
   count: number
@@ -2597,7 +2597,7 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     multiUse: rules.multiUse,
     carryRemainder: rules.carryRemainder,
     settingsOverride: rules.override,
-    overrideReason: null,
+    overrideReason: trimOrNull(input.overrideReason), // دفتر آزمون ۴-۹۷ — دلیل و چهار فیلد دارنده مثل صدور تکی
     issuedDays: rules.days ?? null,
     restrictScope: scope,
     restrictCategoryIdsJson: cats.length ? JSON.stringify(cats) : null,
@@ -2609,6 +2609,10 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     customerName: trimOrNull(input.customerName),
     holderCompany: trimOrNull(input.holderCompany),
     holderPhone: trimOrNull(input.holderPhone),
+    holderNationalId: trimOrNull(input.holderNationalId),
+    holderAddress: trimOrNull(input.holderAddress),
+    holderAgent: trimOrNull(input.holderAgent),
+    holderNote: trimOrNull(input.holderNote),
     batchId: batchRow.id,
     prefix: prefix || null,
     note: trimOrNull(input.note),
@@ -2674,7 +2678,8 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
       }),
       note:
         `تولید گروهی ${faDigits(n)} اعتبار ${money(amountEach)} ریالی (جمع ${money(n * amountEach)} ریال)` +
-        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '')
+        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '') +
+        (rules.override ? ` · با استثنا${trimOrNull(input.overrideReason) ? `: ${trimOrNull(input.overrideReason)}` : ''}` : '')
     })
     return batchRow
   }, BULK_TX)

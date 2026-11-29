@@ -799,6 +799,12 @@ export function buildBulkPayload(draft: BulkDraft, settings: CreditSettings): Bu
     customerLocked: draft.customerLocked === true,
     holderCompany: orNull(draft.holderCompany),
     holderPhone: orNull(draft.holderPhone),
+    // دفتر آزمون ۴-۹۷ — مثل صدور تکی: چهار فیلد دارنده و دلیل استثنا روی همهٔ کارت‌های دسته
+    holderNationalId: base.payload.holderNationalId,
+    holderAddress: base.payload.holderAddress,
+    holderAgent: base.payload.holderAgent,
+    holderNote: base.payload.holderNote,
+    overrideReason: base.payload.overrideReason,
     note: orNull(draft.note)
   }
   if (days !== undefined) payload.days = days
