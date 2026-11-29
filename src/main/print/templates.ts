@@ -1,4 +1,4 @@
-import { money, toJalaliDate, toClock, faDigits, jalaliToday } from '@shared/jalali'
+import { money, toJalaliDate, toClock, faDigits, jalaliToday, JALALI_MONTHS } from '@shared/jalali'
 import type { DebtPaymentReceiptData } from '@shared/debtReceipt'
 import {
   DEFAULT_LABEL_TEMPLATE,
@@ -1070,6 +1070,8 @@ export interface CreditDocData {
   issueLines?: string[]
   note?: string | null
   footer?: string | null
+  /** دفتر آزمون ۴-۹۴ — فقط کارت صادرشده توسط مدیریت ⇐ قالب «کارت هدیه»؛ غایب ⇐ همان برگهٔ امروز */
+  gift?: CreditGiftData | null
 }
 
 /**
@@ -1130,8 +1132,176 @@ function creditCssFromLayout(widthMm: number, heightMm: number | null, l: Credit
 `
 }
 
+/**
+ * دفتر آزمون ۴-۹۴ — «کارت هدیه» برای کارت‌های صادرشده توسط مدیریت (تکی و گروهی).
+ *
+ * فقط وقتی `CreditDocData.gift` پر است (PrintService آن را فقط برای منشأ «صادرشده توسط مدیریت»
+ * و بی برگشت و تعویض می‌سازد)؛ اعتبار برگشت، تعویض و اضافه‌دریافت و هر دادهٔ بی `gift` همان برگهٔ
+ * امروز را می‌گیرند. نوارهای «باطل شده»، «نمونه» و «نسخه‌ی مجدد»، بارکد (فقط کد، §۷) و
+ * «غیرقابل نقد شدن» (بند ۴-۳۲) مثل برگهٔ امروزند.
+ */
+export interface CreditGiftData {
+  /** عنوانی که مدیر برای دسته نوشته؛ null ⇒ عنوان پیش‌فرض قالب (عنوان خودکار دسته مبلغ دارد و چاپ نمی‌شود) */
+  title: string | null
+  /** توضیح کارت، وگرنه توضیح دسته؛ null ⇒ پیام پیش‌فرض قالب */
+  message: string | null
+  /** نام دسته‌ها یا کالاهای مجاز؛ null ⇒ بی محدودیت («همهٔ کالاها») */
+  scopeNames: string[] | null
+  /** وقتی هیچ نامی پیدا نشد (دسته یا کالای حذف‌شده) */
+  scopeFallback: string | null
+  multiUse: boolean
+  maxUses: number
+  carryRemainder: boolean
+}
+
+/** همان سقف «چندباره تا پایان مبلغ» در StoreCreditService (`MULTI_USE_UNLIMITED`). */
+const CREDIT_GIFT_UNLIMITED_USES = 1000
+export const CREDIT_GIFT_DEFAULT_TITLE = 'کارت هدیهٔ خرید'
+
+/** سطر تومان: ریال ÷ ۱۰ با «میلیون» و «هزار»؛ مبلغی که تومان درست ندارد ⇒ null (عدد تقریبی چاپ نمی‌شود). */
+export function creditTomanText(rial: number): string | null {
+  const r = Math.round(Number(rial))
+  if (!Number.isFinite(r) || r <= 0 || r % 10 !== 0) return null
+  const toman = r / 10
+  const millions = Math.floor(toman / 1_000_000)
+  const thousands = Math.floor((toman % 1_000_000) / 1000)
+  const rest = toman % 1000
+  const parts: string[] = []
+  if (millions) parts.push(`${money(millions)} میلیون`)
+  if (thousands) parts.push(`${faDigits(thousands)} هزار`)
+  if (rest) parts.push(faDigits(rest))
+  return `${parts.join(' و ')} تومان`
+}
+
+/** «1405/11/05» ⇒ «۵ بهمن ۱۴۰۵»؛ شکل ناشناخته همان متن با رقم فارسی. */
+export function creditJalaliLong(s: string | null | undefined): string | null {
+  if (!s) return null
+  const m = String(s)
+    .replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
+    .match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/)
+  const month = m ? JALALI_MONTHS[Number(m[2]) - 1] : undefined
+  return m && month ? faDigits(`${Number(m[3])} ${month} ${m[1]}`) : faDigits(String(s))
+}
+
+/** «قابل استفاده برای»: تا ۳ نام و بعد «و N مورد دیگر»؛ بی محدودیت ⇒ «همهٔ کالاها». */
+export function creditGiftScopeText(names: readonly string[] | null, fallback?: string | null): string {
+  if (names == null) return 'همهٔ کالاها'
+  const clean = [...new Set(names.map((x) => String(x ?? '').trim()).filter(Boolean))]
+  if (!clean.length) return fallback || 'کالاهای انتخاب‌شده'
+  const shown = clean.slice(0, 3).join('، ')
+  return clean.length > 3 ? `${shown} و ${faDigits(clean.length - 3)} مورد دیگر` : shown
+}
+
+/** قاعدهٔ باقی‌مانده به زبان مشتری؛ همان شرط سقف دفعات در `decideRedeem` (`multiUse` یا `carryRemainder=false`). */
+export function creditGiftRemainderRule(g: Pick<CreditGiftData, 'multiUse' | 'maxUses' | 'carryRemainder'>): string {
+  const limited = g.multiUse === true || g.carryRemainder === false
+  const max = Math.round(Number(g.maxUses) || 1)
+  if (!limited || max >= CREDIT_GIFT_UNLIMITED_USES) return 'باقی‌ماندهٔ خرید روی همین کارت می‌ماند.'
+  if (max <= 1) return 'یک‌بار قابل استفاده است؛ باقی‌مانده می‌سوزد.'
+  return `باقی‌ماندهٔ خرید روی همین کارت می‌ماند (تا ${faDigits(max)} بار خرید).`
+}
+
+const GIFT_ORG_PREFIX =
+  /^(شرکت|سازمان|بانک|اداره|گروه|مؤسسه|موسسه|هلدینگ|کارخانه|فروشگاه|دانشگاه|بیمارستان|مجتمع|انجمن|باشگاه|مدرسه|شهرداری|وزارت|اتحادیه|تعاونی)/
+
+/** «تقدیم به کارکنان گرامی / شرکت …» از نام شرکت؛ بی شرکت ⇐ نام دارنده؛ هیچ‌کدام ⇐ null. */
+export function creditGiftDedication(
+  company: string | null | undefined,
+  holder: string | null | undefined
+): { lead: string; name: string } | null {
+  const c = String(company ?? '').trim()
+  if (c) return { lead: 'تقدیم به کارکنان گرامی', name: GIFT_ORG_PREFIX.test(c) ? c : `شرکت ${c}` }
+  const h = String(holder ?? '').trim()
+  return h ? { lead: 'تقدیم به', name: h } : null
+}
+
+/**
+ * CSS کارت هدیه، پس از CSS برگهٔ امروز و فقط با کلاس‌های تازه یا `.gc …`؛ پس اندازه‌های `body`،
+ * `h1`، `.amount`، `.code` و `.rules` برگهٔ امروز دست نمی‌خورند. اندازه‌ها em اند تا با قلم همان
+ * کاغذ (مثل فاکتور، رول، A6…) بزرگ و کوچک شوند. کاغذ پهن (A5 و A4) ⇐ دو کارت کنار هم.
+ */
+export function creditGiftCss(widthMm: number, layout?: CreditPrintLayout): string {
+  const marginX = layout && !layout.isLegacy ? layout.marginXMm : 4
+  const wide = Number(widthMm) - 2 * marginX >= 120
+  return `
+  .doc:has(> .gc) { border:2px solid #000; border-radius:3mm; padding:1mm; }
+  .gc { border:1px solid #000; border-radius:2mm; padding:2.5mm 3mm; text-align:center; }
+  .gc h1 { font-size:1.6em; margin:0.5mm 0 1mm; }
+  .gc-orn { display:flex; align-items:center; gap:1.5mm; margin:0 0 1.5mm; }
+  .gc-orn::before, .gc-orn::after { content:''; flex:1; border-top:1px solid #000; }
+  .gc-orn i { display:block; width:1.6mm; height:1.6mm; background:#000; transform:rotate(45deg); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .gc-title { background:#000; color:#fff; font-size:1.3em; font-weight:800; border-radius:1.5mm; padding:1mm 2mm; margin:0 0 2mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .gc-to b { display:block; font-size:1.3em; }
+  .gc .amount { font-size:2.3em; margin:1.5mm 0 0; }
+  .gc .amount small { font-size:0.45em; font-weight:700; }
+  .gc-sep { border-top:1px dashed #000; margin:1.8mm 0; }
+  .gc .row .muted { flex-shrink:0; white-space:nowrap; }
+  .gc .row b { text-align:end; }
+  .gc-msg { margin:0 0 1mm; }
+  .gc .code { font-size:1.75em; letter-spacing:0.22em; word-break:break-all; }
+  .gc-rules { text-align:right; line-height:1.6; }
+  .gc-contact { font-size:0.92em; }
+${
+  wide
+    ? `  .doc:has(> .gc) { display:inline-block; vertical-align:top; box-sizing:border-box; width:calc(50% - 2mm); margin:0 0 4mm 0; }
+  .doc:has(> .gc):nth-child(odd) { margin-left:4mm; }
+`
+    : ''
+}`
+}
+
+/** بدنهٔ کارت هدیه؛ قاب بیرونی همان `.doc` برگهٔ امروز است تا شمارش و چیدمان سندها مثل قبل بماند. */
+function creditGiftBody(d: CreditDocData, t: ReceiptTemplate): string {
+  const g = d.gift as CreditGiftData
+  const parts: string[] = []
+  // همان سه نوار برگهٔ امروز، با همان متن، بالای همه‌چیز
+  if (d.voided)
+    parts.push('<div class="reprint">باطل شده — غیرقابل استفاده · این برگه هیچ ارزش خریدی ندارد</div>')
+  if (d.sample) parts.push('<div class="reprint">نمونه — این برگه هیچ ارزش خریدی ندارد</div>')
+  if (d.reprint) parts.push(`<div class="reprint">نسخه‌ی مجدد (چاپ ${faDigits(d.printCount)})</div>`)
+  const logo = creditDocLogo(t)
+  if (logo.show)
+    parts.push(`<div class="logo"><img src="${logo.src}" style="height:${logo.heightMm}mm" alt=""></div>`)
+  parts.push(`<h1>${escapeHtml(d.shopName ?? t.shopName)}</h1>`)
+  // لوزی وسط خط با CSS، نه نویسه (به قلم چاپگر وابسته نیست)
+  parts.push('<div class="gc-orn"><i></i></div>')
+  parts.push(`<div class="gc-title">${escapeHtml(g.title || String(t.giftTitle ?? '').trim() || CREDIT_GIFT_DEFAULT_TITLE)}</div>`)
+  const to = d.showHolder ? creditGiftDedication(d.holderCompany, d.holderName) : null
+  if (to) parts.push(`<div class="gc-to">${escapeHtml(to.lead)}<b>${escapeHtml(to.name)}</b></div>`)
+  const showAmount = t.giftShowAmount !== false
+  if (showAmount) {
+    parts.push(`<div class="amount">${money(d.amount)} <small>ریال</small></div>`)
+    const toman = t.giftShowToman !== false ? creditTomanText(d.amount) : null
+    if (toman) parts.push(`<div class="gc-toman">(${toman})</div>`)
+  }
+  const row = (k: string, v: string): string => `<div class="row"><span class="muted">${escapeHtml(k)}</span><b>${v}</b></div>`
+  const rows = [row('قابل استفاده برای', escapeHtml(creditGiftScopeText(g.scopeNames, g.scopeFallback)))]
+  const until = creditJalaliLong(d.expiresJalali)
+  rows.push(until ? row('معتبر تا', escapeHtml(until)) : row('مدت اعتبار', 'بدون تاریخ انقضا'))
+  if (d.minPurchase > 0) rows.push(row('حداقل خرید', `${money(d.minPurchase)} ریال`))
+  if (d.maxPerTransaction > 0) rows.push(row('سقف هر خرید', `${money(d.maxPerTransaction)} ریال`))
+  // چاپ دوبارهٔ کارت مصرف‌شده: مانده هم مبلغ است ⇐ فقط با تیک مبلغ و «نمایش باقی‌مانده» تنظیمات اعتبار
+  if (showAmount && d.showRemaining && d.usedAmount > 0) rows.push(row('باقی‌مانده', `${money(d.remaining)} ریال`))
+  parts.push(`<div class="gc-sep"></div>${rows.join('')}<div class="gc-sep"></div>`)
+  const message = String(g.message ?? '').trim() || String(t.giftMessage ?? '').trim()
+  if (message) parts.push(`<div class="gc-msg">${escapeHtml(message)}</div>`)
+  if (d.barcodeDataUrl) parts.push(`<div class="bc"><img src="${d.barcodeDataUrl}" alt="${escapeHtml(d.code)}"></div>`)
+  // کد یکپارچه با فاصلهٔ حروف (تکه‌تکه نمی‌شود؛ تایپ دستی همان کد است)
+  parts.push(`<div class="code">${escapeHtml(d.code)}</div>`)
+  parts.push(
+    `<div class="gc-sep"></div><div class="gc-rules">• ${creditGiftRemainderRule(g)}<br>• <b>غیرقابل نقد شدن:</b> قابل تبدیل به وجه نقد نیست.</div>`
+  )
+  // تلفن در جزیرهٔ چپ‌به‌راست: پس از حروف فارسی نشانی، رقم‌ها «عدد عربی» حساب می‌شوند و خط تیره «۰۲۱-…» را وارونه می‌کند
+  const address = t.giftShowContact !== false ? String(t.giftAddress ?? '').trim() : ''
+  const phone = t.giftShowContact !== false ? String(t.phone ?? '').trim() : ''
+  const contact = [address && escapeHtml(faDigits(address)), phone && `<bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>`].filter(Boolean)
+  if (contact.length) parts.push(`<div class="gc-sep"></div><div class="gc-contact">${contact.join(' · ')}</div>`)
+  return `<div class="doc"><div class="gc">${parts.join('')}</div></div>`
+}
+
 /** بدنه‌ی یک سند اعتبار (بدون <html>) — تا چاپ گروهی بتواند N تا را کنار هم بچیند. */
 function creditDocBody(d: CreditDocData, t: ReceiptTemplate): string {
+  if (d.gift) return creditGiftBody(d, t)
   const parts: string[] = []
   /**
    * نشست ۱۷۳ · S173-D5 (مشاهده‌ی ۱۰۶/۱۰۷) — چاپ دسته‌ای اعتبار باطل‌شده‌ی دسته را هم چاپ می‌کند
@@ -1226,7 +1396,7 @@ export function creditDocHtml(
 ): string {
   const t: ReceiptTemplate = { ...DEFAULT_RECEIPT_TEMPLATE, ...(template ?? {}) }
   return `<!doctype html>
-<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout, paper.likeInvoice === true && paper.heightMm == null)}</style></head>
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout, paper.likeInvoice === true && paper.heightMm == null)}${d.gift ? creditGiftCss(paper.widthMm, paper.layout) : ''}</style></head>
 <body>${creditDocBody(d, t)}</body></html>`
 }
 
@@ -1255,6 +1425,6 @@ export function creditBatchHtml(
   }
   const empty = '<div class="doc"><div class="kind">هیچ اعتباری برای چاپ در این دسته نبود.</div></div>'
   return `<!doctype html>
-<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}</style></head>
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}${docs.some((x) => x.gift) ? creditGiftCss(paper.widthMm, paper.layout) : ''}</style></head>
 <body>${pages.join('') || empty}</body></html>`
 }

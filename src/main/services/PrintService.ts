@@ -25,6 +25,7 @@ import {
   creditDocHtml,
   creditBatchHtml,
   type CreditDocData,
+  type CreditGiftData,
   type ExchangeReceiptData,
   type ReturnReceiptData,
   type ReceiptData
@@ -101,6 +102,97 @@ async function loadPrintVariantsByIds(ids: readonly number[]) {
     )
   }
   return rows
+}
+
+/**
+ * دفتر آزمون ۴-۹۴ — دادهٔ «کارت هدیه» برای کارت صادرشده توسط مدیریت (تکی و گروهی): عنوان و توضیح
+ * دسته از `StoreCreditBatch` و نام دسته‌ها یا کالاهای مجاز به‌جای «(N دسته)». عنوان خودکار دسته
+ * («N اعتبار X ریالی …») برای مدیریت است و مبلغ دارد ⇐ چاپ نمی‌شود. فقط خواندن.
+ */
+async function creditGiftDataFor(
+  c: { note?: string | null; restrictCategoryIds: number[]; restrictVariantIds: number[]; multiUse: boolean; maxUses: number },
+  row: { batchId: number | null; carryRemainder: boolean | null },
+  scope: string
+): Promise<CreditGiftData> {
+  const batch = row.batchId
+    ? await prisma.storeCreditBatch.findUnique({ where: { id: Number(row.batchId) }, select: { title: true, note: true } })
+    : null
+  const title = String(batch?.title ?? '').trim()
+  let scopeNames: string[] | null = null
+  if (scope === CreditRestrictScope.CATEGORY) {
+    const ids = [...new Set(c.restrictCategoryIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+    const names = new Map<number, string>()
+    for (let i = 0; i < ids.length; i += PRINT_VARIANT_IN_CHUNK) {
+      const rows = await prisma.category.findMany({
+        where: { id: { in: ids.slice(i, i + PRINT_VARIANT_IN_CHUNK) } },
+        select: { id: true, name: true }
+      })
+      for (const r of rows) names.set(r.id, r.name)
+    }
+    scopeNames = ids.map((id) => names.get(id) ?? '').filter(Boolean)
+  } else if (scope === CreditRestrictScope.VARIANTS) {
+    const vmap = new Map((await loadPrintVariantsByIds(c.restrictVariantIds)).map((v) => [v.id, v]))
+    scopeNames = c.restrictVariantIds.flatMap((id) => (vmap.has(Number(id)) ? [saleLineTitle(null, vmap.get(Number(id)))] : []))
+  }
+  return {
+    title: title && !/^[0-9۰-۹]+ اعتبار [0-9۰-۹٬,]+ ریالی/.test(title) ? title : null,
+    message: String(c.note ?? '').trim() || String(batch?.note ?? '').trim() || null,
+    scopeNames,
+    scopeFallback: scope === CreditRestrictScope.ALL ? null : (CREDIT_SCOPE_LABELS[scope] ?? null),
+    multiUse: c.multiUse === true,
+    maxUses: Math.max(1, Math.round(Number(c.maxUses) || 1)),
+    carryRemainder: row.carryRemainder !== false
+  }
+}
+
+/** دفتر آزمون ۴-۹۴ — کارت نمونهٔ پیش‌نمایش «قالب کارت هدیه» در تنظیمات (کد ساختگی، هیچ رکوردی). */
+async function creditGiftSampleDoc(
+  tpl: ReceiptTemplate,
+  settings: Awaited<ReturnType<typeof readCreditSettings>>
+): Promise<CreditDocData> {
+  const code = 'SMPL-1404'
+  let barcodeDataUrl: string | null = null
+  try {
+    barcodeDataUrl = await barcodePng(code, {
+      scale: 2,
+      height: Math.round(settings.barcodeHeightMm),
+      includetext: settings.barcodeIncludeText
+    })
+  } catch {
+    barcodeDataUrl = null
+  }
+  return {
+    code,
+    amount: 5_000_000,
+    usedAmount: 0,
+    remaining: 5_000_000,
+    sourceLabel: '',
+    statusLabel: '',
+    issuedJalali: jalaliToday(),
+    issuedTime: '',
+    expiresJalali: toJalaliDate(new Date(Date.now() + 60 * 86_400_000)),
+    usesLabel: '',
+    maxUses: 1,
+    usedCount: 0,
+    restrictLabel: null,
+    minPurchase: 0,
+    maxPerTransaction: 0,
+    holderName: null,
+    holderCompany: 'آرکاجین',
+    holderPhone: null,
+    holderAgent: null,
+    holderAddress: null,
+    holderNationalId: null,
+    barcodeDataUrl,
+    shopName: tpl.shopName,
+    rulesText: '',
+    showRules: false,
+    showHolder: true,
+    showRemaining: false,
+    reprint: false,
+    printCount: 1,
+    gift: { title: null, message: null, scopeNames: ['پوشاک مردانه'], scopeFallback: null, multiUse: false, maxUses: 1, carryRemainder: true }
+  }
 }
 
 /**
@@ -900,9 +992,16 @@ export const printService = {
       paidTotal?: number | null
       /** پروفایل نمونه (کارت «فاکتور عمده»)؛ غایب ⇒ `RETAIL` مثل قبل. */
       profile?: 'RETAIL' | 'WHOLESALE'
+      /** دفتر آزمون ۴-۹۴ — پیش‌نمایش «قالب کارت هدیه» با همین قالب ذخیره‌نشده و کاغذ تنظیمات اعتبار */
+      gift?: boolean
     } = {}
   ) {
     const tpl = { ...(await settingsService.receiptTemplate()), ...(input.template ?? {}) }
+    if (input.gift === true) {
+      const settings = await readCreditSettings()
+      const sample = await creditGiftSampleDoc(tpl, settings)
+      return creditDocHtml(sample, tpl, creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings))
+    }
     if (input.invoiceId) return this.invoiceHtml(input.invoiceId, input.template, input.paidTotal ?? null)
     const profile: ReceiptProfile = input.profile === 'WHOLESALE' ? 'WHOLESALE' : 'RETAIL'
     const data = await this.withBarcode(this.sampleData(tpl, profile), tpl)
@@ -935,7 +1034,7 @@ export const printService = {
     // DTO جزئیات عمداً credential ندارد؛ فقط ساخت سند در main رکورد اصلی را می‌خواند.
     const credit = await prisma.storeCredit.findUnique({
       where: { id },
-      select: { code: true, returnId: true, exchangeInvoiceId: true, source: true }
+      select: { code: true, returnId: true, exchangeInvoiceId: true, source: true, batchId: true, carryRemainder: true }
     })
     const code = credit?.code ?? ''
     /**
@@ -955,6 +1054,11 @@ export const printService = {
       return method === 'STORE_CREDIT' || method === 'CREDIT'
     })()
     const scope = normalizeRestrictScope(c.restrictScope)
+    // دفتر آزمون ۴-۹۴ — فقط کارت صادرشده توسط مدیریت (بی برگشت و تعویض) ⇐ «کارت هدیه»؛ بقیه همان برگهٔ امروز
+    const gift =
+      credit?.source === CreditSource.MANUAL && credit.returnId == null && credit.exchangeInvoiceId == null
+        ? await creditGiftDataFor(c, credit, scope)
+        : null
     let barcodeDataUrl: string | null = null
     try {
       // §۷ — بارکد فقط *کد* را حمل می‌کند؛ هیچ مبلغی داخلش نیست، پس قابل جعل نیست.
@@ -1011,7 +1115,8 @@ export const printService = {
       linkedReceiptNo: c.exchangeReceiptNo ?? c.sourceReceiptNo ?? null,
       // نشست ۳۱۶ — داستان کامل صدور، روی تنها مدرکی که مشتری نگه می‌دارد
       issueLines: await creditIssueLinesForDoc(c),
-      note: c.note
+      note: c.note,
+      gift
     }
   },
 

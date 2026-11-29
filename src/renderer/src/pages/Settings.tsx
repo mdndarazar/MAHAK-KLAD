@@ -374,6 +374,8 @@ export default function Settings() {
   const [diagBusy, setDiagBusy] = useState(false)
   const [diagResult, setDiagResult] = useState<string | null>(null)
   const [preview, setPreview] = useState('')
+  /** دفتر آزمون ۴-۹۴ — پیش‌نمایش زندهٔ «قالب کارت هدیه» */
+  const [giftPreview, setGiftPreview] = useState('')
   /** پیش‌نمایش زنده‌ی لیبل (مثل پیش‌نمایش رسید، ولی برای برچسب کالا) */
   const [labelPreview, setLabelPreview] = useState('')
   // ---- رمز دوم اختصاصی پنل‌ها ----
@@ -600,6 +602,17 @@ export default function Settings() {
     }, 350)
     return () => window.clearTimeout(t)
   }, [receipt])
+
+  // دفتر آزمون ۴-۹۴ — پیش‌نمایش زندهٔ کارت هدیه، فقط در تب «قالب فاکتور چاپی»
+  useEffect(() => {
+    if (tab !== 'receipt') return
+    const t = window.setTimeout(() => {
+      call<string>(CH.printPreviewHtml, { template: receipt, gift: true })
+        .then(setGiftPreview)
+        .catch(() => setGiftPreview(''))
+    }, 350)
+    return () => window.clearTimeout(t)
+  }, [receipt, tab])
 
   /**
    * پیش‌نمایش زنده‌ی لیبل: با هر تغییر در تنظیمات لیبل، HTML یک لیبل نمونه از
@@ -2356,6 +2369,46 @@ export default function Settings() {
                     </Field>
                   ))}
                 </div>
+              </section>
+
+              {/* دفتر آزمون ۴-۹۴ — قالب کارت هدیه: فقط کارت‌های صادرشده توسط مدیریت (تکی و گروهی) */}
+              <section className="space-y-2">
+                <h2 className="font-bold border-b pb-1">قالب کارت هدیه</h2>
+                <div className="kbd">
+                  فقط کارت‌های صادرشده توسط مدیریت (تکی و گروهی). برگهٔ اعتبار برگشت، تعویض و اضافه‌دریافت همان برگهٔ امروز است
+                  و مبلغ همیشه رویش چاپ می‌شود. عنوانی که در «تولید گروهی» برای دسته نوشته شود جای عنوان پیش‌فرض را می‌گیرد و
+                  توضیح کارت یا دسته جای پیام پیش‌فرض را. اندازهٔ کاغذ همان «تنظیمات چاپ اعتبار» است.
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['giftShowAmount', 'مبلغ روی کارت هدیه چاپ شود'],
+                      ['giftShowToman', 'سطر تومان زیر مبلغ (مثل «۵۰۰ هزار تومان»)'],
+                      ['giftShowContact', 'نشانی و تلفن پایین کارت']
+                    ] as [FlagKey, string][]
+                  ).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-2 py-0.5">
+                      <input type="checkbox" className="w-4 h-4" checked={!!receipt[key]} onChange={(e) => setFlag(key, e.target.checked)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <Field label="عنوان پیش‌فرض (نوار سیاه)">
+                    <input className="inp" value={receipt.giftTitle} onChange={(e) => setR({ giftTitle: e.target.value })} />
+                  </Field>
+                  <Field label="پیام پیش‌فرض">
+                    <input className="inp" value={receipt.giftMessage} onChange={(e) => setR({ giftMessage: e.target.value })} />
+                  </Field>
+                  <Field label="نشانی فروشگاه (روی کارت هدیه)">
+                    <input className="inp" value={receipt.giftAddress} onChange={(e) => setR({ giftAddress: e.target.value })} />
+                  </Field>
+                </div>
+                {giftPreview ? (
+                  <iframe title="gift-preview" className="w-full min-h-[520px] bg-white border rounded" srcDoc={giftPreview} />
+                ) : (
+                  <div className="text-slate-400 text-center py-6">در حال ساخت پیش‌نمایش کارت هدیه…</div>
+                )}
               </section>
 
               <div className="flex gap-2">

@@ -406,6 +406,24 @@ export interface ReceiptTemplate {
   showLogo: boolean
   logoHeightMm: number
   logoDataUrl: string
+
+  /**
+   * دفتر آزمون ۴-۹۴ — «قالب کارت هدیه» (فقط کارت‌های صادرشده توسط مدیریت، تکی و گروهی).
+   * قالب ذخیره‌شدهٔ قدیمی این کلیدها را ندارد و `merge` همین پیش‌فرض‌ها را می‌گذارد؛ فاکتور و
+   * برگهٔ اعتبار برگشت، تعویض و اضافه‌دریافت هیچ‌کدام را نمی‌خوانند.
+   */
+  /** مبلغ روی کارت هدیه؛ خاموش ⇐ نه مبلغ، نه سطر تومان، نه مانده */
+  giftShowAmount: boolean
+  /** سطر «(۵۰۰ هزار تومان)» زیر مبلغ */
+  giftShowToman: boolean
+  /** عنوان نوار سیاه وقتی دسته عنوانی ندارد */
+  giftTitle: string
+  /** پیام وقتی کارت و دسته توضیحی ندارند */
+  giftMessage: string
+  /** سطر نشانی و تلفن پایین کارت */
+  giftShowContact: boolean
+  /** نشانی فروشگاه برای کارت هدیه (قالب فاکتور تا امروز فیلد نشانی نداشت) */
+  giftAddress: string
 }
 
 /** پیش‌فرض‌ها مطابق رسید فعلی فروشگاه. */
@@ -486,7 +504,15 @@ export const DEFAULT_RECEIPT_TEMPLATE: ReceiptTemplate = {
   // بند ۷ (جلسه ۳۱) — پیش‌فرض خاموش؛ ارتفاع همان پیش‌فرض لیبل (۱۰mm سند بزرگ‌تر است)
   showLogo: false,
   logoHeightMm: 10,
-  logoDataUrl: ''
+  logoDataUrl: '',
+
+  // دفتر آزمون ۴-۹۴ — قالب کارت هدیه
+  giftShowAmount: true,
+  giftShowToman: true,
+  giftTitle: 'کارت هدیهٔ خرید',
+  giftMessage: 'به پاس همراهی شما؛ منتظر دیدارتان هستیم.',
+  giftShowContact: true,
+  giftAddress: ''
 }
 
 /** پیش‌فرض‌های فروش تکی + قواعد کد فاکتور. */
