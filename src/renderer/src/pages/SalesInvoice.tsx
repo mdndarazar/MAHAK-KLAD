@@ -39,6 +39,8 @@ import { describeChargeRule } from '@shared/charges'
 import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
+import { posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
+import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
   STOCK_PICK_TEXT,
   STORE_PICK_KEY,
@@ -202,6 +204,8 @@ export default function SalesInvoice() {
   const [creditCode, setCreditCode] = useState('')
   const [creditInfo, setCreditInfo] = useState<StoreCreditSafeRow | null>(null)
   const [creditErr, setCreditErr] = useState<string | null>(null)
+  const [creditLooked, setCreditLooked] = useState('') // ۴-۷۴: کدی که «بررسی» پذیرفت؛ کد نیمه‌کاره هرگز به پیش‌نمایش نمی‌رود
+  const [creditPreview, setCreditPreview] = useState<CreditPreviewLike | null>(null)
   const [creditBusy, setCreditBusy] = useState(false)
   /** فوکوس داخل فیلد بارکد اعتبار ⇒ بارکدخوان سراسری خاموش (وگرنه دنبال کالا می‌گشت) */
   const [creditFocus, setCreditFocus] = useState(false)
@@ -472,6 +476,7 @@ export default function SalesInvoice() {
     setCreditBusy(true)
     try {
       setCreditInfo(await call<StoreCreditSafeRow>(CH.storeCreditLookup, { code }))
+      setCreditLooked(code)
     } catch (e: any) {
       // پیام‌های تفکیک‌شده‌ی فارسی از main («قبلاً مصرف شده» / «منقضی» / …)
       setCreditErr(e.message)
@@ -536,13 +541,18 @@ export default function SalesInvoice() {
 
   /**
    * ---------- بخش ۶: سهم «بارکد اعتبار» از همین فاکتور ----------
-   * تا سقف «قابل پرداخت». اگر اعتبار بیشتر بود، مابقی سمت main به شکل یک بارکد
-   * اعتبار *جدید* به مشتری برمی‌گردد و سوخت نمی‌شود.
+   * ۴-۷۴ — مثل پنل فروش تکی: پیش‌نمایش سرور با اقلام و مشتری همین فاکتور (ماندهٔ واقعی، بارکد مخصوص کالا) و همان posMultiCreditPlan؛ مانده روی همان بارکد می‌ماند.
    */
-  const creditApplied = useMemo(
-    () => (creditInfo && !editId ? Math.min(Math.max(0, Math.round(creditInfo.amount || 0)), totals.payable) : 0),
-    [creditInfo, editId, totals.payable]
-  )
+  const creditLines = useMemo(() => lines.map((l) => ({ variantId: l.variantId, qty: l.qty, categoryId: l.categoryId ?? null, lineTotal: Math.max(0, effPrice(l, percent) * l.qty) })), [lines, percent])
+  useEffect(() => {
+    const payload = creditInfo && !editId && creditLooked === creditCode.trim() ? posPreviewPayload({ code: creditLooked, payable: totals.payable, requested: null, customerId: customer?.id ?? null, lines: creditLines }) : null
+    if (!payload) return setCreditPreview(null)
+    let alive = true
+    call<CreditPreviewLike>(CH.creditPreview, payload).then((p) => void (alive && setCreditPreview(p)), () => void (alive && setCreditPreview(null)))
+    return () => void (alive = false)
+  }, [creditInfo, editId, creditLooked, creditCode, totals.payable, customer?.id, creditLines])
+  const creditPlan = useMemo(() => posMultiCreditPlan({ payable: totals.payable, rows: creditInfo && creditPreview && !editId ? [{ id: 'w', code: creditLooked, expiresAt: creditInfo.expiresAtJalali, restrictScope: creditInfo.restrictScope, preview: creditPreview }] : [], lines: creditLines, requestedInput: null }), [creditInfo, creditPreview, editId, creditLooked, totals.payable, creditLines])
+  const creditApplied = creditPlan.applied
   /** مبلغی که *واقعاً* باید از خریدار عمده گرفته شود: قابل پرداخت منهای اعتبار. */
   const cashDue = useMemo(() => Math.max(0, totals.payable - creditApplied), [totals.payable, creditApplied])
 
@@ -827,6 +837,7 @@ export default function SalesInvoice() {
                 : summaryTextLines(sources.groups ?? [], faDigits)
               : null
           )
+          const creditRow = inv.storeCreditsApplied?.[0]?.credit, creditMiss = inv.storeCreditOutcomes?.[0] // ۴-۷۴
           flash(
             `فاکتور فروش عمده شماره ${faDigits(inv.receiptNo)} ${editId ? 'ویرایش شد' : 'ثبت شد'} · ` +
               `${faDigits(totals.qty)} عدد · ${money(totals.payable)} ریال · ` +
@@ -840,12 +851,15 @@ export default function SalesInvoice() {
               // بخش ۶: اعتبار مصرف‌شده روی همین فاکتور (پول نقد نیست)
               (inv.storeCreditApplied > 0
                 ? ` · بارکد اعتبار ${money(inv.storeCreditApplied)} ریال مصرف شد` +
+                  (creditRow && creditRow.status !== 'USED' && creditRow.remaining > 0 ? ` و ${money(creditRow.remaining)} ریال روی همین بارکد ماند؛ کاغذ را به مشتری برگردانید` : ' و بارکد تمام شد') +
                   (inv.storeCreditRemainder
                     ? ` · ${inv.storeCreditRemainder.publicReference} (${money(
                         inv.storeCreditRemainder.amount
                       )} ریال) برای مشتری صادر و چاپ شد`
                     : '')
-                : '') +
+                : creditMiss?.status === 'UNUSED'
+                  ? ' · مبلغ دریافتی کل فاکتور را پوشاند؛ بارکد خرج نشد و سالم است'
+                  : creditMiss ? ' · بارکد هنگام ثبت پذیرفته نشد و خرج نشد (دلیلش را با «بررسی» همان کد ببینید)' : '') +
               // مورد ۷: کد برگشت همین فاکتور عمده (روی رسید چاپی هم می‌آید)
               (inv.returnCode
                 ? ` · کد فاکتور برای برگشت از فروش: ${inv.returnCode} · مهلت ${faDigits(
@@ -1691,8 +1705,8 @@ export default function SalesInvoice() {
                   <span className="text-emerald-800 font-bold">
                     اعتبار معتبر: {money(creditApplied)} ریال از این فاکتور کم شد
                     {creditInfo?.expiresAtJalali ? ` · تا ${faDigits(creditInfo.expiresAtJalali)}` : ''}
-                    {creditInfo && creditInfo.amount > creditApplied
-                      ? ` · ${money(creditInfo.amount - creditApplied)} ریال باقی‌مانده به‌صورت بارکد اعتبار جدید برمی‌گردد`
+                    {creditInfo && creditInfo.remaining > creditApplied && (!creditInfo.multiUse || creditInfo.usesLeft > 1)
+                      ? ` · ${money(creditInfo.remaining - creditApplied)} ریال روی همین بارکد می‌ماند؛ کاغذ را به مشتری برگردانید.`
                       : ''}
                   </span>
                 ) : (
@@ -1722,7 +1736,9 @@ export default function SalesInvoice() {
                       </button>
                     </>
                   ) : paid >= cashDue ? (
-                    creditApplied > 0
+                    creditApplied > 0 && paid > cashDue ? (
+                      <span className="text-amber-800 font-bold">{`هشدار: دریافتی به‌اضافهٔ سهم بارکد ${money(paid + creditApplied - totals.payable)} ریال از قابل پرداخت بیشتر است؛ ${paid >= totals.payable ? 'بارکد خرج نمی‌شود و سالم می‌ماند.' : `از بارکد فقط ${money(totals.payable - paid)} ریال خرج می‌شود.`}`}</span>
+                    ) : creditApplied > 0
                       ? `تسویه کامل (${money(creditApplied)} ریال با بارکد اعتبار + ${money(paid)} ریال دریافتی)`
                       : 'تسویه کامل'
                   ) : (
