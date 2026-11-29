@@ -287,7 +287,8 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   /**
@@ -703,7 +704,8 @@ export function exchangeReceiptHtml(d: ExchangeReceiptData, template?: Partial<R
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   const style = `<style>
@@ -921,7 +923,8 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   const style = `<style>

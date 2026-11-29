@@ -23,7 +23,7 @@
 
 import { toNumberRial } from './money'
 import { isPastTehranExpiryDate } from './tehranTime'
-import { money } from './jalali'
+import { faDigits, money } from './jalali'
 
 // ---------------------------------------------------------------------------
 // ۱) نوع اعتبار (§۲ سند مرجع)
@@ -736,9 +736,10 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
   // ---- حداقل مبلغ خرید (§۱۸) ----
   const minPurchase = Math.max(0, Math.round(Number(c.minPurchase ?? 0) || 0))
   const invoiceTotal = Math.max(0, Math.round(Number(ctx.invoiceTotal ?? ctx.applicable) || 0))
+  // دفتر آزمون ۴-۹۹ (TL-D27) — عدد فارسی با جداکننده؛ «دست‌کم»، چون مبلغ برابر پذیرفته می‌شود
   if (minPurchase > 0 && invoiceTotal < minPurchase)
     return fail(
-      `این اعتبار حداقل مبلغ خرید دارد: جمع فاکتور باید از ${minPurchase} ریال بیشتر باشد (جمع فعلی ${invoiceTotal} ریال).`
+      `این اعتبار حداقل مبلغ خرید دارد: جمع فاکتور باید دست‌کم ${money(minPurchase)} ریال باشد (جمع فعلی ${money(invoiceTotal)} ریال).`
     )
 
   // ---- محدودیت کالا/دسته (§۱۸) ----
@@ -756,7 +757,7 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
       if (eligibility.eligibleTotal < cap) {
         cap = eligibility.eligibleTotal
         notes.push(
-          `این اعتبار فقط روی ${eligibility.eligibleVariantIds.length} قلم از اقلام این فاکتور قابل استفاده است، پس حداکثر تا ${cap} ریال جذب می‌شود.`
+          `این اعتبار فقط روی ${faDigits(eligibility.eligibleVariantIds.length)} قلم از اقلام این فاکتور قابل استفاده است، پس حداکثر تا ${money(cap)} ریال جذب می‌شود.`
         )
       }
     }
@@ -766,7 +767,7 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
   const perTx = Math.max(0, Math.round(Number(c.maxPerTransaction ?? 0) || 0))
   if (perTx > 0 && perTx < cap) {
     cap = perTx
-    notes.push(`سقف مصرف این اعتبار در هر تراکنش ${perTx} ریال است.`)
+    notes.push(`سقف مصرف این اعتبار در هر خرید ${money(perTx)} ریال است.`)
   }
 
   // ---- مبلغ درخواستی کاربر ----

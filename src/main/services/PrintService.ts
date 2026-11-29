@@ -1090,8 +1090,8 @@ export const printService = {
           ? null
           : `${CREDIT_SCOPE_LABELS[scope] ?? scope}` +
             (scope === CreditRestrictScope.CATEGORY
-              ? ` (${c.restrictCategoryIds.length} دسته)`
-              : ` (${c.restrictVariantIds.length} کالا)`),
+              ? ` (${faDigits(c.restrictCategoryIds.length)} دسته)` // دفتر آزمون ۴-۹۹ — عدد فارسی
+              : ` (${faDigits(c.restrictVariantIds.length)} کالا)`),
       minPurchase: c.minPurchase,
       maxPerTransaction: c.maxPerTransaction,
       holderName: c.customerName,
