@@ -22,6 +22,9 @@ export async function seed(): Promise<void> {
     { key: 'CARD', label: 'کارت', kind: PaymentKind.CARD, sortOrder: 2 },
     { key: 'SEPAH', label: 'سپه', kind: PaymentKind.CUSTOM, sortOrder: 3 },
     { key: 'MELLI', label: 'ملی', kind: PaymentKind.CUSTOM, sortOrder: 4 },
+    // دفتر آزمون ۴-۶ — «سپه» و «ملی» دو دکمهٔ دیگرِ کارت‌اند: دو روش تازه با نوع «کارت»، همان نام و همان جای دکمه
+    { key: 'SEPAH_CARD', label: 'سپه', kind: PaymentKind.CARD, sortOrder: 3 },
+    { key: 'MELLI_CARD', label: 'ملی', kind: PaymentKind.CARD, sortOrder: 4 },
     { key: 'CREDIT', label: 'اعتباری', kind: PaymentKind.CREDIT, sortOrder: 5 }
   ]
   for (const m of methods) {
