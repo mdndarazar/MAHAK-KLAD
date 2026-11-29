@@ -705,7 +705,7 @@ export async function linesForInvoice(client: Client, invoiceId: number): Promis
 }
 
 /** دفتر آزمون ۴-۹۵ — ردیف‌های پیش‌نمایش با دستهٔ هر کالا و همهٔ نیاکانش از پایگاه داده، همان قاعدهٔ `linesForInvoice` در ثبت (نه از صفحه). */
-async function cartLinesFromDb(client: Client, lines: CreditCartLine[]): Promise<CreditCartLine[]> {
+export async function cartLinesFromDb(client: Client, lines: CreditCartLine[]): Promise<CreditCartLine[]> {
   if (!lines.length) return []
   const catOf = new Map<number, number | null>()
   for (const ids of chunkIds(lines.map((l) => Number(l.variantId))))

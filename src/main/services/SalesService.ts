@@ -51,6 +51,7 @@ import {
   guardCreditCode,
   findRedeemable,
   linesForInvoice,
+  cartLinesFromDb,
   reverseInvoiceRedemptions
 } from './StoreCreditService'
 import { reverseRestoredExchangeCreditLineage } from './exchangeCreditLineage'
@@ -6765,6 +6766,30 @@ export const salesService = {
           `فاکتور شماره ${faDigits(current.receiptNo)} در «تجمیع و انتقال» قطعی شده و جمع‌های آن بازه بسته شده است، پس قابل ویرایش نیست. ` +
             'برای اصلاح، یک فاکتور جدید در بازه‌ی جاری ثبت کنید.'
         )
+      /**
+       * دفتر آزمون ۴-۷۶ — فاکتوری که با بارکدِ مخصوص کالا/دسته پرداخت شده: اقلام تازه باید همان سهم مصرف را با همان قاعدهٔ ثبت
+       * (`evaluateEligibility` روی دستهٔ هر کالا از پایگاه داده، ظرفیت تجمعی ردیف‌ها) بپوشانند؛ وگرنه رد، پیش از هر نوشتن.
+       */
+      const restrictedUses = await tx.storeCreditRedemption.findMany({ where: { invoiceId: current.id, reversedAt: null }, orderBy: { id: 'asc' }, select: { creditId: true, amount: true } })
+      if (restrictedUses.length) {
+        const usedCredits = new Map((await tx.storeCredit.findMany({ where: { id: { in: restrictedUses.map((u) => u.creditId) } } })).map((c: any) => [Number(c.id), c]))
+        const newLines = await cartLinesFromDb(tx as any, (await saleItemRows(tx, input.lines)).map((r) => ({ variantId: r.variantId, qty: r.qty, lineTotal: Math.max(0, Number(r.lineTotal)) })))
+        const residual = newLines.map((l) => l.lineTotal)
+        for (const use of restrictedUses) {
+          const credit = usedCredits.get(Number(use.creditId))
+          if (!credit || String(credit.restrictScope ?? 'ALL').toUpperCase() === 'ALL') continue
+          const eligible = new Set(evaluateEligibility(credit, newLines).eligibleVariantIds)
+          let left = toNumberRial(use.amount)
+          newLines.forEach((l, i) => { if (eligible.has(l.variantId)) { const take = Math.min(residual[i], left); residual[i] -= take; left -= take } })
+          if (left <= 0) continue
+          const was = new Set(evaluateEligibility(credit, await linesForInvoice(tx as any, current.id)).eligibleVariantIds)
+          const names = [...new Set(current.items.filter((i) => was.has(i.variantId)).map((i) => `«${i.variantName || 'کالا'}»`))]
+          throw new BusinessError(
+            `این فاکتور با بارکدِ مخصوص ${names.length > 1 ? 'کالاهای' : 'کالای'} ${names.join('، ')} پرداخت شده؛ ${names.length > 1 ? 'این کالاها' : 'این کالا'} را ` +
+              'نمی‌توان از فاکتور برداشت یا عوض کرد. برای تغییر، برگشت یا تعویض بزنید.'
+          )
+        }
+      }
 
       const deductInventory = input.deductInventory ?? current.deductInventory
       const orderType = input.orderType ?? current.orderType
