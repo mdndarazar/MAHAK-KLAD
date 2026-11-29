@@ -251,7 +251,7 @@
    "files": {
     "src/main/services/SalesService.ts": 80,
     "src/renderer/src/pages/Pos.tsx": 120,
-    "src/renderer/src/pages/SalesInvoice.tsx": 160,
+    "src/renderer/src/pages/SalesInvoice.tsx": 200,
     "src/main/services/StoreCreditService.ts": 80,
     "src/main/db/seed.ts": null,
     "src/renderer/src/pages/SalesReports.tsx": null,

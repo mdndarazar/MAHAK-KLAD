@@ -704,6 +704,21 @@ export async function linesForInvoice(client: Client, invoiceId: number): Promis
   })
 }
 
+/** دفتر آزمون ۴-۹۵ — ردیف‌های پیش‌نمایش با دستهٔ هر کالا و همهٔ نیاکانش از پایگاه داده، همان قاعدهٔ `linesForInvoice` در ثبت (نه از صفحه). */
+async function cartLinesFromDb(client: Client, lines: CreditCartLine[]): Promise<CreditCartLine[]> {
+  if (!lines.length) return []
+  const catOf = new Map<number, number | null>()
+  for (const ids of chunkIds(lines.map((l) => Number(l.variantId))))
+    for (const v of await client.productVariant.findMany({ where: { id: { in: ids } }, select: { id: true, product: { select: { categoryId: true } } } }))
+      catOf.set(Number(v.id), (v as { product: { categoryId: number | null } | null }).product?.categoryId ?? null)
+  try {
+    const parentOf = categoryParentMap((await client.category.findMany({ select: { id: true, parentId: true } })) as Array<{ id: number; parentId: number | null }>)
+    return lines.map((l) => ({ ...l, categoryId: catOf.get(Number(l.variantId)) ?? null, categoryPath: categoryAncestryPath(catOf.get(Number(l.variantId)) ?? null, parentOf) }))
+  } catch (error) {
+    throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ محدودهٔ اعتبار قابل بررسی نیست.'))
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ۳) صدور اعتبار (§۲، §۳، §۱۲، §۱۸)
 // ---------------------------------------------------------------------------
@@ -3103,7 +3118,7 @@ export const storeCreditService = {
     const decision = decideRedeem(shared.credit, {
       applicable: Math.min(shared.remaining, Math.max(0, Math.round(Number(input.applicable ?? shared.remaining) || 0))),
       invoiceTotal: input.invoiceTotal == null ? undefined : Math.max(0, Math.round(Number(input.invoiceTotal) || 0)),
-      lines: input.lines ?? [],
+      lines: await cartLinesFromDb(prisma, input.lines ?? []),
       customerId: input.customerId ?? null,
       requested: input.requested ?? null
     })
