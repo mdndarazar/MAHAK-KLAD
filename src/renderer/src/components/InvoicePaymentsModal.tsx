@@ -255,7 +255,8 @@ export default function InvoicePaymentsModal({
   }
 
   const printDebtReceipt = async (paymentId: number, reprint = false) => {
-    if (!debtReceiptPrint || !paymentId || receiptPrintingRef.current) return
+    // دفتر آزمون ۴-۸۲ — «چاپ رسید» همیشه؛ فقط چاپ خودکار پس از «ثبت پرداختی» پشت تیک تنظیمات است
+    if (!paymentId || receiptPrintingRef.current) return
     receiptPrintingRef.current = true
     setReceipt({ paymentId, state: 'printing' })
     try {
@@ -727,18 +728,15 @@ export default function InvoicePaymentsModal({
                             </button>
                           </>
                         )}
-                        {debtReceiptPrint && (
-                          <>
-                            <span className="opacity-40 px-1">|</span>
-                            <button
-                              className="text-brand"
-                              onClick={() => void printDebtReceipt(r.id, true)}
-                              disabled={receipt?.state === 'printing'}
-                            >
-                              چاپ فیش
-                            </button>
-                          </>
-                        )}
+                        {/* دفتر آزمون ۴-۸۲ — «چاپ رسید» کنار هر پرداختی، چه تیک چاپ خودکار روشن باشد چه خاموش */}
+                        <span className="opacity-40 px-1">|</span>
+                        <button
+                          className="text-brand"
+                          onClick={() => void printDebtReceipt(r.id, true)}
+                          disabled={receipt?.state === 'printing'}
+                        >
+                          چاپ رسید
+                        </button>
                         <span className="opacity-40 px-1">|</span>
                         {confirmDelete === r.id ? (
                           <button className="text-red-600 font-bold" onClick={() => void removePayment(r.id)} disabled={busy}>
@@ -932,7 +930,7 @@ export default function InvoicePaymentsModal({
               {err ?? msg}
             </div>
           )}
-          {debtReceiptPrint && receipt && (
+          {receipt && (
             <div
               className={`rounded px-3 py-2 border whitespace-pre-line ${
                 receipt.state === 'failed' || receipt.state === 'unknown'
@@ -940,8 +938,8 @@ export default function InvoicePaymentsModal({
                   : 'bg-emerald-50 border-emerald-300'
               }`}
             >
-              {receipt.state === 'printing' && 'در حال چاپ فیش پرداخت…'}
-              {receipt.state === 'done' && 'پرداخت ثبت شد · فیش چاپ شد'}
+              {receipt.state === 'printing' && 'در حال چاپ رسید پرداخت…'}
+              {receipt.state === 'done' && 'رسید پرداخت چاپ شد'}
               {(receipt.state === 'failed' || receipt.state === 'unknown') && receipt.msg}
               <div className="mt-1 flex gap-2">
                 {receipt.state === 'failed' && (

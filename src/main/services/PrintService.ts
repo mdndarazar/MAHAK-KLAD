@@ -80,8 +80,9 @@ import { resolveLabelBrand, type LabelTemplate, type ReceiptTemplate } from '@sh
 import { toNumberRial } from '@shared/money'
 import { remainingOf, debtAdjustmentsOf } from '@shared/settlement'
 import { saleLineTitle } from '@shared/saleItemSnapshot'
-import { invoiceRemaining } from './invoiceDebt'
+import { adjustmentsOrEmpty, debtAdjustmentsByInvoice, invoiceRemaining } from './invoiceDebt'
 import {
+  debtReceiptDestinationLabel,
   debtReceiptSettled,
   readPaymentAddSnapshot,
   type DebtPaymentReceiptData
@@ -883,7 +884,12 @@ export const printService = {
       where: { id },
       include: {
         method: true,
-        invoice: { select: { id: true, receiptNo: true, grandTotal: true, customer: { select: { name: true } } } }
+        invoice: {
+          select: {
+            id: true, receiptNo: true, grandTotal: true, debtorFirstName: true, debtorLastName: true, debtorPhone: true,
+            customer: { select: { name: true, phone: true, isDefault: true } }
+          }
+        }
       }
     })
     if (!pay?.invoice) throw new BusinessError('این پرداختی پیدا نشد؛ ممکن است حذف شده باشد.')
@@ -919,6 +925,23 @@ export const printService = {
     })
     const customerName = String(pay.invoice.customer?.name ?? '').trim() || null
     const paidAt = pay.paidAt instanceof Date ? pay.paidAt : new Date(pay.paidAt)
+    /**
+     * دفتر آزمون ۴-۸۲ — ریز تازهٔ رسید برای لحظهٔ همین پرداخت: برگشت‌های تا همان لحظه، «پرداخت‌شده» از همان ماندهٔ عکس
+     * (پس جمع‌ها همیشه جورند)، چک‌های در جریانِ پیش از این پرداخت، مقصد پول و ثبت‌کنندهٔ پرداخت. بی ساختار تازهٔ پایگاه داده.
+     */
+    const adj = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(prisma, [pay.invoice.id], remainingSource === 'SNAPSHOT' ? paidAt : null), pay.invoice.id)
+    const invoiceTotal = toNumberRial(pay.invoice.grandTotal)
+    const pendingRows = await prisma.payment.findMany({
+      where: { invoiceId: pay.invoice.id, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.PENDING, id: { lt: id } },
+      select: { amount: true }
+    })
+    const registeredCustomer = pay.invoice.customer && !pay.invoice.customer.isDefault ? pay.invoice.customer : null
+    const debtorName = [pay.invoice.debtorFirstName, pay.invoice.debtorLastName].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ') ||
+      String(registeredCustomer?.name ?? '').trim() || null
+    const debtorPhone = String(pay.invoice.debtorPhone ?? '').trim() || String(registeredCustomer?.phone ?? '').trim() || null
+    const receiver = pay.createdByUserId
+      ? await prisma.user.findUnique({ where: { id: pay.createdByUserId }, select: { displayName: true, username: true } })
+      : null
     return {
       paymentId: pay.id,
       invoiceId: pay.invoice.id,
@@ -938,7 +961,15 @@ export const printService = {
       remainingSource,
       settled: debtReceiptSettled(kind, remainingAfter),
       laterChange: pay.voidedAt ? 'VOIDED' : laterUpdate ? 'EDITED' : null,
-      reprint: false
+      reprint: false,
+      debtorName,
+      debtorPhone,
+      invoiceTotal,
+      paidToDate: Math.max(0, invoiceTotal - adj.returnedValue - remainingAfter),
+      returnReduced: adj.returnedValue,
+      pendingCheques: pendingRows.reduce((s, r) => s + toNumberRial(r.amount), 0),
+      destinationLabel: kind === 'CHEQUE' ? null : debtReceiptDestinationLabel(pay.destination),
+      receivedBy: String(receiver?.displayName ?? '').trim() || String(receiver?.username ?? '').trim() || null
     }
   },
 

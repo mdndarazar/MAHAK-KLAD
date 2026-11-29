@@ -584,8 +584,9 @@ export interface SaleDefaults {
    */
   autoCentralWithdraw: boolean
   /**
-   * بعد از ثبت وصول نسیه، فیش پرداخت برای مشتری چاپ شود.
-   * پیش‌فرض خاموش = رفتار امروز (فقط ثبت پرداخت، بدون چاپ اضافه).
+   * بعد از ثبت وصول نسیه، رسید پرداخت برای مشتری خودکار چاپ شود.
+   * دفتر آزمون ۴-۸۲ — پیش‌فرض روشن (نصب تازه و دستگاهی که این کلید را هرگز ذخیره نکرد)؛ «خاموش» ذخیره‌شده همان می‌ماند.
+   * دکمهٔ «چاپ رسید» کنار هر پرداختی، چه این تیک روشن باشد چه خاموش.
    * روشن بودن این تیک مسیر پول را عوض نمی‌کند؛ چاپ بعد از commit است.
    */
   debtPaymentReceiptPrint: boolean
@@ -614,7 +615,7 @@ export const DEFAULT_SALE_DEFAULTS: SaleDefaults = {
   // مورد ۳: پیش‌فرض = همان رفتار فعلی (فاکتور چاپ می‌شود)
   printEnabled: true,
   autoCentralWithdraw: false,
-  debtPaymentReceiptPrint: false,
+  debtPaymentReceiptPrint: true,
   // پرداخت ترکیبی پیشاپیش وجود داشته است؛ پیش‌فرض روشن مانع تغییر رفتار فروشگاه‌های قبلی است.
   splitStoreCreditPayment: true
 }

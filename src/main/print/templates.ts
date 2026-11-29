@@ -970,7 +970,8 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
   const spec = receiptPageSpec(t, 'RETAIL')
   const rows: string[] = []
   rows.push(`<h1>${escapeHtml(d.shopName || t.shopName)}</h1>`)
-  rows.push('<div class="c big">فیش پرداخت نسیه</div>')
+  // دفتر آزمون ۴-۸۲ — «رسید پرداخت نسیه» با ریز کامل‌تر؛ فیلدهای تازه اختیاری‌اند (دادهٔ قدیمی همان کاغذ قبلی را می‌دهد)
+  rows.push('<div class="c big">رسید پرداخت نسیه</div>')
   if (d.reprint) rows.push('<div class="msg">چاپ مجدد</div>')
   if (d.laterChange === 'VOIDED')
     rows.push('<div class="msg">این پرداخت بعداً باطل شده؛ اعداد مربوط به لحظه‌ی ثبت است</div>')
@@ -982,8 +983,15 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
   if (t.showDateTime)
     rows.push(`<div class="row"><span>${faDigits(d.time)}</span><span>${faDigits(d.dateJalali)}</span></div>`)
   const name = String(d.customerName ?? '').trim()
-  if (name) rows.push(`<div class="row"><span>مشتری</span><span>${escapeHtml(name)}</span></div>`)
-  rows.push(`<div class="row big"><span>مبلغ این پرداخت</span><span>${money(d.amount)}</span></div>`)
+  const debtor = String(d.debtorName ?? '').trim()
+  const phone = String(d.debtorPhone ?? '').trim()
+  if (debtor)
+    rows.push(`<div class="row"><span>بدهکار</span><span>${escapeHtml(debtor)}${phone ? ` — <bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>` : ''}</span></div>`)
+  else if (name) rows.push(`<div class="row"><span>مشتری</span><span>${escapeHtml(name)}</span></div>`)
+  if (d.invoiceTotal != null) rows.push(`<div class="row"><span>جمع فاکتور</span><span>${money(d.invoiceTotal)}</span></div>`)
+  rows.push(
+    `<div class="row big"><span>مبلغ این پرداخت</span><span>${money(d.amount)}${d.destinationLabel ? ` (${escapeHtml(d.destinationLabel)})` : ''}</span></div>`
+  )
   rows.push(`<div class="row"><span>روش پرداخت</span><span>${escapeHtml(d.methodLabel)}</span></div>`)
   if (d.kind === 'CHEQUE') {
     if (d.chequeNo) rows.push(`<div class="row"><span>شماره چک</span><span>${faDigits(d.chequeNo)}</span></div>`)
@@ -991,14 +999,19 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
     if (d.dueDateJalali)
       rows.push(`<div class="row"><span>سررسید</span><span>${faDigits(d.dueDateJalali)}</span></div>`)
     rows.push('<div class="msg">چک دریافت شد (در جریان)؛ تا پاس شدن از باقی‌مانده کم نمی‌شود</div>')
-  } else if (d.settled) {
-    rows.push('<div class="msg"><b>تسویه شد</b></div>')
-  } else {
-    rows.push(`<div class="row big"><span>باقی‌مانده</span><span>${money(d.remainingAfter)}</span></div>`)
   }
+  if (d.paidToDate != null) rows.push(`<div class="row"><span>پرداخت‌شده تا امروز</span><span>${money(d.paidToDate)}</span></div>`)
+  if ((d.returnReduced ?? 0) > 0) rows.push(`<div class="row"><span>کم شده با برگشت کالا</span><span>${money(d.returnReduced ?? 0)}</span></div>`)
+  if ((d.pendingCheques ?? 0) > 0)
+    rows.push(`<div class="row"><span>چک در جریان</span><span>${money(d.pendingCheques ?? 0)}</span></div><div class="c kbd">پس از وصول از باقی‌مانده کم می‌شود</div>`)
+  // چک هیچ‌گاه «تسویه شد» نمی‌خورد (debtReceiptSettled)؛ باقی‌ماندهٔ همان لحظه برای همهٔ رسیدها، تا جمع‌های کاغذ جور باشند
+  rows.push(d.settled ? '<div class="msg"><b>تسویه شد</b></div>' : `<div class="row big"><span>باقی‌مانده</span><span>${money(d.remainingAfter)}</span></div>`)
   if (d.remainingSource === 'LIVE_AT_PRINT') {
     rows.push(`<div class="c kbd">باقی‌مانده در تاریخ چاپ ${faDigits(jalaliToday())}</div>`)
   }
+  const receiver = String(d.receivedBy ?? '').trim()
+  if (receiver) rows.push(`<div class="row"><span>دریافت‌کننده</span><span>${escapeHtml(receiver)}</span></div>`)
+  rows.push('<div class="row sign"><span>مهر و امضای فروشگاه:</span><span>............</span></div>')
   const footers: string[] = []
   if (t.footerLine1) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine1)}</div>`)
   if (t.footerLine2) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine2)}</div>`)
@@ -1008,6 +1021,7 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
     .c.big { font-weight:700; font-size:1.1em; }
     .msg { border:1px solid #000; text-align:center; padding:2px; margin:3px 0; }
     .kbd { font-size:max(6pt, 0.75em); }
+    .row.sign { margin-top:8px; }
   </style>`
   return base(style + rows.join('') + footers.join(''), spec)
 }
