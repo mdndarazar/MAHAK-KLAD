@@ -1165,9 +1165,10 @@ export default function Pos() {
           discount: lineDiscountOf(l),
           tax: totals.taxPerLine[i] ?? 0
         }))
+        // ۴-۶۹: بارکدی که «بررسی» همین الان رد کرده دوباره فرستاده و شمرده نمی‌شود (پیام ردش کنار همان کادر می‌ماند)
         const allCreditInputs = [
-          ...(creditCode.trim() ? [{ id: 'primary', code: creditCode }] : []),
-          ...creditMore.filter((row) => row.code.trim()).map((row) => ({ id: row.id, code: row.code }))
+          ...(creditCode.trim() && !(creditErr && !creditInfo) ? [{ id: 'primary', code: creditCode }] : []),
+          ...creditMore.filter((row) => row.code.trim() && !(row.error && !row.info)).map((row) => ({ id: row.id, code: row.code }))
         ]
         const normalizedCreditCounts = new Map<string, number>()
         for (const row of allCreditInputs) {
@@ -1447,7 +1448,7 @@ export default function Pos() {
       autoCentral,
       printEnabled,
       creditCode,
-      creditInfo,
+      creditInfo, creditErr,
       creditMore,
       creditCheckedCode,
       creditPlan,

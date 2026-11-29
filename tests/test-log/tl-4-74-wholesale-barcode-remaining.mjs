@@ -335,10 +335,10 @@ test('a half-typed code never reaches the server preview, so the 10-minute code 
   // «بررسی» فقط کدِ پذیرفته را نگه می‌دارد
   const ok = ui.lookup({ call: coreCall })
   await ok.lookupCredit(` ${c.code} `)
-  assert.deepEqual(ok.log.filter(([k]) => k === 'looked'), [['looked', c.code]])
+  assert.deepEqual(ok.log.filter(([k]) => k === 'looked'), [['looked', ''], ['looked', c.code]], 'cleared while checking (4-75), then the accepted code')
   const bad = ui.lookup({ call: coreCall })
   await bad.lookupCredit('ZZZZZZZZ')
-  assert.deepEqual(bad.log.filter(([k]) => k === 'looked'), [], 'a rejected code is never remembered')
+  assert.deepEqual(bad.log.filter(([k]) => k === 'looked'), [['looked', '']], 'a rejected code is never remembered')
   sql.prepare('DELETE FROM "AuthLockout" WHERE gate = ?').run('__credit_code__')
 })
 

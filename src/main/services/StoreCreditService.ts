@@ -1210,9 +1210,9 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
   if (!rows.length)
     rows = await client.storeCredit.findMany({ where: { legacyCode: code, deletedAt: null }, orderBy: CREDIT_ORDER_BY.codeLookup })
   if (!rows.length)
-    throw new BusinessError(
+    throw Object.assign(new BusinessError(
       `اعتباری با کد «${code}» پیدا نشد. کد را دوباره وارد کنید یا بارکد روی سند اعتبار را اسکن کنید.`
-    )
+    ), { creditCodeNotFound: true }) // ۴-۶۹: فقط همین «پیدا نشد» در قفل ورود کد شمرده می‌شود
 
   const now = Date.now()
   const usable = rows.find((r) => {
@@ -1235,14 +1235,26 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
 }
 
 /**
+ * ۴-۶۹ — پیام‌های قفل همین مسیر «کد اعتبار» می‌گویند، نه «رمز» (فروشنده رمزی نزده است). متن و منطق قفل رمزها در
+ * `AuthService.ts` دست نمی‌خورد؛ این‌جا فقط همان پیام برای گیت کد اعتبار بازنویسی می‌شود.
+ */
+function creditCodeLockText(message: string): string {
+  return message
+    .replace(/رمز اشتباه بود و (.+?) بار پشت‌سرهم اشتباه وارد شده است\./, 'کد اعتبار $1 بار پشت‌سرهم اشتباه وارد شد.')
+    .replace(/به‌دلیل ورود رمز اشتباه، تا (.+?) دیگر امکان ورود رمز وجود ندارد\./, 'تا $1 دیگر ورود کد اعتبار بسته است؛ فروش با نقد و کارت ادامه دارد.')
+    .replace('حتی رمز درست هم', 'حتی کد درست هم')
+    .replace('بعد از آن ورود رمز برای', 'بعد از آن ورود کد اعتبار برای')
+}
+
+/**
  * ⚠️ نقطه‌ی اعمال «Rate Limit + قفل موقت» ورود کد اعتبار (§۸).
  *
  * **همیشه بیرون از تراکنش** صدا زده می‌شود (قاعده‌ی ثبت‌شده‌ی جلسه ۲۰: نوشتن با
  * کلاینت سراسری وسط تراکنشِ باز = بن‌بست SQLite). کارش:
  *   ۱) اگر گیت قفل است، همان‌جا با پیام فارسی و زمان باقی‌مانده متوقف می‌کند.
  *   ۲) کد را *فقط جست‌وجو* می‌کند (هیچ چیزی مصرف نمی‌شود).
- *   ۳) کد اشتباه/غیرقابل‌استفاده ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار،
- *      قفل موقت روی همان `AuthLockout`). کد درست ⇒ شمارنده صفر می‌شود.
+ *   ۳) کد ناموجود (حدس) ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار، قفل موقت روی همان
+ *      `AuthLockout`)؛ بارکد واقعیِ غیرقابل‌استفاده فقط پیام خودش (۴-۶۹). کد درست ⇒ شمارنده صفر می‌شود.
  *
  * پس حدس‌زدن کد (brute-force) دقیقاً مثل حدس‌زدن رمز دوم پنل‌ها قفل می‌خورد،
  * بدون این‌که سیستم Rate Limit دومی ساخته شود.
@@ -1251,14 +1263,24 @@ export async function guardCreditCode(rawCode: string, userId?: number | null): 
   // RE-AUDIT-HIGH-01: check، lookup و افزایش شمارنده باید یک تلاش سری باشند؛
   // جدا بودن این سه await به درخواست‌های هم‌زمان اجازه می‌داد failCount را گم کنند.
   return withCreditCodeGateAttempt(async () => {
-    await assertCreditCodeGateOpen()
+    await assertCreditCodeGateOpen().catch((e) => { throw e instanceof BusinessError ? new BusinessError(creditCodeLockText(e.message)) : e })
     try {
       const row = await findRedeemable(prisma, rawCode)
       await noteCreditCodeSuccess()
       return row
     } catch (e) {
       const base = e instanceof BusinessError ? e.message : 'کد اعتبار پیدا نشد.'
-      const message = await noteCreditCodeFailure(base)
+      /**
+       * ۴-۶۹ — فقط کدی که اصلاً در برنامه نیست (حدس) یک تلاش ناموفق است؛ بارکد واقعیِ خرج‌شده، منقضی، باطل یا معلق فقط
+       * پیام خودش را می‌دهد و شمارنده را نه زیاد می‌کند نه صفر. ۴-۷۵ — کدِ ناموجودِ کوتاه‌تر از کوتاه‌ترین کد ممکن (کد
+       * نیمه‌کاره) «کد کامل نیست» است و شمرده نمی‌شود. سابقهٔ «تلاش ناموفق» برای همه مثل امروز ثبت می‌شود.
+       */
+      const guess = (e as { creditCodeNotFound?: boolean })?.creditCodeNotFound === true
+      const message = !guess
+        ? base
+        : normalizeCreditCode(rawCode).length < MIN_CREDIT_CODE_LENGTH
+          ? `کد کامل نیست: کد اعتبار دست‌کم ${faDigits(MIN_CREDIT_CODE_LENGTH)} نویسه دارد. کد را کامل بنویسید یا بارکد را اسکن کنید.`
+          : creditCodeLockText(await noteCreditCodeFailure(base))
       await audit(prisma, {
         action: AuditAction.CREDIT_REDEEM_BLOCKED,
         entity: 'StoreCredit',

@@ -465,13 +465,14 @@ export default function SalesInvoice() {
   useBarcodeScanner(addByBarcode, { enabled: tab === 'form' && !modalOpen && !creditFocus })
 
   /**
-   * بررسی بارکد اعتبار *بدون* مصرف کردنش. با هر تغییرِ کد (یا اسکن) خودکار صدا
-   * زده می‌شود، چون مبلغ اعتبار باید *قبل از ثبت* از «مبلغ دریافتی» کم شود.
+   * بررسی بارکد اعتبار *بدون* مصرف کردنش، چون مبلغ اعتبار باید *قبل از ثبت* از «مبلغ دریافتی» کم شود. ۴-۷۵: با Enter
+   * (بارکدخوان)، دکمهٔ «بررسی» یا پیش از ثبت صدا زده می‌شود؛ تا جواب نیامده هیچ کدی «پذیرفته» نیست.
    */
   const lookupCredit = useCallback(async (raw: string) => {
     const code = raw.trim()
     setCreditInfo(null)
     setCreditErr(null)
+    setCreditLooked('')
     if (!code) return
     setCreditBusy(true)
     try {
@@ -486,19 +487,10 @@ export default function SalesInvoice() {
   }, [])
 
   /**
-   * بررسی خودکار با کمی تاخیر: فروشنده‌ی عمده معمولاً بارکد را اسکن می‌کند و
-   * نباید مجبور باشد دکمه‌ی «بررسی» را هم بزند.
+   * ۴-۷۵ — بی بررسی خودکار وسط تایپ (هر کد نیمه‌کاره یک تلاش اشتباه قفل کد بود): بررسی با Enter (بارکدخوان خودش
+   * Enter می‌فرستد)، دکمهٔ «بررسی» یا پیش از ثبت. با هر تغییر کد نتیجهٔ قبلی پاک می‌شود.
    */
-  useEffect(() => {
-    const code = creditCode.trim()
-    if (!code) {
-      setCreditInfo(null)
-      setCreditErr(null)
-      return
-    }
-    const id = setTimeout(() => void lookupCredit(code), 400)
-    return () => clearTimeout(id)
-  }, [creditCode, lookupCredit])
+  useEffect(() => (setCreditInfo(null), setCreditErr(null), setCreditLooked('')), [creditCode])
 
   // ---------------- جمع‌ها ----------------
   const totals = useMemo(() => {
@@ -707,6 +699,9 @@ export default function SalesInvoice() {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خالی است؛ حداقل یک قلم اضافه کنید')
     if (!isValidJalaliDate(dateJalali)) return setErr('تاریخ فاکتور معتبر نیست')
+    // ۴-۷۵: کدی که هنوز «بررسی» نشده اول بررسی می‌شود و نتیجه‌اش کنار کادر می‌آید (مثل پنل فروش تکی)؛ ثبت با کلیک بعدی
+    if (!editId && creditCode.trim() && creditLooked !== creditCode.trim() && !creditErr)
+      return void (creditBusy || lookupCredit(creditCode).then(() => setErr('بارکد اعتبار بررسی شد؛ نتیجه را کنار کادر بارکد ببینید و دوباره «ثبت» را بزنید.')))
     // ۴-۵۶: همان قاعده‌های پنل فروش تکی برای نقد + کارت؛ کمتر از قابل پرداخت ⇐ باقی نسیه با کادرهای بدهکار
     if (split && !(splitCashAmount > 0 && splitCardAmount > 0))
       return setErr('پرداخت ترکیبی باید یک سهم نقدیِ مثبت و یک سهم کارتیِ مثبت داشته باشد.')
@@ -761,7 +756,7 @@ export default function SalesInvoice() {
          * ویرایش: در ویرایش `keepPayments: true` است و پرداختی‌ها (از جمله ردیف
          * اعتبار مصرف‌شده) دست‌نخورده می‌مانند، وگرنه یک اعتبار دو بار خرج می‌شد.
          */
-        storeCreditCode: editId ? null : creditCode.trim() || null,
+        storeCreditCode: editId || creditLooked !== creditCode.trim() ? null : creditLooked || null, // ۴-۶۹ و ۴-۷۵: فقط کدی که «بررسی» پذیرفت
         payments: split
           ? [{ methodId: cashMethod!.id, amount: splitCashAmount, destination: 'CASH' }, { methodId: cardMethod!.id, amount: splitCardAmount, destination: 'CARD' }]
           : methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : [],
@@ -944,7 +939,7 @@ export default function SalesInvoice() {
     note,
     methodId,
     paid,
-    creditCode,
+    creditCode, creditLooked, creditErr, creditBusy, lookupCredit,
     totals,
     resetForm,
     editId,
@@ -1710,7 +1705,7 @@ export default function SalesInvoice() {
                       : ''}
                   </span>
                 ) : (
-                  'خالی بگذارید = بدون اعتبار. بارکد سند تعویض را اسکن کنید تا مبلغش از این فاکتور کم شود.'
+                  'خالی بگذارید = بدون اعتبار. بارکد سند تعویض را اسکن کنید، یا کدش را بنویسید و Enter یا «بررسی» را بزنید تا مبلغش از این فاکتور کم شود.'
                 )}
               </div>
             </label>
