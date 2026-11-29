@@ -131,6 +131,8 @@ export interface ReceiptData {
   /** مانده بدهی با فرمول واحد (`remainingOf`)؛ اگر نباشد از grandTotal − paid ساخته می‌شود. */
   remaining?: number | null
   payments?: { label: string; amount: number }[]
+  /** دفتر آزمون ۴-۱۰۱ — ماندهٔ کارتی که این فاکتور با آن پرداخت شد و پس از همین خرید رویش می‌ماند (بی کد) */
+  creditCards?: { remaining: number; expiresJalali: string | null }[]
   returnCode?: string | null
   returnCodeExpiresJalali?: string | null
   /** تصویر بارکد Code128 کد فاکتور (dataURL) — در ipc ساخته می‌شود */
@@ -258,6 +260,10 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
           .map((p) => `${escapeHtml(p.label)} : ${money(p.amount)} ریال`)
           .join(' · ')}</div>`
       : ''
+  // دفتر آزمون ۴-۱۰۱ — ماندهٔ کارت پس از همین خرید، بی کد
+  const cardRest = (d.creditCards ?? [])
+    .map((c) => `<div class="pay">ماندهٔ کارت شما: ${money(c.remaining)} ریال${c.expiresJalali ? ` · معتبر تا ${creditJalaliLong(c.expiresJalali)}` : ''}</div>`)
+    .join('')
 
   /**
    * نشست ۳۱۶ · خواسته‌ی مالک — بلوک «مبدأ کسر» (جلسه ۵۳) از رسید مشتری حذف شد:
@@ -316,6 +322,7 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
       '<div class="line"></div>' +
       sums.join('') +
       pays +
+      cardRest +
       codeBlock +
       '<div class="line"></div>' +
       footers.join(''),

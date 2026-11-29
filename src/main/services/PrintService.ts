@@ -61,7 +61,7 @@ import {
 } from '@shared/creditPrint'
 import { audit } from './AuditService'
 /** کار الف — برچسب «به حساب مدیر» روی ردیف پرداختی رسید */
-import { PaymentDestination, normalizePaymentDestination } from '@shared/enums'
+import { PaymentDestination, STORE_CREDIT_METHOD_KEY, normalizePaymentDestination } from '@shared/enums'
 import { app, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { BusinessError } from '../errors'
@@ -387,6 +387,27 @@ export const printService = {
      * همان سرویس تغذیه می‌شود و دست‌نخورده است.
      */
 
+    /**
+     * دفتر آزمون ۴-۱۰۱ — پرداخت با بارکد اعتبار: روی رسید «بارکد اعتبار» (نام روش در پایگاه داده همان)،
+     * و ماندهٔ کارتی که پس از همین خرید رویش می‌ماند: از snapshot همان مصرف (`remainderAfter` و `seq`) با
+     * قاعدهٔ `statusAfterRedeem` (چندباره تا دفعهٔ آخر، وگرنه فقط با «مانده روی همین بارکد بماند»). کد هرگز.
+     */
+    const isCreditPay = (p: (typeof inv.payments)[number]) => p.method?.key === STORE_CREDIT_METHOD_KEY
+    const creditPayIds = inv.payments.filter(isCreditPay).map((p) => p.id)
+    const reds = creditPayIds.length
+      ? await prisma.storeCreditRedemption.findMany({ where: { paymentId: { in: creditPayIds }, reversedAt: null }, orderBy: { id: 'asc' } })
+      : []
+    const cards = reds.length
+      ? await prisma.storeCredit.findMany({ where: { id: { in: reds.map((r) => r.creditId) } }, select: { id: true, multiUse: true, maxUses: true, carryRemainder: true, expiresAt: true } })
+      : []
+    const cardById = new Map(cards.map((c) => [c.id, c]))
+    const creditCards = reds.flatMap((r) => {
+      const c = cardById.get(r.creditId)
+      const rest = toNumberRial(r.remainderAfter)
+      const open = !!c && rest > 0 && (c.multiUse === true ? r.seq < Math.max(1, Number(c.maxUses ?? 1)) : c.carryRemainder !== false)
+      return open && c ? [{ remaining: rest, expiresJalali: c.expiresAt ? toJalaliDate(c.expiresAt) : null }] : []
+    })
+
     const issuedAt = inv.issuedAt instanceof Date ? inv.issuedAt : new Date(inv.issuedAt)
     return {
       receiptNo: inv.receiptNo,
@@ -429,10 +450,11 @@ export const printService = {
        */
       payments: inv.payments.filter((p) => p.voidedAt == null).map((p) => ({
         label:
-          (p.method?.label ?? 'پرداخت') +
+          (isCreditPay(p) ? 'بارکد اعتبار' : (p.method?.label ?? 'پرداخت')) +
           (normalizePaymentDestination(p.destination) === PaymentDestination.MANAGER ? ' — به حساب مدیر' : ''),
         amount: toNumberRial(p.amount)
       })),
+      creditCards,
       returnCode: inv.returnCode,
       returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null
     }
