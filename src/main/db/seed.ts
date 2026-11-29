@@ -20,8 +20,9 @@ export async function seed(): Promise<void> {
   const methods = [
     { key: 'CASH', label: 'نقدی', kind: PaymentKind.CASH, sortOrder: 1 },
     { key: 'CARD', label: 'کارت', kind: PaymentKind.CARD, sortOrder: 2 },
-    { key: 'SEPAH', label: 'سپه', kind: PaymentKind.CUSTOM, sortOrder: 3 },
-    { key: 'MELLI', label: 'ملی', kind: PaymentKind.CUSTOM, sortOrder: 4 },
+    // دفتر آزمون ۴-۶ (کامیت ۲) — دو روش قدیمی می‌مانند (پرداخت‌های گذشته، ادغام بکاپ با کلید) ولی در نصب تازه غیرفعال ساخته می‌شوند
+    { key: 'SEPAH', label: 'سپه', kind: PaymentKind.CUSTOM, sortOrder: 3, isActive: false },
+    { key: 'MELLI', label: 'ملی', kind: PaymentKind.CUSTOM, sortOrder: 4, isActive: false },
     // دفتر آزمون ۴-۶ — «سپه» و «ملی» دو دکمهٔ دیگرِ کارت‌اند: دو روش تازه با نوع «کارت»، همان نام و همان جای دکمه
     { key: 'SEPAH_CARD', label: 'سپه', kind: PaymentKind.CARD, sortOrder: 3 },
     { key: 'MELLI_CARD', label: 'ملی', kind: PaymentKind.CARD, sortOrder: 4 },
@@ -29,6 +30,16 @@ export async function seed(): Promise<void> {
   ]
   for (const m of methods) {
     await prisma.paymentMethod.upsert({ where: { key: m.key }, update: { label: m.label }, create: m })
+  }
+  /**
+   * دفتر آزمون ۴-۶ (کامیت ۲) — یک بار: «سپه» و «ملی» قدیمی (نوع «سایر») از دکمه‌ها کنار می‌روند و پاک نمی‌شوند؛ پرداخت‌های
+   * گذشته، ویرایش فاکتور قدیمی، ادغام بکاپ (جفت با کلید) و صفر کردن به همین دو روش وصل می‌مانند. نشانهٔ «انجام شد» در
+   * تنظیمات می‌ماند تا شروع‌های بعدی برنامه آن را تکرار نکنند.
+   */
+  const oldCardButtonsOff = 'seed.oldSepahMelliOff'
+  if (!(await prisma.setting.findUnique({ where: { key: oldCardButtonsOff } }))) {
+    await prisma.paymentMethod.updateMany({ where: { key: { in: ['SEPAH', 'MELLI'] } }, data: { isActive: false } })
+    await prisma.setting.create({ data: { key: oldCardButtonsOff, value: JSON.stringify({ at: new Date().toISOString() }) } })
   }
 
   /**

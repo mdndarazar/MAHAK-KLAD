@@ -43,12 +43,20 @@ const sell = (shiftId, v, payments, extra = {}) =>
   salesService.create({ userId, shiftId, lines: [{ variantId: v.id, qty: 1, unitPrice: v.price, discount: 0, tax: 0 }], payments, ...extra })
 const destinations = (invoiceId) => seed.rows('SELECT destination FROM "Payment" WHERE invoiceId = ? ORDER BY id', invoiceId).map((r) => r.destination)
 
-test('the seed adds «سپه» and «ملی» as card methods, with the same names and button places', () => {
+test('the seed adds «سپه» and «ملی» as card methods, with the same names and button places', async () => {
   for (const [key, label, order] of [['SEPAH_CARD', 'سپه', 3], ['MELLI_CARD', 'ملی', 4]]) {
     const m = method(key)
     assert.deepEqual([m.label, m.kind, Number(m.isActive), Number(m.sortOrder)], [label, 'CARD', 1, order], key)
   }
   assert.deepEqual([method('CARD').kind, method('SEPAH').kind, method('MELLI').kind], ['CARD', 'CUSTOM', 'CUSTOM'], 'the old two keep their kind and their past payments')
+  // کامیت ۲: نصب تازه (و صفر کردن، که پایگاه تازه می‌سازد و seed را دوباره اجرا می‌کند) دو روش قدیمی را غیرفعال می‌سازد
+  assert.deepEqual([Number(method('SEPAH').isActive), Number(method('MELLI').isActive)], [0, 0], 'a fresh install creates the old two inactive')
+  assert.deepEqual(seed.rows('SELECT label, kind FROM "PaymentMethod" WHERE isActive = 1 ORDER BY sortOrder, id').map((m) => `${m.label}:${m.kind}`),
+    ['نقدی:CASH', 'کارت:CARD', 'سپه:CARD', 'ملی:CARD', 'اعتباری:CREDIT'], 'one «سپه» and one «ملی» on the buttons')
+  // ردیف تازهٔ «سپه»/«ملی» قدیمی، حتی وقتی گام یک‌باره دیگر اجرا نمی‌شود (نشانه هست)، غیرفعال ساخته می‌شود
+  sql.prepare('DELETE FROM "PaymentMethod" WHERE key IN (?, ?)').run('SEPAH', 'MELLI')
+  await appSeed()
+  assert.deepEqual([Number(method('SEPAH').isActive), Number(method('MELLI').isActive), method('SEPAH').kind], [0, 0, 'CUSTOM'])
 })
 
 test('the owner sample: drawer opened with 0, two 36,000,000 sales with «سپه» ⇒ card box and drawer reference 72,000,000; a count of 70,000,000 is 2,000,000 short — exactly as «کارت» (owner device test)', async () => {
