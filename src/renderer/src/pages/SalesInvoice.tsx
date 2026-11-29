@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { call, CH } from '../lib/api'
+import { call, CH, GATE_REQUIRED_EVENT } from '../lib/api'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
 import { printWith } from '../lib/printFlow'
 import { useHotkeys } from '../hooks/useHotkeys'
@@ -142,6 +142,10 @@ type Tab = 'form' | 'list'
 const monthStart = () => `${jalaliToday().slice(0, 8)}01`
 const effPrice = (l: WLine, percent: number) =>
   l.manualPrice != null ? Math.round(l.manualPrice) : Math.round(l.listPrice * (1 - (percent || 0) / 100))
+/** دفتر آزمون ۴-۱۱۴ — رد «قیمت کمتر از قیمت مرجع» و متن خط زرد تغییر قیمت روز (پنل فروش و فاکتور عمده یکی). */
+const PRICE_GATE = 'sales.price-below-reference'
+const priceChangeNote = (name: string, from: number, to: number, saleStart: boolean) =>
+  saleStart ? `قیمت «${name}» با شروع حراج از ${money(from)} به ${money(to)} ریال رسید.` : `قیمت «${name}» از ${money(from)} به ${money(to)} ریال تغییر کرد؛ مبلغ تازه را از مشتری بگیرید.`
 
 export default function SalesInvoice() {
   const [tab, setTab] = useState<Tab>('form')
@@ -186,6 +190,7 @@ export default function SalesInvoice() {
    * متن = پیام فارسی سرور (کدام کالا، مبلغ واردشده/مرجع). سرور دست نخورد.
    */
   const [priceNeedPw, setPriceNeedPw] = useState<string | null>(null)
+  const [priceNotes, setPriceNotes] = useState<string[]>([])
   const [deductInventory, setDeductInventory] = useState(true)
   /**
    * «مشتری راه دور» (مورد ۷) — همان چک‌باکس پنل فروش تکی، برای فاکتور عمده.
@@ -698,6 +703,18 @@ export default function SalesInvoice() {
     return plan
   }, [lines, stockSourceKey, askChain])
 
+  /** دفتر آزمون ۴-۱۱۴ — مثل پنل فروش، فقط ردیف‌های بی قیمت دستی (ردیف دستی همان قاعدهٔ امروز را دارد). */
+  const refreshListPrices = useCallback(async (): Promise<string[]> => {
+    const auto = lines.filter((l) => l.manualPrice == null && l.barcode)
+    const fresh = await Promise.all(auto.map((l) => call<any>(CH.variantByBarcode, { barcode: l.barcode }).catch(() => null)))
+    const changed = auto.flatMap((l, i) => { const p = fresh[i]?.id === l.variantId ? Math.round(Number(fresh[i].salePrice) || 0) : 0; return p > 0 && p !== l.listPrice ? [{ ...l, to: p }] : [] })
+    if (!changed.length) return []
+    const onSale = new Set((await call<{ variantId: number }[]>(CH.priceAdjustActiveDiscounts, { variantIds: changed.map((c) => c.variantId) }).catch(() => [])).map((r) => r.variantId))
+    const to = new Map(changed.map((c) => [c.key, c.to]))
+    setLines((prev) => prev.map((l) => (to.has(l.key) ? { ...l, listPrice: to.get(l.key)! } : l)))
+    return changed.map((c) => priceChangeNote(c.name, c.listPrice, c.to, c.to < c.listPrice && onSale.has(c.variantId)))
+  }, [lines])
+
   const save = useCallback(async (overpayReq: OverpayRequest = {}) => {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خالی است؛ حداقل یک قلم اضافه کنید')
@@ -719,6 +736,10 @@ export default function SalesInvoice() {
     setSessionReady(false)
     sessionBlockedRef.current = false
     try {
+      // دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌های بی قیمت دستی پیش از ثبت (ویرایش نه: مرجع ردیف‌های قبلی قیمت همان فاکتور است)
+      const repriced = editId ? [] : await refreshListPrices()
+      setPriceNotes(repriced)
+      if (repriced.length) return
       /** پایه‌ی payload — `autoCentralWithdraw` و `stockPlan` در هر تلاش تعیین می‌شوند. */
       const base = {
         customerId: customer?.id ?? null,
@@ -818,12 +839,13 @@ export default function SalesInvoice() {
            */
           const inv = editId
             ? await call<any>(CH.saleUpdate, { ...payload, payments: undefined, keepPayments: true, id: editId })
-            : await call<any>(CH.saleCreate, payload)
+            : await call<any>(CH.saleCreate, payload, lines.some((l) => l.manualPrice != null) ? undefined : { quietGates: [PRICE_GATE] })
           overpayPlanRef.current = null
           setLastSaved({ id: inv.id, receiptNo: inv.receiptNo, paid: Math.max(0, Math.round(paid)) })
           // نشست ۱۵۶ — رمز عوارض دستی بعد از ثبت موفق پاک می‌شود (در فلو اضافه‌دریافت برای تلاش دوم می‌ماند)
           setChargePw('')
           setPriceNeedPw(null)
+          setPriceNotes([])
           // همان کادر زرد پنل فروش تکی، عیناً روی همین پنل (مورد ۷)
           setWarn(inv.stockWarnings?.length ? inv.stockWarnings.join('\n') : null)
           /** خلاصه‌ی مبدأ کسر (`summarizePlan` سمت سرور) — `null` = مثل قبل، همه از انبار فروشگاه. */
@@ -923,6 +945,10 @@ export default function SalesInvoice() {
         )
       else {
         overpayPlanRef.current = null
+        // ۴-۱۱۴ — بی ردیف دستی و قیمت درست همین لحظه عوض شده: همان یکی‌سازی، بی کادر رمز و پنجره؛ وگرنه مثل امروز
+        const repriced = e?.code === `GATE_REQUIRED:${PRICE_GATE}` && !editId ? await refreshListPrices() : []
+        if (repriced.length) return void setPriceNotes(repriced)
+        if (e?.code === `GATE_REQUIRED:${PRICE_GATE}` && !lines.some((l) => l.manualPrice != null)) window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: PRICE_GATE, message } }))
         // نشست ۱۶۷ (S167-D3) — رمز مدیرِ قیمت دستی/قیمت مرجع ⇒ کادر رمز کنار «مبلغ قابل پرداخت»
         if (needsManagerPassword(message)) setPriceNeedPw(message)
         setErr(message)
@@ -955,7 +981,8 @@ export default function SalesInvoice() {
     planPathActive,
     resolveStockPlan,
     settings.sale.wholesaleReturnCodeDays,
-    settings.sale.wholesaleReturnCodeDaysRemote
+    settings.sale.wholesaleReturnCodeDaysRemote,
+    refreshListPrices
   ])
 
   /**
@@ -1597,6 +1624,8 @@ export default function SalesInvoice() {
             </div>
           )}
 
+          {/* دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت عوض شده بود */}
+          {priceNotes.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">{priceNotes.join('\n')}</div>}
           {/* هشدار زرد برگشتی از main بعد از ثبت/ویرایش (کسر از انبار مرکزی / موجودی منفی) */}
           {warn && (
             <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">

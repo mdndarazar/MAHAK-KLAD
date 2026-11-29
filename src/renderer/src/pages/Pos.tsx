@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { call, CH } from '../lib/api'
+import { call, CH, GATE_REQUIRED_EVENT } from '../lib/api'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
 import { printWith } from '../lib/printFlow'
 import { isUnknownPrintMessage } from '../lib/printErrors'
@@ -130,6 +130,11 @@ interface LastInvoice {
   settled?: boolean
 }
 
+/** دفتر آزمون ۴-۱۱۴ — رد «قیمت کمتر از قیمت مرجع» و متن خط زرد تغییر قیمت روز (پنل فروش و فاکتور عمده یکی). */
+const PRICE_GATE = 'sales.price-below-reference'
+const priceChangeNote = (name: string, from: number, to: number, saleStart: boolean) =>
+  saleStart ? `قیمت «${name}» با شروع حراج از ${money(from)} به ${money(to)} ریال رسید.` : `قیمت «${name}» از ${money(from)} به ${money(to)} ریال تغییر کرد؛ مبلغ تازه را از مشتری بگیرید.`
+
 /**
  * ===================== پنل فروش تکی (POS) =====================
  * جستجو و اسکن با هم: فیلد بالای صفحه هم نام کالا را جستجو می‌کند و هم ورودی
@@ -252,6 +257,7 @@ export default function Pos() {
   const [printEnabled, setPrintEnabled] = useState(settings.sale.printEnabled !== false)
   /** هشدار کمبود موجودی فاکتور ثبت‌شده (مورد ۳) — مانع صدور فاکتور نیست */
   const [warn, setWarn] = useState<string | null>(null)
+  const [priceNotes, setPriceNotes] = useState<string[]>([])
   const [shift, setShift] = useState<ShiftInfo | null>(null)
   const [last, setLast] = useState<LastInvoice | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -1058,6 +1064,17 @@ export default function Pos() {
     return () => window.removeEventListener('mahak:shift-changed', onChanged)
   }, [])
 
+  /** دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت؛ پنل فروش قیمت دستی ندارد، پس همهٔ ردیف‌ها «دست‌نخورده»اند. */
+  const refreshCartPrices = useCallback(async (): Promise<string[]> => {
+    const fresh = await Promise.all(lines.map((l) => (l.barcode ? call<any>(CH.variantByBarcode, { barcode: l.barcode }).catch(() => null) : null)))
+    const changed = lines.flatMap((l, i) => { const p = fresh[i]?.id === l.variantId ? Math.round(Number(fresh[i].salePrice) || 0) : 0; return p > 0 && p !== l.unitPrice ? [{ ...l, to: p }] : [] })
+    if (!changed.length) return []
+    const onSale = new Set((await call<ActiveDiscountInfo[]>(CH.priceAdjustActiveDiscounts, { variantIds: changed.map((c) => c.variantId) }).catch(() => [])).map((r) => r.variantId))
+    const to = new Map(changed.map((c) => [c.variantId, c.to]))
+    setLines((prev) => prev.map((l) => (to.has(l.variantId) ? { ...l, unitPrice: to.get(l.variantId)! } : l)))
+    return changed.map((c) => priceChangeNote(c.name, c.unitPrice, c.to, c.to < c.unitPrice && onSale.has(c.variantId)))
+  }, [lines])
+
   const settle = useCallback(
     async (methodKey: string) => {
       if (busy) return
@@ -1078,6 +1095,10 @@ export default function Pos() {
       setSessionReady(false)
       sessionBlockedRef.current = false
       try {
+        // دفتر آزمون ۴-۱۱۴ — قیمت عوض‌شده ⇐ یکی‌سازی و خط زرد؛ فروشنده دوباره «پرداخت» می‌زند (بی رمز و بی پنجرهٔ قفل)
+        const repriced = await refreshCartPrices()
+        setPriceNotes(repriced)
+        if (repriced.length) return
         const pendingCreditLookups = [
           ...(creditCode.trim() && creditCheckedCode !== normalizeCreditCode(creditCode)
             ? [{ id: 'primary', code: creditCode }]
@@ -1289,13 +1310,19 @@ export default function Pos() {
               }
             : requestBasePayload
           try {
-            inv = await call<any>(CH.saleCreate, payload)
+            inv = await call<any>(CH.saleCreate, payload, { quietGates: [PRICE_GATE] })
             planNote = picked ? planShortLine(picked.plan, (id) => nameOfVariant(id), faDigits) : null
             break
           } catch (e: any) {
             if (picked && isStalePlanMessage(e) && attempt < MAX_STALE_RETRY) {
               setErr(e.message)
               continue
+            }
+            // ۴-۱۱۴ — قیمت درست همین لحظه عوض شده بود: همان یکی‌سازی به‌جای پنجره؛ اگر چیزی عوض نشده بود، پنجرهٔ امروز
+            if (e?.code === `GATE_REQUIRED:${PRICE_GATE}`) {
+              const notes = await refreshCartPrices()
+              if (notes.length) return void setPriceNotes(notes)
+              window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: PRICE_GATE, message: e.message } }))
             }
             throw e
           }
@@ -1363,6 +1390,7 @@ export default function Pos() {
           settled: inv.settled !== false
         })
         setLines([])
+        setPriceNotes([])
         setInvoiceDiscount(0)
         setDiscountPercent(0)
         setFixedDiscountOn(false)
@@ -1471,12 +1499,14 @@ export default function Pos() {
       debtorLast,
       debtorPhone,
       debtorNationalId,
-      settings.receipt.autoPrint
+      settings.receipt.autoPrint,
+      refreshCartPrices
     ]
   )
 
   const clearCart = useCallback(() => {
     setLines([])
+    setPriceNotes([])
     setInvoiceDiscount(0)
     setDiscountPercent(0)
     setFixedDiscountOn(false)
@@ -1987,6 +2017,8 @@ export default function Pos() {
           </div>
         )}
 
+        {/* دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت عوض شده بود */}
+        {priceNotes.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line">{priceNotes.join('\n')}</div>}
         {/* هشدار زودهنگام: هنوز فاکتور ثبت نشده، فقط کمبود موجودی سبد را می‌گوید */}
         {shortageNotice && (
           <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line">
