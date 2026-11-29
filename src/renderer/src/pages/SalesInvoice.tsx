@@ -39,7 +39,7 @@ import { describeChargeRule } from '@shared/charges'
 import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
-import { creditCartCoverage, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
+import { creditCartCoverage, creditLastUseLines, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
 import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
   STOCK_PICK_TEXT,
@@ -1715,6 +1715,7 @@ export default function SalesInvoice() {
                 )}
               </div>
               {creditCoverage.message && <div className="kbd leading-6 text-amber-900 font-bold whitespace-pre-line">{creditCoverage.message}</div>}
+              {creditLastUseLines([{ id: 'w', preview: creditPreview }], creditPlan.appliedById).map((t, i) => <div className="kbd leading-6 text-amber-900 font-bold whitespace-pre-line" key={i}>{t}</div>)}
             </label>
             <label className="col-span-2">
               <div className="mb-1">مبلغ دریافتی</div>

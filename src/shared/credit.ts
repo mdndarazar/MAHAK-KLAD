@@ -23,6 +23,7 @@
 
 import { toNumberRial } from './money'
 import { isPastTehranExpiryDate } from './tehranTime'
+import { money } from './jalali'
 
 // ---------------------------------------------------------------------------
 // ۱) نوع اعتبار (§۲ سند مرجع)
@@ -657,6 +658,18 @@ export interface RedeemDecision {
 }
 
 /**
+ * دفتر آزمون ۴-۹۸ — هشدار «آخرین دفعهٔ مجاز»: همین خرید کارت را می‌بندد (همان
+ * قاعدهٔ `statusAfterRedeem`) و مانده‌ای روی آن می‌ماند که دیگر قابل استفاده
+ * نیست. فقط یادداشت پیش‌نمایش است؛ مبلغ، دفعات و ثبت فروش همان.
+ * `left = null` ⇐ همان جمله بی مبلغ (وقتی سهم واقعی صفحه با پیش‌نمایش فرق دارد).
+ */
+const CREDIT_LAST_USE_NOTE_HEAD = 'این آخرین دفعهٔ مجاز این کارت است؛'
+export function creditLastUseNote(left: number | null): string {
+  return `${CREDIT_LAST_USE_NOTE_HEAD} ${left == null ? 'باقی‌ماندهٔ آن' : `${money(left)} ریال باقی‌مانده`} بعد از این خرید قابل استفاده نیست.`
+}
+export const isCreditLastUseNote = (note: string): boolean => String(note ?? '').startsWith(CREDIT_LAST_USE_NOTE_HEAD)
+
+/**
  * ⚠️ این تابع «همه‌ی شرط‌ها را با هم» چک می‌کند، نه یکی‌یکی (§۴ سند مرجع):
  * وضعیت، تاریخ انقضا، مبلغ باقی‌مانده، دفعات باقی‌مانده، محدودیت کالا/دسته،
  * حداقل مبلغ خرید، سقف هر تراکنش، و قفل مشتری.
@@ -775,6 +788,8 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
       eligibility
     )
 
+  // دفتر آزمون ۴-۹۸ — فقط هشدار: یک‌بارمصرفِ بی حفظ مانده، یا آخرین دفعهٔ چندباره، و مانده‌ای که می‌سوزد
+  if (applied < remaining && (c.multiUse === true ? usesLeft <= 1 : c.carryRemainder === false)) notes.push(creditLastUseNote(remaining - applied))
   return { ok: true, applied, error: null, notes, remainingBefore: remaining, usesLeft, eligibility }
 }
 

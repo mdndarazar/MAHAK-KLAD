@@ -16,7 +16,7 @@ import { useCharges } from '../hooks/useCharges'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { ColGroup, ResizableHeaderCells, useResizableColumns } from '../components/ResizableColumns'
 import { money, faDigits, parseGroupedInteger } from '@shared/jalali'
-import { normalizeCreditCode } from '@shared/credit'
+import { isCreditLastUseNote, normalizeCreditCode } from '@shared/credit'
 import { digitsOnly, groupThousands } from '../lib/moneyInput'
 import { withFreshSale, type SaleDefaults } from '@shared/receipt'
 import { describeChargeRule } from '@shared/charges'
@@ -26,6 +26,7 @@ import { CENTRAL_WITHDRAW_GATE, PANEL_KEYS, lockName } from '@shared/panels'
 import type { ActiveDiscountInfo, CartLine, ShiftInfo, StoreCreditSafeRow } from '@shared/types'
 import {
   creditCartCoverage,
+  creditLastUseLines,
   isLineExcluded,
   newIdempotencyKey,
   posPreviewPayload,
@@ -1754,10 +1755,14 @@ export default function Pos() {
           {creditCoverage.message && (
             <span className="kbd text-amber-900 font-bold whitespace-pre-line basis-full">{creditCoverage.message}</span>
           )}
-          {creditPlan.notes.map((t) => (
+          {creditPlan.notes.filter((t) => !isCreditLastUseNote(t)).map((t) => (
             <span className="kbd text-slate-700 whitespace-pre-line basis-full" key={t}>
               • {t}
             </span>
+          ))}
+          {/* دفتر آزمون ۴-۹۸ — خط زرد «آخرین دفعهٔ مجاز» فقط برای بارکدی که این خرید از آن خرج می‌کند */}
+          {creditLastUseLines(creditRowsForPlan, creditPlan.appliedById).map((t, i) => (
+            <span className="kbd text-amber-900 font-bold whitespace-pre-line basis-full" key={`lu${i}`}>{t}</span>
           ))}
           {customerHint && <span className="kbd">{customerHint}</span>}
           <span className="kbd ms-auto">خالی بگذارید = فاکتور برای «مشتری عمومی» ثبت می‌شود</span>

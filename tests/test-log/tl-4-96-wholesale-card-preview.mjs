@@ -90,7 +90,7 @@ const boxJsx = page.slice(boxStart, boxEnd)
 const entry = `
 import { renderToStaticMarkup } from 'react-dom/server'
 import { money, faDigits } from '@shared/jalali'
-import { creditCartCoverage, isLineExcluded, posPreviewPayload } from '@shared/creditUi'
+import { creditCartCoverage, creditLastUseLines, isLineExcluded, posPreviewPayload } from '@shared/creditUi'
 import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 const useMemo = (f) => f()
 const useCallback = (f) => f

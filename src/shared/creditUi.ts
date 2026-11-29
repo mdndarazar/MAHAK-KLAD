@@ -37,7 +37,9 @@ import {
   MIN_CREDIT_CODE_LENGTH,
   assessCodeSpace,
   creditAlphabet,
+  creditLastUseNote,
   creditPaperSize,
+  isCreditLastUseNote,
   isCreditReprint,
   normalizeCreditPrefix,
   normalizeRestrictScope,
@@ -1113,6 +1115,23 @@ export interface CreditPreviewLike {
   notes: string[]
   eligibleVariantIds: number[]
   excludedVariantIds: number[]
+}
+
+/**
+ * دفتر آزمون ۴-۹۸ — خطوط زرد «آخرین دفعهٔ مجاز» در پنل فروش و عمده: فقط برای
+ * بارکدی که این خرید واقعاً از آن خرج می‌کند. مبلغ مانده فقط وقتی سهم واقعی همان
+ * سهم پیش‌نمایش است؛ سهم کمتر (چند بارکد یا مبلغ دلخواه) ⇐ همان جمله بی مبلغ.
+ */
+export function creditLastUseLines(
+  rows: readonly { id: string; preview: CreditPreviewLike | null }[],
+  appliedById: Readonly<Record<string, number>>
+): string[] {
+  return rows.flatMap(({ id, preview }) => {
+    const note = preview?.ok ? (preview.notes ?? []).find(isCreditLastUseNote) : undefined
+    const used = Math.max(0, Math.round(Number(appliedById[id]) || 0))
+    if (!preview || !note || used <= 0) return []
+    return [used === Math.round(Number(preview.applied) || 0) ? note : creditLastUseNote(null)]
+  })
 }
 
 export interface PosCreditPlan {
