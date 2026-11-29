@@ -16,6 +16,7 @@ import {
   assertPanelPasswordStrict,
   verifyManagerCorrectionApproval
 } from './AuthService'
+import { gateAction, gateProbe } from './locks/gate'
 import { wholesaleDiscountCeilingFor } from '@shared/priceAdjust'
 import { categoryAncestryPath, categoryParentMap } from '@shared/categoryAncestry'
 import { exchangeTenderTotalsOf } from '@shared/exchangeTender'
@@ -50,6 +51,7 @@ import {
   guardCreditCode,
   findRedeemable,
   linesForInvoice,
+  cartLinesFromDb,
   reverseInvoiceRedemptions
 } from './StoreCreditService'
 import { reverseRestoredExchangeCreditLineage } from './exchangeCreditLineage'
@@ -3535,8 +3537,9 @@ async function preverifyOverpayManager(
   action: string
 ): Promise<boolean> {
   const pass = String(input?.managerPassword ?? '')
-  if (!pass) return false
-  await assertManagerPassword(pass, action)
+  // طرح ۱۴۰۵ §۳-۱۰ ردیف ۲۶: رمز خالی ⇒ پرسش بی رد از دروازه (نشست مدیر یا بلیت همین کار)؛ وگرنه false مثل امروز
+  if (!pass) return gateProbe('sales.overpay-credit-above-cap')
+  await gateAction('sales.overpay-credit-above-cap', () => assertManagerPassword(pass, action))
   return true
 }
 
@@ -3743,14 +3746,14 @@ async function preverifySalePolicy(
   const decreases = overrides.filter((o) => o.enteredPrice < o.refPrice)
   let managerApproved = false
   if (decreases.length && gateOn) {
-    await assertManagerPassword(
+    await gateAction('sales.price-below-reference', () => assertManagerPassword(
       (input as any).managerPassword ?? null,
       'قیمت کمتر از قیمت مرجع (' +
         decreases
           .map((o) => `کد ${o.code}: واردشده ${money(o.enteredPrice)} ریال، مرجع ${money(o.refPrice)} ریال`)
           .join(' · ') +
         ')'
-    )
+    ))
     managerApproved = true
   }
   return { managerApproved, gateOn, overrides }
@@ -4078,10 +4081,10 @@ async function preverifySaleCharges(
     decreases.push(`حق سرویس ${money(service)} ریال به‌جای ${money(auto.serviceTotal)} ریال`)
   let managerApproved = false
   if (decreases.length && !ctx.alreadyVerified) {
-    await assertManagerPassword(
+    await gateAction('sales.charges-below-auto', () => assertManagerPassword(
       (input as any).managerPassword ?? null,
       `کمتر از مبلغ خودکار در ${who} (${decreases.join(' · ')})`
-    )
+    ))
     managerApproved = true
   }
   return {
@@ -4174,7 +4177,8 @@ async function issueOverpayCreditTx(
     if (input.managerApproved !== true)
       throw new BusinessError(
         `«صدور اعتبار ${money(amount)} ریالی از اضافه‌دریافت (بالاتر از سقف ${money(policy.storeCreditLimit)} ریال)» ` +
-          'تایید مدیر لازم دارد. رمز مدیر را وارد کنید.'
+          'تایید مدیر لازم دارد. رمز مدیر را وارد کنید.',
+        'GATE_REQUIRED:sales.overpay-credit-above-cap' // طرح ۱۴۰۵ §۳-۱۰ ردیف ۲۶: همان پیام، با کد پنجرهٔ قفل
       )
     await audit(tx, {
       action: AuditAction.STORE_CREDIT_OVER_LIMIT,
@@ -4480,7 +4484,7 @@ async function assertOpenShiftPaymentMutationPassword(
   action: string,
   opts: { requireReason: boolean }
 ): Promise<void> {
-  await assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, action)
+  await gateAction('sales.payments-edit-open-shift', () => assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, action))
   if (!opts.requireReason) return
   const why = String(input.overrideReason ?? input.reason ?? '').trim()
   if (why.length < 3)
@@ -5871,7 +5875,8 @@ export const salesService = {
       if (cash.length !== 1 || card.length !== 1)
         throw new BusinessError('پرداخت ترکیبی فقط یک سهم نقدی با مقصد صندوق و یک سهم کارتی با مقصد کارت‌خوان می‌پذیرد.')
       const totals = saleTotals(input)
-      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true)
+      // دفتر آزمون ۴-۶۸: با بارکد، همین بررسی پس از اعمال بارکدها و داخل تراکنش انجام می‌شود (پایین‌تر)
+      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true && !creditTenders.length)
         throw new BusinessError('جمع نقد و کارت از مبلغ فاکتور کمتر است. برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید.')
     }
 
@@ -6447,6 +6452,24 @@ export const salesService = {
         settledPaidTotal = settle.paidTotal
       }
       /**
+       * دفتر آزمون ۴-۶۸ — ترکیبی با بارکد: «نقد + کارت + بارکد» با مبلغ فاکتور سنجیده می‌شود، پس از اعمال بارکدها. کسریِ
+       * بی پرچم صریح نسیه ⇐ برگشت کل تراکنش (مصرف بارکدها هم)، با دلیل بارکد ردشده؛ بدهی ساخته نمی‌شود. منطق بارکد همان است.
+       */
+      /**
+       * دفتر آزمون ۴-۷۲ — کسری‌ای که بارکدِ ردشدهٔ همین درخواست ساخته و بی بدهکار مانده: پیام خودِ همان بارکد (از همان نتیجهٔ
+       * امروز)، نه پیام بدهکار یا جمع. فقط متن؛ فروش مثل امروز رد می‌شود و نسیهٔ آگاهانه با بدهکار همان امروز است.
+       */
+      const rejectedCredits = creditOutcomes.filter((o) => o.status === 'REJECTED').map((o) => String(o.message).trim())
+      const rejectedCreditError = (due: number, tail: string) => new BusinessError(`${rejectedCredits.length > 1 ? 'این بارکدهای اعتبار' : 'بارکد اعتبار'} همین الان قابل استفاده نیست: ${rejectedCredits.join(' · ')}\n` +
+        `${rejectedCredits.length > 1 ? 'آن‌ها' : 'آن'} را بردارید و ${money(due)} ریال را نقد یا کارت بگیرید. ${tail}`)
+      if (input.splitPayment === true && creditTenders.length && input.allowPartial !== true && settledPaidTotal < t.grandTotal) {
+        if (rejectedCredits.length) throw rejectedCreditError(t.grandTotal - settledPaidTotal, 'هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.')
+        throw new BusinessError(
+          `جمع نقد، کارت و بارکد اعتبار ${money(t.grandTotal - settledPaidTotal)} ریال از مبلغ فاکتور کمتر است.` +
+            ' برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید. هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.'
+        )
+      }
+      /**
        * نشست ۲۲۳ · مورد ۷ — هر بدهیِ نسیه باید هویت بدهکار را روی همان فاکتور
        * داشته باشد: نام، نام خانوادگی و تلفن اجباری؛ کد ملی اختیاری. مبلغ بدهی
        * فقط پس از اعمال نقد/کارت/اعتبار روشن است، پس همان‌جا (داخل تراکنش، پیش
@@ -6462,6 +6485,7 @@ export const salesService = {
       const debtorDebt = Math.max(0, Math.round(t.grandTotal - settledPaidTotal))
       if (debtorDebt > 0) {
         const debtor = normalizeDebtorSnapshot(input.debtor)
+        if (!debtor && rejectedCredits.length) throw rejectedCreditError(debtorDebt, 'هیچ فاکتور، بدهی یا حرکتی ثبت نشد.')
         if (!debtor)
           throw new BusinessError(
             `این فروش ${money(debtorDebt)} ریال بدهی می‌سازد؛ نام، نام خانوادگی و شماره تلفن بدهکار الزامی است. ` +
@@ -6742,6 +6766,30 @@ export const salesService = {
           `فاکتور شماره ${faDigits(current.receiptNo)} در «تجمیع و انتقال» قطعی شده و جمع‌های آن بازه بسته شده است، پس قابل ویرایش نیست. ` +
             'برای اصلاح، یک فاکتور جدید در بازه‌ی جاری ثبت کنید.'
         )
+      /**
+       * دفتر آزمون ۴-۷۶ — فاکتوری که با بارکدِ مخصوص کالا/دسته پرداخت شده: اقلام تازه باید همان سهم مصرف را با همان قاعدهٔ ثبت
+       * (`evaluateEligibility` روی دستهٔ هر کالا از پایگاه داده، ظرفیت تجمعی ردیف‌ها) بپوشانند؛ وگرنه رد، پیش از هر نوشتن.
+       */
+      const restrictedUses = await tx.storeCreditRedemption.findMany({ where: { invoiceId: current.id, reversedAt: null }, orderBy: { id: 'asc' }, select: { creditId: true, amount: true } })
+      if (restrictedUses.length) {
+        const usedCredits = new Map((await tx.storeCredit.findMany({ where: { id: { in: restrictedUses.map((u) => u.creditId) } } })).map((c: any) => [Number(c.id), c]))
+        const newLines = await cartLinesFromDb(tx as any, (await saleItemRows(tx, input.lines)).map((r) => ({ variantId: r.variantId, qty: r.qty, lineTotal: Math.max(0, Number(r.lineTotal)) })))
+        const residual = newLines.map((l) => l.lineTotal)
+        for (const use of restrictedUses) {
+          const credit = usedCredits.get(Number(use.creditId))
+          if (!credit || String(credit.restrictScope ?? 'ALL').toUpperCase() === 'ALL') continue
+          const eligible = new Set(evaluateEligibility(credit, newLines).eligibleVariantIds)
+          let left = toNumberRial(use.amount)
+          newLines.forEach((l, i) => { if (eligible.has(l.variantId)) { const take = Math.min(residual[i], left); residual[i] -= take; left -= take } })
+          if (left <= 0) continue
+          const was = new Set(evaluateEligibility(credit, await linesForInvoice(tx as any, current.id)).eligibleVariantIds)
+          const names = [...new Set(current.items.filter((i) => was.has(i.variantId)).map((i) => `«${i.variantName || 'کالا'}»`))]
+          throw new BusinessError(
+            `این فاکتور با بارکدِ مخصوص ${names.length > 1 ? 'کالاهای' : 'کالای'} ${names.join('، ')} پرداخت شده؛ ${names.length > 1 ? 'این کالاها' : 'این کالا'} را ` +
+              'نمی‌توان از فاکتور برداشت یا عوض کرد. برای تغییر، برگشت یا تعویض بزنید.'
+          )
+        }
+      }
 
       const deductInventory = input.deductInventory ?? current.deductInventory
       const orderType = input.orderType ?? current.orderType
@@ -6796,7 +6844,7 @@ export const salesService = {
        */
       if (editPlan && !hadAllocations)
         throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} قبلاً **بدون** دفتر «مبدأ کسر» ثبت شده است ` +
+          `فاکتور شماره ${faDigits(current.receiptNo)} قبلاً بدون دفتر «مبدأ کسر» ثبت شده است ` +
             '(فاکتورهای قبل از این نسخه)، پس معلوم نیست کسر قبلی از کدام انبار بوده و برگشتش ممکن نیست. ' +
             'انتخاب انبار مبدأ برای این فاکتور پذیرفته نمی‌شود؛ ویرایشش را بدون انتخاب انبار ذخیره کنید ' +
             '(موجودی مثل قبل، از انبار فروشگاه، اصلاح می‌شود).'
@@ -7785,7 +7833,7 @@ export const salesService = {
       )
       if (invalidCode) {
         const deadline = invalidCode.policy.returnCodeExpiresAt
-        if (!invalidCode.policy.hasReturnCode)
+        if (!invalidCode.policy.hasReturnCode || deadline == null)
           throw new BusinessError(
             `برای کد «${code}» مهلت معتبر در سابقه ثبت نشده است؛ ثبت برگشت مسدود شد. ` +
               'اگر رسید را دارید، شمارهٔ رسید را جداگانه وارد کنید تا وضعیت فاکتور بررسی شود.'
@@ -8022,7 +8070,7 @@ export const salesService = {
         throw new BusinessError('برای بازپرداخت مبلغ کاملِ بدون کسر تخفیف، دلیل مدیر (حداقل ۳ نویسه) اجباری است.')
       // نشست ۱۸۳ — رمز دوم/سوم پنل «برگشت از فروش» هم پذیرفته می‌شود
     // نشست ۱۸۴ — پول واقعی از کشو خارج می‌شود؛ «همیشه رمز» حتی با قفل خاموش.
-    await assertPanelPasswordStrict(PANEL_KEYS.salesReturn, input.managerPassword, 'بازپرداخت مبلغ کاملِ بدون کسر تخفیف')
+    await gateAction('return.full-refund-no-discount-deduction', () => assertPanelPasswordStrict(PANEL_KEYS.salesReturn, input.managerPassword, 'بازپرداخت مبلغ کاملِ بدون کسر تخفیف'))
     }
     // نشست ۳۱۹ — گیت قفل کارت‌خوان: بازپرداخت با کارت‌خوان نیاز به تأیید مدیر دارد
     if (input.refundMethod === RefundMethod.CARD) {
@@ -8033,7 +8081,7 @@ export const salesService = {
             'از «کارت‌به‌کارت (تعهد مدیر)» استفاده کنید یا مدیر با ثبت رمز و دلیل آن را تأیید کند.'
         )
       }
-      await assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) برگشت')
+      await gateAction('return.refund-card', () => assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) برگشت'))
     }
     // نشست ۶۳ (S63-2) — رمز مدیر دوره‌ی بسته قبل از تراکنش
     const periodApproved = await periodLockService.preverify({
@@ -8552,7 +8600,7 @@ export const salesService = {
             'از «کارت‌به‌کارت (تعهد مدیر)» استفاده کنید یا مدیر با ثبت رمز و دلیل آن را تأیید کند.'
         )
       }
-      await assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) تعویض')
+      await gateAction('exchange.refund-card', () => assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) تعویض'))
     }
 
     /**
@@ -9317,8 +9365,7 @@ export const salesService = {
              * لحظهٔ «پاس شد» پول کشو/کارت‌خوان نیست) و هیچ حرکتی در کشو نمی‌آید.
              * =================================================================
              */
-            const isChequeTender =
-              methodRow?.key === CHEQUE_METHOD_KEY || methodRow?.kind === PaymentKind.CHEQUE
+            const isChequeTender = methodRow.key === CHEQUE_METHOD_KEY
             if (isChequeTender) {
               const chequeNo = String(input.chequeNo ?? '').trim()
               if (chequeNo.length < 3)
@@ -10294,6 +10341,10 @@ export const salesService = {
         settled,
         settledAtJalali: inv.settledAtJalali ?? null,
         pendingChequeTotal: pendingChequeTotalOf(inv.payments as any[]),
+        // دفتر آزمون ۴-۶۳ — فقط نمایش: جمع چک برگشتی همین فاکتور؛ بدهی و remaining دست نمی‌خورند
+        bouncedChequeTotal: (inv.payments as any[])
+          .filter((p) => (p.kind ?? '') === PaymentEntryKind.CHEQUE && p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((s, p) => s + toNumberRial(p.amount), 0),
         paymentCount: inv.payments.length,
         lastPaymentJalali: last?.paidAtJalali ?? null,
         lastPaymentTime: last?.paidAtTime ?? null,
@@ -10425,6 +10476,7 @@ export const salesService = {
         partialCount: rows.filter((r) => r.settlementState === 'PARTIAL').length,
         settledCount: rows.filter((r) => r.settled).length,
         pendingChequeTotal: rows.reduce((s, r) => s + r.pendingChequeTotal, 0),
+        bouncedChequeTotal: rows.reduce((s, r) => s + (r.bouncedChequeTotal ?? 0), 0),
         overpayTotal: rows.reduce((s, r) => s + r.overpayTotal, 0),
         priorSettlementTotal: priorSettlements.reduce((s, r) => s + r.amount, 0),
         priorSettlementCount: priorSettlements.length
@@ -12496,6 +12548,7 @@ export const salesService = {
       dateJalali: inv.issuedAtJalali || toJalaliDate(issuedAt),
       time: toClock(issuedAt),
       customerName: inv.customer?.name ?? 'مشتری عمومی',
+      debtorName: debtorSnapshotName(inv),
       orderTypeLabel: ORDER_TYPE_LABELS[inv.orderType] ?? inv.orderType,
       grandTotal,
       paidTotal,
@@ -13056,11 +13109,11 @@ export const salesService = {
         pre.chequeStatus === ChequeStatus.CLEARED &&
         (amountChanged || destinationChanged || paidAtChanged)
       )
-        await assertPanelPasswordStrict(
+        await gateAction('cheque.edit-cleared', () => assertPanelPasswordStrict(
           PANEL_KEYS.salesCredit,
           (input as any)?.managerPassword ?? null,
           'ویرایش چک پاس‌شده'
-        )
+        ))
       /**
        * نشست ۲۱۱ — پرداخت نقد/کارت: مبلغ، روش، مقصد یا تاریخ بدون رمز همان
        * دزدی صندوق است. بعد از گیت دوره‌ی بسته اجرا می‌شود تا پیام «دوره»
@@ -13279,11 +13332,11 @@ export const salesService = {
       (pre.kind ?? PaymentEntryKind.CASH) === PaymentEntryKind.CHEQUE &&
       pre.chequeStatus === ChequeStatus.CLEARED
     )
-      await assertPanelPasswordStrict(
+      await gateAction('cheque.void-cleared', () => assertPanelPasswordStrict(
         PANEL_KEYS.salesCredit,
         input.managerPassword ?? null,
         'ابطال چک پاس‌شده'
-      )
+      ))
     const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
     const delMoments = pre
       ? paymentPeriodMoments([
@@ -13455,11 +13508,11 @@ export const salesService = {
      * بدون رمز ممنوع است (خوشه E / «حذف بدهی = گیت strict»). رمز مدیر یا
      * رمز دوم/سوم پنل نسیه؛ بیرون از تراکنش تا AuthLockout قفل SQLite نسازد.
      */
-    await assertPanelPasswordStrict(
+    await gateAction('cheque.status-change', () => assertPanelPasswordStrict(
       PANEL_KEYS.salesCredit,
       input.managerPassword ?? null,
       'تغییر وضعیت چک'
-    )
+    ))
 
     /**
      * نشست ۱۳۶ (S136-2) — وجه چک در روز «پاس شدن» می‌نشیند. برگرداندن چکی که در
@@ -13650,7 +13703,7 @@ export const salesService = {
      * رمز پنل نسیه بیرون از تراکنش بررسی می‌شود (AuthLockout نباید نویسندهٔ SQLite
      * را در تراکنش باز قفل کند) — همان الگوی `setChequeStatus`.
      */
-    await assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'جایگزینی چک')
+    await gateAction('cheque.replace', () => assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'جایگزینی چک'))
 
     return prisma.$transaction(async (tx) => {
       const current = await tx.payment.findUnique({
@@ -13818,6 +13871,8 @@ export const salesService = {
             issuedAtJalali: true,
             grandTotal: true,
             paidTotal: true,
+            debtorFirstName: true,
+            debtorLastName: true,
             customer: { select: { name: true } }
           }
         }
@@ -13842,6 +13897,7 @@ export const salesService = {
         receiptNo: inv?.receiptNo ?? 0,
         invoiceDateJalali: inv?.issuedAtJalali ?? '—',
         customerName: inv?.customer?.name ?? 'مشتری عمومی',
+        debtorName: debtorSnapshotName(inv ?? {}),
         invoiceTotal: grandTotal,
         invoiceRemaining: debt.remaining,
         ...(reviewNotes.has(p.id) ? { chequeNeedsReview: true, chequeReviewNote: reviewNotes.get(p.id) } : {})

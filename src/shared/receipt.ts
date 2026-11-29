@@ -132,7 +132,11 @@ export const SETTING_KEYS = {
    */
   creditSettings: 'credit.settings',
   /** ماژول اختیاری حضانت صندوق/نشست کارکنان؛ پیش‌فرض خاموش تا رفتار قدیمی دست‌نخورده بماند. */
-  custodyConfig: 'custody.config'
+  custodyConfig: 'custody.config',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — چاپگر گواهی اعتبار در مسیر فروشنده (`{ printerName }`؛ خالی = پیش‌فرض ویندوز اگر مجازی نباشد) */
+  creditCertificatePrinter: 'credit.certificatePrinter',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — زمان آخرین «دیدم» مدیر در تب «چاپ دوباره» (`{ at }`) */
+  creditSellerReprintSeenAt: 'credit.sellerReprintSeenAt'
 } as const
 
 export type CustodyMode = 'SINGLE_SHIFT' | 'MULTI_SHIFT'
@@ -402,6 +406,24 @@ export interface ReceiptTemplate {
   showLogo: boolean
   logoHeightMm: number
   logoDataUrl: string
+
+  /**
+   * دفتر آزمون ۴-۹۴ — «قالب کارت هدیه» (فقط کارت‌های صادرشده توسط مدیریت، تکی و گروهی).
+   * قالب ذخیره‌شدهٔ قدیمی این کلیدها را ندارد و `merge` همین پیش‌فرض‌ها را می‌گذارد؛ فاکتور و
+   * برگهٔ اعتبار برگشت، تعویض و اضافه‌دریافت هیچ‌کدام را نمی‌خوانند.
+   */
+  /** مبلغ روی کارت هدیه؛ خاموش ⇐ نه مبلغ، نه سطر تومان، نه مانده */
+  giftShowAmount: boolean
+  /** سطر «(۵۰۰ هزار تومان)» زیر مبلغ */
+  giftShowToman: boolean
+  /** عنوان نوار سیاه وقتی دسته عنوانی ندارد */
+  giftTitle: string
+  /** پیام وقتی کارت و دسته توضیحی ندارند */
+  giftMessage: string
+  /** سطر نشانی و تلفن پایین کارت */
+  giftShowContact: boolean
+  /** نشانی فروشگاه برای کارت هدیه (قالب فاکتور تا امروز فیلد نشانی نداشت) */
+  giftAddress: string
 }
 
 /** پیش‌فرض‌ها مطابق رسید فعلی فروشگاه. */
@@ -482,7 +504,15 @@ export const DEFAULT_RECEIPT_TEMPLATE: ReceiptTemplate = {
   // بند ۷ (جلسه ۳۱) — پیش‌فرض خاموش؛ ارتفاع همان پیش‌فرض لیبل (۱۰mm سند بزرگ‌تر است)
   showLogo: false,
   logoHeightMm: 10,
-  logoDataUrl: ''
+  logoDataUrl: '',
+
+  // دفتر آزمون ۴-۹۴ — قالب کارت هدیه
+  giftShowAmount: true,
+  giftShowToman: true,
+  giftTitle: 'کارت هدیهٔ خرید',
+  giftMessage: 'به پاس همراهی شما؛ منتظر دیدارتان هستیم.',
+  giftShowContact: true,
+  giftAddress: ''
 }
 
 /** پیش‌فرض‌های فروش تکی + قواعد کد فاکتور. */
@@ -501,8 +531,8 @@ export interface SaleDefaults {
   /**
    * اعتبار کد فاکتور برای «مشتری راه دور» (مورد ۷).
    * مستقل از حالت عادی است و فقط وقتی استفاده می‌شود که کارمند در پنل فروش
-   * چک‌باکس «مشتری راه دور» را زده باشد. پیش‌فرض ۱۴ روز (دو برابر حالت عادی):
-   * ارسال و برگشت مرسوله معمولاً بیشتر از یک هفته طول می‌کشد.
+   * چک‌باکس «مشتری راه دور» را زده باشد. پیش‌فرض ۷ روز (حالت عادی ۱ روز):
+   * ارسال و برگشت مرسوله بیشتر از یک روز طول می‌کشد.
    */
   returnCodeDaysRemote: number
   /** طول کد رندوم فاکتور */
@@ -554,8 +584,9 @@ export interface SaleDefaults {
    */
   autoCentralWithdraw: boolean
   /**
-   * بعد از ثبت وصول نسیه، فیش پرداخت برای مشتری چاپ شود.
-   * پیش‌فرض خاموش = رفتار امروز (فقط ثبت پرداخت، بدون چاپ اضافه).
+   * بعد از ثبت وصول نسیه، رسید پرداخت برای مشتری خودکار چاپ شود.
+   * دفتر آزمون ۴-۸۲ — پیش‌فرض روشن (نصب تازه و دستگاهی که این کلید را هرگز ذخیره نکرد)؛ «خاموش» ذخیره‌شده همان می‌ماند.
+   * دکمهٔ «چاپ رسید» کنار هر پرداختی، چه این تیک روشن باشد چه خاموش.
    * روشن بودن این تیک مسیر پول را عوض نمی‌کند؛ چاپ بعد از commit است.
    */
   debtPaymentReceiptPrint: boolean
@@ -584,7 +615,7 @@ export const DEFAULT_SALE_DEFAULTS: SaleDefaults = {
   // مورد ۳: پیش‌فرض = همان رفتار فعلی (فاکتور چاپ می‌شود)
   printEnabled: true,
   autoCentralWithdraw: false,
-  debtPaymentReceiptPrint: false,
+  debtPaymentReceiptPrint: true,
   // پرداخت ترکیبی پیشاپیش وجود داشته است؛ پیش‌فرض روشن مانع تغییر رفتار فروشگاه‌های قبلی است.
   splitStoreCreditPayment: true
 }
@@ -1749,7 +1780,7 @@ const faNum = (n: number | string): string =>
  */
 export function sessionLabelOf(name: string, seq: number): string {
   const n = Math.max(1, Math.round(Number(seq) || 1))
-  return `${name || 'شیفت'} — نشست ${faNum(n)}`
+  return `${faNum(name || 'شیفت')} — نشست ${faNum(n)}`
 }
 
 /**

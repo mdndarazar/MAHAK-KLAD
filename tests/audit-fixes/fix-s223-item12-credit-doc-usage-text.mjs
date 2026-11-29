@@ -100,10 +100,10 @@ const manual = await storeCreditService.issueManual({
   managerPassword: DEFAULT_MANAGER_PASSWORD
 })
 const manualHtml = await printService.creditHtml(n(manual.id))
-check('اعتبار دستی «دفعات مجاز» را نشان می‌دهد', () =>
-  assert.ok(manualHtml.includes('دفعات مجاز')))
-check('اعتبار دستی «یک‌بارمصرف» را نشان می‌دهد', () =>
-  assert.ok(manualHtml.includes('یک‌بارمصرف')))
+check('اعتبار دستی (کارت هدیه) قاعدهٔ مصرف را به زبان مشتری نشان می‌دهد', () =>
+  assert.ok(manualHtml.includes('باقی‌ماندهٔ خرید روی همین کارت می‌ماند')))
+check('کارت هدیه «یک‌بارمصرف» گمراه‌کننده را ندارد (مانده روی کارت می‌ماند)', () =>
+  assert.ok(!manualHtml.includes('یک‌بارمصرف')))
 
 console.log('\n۳) چاپ، هیچ metadata یا رفتاری را عوض نمی‌کند')
 const after = seed.one('SELECT amount, maxUses, multiUse, carryRemainder, status, expiresAt FROM "StoreCredit" WHERE id = ?', creditId)

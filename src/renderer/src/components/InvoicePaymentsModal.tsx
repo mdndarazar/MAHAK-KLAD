@@ -72,6 +72,18 @@ function newPaymentRequestKey(): string {
     : `payment-add-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`
 }
 
+/**
+ * دفتر آزمون ۴-۵۹ — چکِ بیشتر از «ماندهٔ فاکتور منهای چک‌های در جریان»: فقط هشدار (ثبت با «بله، ثبت کن» همان ثبت امروز است).
+ * `null` ⇐ بی هشدار. نقد و کارت این‌جا نمی‌آیند؛ سرور بیشتر از مانده را برایشان مثل امروز رد می‌کند.
+ */
+export function chequeOverText(value: number, remaining: number, pending: number): string | null {
+  const free = Math.max(0, Math.round(remaining) - Math.max(0, Math.round(pending)))
+  if (!(value > free)) return null
+  return pending > 0
+    ? `مبلغ چک ${money(value)} ریال، ${money(value - free)} ریال بیشتر از ماندهٔ آزاد ${money(free)} ریال است؛ از ماندهٔ ${money(remaining)} ریال، ${money(pending)} ریال در چک‌های در جریان است.`
+    : `مبلغ چک ${money(value)} ریال، ${money(value - free)} ریال از ماندهٔ ${money(free)} بیشتر است.`
+}
+
 export default function InvoicePaymentsModal({
   open,
   invoiceId,
@@ -157,6 +169,9 @@ export default function InvoicePaymentsModal({
    */
   const [destination, setDestination] = useState<PaymentDestination | null>(null)
   const [destWarn, setDestWarn] = useState<string | null>(null)
+  /** ۴-۵۹ — هشدار چکِ بیشتر از مانده (پیش از هر ثبتی) */
+  const [chequeOver, setChequeOver] = useState<string | null>(null)
+  useEffect(() => setChequeOver(null), [amount, kind])
   const [clearing, setClearing] = useState<{ id: number; amount: number; methodKind?: string | null } | null>(null)
   const [clearDest, setClearDest] = useState<PaymentDestination | null>(null)
   const [clearWarn, setClearWarn] = useState<string | null>(null)
@@ -240,7 +255,8 @@ export default function InvoicePaymentsModal({
   }
 
   const printDebtReceipt = async (paymentId: number, reprint = false) => {
-    if (!debtReceiptPrint || !paymentId || receiptPrintingRef.current) return
+    // دفتر آزمون ۴-۸۲ — «چاپ رسید» همیشه؛ فقط چاپ خودکار پس از «ثبت پرداختی» پشت تیک تنظیمات است
+    if (!paymentId || receiptPrintingRef.current) return
     receiptPrintingRef.current = true
     setReceipt({ paymentId, state: 'printing' })
     try {
@@ -329,10 +345,14 @@ export default function InvoicePaymentsModal({
     }
   }
 
-  const addPayment = async (req: OverpayRequest = {}) => {
+  const addPayment = async (req: OverpayRequest = {}, chequeOverOk = false) => {
     if (busy) return
     const value = Math.round(amount || 0)
     if (value <= 0) return setErr('مبلغ پرداختی باید بزرگ‌تر از صفر باشد.')
+    // دفتر آزمون ۴-۵۹ — فقط هشدار، بی رمز و بی جلوگیری: «بله، ثبت کن» همان ثبت امروز و «اصلاح مبلغ» هیچ ثبتی
+    const over = kind === 'CHEQUE' && !chequeOverOk ? chequeOverText(value, view?.remaining ?? 0, view?.pendingChequeTotal ?? 0) : null
+    setChequeOver(over)
+    if (over) return
     /**
      * کار الف — مقصد پول برای پرداختیِ *دریافت‌شده* اجباری است. ثبت خودِ چک
      * مقصد نمی‌خواهد (چکِ در جریان هنوز پولی نیست و مقصدش لحظه‌ی «پاس شد»
@@ -538,7 +558,7 @@ export default function InvoicePaymentsModal({
             >
               <div>
                 <div className="kbd">خریدار</div>
-                <div className="font-bold">{view.customerName}</div>
+                <div className="font-bold">{view.debtorName || view.customerName}</div>
               </div>
               <div>
                 <div className="kbd">تاریخ فاکتور</div>
@@ -556,7 +576,7 @@ export default function InvoicePaymentsModal({
               </div>
               {view.overpayTotal > 0 && (
                 <div>
-                  <div className="kbd">مبلغ اضافه‌ی دریافتی (بخش ۸)</div>
+                  <div className="kbd">مبلغ اضافه‌ی دریافتی</div>
                   <div className="font-bold text-amber-800">{money(view.overpayTotal)}</div>
                   {(view.overpayCreditIssued ?? 0) > 0 && (
                     <div className="kbd">اعتبار صادرشده از آن: {money(view.overpayCreditIssued)}</div>
@@ -708,18 +728,15 @@ export default function InvoicePaymentsModal({
                             </button>
                           </>
                         )}
-                        {debtReceiptPrint && (
-                          <>
-                            <span className="opacity-40 px-1">|</span>
-                            <button
-                              className="text-brand"
-                              onClick={() => void printDebtReceipt(r.id, true)}
-                              disabled={receipt?.state === 'printing'}
-                            >
-                              چاپ فیش
-                            </button>
-                          </>
-                        )}
+                        {/* دفتر آزمون ۴-۸۲ — «چاپ رسید» کنار هر پرداختی، چه تیک چاپ خودکار روشن باشد چه خاموش */}
+                        <span className="opacity-40 px-1">|</span>
+                        <button
+                          className="text-brand"
+                          onClick={() => void printDebtReceipt(r.id, true)}
+                          disabled={receipt?.state === 'printing'}
+                        >
+                          چاپ رسید
+                        </button>
                         <span className="opacity-40 px-1">|</span>
                         {confirmDelete === r.id ? (
                           <button className="text-red-600 font-bold" onClick={() => void removePayment(r.id)} disabled={busy}>
@@ -890,6 +907,15 @@ export default function InvoicePaymentsModal({
                 بزنید، کادر مقصد پول باز می‌شود.
               </div>
             )}
+            {chequeOver && (
+              <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">
+                {chequeOver}
+                <div className="mt-2 flex gap-2">
+                  <button className="btn btn-primary py-1" onClick={() => void addPayment({}, true)} disabled={busy}>بله، ثبت کن</button>
+                  <button className="btn py-1" onClick={() => setChequeOver(null)} disabled={busy}>اصلاح مبلغ</button>
+                </div>
+              </div>
+            )}
             <button className="btn btn-primary" onClick={() => void addPayment({})} disabled={busy || !invoiceId}>
               {busy ? 'در حال ثبت…' : kind === 'CHEQUE' ? 'ثبت چک' : 'ثبت پرداختی'}
             </button>
@@ -904,7 +930,7 @@ export default function InvoicePaymentsModal({
               {err ?? msg}
             </div>
           )}
-          {debtReceiptPrint && receipt && (
+          {receipt && (
             <div
               className={`rounded px-3 py-2 border whitespace-pre-line ${
                 receipt.state === 'failed' || receipt.state === 'unknown'
@@ -912,8 +938,8 @@ export default function InvoicePaymentsModal({
                   : 'bg-emerald-50 border-emerald-300'
               }`}
             >
-              {receipt.state === 'printing' && 'در حال چاپ فیش پرداخت…'}
-              {receipt.state === 'done' && 'پرداخت ثبت شد · فیش چاپ شد'}
+              {receipt.state === 'printing' && 'در حال چاپ رسید پرداخت…'}
+              {receipt.state === 'done' && 'رسید پرداخت چاپ شد'}
               {(receipt.state === 'failed' || receipt.state === 'unknown') && receipt.msg}
               <div className="mt-1 flex gap-2">
                 {receipt.state === 'failed' && (
@@ -964,7 +990,7 @@ export default function InvoicePaymentsModal({
               <div className="flex flex-wrap gap-2 items-end">
                 <label>
                   <div className="kbd">رمز مدیر</div>
-                  <input type="password" className="inp w-40" dir="ltr" value={lockPw} onChange={(e) => setLockPw(e.target.value)} />
+                  <PasswordField className="inp w-40" dir="ltr" value={lockPw} onChange={(e) => setLockPw(e.target.value)} />
                 </label>
                 <label className="flex-1 min-w-[240px]">
                   <div className="kbd">دلیل اصلاح در دوره‌ی بسته (اجباری)</div>
