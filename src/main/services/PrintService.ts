@@ -355,6 +355,14 @@ function logCreditMarkFailure(scope: string, err: unknown): void {
   console.error(`[print-credit] ${scope} markPrinted failed`, err)
 }
 
+/** دفتر آزمون ۴-۵۸ — ردیف چک روی رسید با وضعیت همان چک؛ مبلغ ردیف، «مبلغ پرداختی» و «مانده حساب» دست نمی‌خورند. */
+const chequeReceiptLabel = (p: { chequeStatus?: string | null; dueDateJalali?: string | null }): string =>
+  p.chequeStatus === ChequeStatus.CLEARED
+    ? 'چک پاس‌شده'
+    : p.chequeStatus === ChequeStatus.BOUNCED
+      ? 'چک برگشتی، جزو پرداختی نیست'
+      : `چک در جریان${p.dueDateJalali ? `، سررسید ${faDigits(p.dueDateJalali)}` : ''}`
+
 export const printService = {
   /** داده‌ی رسید یک فاکتور ثبت‌شده، مستقیم از دیتابیس. */
   async receiptDataFor(invoiceId: number): Promise<ReceiptData> {
@@ -450,7 +458,7 @@ export const printService = {
        */
       payments: inv.payments.filter((p) => p.voidedAt == null).map((p) => ({
         label:
-          (isCreditPay(p) ? 'بارکد اعتبار' : (p.method?.label ?? 'پرداخت')) +
+          (p.kind === PaymentEntryKind.CHEQUE ? chequeReceiptLabel(p) : isCreditPay(p) ? 'بارکد اعتبار' : (p.method?.label ?? 'پرداخت')) +
           (normalizePaymentDestination(p.destination) === PaymentDestination.MANAGER ? ' — به حساب مدیر' : ''),
         amount: toNumberRial(p.amount)
       })),
