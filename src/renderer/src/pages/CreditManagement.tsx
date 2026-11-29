@@ -153,6 +153,8 @@ export default function CreditManagement() {
   /** طرح ۱۴۰۵ · مورد ۱۲ — تب «چاپ دوباره» (چاپ‌های دوباره‌ی فروشنده) و شمارنده‌ی «تازه» */
   const [reprints, setReprints] = useState<{ rows: any[]; newCount: number; seenAt: string | null }>({ rows: [], newCount: 0, seenAt: null })
   const [search, setSearch] = useState('')
+  /** دفتر آزمون ۴-۱۰۰ — کلیک روی دستهٔ تولید گروهی ⇐ فهرست کارت‌های همان دسته */
+  const [batchFilter, setBatchFilter] = useState<{ id: number; title: string } | null>(null)
   const [invoiceLookupCode, setInvoiceLookupCode] = useState('')
   const [invoiceLookup, setInvoiceLookup] = useState<any | null>(null)
   const [invoiceLookupBusy, setInvoiceLookupBusy] = useState(false)
@@ -208,7 +210,7 @@ export default function CreditManagement() {
    * پیش‌فرض «امروز»ِ `creditList` خراب می‌شود)، `take` یک عدد مشترک است (این
    * صفحه ۵۰۰ می‌فرستاد و تب گزارشات ۱۰۰۰)، و §۱۴ (`onlyDue`) یک کلید صریح است.
    */
-  const listSignature = creditSelectionResetSignature({ fromJalali: from, toJalali: to, search, source, status })
+  const listSignature = creditSelectionResetSignature({ fromJalali: from, toJalali: to, search, source, status, batchId: batchFilter?.id })
   const listSkip = creditEffectiveSkip(listSkipState, listSignature)
   const batchSignature = creditSelectionResetSignature({ fromJalali: from, toJalali: to })
   const batchSkip = creditEffectiveSkip(batchSkipState, batchSignature)
@@ -221,6 +223,7 @@ export default function CreditManagement() {
       source,
       status,
       onlyDue: onlyEligible,
+      batchId: batchFilter?.id ?? null,
       skip: view === 'batches' ? batchSkip : view === 'list' ? listSkip : undefined
     })
     if (!req) return
@@ -252,7 +255,7 @@ export default function CreditManagement() {
     } finally {
       if (seq === loadReq.current) setBusy(false)
     }
-  }, [view, from, to, search, source, status, onlyEligible, batchSkip, listSkip])
+  }, [view, from, to, search, source, status, onlyEligible, batchSkip, listSkip, batchFilter])
 
   useEffect(() => {
     void load()
@@ -284,7 +287,8 @@ export default function CreditManagement() {
     toJalali: to,
     search,
     source,
-    status
+    status,
+    batchId: batchFilter?.id
   })
   useEffect(() => {
     setSelected([])
@@ -777,6 +781,14 @@ export default function CreditManagement() {
                   پاک‌کردن انتخاب
                 </button>
               )}
+              {batchFilter && (
+                <span className="kbd text-amber-900 font-bold">
+                  فقط کارت‌های دستهٔ #{faDigits(batchFilter.id)} «{batchFilter.title}» (بازهٔ تاریخ اعمال نمی‌شود)
+                  <button className="text-brand ms-2" onClick={() => setBatchFilter(null)}>
+                    همهٔ کارت‌ها
+                  </button>
+                </span>
+              )}
               <span className="kbd">
                 {faDigits(rows.length)} ردیف{selected.length ? ` · ${faDigits(selected.length)} انتخاب‌شده` : ''}
               </span>
@@ -1040,7 +1052,11 @@ export default function CreditManagement() {
                 {batches.map((b) => (
                   <tr key={b.id}>
                     <Cell>{faDigits(b.id)}</Cell>
-                    <Cell>{b.title}</Cell>
+                    <Cell>
+                      <button className="text-brand underline" title="فهرست کارت‌های همین دسته" onClick={() => { setBatchFilter({ id: b.id, title: b.title }); setView('list') }}>
+                        {b.title}
+                      </button>
+                    </Cell>
                     <Cell>{faDigits(b.count)}</Cell>
                     <Cell>{money(b.amountEach)}</Cell>
                     <Cell>{money(b.totalAmount)}</Cell>
@@ -1049,6 +1065,11 @@ export default function CreditManagement() {
                     <Cell>{CREDIT_SOURCE_LABELS[b.source] || b.source}</Cell>
                     <Cell>{b.lengthGrown ? 'بله' : 'خیر'}</Cell>
                     <Cell>{b.note}</Cell>
+                    <Cell>{faDigits(b.usedCards ?? 0)}</Cell>
+                    <Cell>{money(b.usedAmount ?? 0)}</Cell>
+                    <Cell>{money(b.remainingAmount ?? 0)}</Cell>
+                    <Cell>{faDigits(b.expiredCards ?? 0)}</Cell>
+                    <Cell>{faDigits(b.expiringSoonCards ?? 0)}</Cell>
                     <Cell>
                       <div className="flex gap-2">
                         <button

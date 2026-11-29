@@ -474,6 +474,54 @@ export function effectiveStatus(c: CreditCore, now: Date | number = Date.now()):
 }
 
 /**
+ * دفتر آزمون ۴-۱۰۰ — مصرف کارت‌های هر دستهٔ تولید گروهی (ستون‌های جدول «دسته‌ها»).
+ * «مصرف‌شده»: کارتی که دست‌کم یک بار خرج شده و جمع مبلغ خرج‌شده. «مانده» و «۷ روز تا
+ * انقضا»: فقط کارتی که همین حالا قابل مصرف است (همان `effectiveStatus` و
+ * `REDEEMABLE_STATUSES`)؛ «۷ روز تا انقضا» همان «روز مانده»ِ فهرست کارت‌ها تا ۷ است
+ * (`daysLeft`). «منقضی»: کارتی که وضعیت مؤثرش «منقضی» است. کارت بایگانی‌شده در مانده،
+ * منقضی و انقضای نزدیک شمرده نمی‌شود.
+ */
+export interface CreditBatchUsage {
+  usedCards: number
+  usedAmount: number
+  remainingAmount: number
+  expiredCards: number
+  expiringSoonCards: number
+}
+export function creditBatchUsage(
+  cards: readonly { batchId?: unknown; amount?: unknown; usedAmount?: unknown; usedCount?: unknown; status?: unknown; expiresAt?: Date | string | null; deletedAt?: unknown }[],
+  now: Date | number = Date.now()
+): (batchId: number) => CreditBatchUsage {
+  const zero = (): CreditBatchUsage => ({ usedCards: 0, usedAmount: 0, remainingAmount: 0, expiredCards: 0, expiringSoonCards: 0 })
+  const byBatch = new Map<number, CreditBatchUsage>()
+  const soon = (now instanceof Date ? now.getTime() : now) + 7 * 86_400_000
+  for (const row of cards) {
+    const id = Number(row.batchId)
+    if (!Number.isSafeInteger(id) || id <= 0) continue
+    const u = byBatch.get(id) ?? zero()
+    const c: CreditCore = {
+      amount: toNumberRial((row.amount ?? 0) as Parameters<typeof toNumberRial>[0]),
+      usedAmount: toNumberRial((row.usedAmount ?? 0) as Parameters<typeof toNumberRial>[0]),
+      usedCount: Number(row.usedCount ?? 0) || 0,
+      status: String(row.status ?? ''),
+      expiresAt: row.expiresAt ?? null
+    }
+    const used = Math.max(0, c.usedAmount ?? 0)
+    if (used > 0 || (c.usedCount ?? 0) > 0) u.usedCards++
+    u.usedAmount += used
+    if (row.deletedAt == null) {
+      const status = effectiveStatus(c, now)
+      if (REDEEMABLE_STATUSES.includes(status)) {
+        u.remainingAmount += remainingOf(c)
+        if ((c.expiresAt == null ? NaN : new Date(c.expiresAt).getTime()) <= soon) u.expiringSoonCards++
+      } else if (status === CreditStatus.EXPIRED) u.expiredCards++
+    }
+    byBatch.set(id, u)
+  }
+  return (batchId) => ({ ...(byBatch.get(Number(batchId)) ?? zero()) })
+}
+
+/**
  * وضعیت بعدی، بعد از یک مصرف موفق — قلبِ سیاستِ مصرف اعتبار (§۴).
  *
  *   • کوپن تک‌مصرف واقعی (`multiUse = false` و `carryRemainder = false`): با

@@ -486,7 +486,8 @@ export function reminderLogRow(r: any): (string | number | null)[] {
   ]
 }
 
-export const CREDIT_BATCH_HEADERS = ['شناسه دسته', 'عنوان', 'تعداد واقعی', 'مبلغ هر اعتبار', 'جمع مبلغ', 'تاریخ', 'ساعت', 'نوع', 'طول کد رشد کرد؟', 'توضیح']
+// دفتر آزمون ۴-۱۰۰ — پنج ستون مصرف دسته در آخر (جای ستون‌های قبلی خروجی عوض نمی‌شود)
+export const CREDIT_BATCH_HEADERS = ['شناسه دسته', 'عنوان', 'تعداد واقعی', 'مبلغ هر اعتبار', 'جمع مبلغ', 'تاریخ', 'ساعت', 'نوع', 'طول کد رشد کرد؟', 'توضیح', 'کارت مصرف‌شده', 'مبلغ مصرف‌شده', 'مانده', 'منقضی', '۷ روز تا انقضا']
 
 export function batchRow(b: any): (string | number | null)[] {
   return [
@@ -499,7 +500,12 @@ export function batchRow(b: any): (string | number | null)[] {
     String(b.createdAtTime ?? ''),
     String(CREDIT_SOURCE_LABELS[String(b.source ?? '')] ?? b.source ?? ''),
     b.lengthGrown ? 'بله' : '',
-    String(b.note ?? '')
+    String(b.note ?? ''),
+    intOf(b.usedCards),
+    intOf(b.usedAmount),
+    intOf(b.remainingAmount),
+    intOf(b.expiredCards),
+    intOf(b.expiringSoonCards)
   ]
 }
 
@@ -2171,6 +2177,8 @@ export interface CreditViewFilterLike {
   take?: number
   /** صفحه‌ی فعلی فهرست مدیریت اعتبار؛ صفر یعنی صفحه‌ی اول. */
   skip?: number
+  /** دفتر آزمون ۴-۱۰۰ — فقط کارت‌های یک دستهٔ تولید گروهی؛ جای بازهٔ تاریخ را می‌گیرد. */
+  batchId?: number | null
 }
 
 export interface CreditViewRequest {
@@ -2208,6 +2216,7 @@ export function creditViewRequest(view: CreditView, filter: CreditViewFilterLike
   const source = trimmed(filter.source)
   const status = trimmed(filter.status)
   const search = trimmed(filter.search)
+  const batchId = Math.max(0, Math.round(Number(filter.batchId) || 0))
   switch (view) {
     case 'settings':
       return { channel, payload: null, envelope: 'object' }
@@ -2222,7 +2231,8 @@ export function creditViewRequest(view: CreditView, filter: CreditViewFilterLike
       return {
         channel,
         payload: {
-          ...rangeKeys(filter),
+          // دفتر آزمون ۴-۱۰۰ — کلیک روی دسته: کارت‌های همان دسته بی بازهٔ تاریخ (سرویس با batchId «امروز» نمی‌گذارد)
+          ...(batchId ? { batchId } : rangeKeys(filter)),
           ...(search ? { search } : {}),
           ...(source ? { source } : {}),
           ...(status ? { status } : {}),
@@ -2322,7 +2332,7 @@ export function creditCellText(cell: string | number | null | undefined, fmt: Cr
  * می‌شود (سوییت جلسه ۳۴ همین هم‌پوشانی را می‌سنجد)، به‌جز `take` که ردیف‌ها را
  * عوض نمی‌کند بلکه فقط تعدادشان را زیاد می‌کند.
  */
-export const CREDIT_SELECTION_RESET_KEYS: readonly string[] = ['fromJalali', 'toJalali', 'search', 'source', 'status', 'onlyWithRemaining']
+export const CREDIT_SELECTION_RESET_KEYS: readonly string[] = ['fromJalali', 'toJalali', 'search', 'source', 'status', 'onlyWithRemaining', 'batchId']
 
 /**
  * امضای همان فیلترها. صفحه به *این یک رشته* وابسته می‌شود، نه به یک آرایه‌ی

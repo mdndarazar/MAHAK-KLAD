@@ -65,6 +65,7 @@ import {
   CREDIT_MARK_PRINTED_NONE,
   CREDIT_ORDER_BY,
   CREDIT_PRINT_SELECT,
+  creditBatchUsage,
   creditSearchPlan,
   creditSearchWhere,
   creditStatusWhere,
@@ -3446,6 +3447,8 @@ export const storeCreditService = {
       take: page.take,
       skip: page.skip
     })
+    // دفتر آزمون ۴-۱۰۰ (TL-D24) — مصرف کارت‌های همین دسته‌ها، فقط خواندنی
+    const usageOf = creditBatchUsage(rows.length ? await prisma.storeCredit.findMany({ where: { batchId: { in: rows.map((b) => b.id) } }, select: { batchId: true, amount: true, usedAmount: true, usedCount: true, status: true, expiresAt: true, deletedAt: true } }) : [])
     const shaped = rows.map((b) => ({
       id: b.id,
       title: b.title,
@@ -3456,7 +3459,8 @@ export const storeCreditService = {
       createdAtTime: b.createdAtTime,
       lengthGrown: b.lengthGrown === true,
       source: b.source,
-      note: b.note ?? null
+      note: b.note ?? null,
+      ...usageOf(b.id)
     }))
     return attachPagedRows(shaped, page, 'دسته')
   },

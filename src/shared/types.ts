@@ -2298,6 +2298,12 @@ export interface CreditBatchRow {
   lengthGrown: boolean
   source: string
   note: string | null
+  /** دفتر آزمون ۴-۱۰۰ — مصرف کارت‌های همین دسته (فقط‌خواندنی، از `creditBatchUsage`) */
+  usedCards?: number
+  usedAmount?: number
+  remainingAmount?: number
+  expiredCards?: number
+  expiringSoonCards?: number
 }
 
 /** خروجی تولید گروهی — «تعداد واقعیِ ساخته‌شده»، نه عدد خوش‌بینانه (§۵ و §۲۴). */
