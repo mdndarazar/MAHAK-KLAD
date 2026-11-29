@@ -1,5 +1,7 @@
 import { prisma } from './client'
 import { PaymentKind, CHEQUE_METHOD_KEY } from '@shared/enums'
+import { SETTING_KEYS } from '@shared/receipt'
+import { CreditPaper } from '@shared/credit'
 
 /** داده‌های حداقلی لازم برای اولین اجرا. idempotent است. */
 export async function seed(): Promise<void> {
@@ -38,5 +40,15 @@ export async function seed(): Promise<void> {
     where: { key: CHEQUE_METHOD_KEY },
     update: {},
     create: { key: CHEQUE_METHOD_KEY, label: 'چک', kind: PaymentKind.CUSTOM, isActive: false, sortOrder: 90 }
+  })
+
+  /**
+   * دفتر آزمون ۴-۹۳ — کاغذ سند اعتبار «مثل فاکتور» برای نصب تازه و دستگاهی که تنظیمات اعتبار را هرگز ذخیره نکرده؛
+   * تنظیم ذخیره‌شده (A4، A5، A6، …) دست نمی‌خورد (`update: {}`) و بقیهٔ فیلدها همان پیش‌فرض کد می‌مانند.
+   */
+  await prisma.setting.upsert({
+    where: { key: SETTING_KEYS.creditSettings },
+    update: {},
+    create: { key: SETTING_KEYS.creditSettings, value: JSON.stringify({ paper: CreditPaper.LIKE_INVOICE }) }
   })
 }

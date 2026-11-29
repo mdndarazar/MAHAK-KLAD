@@ -1399,6 +1399,7 @@ export const CREDIT_ALPHABET_OPTIONS: { value: string; label: string }[] = [
 
 /** گزینه‌های کشوییِ اندازه‌ی کاغذ سند اعتبار (§۱۳). */
 export const CREDIT_PAPER_OPTIONS: { value: string; label: string }[] = [
+  CreditPaper.LIKE_INVOICE,
   CreditPaper.A4,
   CreditPaper.A5,
   CreditPaper.A6,
@@ -1424,6 +1425,8 @@ export const CREDIT_FONT_SIZE_OPTIONS: { value: string; label: string }[] = [
  * (شبیه سربرگِ «چاپ: فونت X · حاشیه Y×Zmm · کاغذ D»)
  */
 export function creditPrintSummaryLabel(form: CreditSettings): string {
+  // دفتر آزمون ۴-۹۳ — «مثل فاکتور»: قلم و حاشیه از قالب فاکتور، نه از این کارت
+  if (form.paper === CreditPaper.LIKE_INVOICE) return `قلم و حاشیه از «قالب فاکتور چاپی» · ${CREDIT_PAPER_LABELS[form.paper]}`
   return `فونت ${form.printFontPx}px · حاشیه ${form.printMarginYMm}×${form.printMarginXMm}mm · ${CREDIT_PAPER_LABELS[form.paper] ?? form.paper}`
 }
 
@@ -1433,6 +1436,7 @@ export function creditPrintSummaryLabel(form: CreditSettings): string {
  */
 export function creditPrintWarnings(form: CreditSettings): string[] {
   const out: string[] = []
+  if (form.paper === CreditPaper.LIKE_INVOICE) return out // ۴-۹۳ — قلم و حاشیهٔ این کارت برای «مثل فاکتور» به کار نمی‌رود
   const width = creditPaperSize(form.paper, form.customWidthMm, form.customHeightMm).widthMm
   if (form.printFontPx >= 14 && width < 105)
     out.push('فونت درشت روی کاغذ باریک (کمتر از A6) ممکن است سطرها بپیچد یا از عرض بیرون بزند — پیش‌نمایش را ببینید.')

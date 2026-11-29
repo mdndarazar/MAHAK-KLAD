@@ -13,9 +13,9 @@ import { receiptPageSpec, type ReceiptProfile } from '@shared/printSpec'
 // نشست ۲۲۲ · فاز ۳ — resolver مشترک چاپگر (نام فقط در main اعتبارسنجی می‌شود)
 import { resolvePrintTargetName } from '../print/target'
 // نشست ۳۱۷ — مشخصات چاپ اعتبار (کاغذ + layout) از یک نقطه‌ی واحد (گارد ایستا در سوت s317)
-import { creditRenderSpec, creditPerPageWith } from '../print/creditSpec'
+import { creditRenderSpec, creditPerPageWith, creditLikeInvoiceSpec, type CreditRenderSpec } from '../print/creditSpec'
 // نشست ۲۲۲ · فاز ۵ — انتخاب موتور چاپ (Chromium یا خام/RAW) در یک نقطه
-import { printMaybeRaw } from '../print/raw/route'
+import { isRawMethod, printMaybeRaw } from '../print/raw/route'
 import {
   receiptHtml,
   labelHtml,
@@ -205,6 +205,40 @@ async function receiptTargetDevice(input: {
     savedName: wholesale ? input.tpl.wholesalePrinterName : input.tpl.printerName
   })
   return deviceName
+}
+
+/**
+ * دفتر آزمون ۴-۹۳ — مقصد سند اعتبار با کاغذ «مثل فاکتور»: چاپگر فاکتور (نام صریح renderer یا چاپگر گواهی فروشنده مقدم است).
+ * روش خام فقط روی خودِ چاپگر فاکتور و همیشه بی پنجره (مثل فاکتور)؛ چاپگر دیگر ⇒ چاپ معمولی با همان اندازه.
+ */
+export async function creditLikeInvoiceTarget(
+  tpl: ReceiptTemplate,
+  requestedDeviceName: unknown,
+  silent: boolean | undefined
+): Promise<{ deviceName: string; method: ReceiptTemplate['printMethod']; silent: boolean }> {
+  const deviceName = await receiptTargetDevice({ requestedDeviceName, tpl, profile: 'RETAIL' })
+  const raw = isRawMethod(tpl.printMethod) && (!requestedDeviceName || deviceName === tpl.printerName)
+  return { deviceName, method: raw ? 'RAW' : 'CHROMIUM', silent: raw || (silent ?? false) }
+}
+
+/** دفتر آزمون ۴-۹۳ — یک برگهٔ سند اعتبار از همان راه رسید پرداخت نسیه (`receiptPageSpec` فروش تکی، ارتفاع مثل فاکتور و برش). */
+export async function printCreditLikeInvoice(
+  html: string,
+  tpl: ReceiptTemplate,
+  target: { deviceName: string; method: ReceiptTemplate['printMethod']; silent: boolean }
+): Promise<void> {
+  const spec = receiptPageSpec(tpl, 'RETAIL')
+  await printMaybeRaw({
+    method: target.method,
+    html,
+    deviceName: target.deviceName,
+    silent: target.silent,
+    copies: 1,
+    pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
+    rawDpi: tpl.rawDpi,
+    rawInvert: tpl.rawInvert,
+    cutMode: tpl.cutMode
+  })
 }
 
 function printMarkWarning(scope: string): string {
@@ -986,7 +1020,7 @@ export const printService = {
     const tpl = { ...(await settingsService.receiptTemplate()), ...(override ?? {}) }
     const settings = await readCreditSettings()
     const data = await this.creditDocDataFor(id, tpl)
-    return creditDocHtml(data, tpl, creditRenderSpec(settings))
+    return creditDocHtml(data, tpl, creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings))
   },
 
   /**
@@ -1039,7 +1073,7 @@ export const printService = {
     }
     const tpl = await settingsService.receiptTemplate()
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
     const data = await this.creditDocDataFor(id, tpl)
     /**
      * بند ۷ (جلسه ۳۱) — §۱۳: هر کاغذ *دوباره* رندر می‌شود.
@@ -1061,10 +1095,12 @@ export const printService = {
      * رفتار امن/قدیمی یعنی چاپگر پیش‌فرض ویندوز انتخاب می‌شود (بدون fallback به
      * چاپگر اول).
      */
-    const { deviceName } = await resolvePrintTargetName({
+    // دفتر آزمون ۴-۹۳ — «مثل فاکتور»: چاپگر، روش چاپ و برش فاکتور (در پنجرهٔ چاپ هم چاپگر فاکتور از پیش انتخاب‌شده)
+    const likeTarget = paper.likeInvoice ? await creditLikeInvoiceTarget(tpl, input.deviceName, input.silent) : null
+    const { deviceName } = likeTarget ?? (await resolvePrintTargetName({
       requestedDeviceName: input.deviceName,
       savedName: ''
-    })
+    }))
     const warnings: string[] = []
     let markFailed = false
     /**
@@ -1078,7 +1114,8 @@ export const printService = {
     for (const copy of plan) {
       const html = creditDocHtml({ ...data, printCount: copy.printCount, reprint: copy.reprint }, tpl, paper)
       try {
-        await printHtml(html, {
+        if (likeTarget) await printCreditLikeInvoice(html, tpl, likeTarget)
+        else await printHtml(html, {
           silent: input.silent ?? false,
           deviceName
         })
@@ -1189,7 +1226,7 @@ export const printService = {
   }> {
     const tpl = await settingsService.receiptTemplate()
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
     const { docs, ids, total, capped } = await this.creditBatchDocs(input)
     // رسید حرارتی (ارتفاع آزاد) در هر صفحه فقط یک سند می‌گیرد — §۲۱: ورودی کلمپ می‌شود
     // نشست ۳۱۷ — با فونت درشت‌تر، creditEffectivePerPage تعداد صفحه‌جا را کم می‌کند
@@ -1219,6 +1256,9 @@ export const printService = {
     userId?: number | null
   }) {
     const tpl = await settingsService.receiptTemplate()
+    // دفتر آزمون ۴-۹۳ — «مثل فاکتور» روی رول فاکتور: هر کارت یک برگه با برش، روی چاپگر فاکتور
+    const likePaper = creditLikeInvoiceSpec(await readCreditSettings(), tpl)
+    if (likePaper) return this.printCreditBatchLikeInvoice(input, tpl, likePaper)
     const { html, ids, total, capped } = await this.creditBatchRender(input)
     /**
      * چاپ گروهی اعتبار هم مثل چاپ تکی اعتبار به چاپگر رسید وابسته نیست؛ نام صریح
@@ -1267,6 +1307,51 @@ export const printService = {
   },
 
   /**
+   * دفتر آزمون ۴-۹۳ — چاپ گروهی «مثل فاکتور»: هر کارت یک job و یک برگه (برش بین کارت‌ها اگر چاپگر برش دارد)، بی پنجره
+   * روی چاپگر فاکتور (پنجرهٔ ویندوز برای هر کارت معنا ندارد). شمارنده مثل چاپ تکی: کارت‌های چاپ‌شده شمرده می‌شوند و
+   * کارتِ با نتیجهٔ نامعلوم احتیاطاً؛ پس از خطا کارت‌های بعدی چاپ نمی‌شوند. سقف ۲۰۰۰ همان `creditBatchIds`.
+   */
+  async printCreditBatchLikeInvoice(
+    input: { batchId?: number; ids?: unknown; deviceName?: string; markPrinted?: boolean; userId?: number | null },
+    tpl: ReceiptTemplate,
+    paper: CreditRenderSpec
+  ) {
+    const { docs, ids, total, capped } = await this.creditBatchDocs(input)
+    const target = await creditLikeInvoiceTarget(tpl, input.deviceName, true)
+    const shouldMark = creditShouldMarkPrinted(input.markPrinted)
+    const mark = (list: number[], uncertain = false) =>
+      storeCreditService.markPrintedMany({ ids: list, userId: input.userId ?? null, batchId: input.batchId ?? null, channel: 'PRINT', ...(uncertain ? { uncertain: true } : {}) })
+    const done: number[] = []
+    for (let i = 0; i < docs.length; i++) {
+      try {
+        await printCreditLikeInvoice(creditDocHtml(docs[i], tpl, paper), tpl, target)
+      } catch (err) {
+        if (shouldMark) {
+          try {
+            if (done.length) await mark(done)
+            if (isPrintOutcomeUnknown(err)) await mark([ids[i]], true)
+          } catch (markErr) {
+            logCreditMarkFailure('batch like-invoice', markErr)
+          }
+        }
+        throw err
+      }
+      done.push(ids[i])
+    }
+    let marked = { ...CREDIT_MARK_PRINTED_NONE }
+    const warnings: string[] = []
+    if (shouldMark && done.length) {
+      try {
+        marked = await mark(done)
+      } catch (markErr) {
+        logCreditMarkFailure('batch like-invoice success', markErr)
+        warnings.push(printMarkWarning('اعتبارهای گروهی'))
+      }
+    }
+    return { ...creditPrintBatchResult({ ids, total, capped, marked }), markFailed: warnings.length > 0, warnings }
+  },
+
+  /**
    * خروجی PDF (تکی یا گروهی) — §۱۳ و §۵.
    * پنجره‌ی «ذخیره به‌عنوان» باز می‌شود (همان الگوی `exportTableFile`): Cancel
    * یعنی هیچ فایلی ساخته نمی‌شود و هیچ شمارنده‌ای هم بالا نمی‌رود.
@@ -1288,7 +1373,7 @@ export const printService = {
     userId?: number | null
   }): Promise<{ saved: boolean; file: string | null; count: number; total: number; capped: boolean }> {
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, await settingsService.receiptTemplate()) ?? creditRenderSpec(settings)
     const plan = creditPrintPlan(input, paper)
     const single = plan.mode === 'single'
     /**

@@ -337,8 +337,8 @@ console.log('\n— ۵) ساختاری: مسیرهای چاپ فاکتور اند
   const salesInvoice = readSrc('src/renderer/src/pages/SalesInvoice.tsx')
   const tpl = readSrc('src/main/print/templates.ts')
 
-  check('چهار تابع چاپ فاکتور در PrintService از receiptPageSpec می‌گیرند', countOf(svc, 'receiptPageSpec(tpl'), 4)
-  check('هر چهار فراخوانی pageSize را به printHtml می‌دهند', countOf(svc, 'heightSafetyMm: tpl.heightSafetyMm'), 4)
+  check('چهار تابع چاپ فاکتور و سند اعتبار «مثل فاکتور» (۴-۹۳) در PrintService از receiptPageSpec می‌گیرند', countOf(svc, 'receiptPageSpec(tpl'), 5)
+  check('هر پنج فراخوانی (با سند اعتبار «مثل فاکتور»، ۴-۹۳) pageSize را به printHtml می‌دهند', countOf(svc, 'heightSafetyMm: tpl.heightSafetyMm'), 5)
   /**
    * ⚠️ عدد در فاز ۶ عمداً از ۱ به ۲ رفت: طبق جدول بخش ۲.۲ طرح، «خلاصه‌ی حرارتی»
    * (بستن صندوق/سرجمع فروش) هم باید عرض کاغذ را اعلام کند. عدد ثابت می‌ماند تا

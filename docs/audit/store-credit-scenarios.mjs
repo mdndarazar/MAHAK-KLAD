@@ -1010,6 +1010,14 @@ await run('G-reports-print', 'گزارش‌ها، متن و اندازهٔ بر�
   obs(ctx, 'lookupScopeFields', { restrictScope: lk.restrictScope, restrictScopeLabel: lk.restrictScopeLabel ?? null, usesLabel: lk.usesLabel ?? null })
   resetCodeGate()
 })
+// دفتر آزمون ۴-۹۳ — کاغذ «مثل فاکتور»: عرض، حاشیه و قلم برگهٔ اعتبار از قالب فاکتور؛ سپس همان A6 ذخیره‌شده برمی‌گردد
+await run('G2-paper-like-invoice', 'کاغذ «مثل فاکتور»: عرض، حاشیه و قلم از قالب فاکتور', async (ctx) => {
+  seed.creditSettings({ ...DEFAULT_CREDIT_SETTINGS, paper: 'LIKE_INVOICE' })
+  const html = bulkSampleId ? await printService.creditHtml(bulkSampleId) : ''
+  const body = (html.match(/body \{([^}]*)\}/) ?? [])[1] ?? ''
+  obs(ctx, 'paperLikeInvoice', { css: cssFacts(html), widthMm: Number.parseFloat((body.match(/width:([0-9.]+)mm/) ?? [])[1]) || null, paddingMm: ((body.match(/padding:([^;]+);/) ?? [])[1] ?? '').split(/\s+/).filter(Boolean).map((v) => Number.parseFloat(v)), page: (html.match(/@page \{[^}]*\}/) ?? [])[0] ?? null })
+  seed.creditSettings(DEFAULT_CREDIT_SETTINGS)
+})
 
 // =================================================================== summary, snapshot, compare
 const byType = new Map()

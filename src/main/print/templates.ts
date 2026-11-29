@@ -1080,11 +1080,12 @@ export interface CreditDocData {
  *      جایگزین حاشیه‌ی تاریخی است (نه علاوه‌ بر آن) و `box-sizing: border-box`
  *      جلوی بیرون‌زدگی box-content تاریخی از عرض کاغذ را می‌گیرد.
  */
-export const creditCss = (widthMm: number, heightMm: number | null, layout?: CreditPrintLayout): string => {
+/** دفتر آزمون ۴-۹۳ — `autoPage` («مثل فاکتور» با ارتفاع خودکار): مثل رسید، `@page` بی اندازه؛ اندازهٔ اندازه‌گیری‌شده را چاپ به چاپگر می‌دهد. */
+export const creditCss = (widthMm: number, heightMm: number | null, layout?: CreditPrintLayout, autoPage = false): string => {
   /** نشست ۳۱۷ — layout غیرتاریخی ⇒ CSS حساب‌شده؛ تاریخی/غایب ⇒ لیتوال تاریخی. */
-  if (layout && !layout.isLegacy) return creditCssFromLayout(widthMm, heightMm, layout)
+  if (layout && !layout.isLegacy) return creditCssFromLayout(widthMm, heightMm, layout, autoPage)
   return `
-  @page { size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; margin: 0; }
+  @page { ${autoPage ? '' : `size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; `}margin: 0; }
   body { font-family: Vazirmatn, Tahoma, sans-serif; width:${widthMm}mm; margin:0; padding:5mm 4mm; font-size:11px; }
   .doc { border:1px solid #111; border-radius:3mm; padding:3mm; page-break-inside:avoid; }
   .doc + .doc { margin-top:4mm; }
@@ -1108,9 +1109,9 @@ export const creditCss = (widthMm: number, heightMm: number | null, layout?: Cre
  * جایگزین حاشیه‌ی تاریخی است (نه علاوه بر آن) و `box-sizing: border-box` جلوی
  * بیرون‌زدگی content-box تاریخی از عرض کاغذ را می‌گیرد.
  */
-function creditCssFromLayout(widthMm: number, heightMm: number | null, l: CreditPrintLayout): string {
+function creditCssFromLayout(widthMm: number, heightMm: number | null, l: CreditPrintLayout, autoPage = false): string {
   return `
-  @page { size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; margin: 0; }
+  @page { ${autoPage ? '' : `size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; `}margin: 0; }
   body { font-family: Vazirmatn, Tahoma, sans-serif; width:${widthMm}mm; margin:0; padding:${l.marginYMm}mm ${l.marginXMm}mm; font-size:${l.fontPx}px; box-sizing:border-box; }
   .doc { border:1px solid #111; border-radius:3mm; padding:3mm; page-break-inside:avoid; }
   .doc + .doc { margin-top:4mm; }
@@ -1221,11 +1222,11 @@ export function creditDocHtml(
   d: CreditDocData,
   template?: Partial<ReceiptTemplate>,
   /** نشست ۳۱۷ — layout اختیاری: غایب/تاریخی ⇒ خروجی بایت‌به‌بایت قدیمی */
-  paper: { widthMm: number; heightMm: number | null; layout?: CreditPrintLayout } = { widthMm: 105, heightMm: 148 }
+  paper: { widthMm: number; heightMm: number | null; layout?: CreditPrintLayout; likeInvoice?: boolean } = { widthMm: 105, heightMm: 148 }
 ): string {
   const t: ReceiptTemplate = { ...DEFAULT_RECEIPT_TEMPLATE, ...(template ?? {}) }
   return `<!doctype html>
-<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}</style></head>
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout, paper.likeInvoice === true && paper.heightMm == null)}</style></head>
 <body>${creditDocBody(d, t)}</body></html>`
 }
 

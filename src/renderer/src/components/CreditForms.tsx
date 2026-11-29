@@ -453,6 +453,9 @@ export function SettingsForm({
             disabled={settings.paper !== CreditPaper.CUSTOM}
           />
         </div>
+        {settings.paper === CreditPaper.LIKE_INVOICE && (
+          <div className="kbd">«مثل فاکتور»: عرض، حاشیه و قلم از «قالب فاکتور چاپی» می‌آید و سند روی چاپگر فاکتور، با همان روش چاپ و برش، چاپ می‌شود؛ قلم و حاشیهٔ جدای سند اعتبار برای این کاغذ به کار نمی‌رود.</div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
           <CheckField label="کد به‌صورت متن زیر بارکد چاپ شود" checked={settings.barcodeIncludeText} onChange={(v) => set({ barcodeIncludeText: v })} />
           <CheckField label="قوانین استفاده روی سند چاپ شود" checked={settings.showRules} onChange={(v) => set({ showRules: v })} />

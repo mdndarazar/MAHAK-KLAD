@@ -824,7 +824,7 @@ export interface CreditReminderSettings {
 }
 
 /** اندازه‌ی کاغذ سند اعتبار (§۱۳) — از همان تنظیمات قالب چاپ استفاده می‌شود. */
-export const CreditPaper = { A4: 'A4', A5: 'A5', A6: 'A6', T80: 'T80', T58: 'T58', CUSTOM: 'CUSTOM' } as const
+export const CreditPaper = { A4: 'A4', A5: 'A5', A6: 'A6', T80: 'T80', T58: 'T58', CUSTOM: 'CUSTOM', LIKE_INVOICE: 'LIKE_INVOICE' } as const
 export type CreditPaper = (typeof CreditPaper)[keyof typeof CreditPaper]
 
 export const CREDIT_PAPER_LABELS: Record<string, string> = {
@@ -833,7 +833,9 @@ export const CREDIT_PAPER_LABELS: Record<string, string> = {
   A6: 'A6 (۱۰۵×۱۴۸ میلی‌متر)',
   T80: 'رسید حرارتی ۸۰ میلی‌متر',
   T58: 'رسید حرارتی ۵۸ میلی‌متر',
-  CUSTOM: 'اندازه‌ی سفارشی'
+  CUSTOM: 'اندازه‌ی سفارشی',
+  // دفتر آزمون ۴-۹۳ — عرض، حاشیه و قلم از قالب فاکتور؛ چاپگر، روش چاپ و برش فاکتور
+  LIKE_INVOICE: 'مثل فاکتور (همان کاغذ، قلم و چاپگر فاکتور)'
 }
 
 /** ابعاد میلی‌متری هر اندازه (رسید حرارتی: ارتفاع آزاد ⇒ auto). */
@@ -850,6 +852,7 @@ export function creditPaperSize(
     case CreditPaper.A6:
       return { widthMm: 105, heightMm: 148 }
     case CreditPaper.T80:
+    case CreditPaper.LIKE_INVOICE:
       return { widthMm: 80, heightMm: null }
     case CreditPaper.T58:
       return { widthMm: 58, heightMm: null }
