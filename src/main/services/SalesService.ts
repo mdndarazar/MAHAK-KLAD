@@ -6454,11 +6454,17 @@ export const salesService = {
        * دفتر آزمون ۴-۶۸ — ترکیبی با بارکد: «نقد + کارت + بارکد» با مبلغ فاکتور سنجیده می‌شود، پس از اعمال بارکدها. کسریِ
        * بی پرچم صریح نسیه ⇐ برگشت کل تراکنش (مصرف بارکدها هم)، با دلیل بارکد ردشده؛ بدهی ساخته نمی‌شود. منطق بارکد همان است.
        */
+      /**
+       * دفتر آزمون ۴-۷۲ — کسری‌ای که بارکدِ ردشدهٔ همین درخواست ساخته و بی بدهکار مانده: پیام خودِ همان بارکد (از همان نتیجهٔ
+       * امروز)، نه پیام بدهکار یا جمع. فقط متن؛ فروش مثل امروز رد می‌شود و نسیهٔ آگاهانه با بدهکار همان امروز است.
+       */
+      const rejectedCredits = creditOutcomes.filter((o) => o.status === 'REJECTED').map((o) => String(o.message).trim())
+      const rejectedCreditError = (due: number, tail: string) => new BusinessError(`${rejectedCredits.length > 1 ? 'این بارکدهای اعتبار' : 'بارکد اعتبار'} همین الان قابل استفاده نیست: ${rejectedCredits.join(' · ')}\n` +
+        `${rejectedCredits.length > 1 ? 'آن‌ها' : 'آن'} را بردارید و ${money(due)} ریال را نقد یا کارت بگیرید. ${tail}`)
       if (input.splitPayment === true && creditTenders.length && input.allowPartial !== true && settledPaidTotal < t.grandTotal) {
-        const rejected = creditOutcomes.filter((o) => o.status === 'REJECTED').map((o) => o.message)
+        if (rejectedCredits.length) throw rejectedCreditError(t.grandTotal - settledPaidTotal, 'هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.')
         throw new BusinessError(
           `جمع نقد، کارت و بارکد اعتبار ${money(t.grandTotal - settledPaidTotal)} ریال از مبلغ فاکتور کمتر است.` +
-            (rejected.length ? ` بارکد پذیرفته نشد: ${rejected.join(' · ')}` : '') +
             ' برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید. هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.'
         )
       }
@@ -6478,6 +6484,7 @@ export const salesService = {
       const debtorDebt = Math.max(0, Math.round(t.grandTotal - settledPaidTotal))
       if (debtorDebt > 0) {
         const debtor = normalizeDebtorSnapshot(input.debtor)
+        if (!debtor && rejectedCredits.length) throw rejectedCreditError(debtorDebt, 'هیچ فاکتور، بدهی یا حرکتی ثبت نشد.')
         if (!debtor)
           throw new BusinessError(
             `این فروش ${money(debtorDebt)} ریال بدهی می‌سازد؛ نام، نام خانوادگی و شماره تلفن بدهکار الزامی است. ` +

@@ -39,7 +39,7 @@ import { describeChargeRule } from '@shared/charges'
 import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
-import { posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
+import { creditCartCoverage, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
 import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
   STOCK_PICK_TEXT,
@@ -545,6 +545,9 @@ export default function SalesInvoice() {
   }, [creditInfo, editId, creditLooked, creditCode, totals.payable, customer?.id, creditLines])
   const creditPlan = useMemo(() => posMultiCreditPlan({ payable: totals.payable, rows: creditInfo && creditPreview && !editId ? [{ id: 'w', code: creditLooked, expiresAt: creditInfo.expiresAtJalali, restrictScope: creditInfo.restrictScope, preview: creditPreview }] : [], lines: creditLines, requestedInput: null }), [creditInfo, creditPreview, editId, creditLooked, totals.payable, creditLines])
   const creditApplied = creditPlan.applied
+  /** ۴-۹۶ — مثل پنل فروش: اقلام بیرون از بارکدِ مخصوص کالا/دسته (فقط از پیش‌نمایشِ پذیرفته) و دلیل بارکدی که روی این فاکتور نمی‌نشیند. */
+  const creditCoverage = useMemo(() => creditCartCoverage({ lines: creditLines, excludedVariantIds: creditPreview?.ok ? creditPlan.excludedVariantIds : [], scopeLabel: creditInfo?.restrictScopeLabel ?? null }), [creditLines, creditPreview, creditPlan.excludedVariantIds, creditInfo])
+  const creditReason = creditInfo && creditPreview && creditApplied <= 0 ? creditPlan.error : null
   /** مبلغی که *واقعاً* باید از خریدار عمده گرفته شود: قابل پرداخت منهای اعتبار. */
   const cashDue = useMemo(() => Math.max(0, totals.payable - creditApplied), [totals.payable, creditApplied])
 
@@ -1466,12 +1469,13 @@ export default function SalesInvoice() {
                 {lines.map((l, i) => {
                   const eff = effPrice(l, percent)
                   const short = deductInventory && l.qty > l.stock
+                  const outOfCredit = creditCoverage.restricted && isLineExcluded(l.variantId, creditCoverage.excludedIds)
                   return (
-                    <tr key={l.key} className={short ? 'bg-red-50' : ''}>
+                    <tr key={l.key} className={short ? 'bg-red-50' : outOfCredit ? 'bg-amber-50' : ''}>
                       <td>{faDigits(i + 1)}</td>
                       <td>{faDigits(l.code)}</td>
                       <td>{faDigits(l.barcode)}</td>
-                      <td>{l.name}</td>
+                      <td>{l.name}{outOfCredit && <span className="kbd bg-amber-200 border border-amber-400 rounded px-1 mx-1" title="اعتبار خریدِ اسکن‌شده روی این قلم قابل استفاده نیست؛ مبلغ این ردیف باید نقد/کارتی پرداخت شود.">خارج از دامنه‌ی اعتبار</span>}</td>
                       <td className={`text-center ${short ? 'text-red-600 font-bold' : ''}`}>
                         {faDigits(l.stock)} {l.unit}
                       </td>
@@ -1704,10 +1708,13 @@ export default function SalesInvoice() {
                       ? ` · ${money(creditInfo.remaining - creditApplied)} ریال روی همین بارکد می‌ماند؛ کاغذ را به مشتری برگردانید.`
                       : ''}
                   </span>
+                ) : creditReason ? (
+                  <span className="text-amber-800 font-bold whitespace-pre-line">{creditReason}</span>
                 ) : (
                   'خالی بگذارید = بدون اعتبار. بارکد سند تعویض را اسکن کنید، یا کدش را بنویسید و Enter یا «بررسی» را بزنید تا مبلغش از این فاکتور کم شود.'
                 )}
               </div>
+              {creditCoverage.message && <div className="kbd leading-6 text-amber-900 font-bold whitespace-pre-line">{creditCoverage.message}</div>}
             </label>
             <label className="col-span-2">
               <div className="mb-1">مبلغ دریافتی</div>

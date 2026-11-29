@@ -267,8 +267,10 @@
     "src/shared/creditUi.ts": null,
     "src/shared/credit.ts": null,
     "src/renderer/src/pages/CreditManagement.tsx": null,
-    "tests/audit-fixes/fix-s151b-sale-price-override-discount-range.mjs": null,
-    "tests/audit-fixes/fix-s185-review-critical.mjs": null
+    "docs/audit/wholesale-barcode-scenarios.mjs": 11,
+    "docs/audit/store-credit-scenarios.mjs": 9,
+    "src/renderer/src/pages/Settings.tsx": null,
+    "src/shared/receipt.ts": null
    }
   },
   "5": {
@@ -300,7 +302,9 @@
     "tests/audit-fixes/fix-s215-full-matrix.mjs": null,
     "tests/audit-fixes/fix-s223-item6-cheque-replacement.mjs": null,
     "tests/audit-fixes/fix-s64-return-void.mjs": null,
-    "tests/audit-fixes/fix-s65-exchange-void.mjs": null
+    "tests/audit-fixes/fix-s65-exchange-void.mjs": null,
+    "tests/audit-fixes/fix-s151b-sale-price-override-discount-range.mjs": null,
+    "tests/audit-fixes/fix-s185-review-critical.mjs": null
    }
   },
   "6": {
