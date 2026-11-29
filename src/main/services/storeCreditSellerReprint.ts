@@ -19,7 +19,7 @@ import { BusinessError } from '../errors'
 import { audit, auditOrThrow } from './AuditService'
 import { AuditAction } from '@shared/enums'
 import { SETTING_KEYS } from '@shared/receipt'
-import { faDigits, toClock, toJalaliDate } from '@shared/jalali'
+import { faDigits, money, toClock, toJalaliDate } from '@shared/jalali'
 import { listPrintersDetailed, pickPrinter, printerNotFoundMessage } from '../print/target'
 
 export const SELLER_REPRINT_PATH = 'SELLER_CERTIFICATE'
@@ -120,6 +120,23 @@ function redactCode(text: string, codes: Array<string | null | undefined>): stri
 }
 
 /**
+ * دفتر آزمون ۴-۷۱ — پیام ردِ چاپ دوبارهٔ فروشنده بر اساس حال بارکد. قاعده همان است: فروشنده فقط
+ * بارکدِ خرج‌نشده را دوباره چاپ می‌کند؛ فقط پیام می‌گوید بارکد بخشی خرج شده (با مانده)، کامل خرج شده،
+ * باطل یا منقضی است. بقیهٔ حالت‌ها همان پیام قبلی.
+ */
+function sellerReprintRefusal(c: { status?: unknown; amount?: unknown; usedAmount?: unknown }): string {
+  const status = String(c.status ?? '')
+  if (status === 'PARTIALLY_USED') {
+    const rest = Math.max(0, Math.round(Number(c.amount ?? 0) - Number(c.usedAmount ?? 0)))
+    return `این بارکد بخشی خرج شده است (ماندهٔ ${money(rest)} ریال). چاپ دوبارهٔ فروشنده فقط برای بارکدِ خرج‌نشده است؛ برای نسخهٔ دیگر از مدیر بخواهید از «مدیریت اعتبار» چاپ کند.`
+  }
+  if (status === 'USED') return 'این بارکد کامل خرج شده است؛ چاپ دوباره ممکن نیست.'
+  if (status === 'CANCELED') return 'این بارکد باطل شده است؛ چاپ دوباره ممکن نیست.'
+  if (status === 'EXPIRED') return 'مهلت این بارکد تمام شده است؛ چاپ دوباره ممکن نیست.'
+  return 'این اعتبار دیگر قابل مصرف نیست؛ چاپ دوباره ممکن نیست.'
+}
+
+/**
  * رزرو یک «چاپ دوبارهٔ فروشنده» پیش از چاپ. شرط‌ها و ثبت دلیل در یک تراکنش‌اند؛ هر خطا یعنی هیچ ردیفی
  * نوشته نشد و چاپی انجام نمی‌شود.
  */
@@ -142,12 +159,11 @@ export async function reserveSellerReprint(input: {
   return prisma.$transaction(async (tx: any) => {
     const credit = await tx.storeCredit.findUnique({
       where: { id: creditId },
-      select: { id: true, code: true, legacyCode: true, status: true, returnId: true, exchangeInvoiceId: true, printCount: true, issuedAt: true }
+      select: { id: true, code: true, legacyCode: true, status: true, returnId: true, exchangeInvoiceId: true, printCount: true, issuedAt: true, amount: true, usedAmount: true }
     })
     if (!credit || (credit.returnId == null && credit.exchangeInvoiceId == null))
       throw new BusinessError('فروشنده فقط گواهی اعتبارِ برگشت یا تعویض را می‌تواند دوباره چاپ کند.')
-    if (!['ACTIVE', 'DRAFT'].includes(String(credit.status)))
-      throw new BusinessError('این اعتبار دیگر قابل مصرف نیست؛ چاپ دوباره ممکن نیست.')
+    if (!['ACTIVE', 'DRAFT'].includes(String(credit.status))) throw new BusinessError(sellerReprintRefusal(credit))
     if (Number(credit.printCount ?? 0) <= 0)
       throw new BusinessError('گواهی هنوز چاپ نشده است؛ ابتدا «چاپ گواهی بارکد» را بزنید.')
     const ret = credit.returnId != null
