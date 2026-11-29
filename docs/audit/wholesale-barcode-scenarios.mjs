@@ -45,6 +45,8 @@ const { harnessClient } = await imp('/test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await imp('/test/harness/seed.mjs')
 const { salesService } = await imp('/src/main/services/SalesService.ts')
 const { storeCreditService } = await imp('/src/main/services/StoreCreditService.ts')
+const { posMultiCreditPlan } = await imp('/src/shared/posMultiCreditPlan.ts') // ۴-۹۶
+const { posPreviewPayload } = await imp('/src/shared/creditUi.ts') // ۴-۹۶
 const { cardTransferService } = await imp('/src/main/services/CardTransferService.ts')
 const { physicalMovementForCustodyShift } = await imp('/src/main/services/CustodyAggregateService.ts')
 const { printService } = await imp('/src/main/services/PrintService.ts')
@@ -489,12 +491,15 @@ async function wsale(ctx, { items, tender = 'CASH', code = null, paid, percent =
   const lines = wLines(items, percent)
   const payable = payableOf(lines)
   const lbl = label ?? `wholesale ${items.length} item(s) ${tender}${code ? ' + 1 barcode' : ''}`
-  let creditAmountUi = 0
+  let creditApplied = 0
   if (code && lookup) {
     const lk = await step(ctx, `${lbl} · page auto-check of the barcode`, 'either', () => storeCreditService.lookup({ code, userId }))
-    if (lk.ok) creditAmountUi = n(lk.res.amount)
+    // ۴-۷۴ و ۴-۹۶: سهم بارکد مثل صفحهٔ عمده — پیش‌نمایش سرور با اقلام (خالص هر ردیف) و مشتری همین فاکتور، و posMultiCreditPlan
+    const cl = lines.map((l, i) => ({ variantId: l.variantId, qty: l.qty, categoryId: items[i].v.catId ?? null, lineTotal: l.unitPrice * l.qty - l.discount }))
+    const payload = lk.ok ? posPreviewPayload({ code, payable, requested: null, customerId, lines: cl }) : null
+    const preview = payload ? await storeCreditService.preview({ ...payload, userId }).catch(() => null) : null
+    if (preview) creditApplied = posMultiCreditPlan({ payable, rows: [{ id: 'w', code, expiresAt: lk.res.expiresAtJalali, restrictScope: lk.res.restrictScope, preview }], lines: cl, requestedInput: null }).applied
   }
-  const creditApplied = Math.min(creditAmountUi, payable)
   const paidAmount = paid ?? Math.max(0, payable - creditApplied)
   let pay
   if (tender === 'SPLIT') {

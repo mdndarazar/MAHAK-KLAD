@@ -784,10 +784,11 @@ export default function Pos() {
     () =>
       creditCartCoverage({
         lines: creditLines,
-        excludedVariantIds: creditPlan.excludedVariantIds,
+        // دفتر آزمون ۴-۹۶ (TL-D24) — فقط از پیش‌نمایشِ پذیرفته؛ بی بارکد یا با کارتِ ردشده هیچ قلمی «خارج از دامنه» نیست
+        excludedVariantIds: creditRowsForPlan.some((row) => row.preview?.ok) ? creditPlan.excludedVariantIds : [],
         scopeLabel: creditInfo?.restrictScopeLabel ?? null
       }),
-    [creditLines, creditPlan.excludedVariantIds, creditInfo]
+    [creditLines, creditRowsForPlan, creditPlan.excludedVariantIds, creditInfo]
   )
 
   /** نقدی/کارتی که *واقعاً* باید از مشتری گرفته شود: قابل پرداخت منهای اعتبار. */
