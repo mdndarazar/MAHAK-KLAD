@@ -27,12 +27,15 @@ type PaymentMethodOption = { id: number; label: string; kind?: string | null }
 export default function DebtorStatement({
   open,
   invoiceId,
+  phone,
   onClose,
   onChanged
 }: {
   open: boolean
   /** فاکتوری که دکمهٔ «صورت‌حساب» روی همان ردیف زده شده (هویت بدهکار از آن) */
   invoiceId: number | null
+  /** مسیر ۴-۸۸ — کلیک روی خط زرد: هویت از همان شمارهٔ تاییدشده */
+  phone?: string | null
   onClose: () => void
   /** بعد از هر تغییرِ پرداختی تا فهرست میزبان هم تازه شود */
   onChanged?: (msg?: string) => void
@@ -48,11 +51,15 @@ export default function DebtorStatement({
   const [printing, setPrinting] = useState(false)
 
   const load = useCallback(async () => {
-    if (!open || invoiceId == null) return
+    if (!open || (invoiceId == null && !phone)) return
     setBusy(true)
     setErr(null)
     try {
-      const v = await call<DebtorStatementView>(CH.debtorStatement, { invoiceId, includeSettled })
+      const v = await call<DebtorStatementView>(CH.debtorStatement, {
+        invoiceId: invoiceId ?? undefined,
+        phone: phone ?? undefined,
+        includeSettled
+      })
       setView(v)
     } catch (e: any) {
       setErr(e.message)
@@ -60,7 +67,7 @@ export default function DebtorStatement({
     } finally {
       setBusy(false)
     }
-  }, [open, invoiceId, includeSettled])
+  }, [open, invoiceId, phone, includeSettled])
 
   useEffect(() => {
     void load()
@@ -88,7 +95,13 @@ export default function DebtorStatement({
     setErr(null)
     try {
       const res = await printWith('INVOICE', (deviceName, opts) =>
-        call(CH.printDebtorStatement, { invoiceId, includeSettled, deviceName, silent: opts?.silent })
+        call(CH.printDebtorStatement, {
+          invoiceId: invoiceId ?? undefined,
+          phone: phone ?? undefined,
+          includeSettled,
+          deviceName,
+          silent: opts?.silent
+        })
       )
       if (res !== 'CANCELLED') setMsg('صورت‌حساب برای چاپ حرارتی فرستاده شد')
     } catch (e: any) {

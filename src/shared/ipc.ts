@@ -210,6 +210,8 @@ export const IPC = {
   saleCreditList: 'sale:credit:list',
   /** دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای یک بدهکار (فقط خواندنی) */
   debtorStatement: 'sale:debtor:statement',
+  /** دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» برای خط زرد (فقط‌خواندنی، بدون قفل — TL-D30) */
+  debtorSummary: 'sale:debtor:summary',
   saleReportSummary: 'sale:report:summary',
   /** ردیف‌های آماده‌ی جدول «سرجمع فروش» + جمع‌ها */
   saleReportRows: 'sale:report:rows',

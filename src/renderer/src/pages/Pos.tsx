@@ -36,6 +36,7 @@ import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 
 /** کار الف — کادر مشترک «مقصد پول» (بدون پیش‌فرض) */
 import PaymentDestinationBox from '../components/PaymentDestinationBox'
+import DebtorPhoneHint from '../components/DebtorPhoneHint'
 import { allowedDestinationsFor, paymentDestinationLabel, PaymentDestination } from '@shared/enums'
 
 /** جلسه ۵۲ · مرحله ۳ — پنجره‌ی «از کدام انبار کسر شود؟» و لایه‌ی خالصِ همان جلسه ۵۱ */
@@ -893,7 +894,6 @@ export default function Pos() {
    */
   const debtorPhoneDigits = (debtorPhone.match(/[0-9۰-۹]/g) ?? []).length
   const debtorReady = debtorFirst.trim().length > 0 && debtorLast.trim().length > 0 && debtorPhoneDigits >= 8
-
 
   /**
    * هشدار زودهنگام کمبود موجودی، همان لحظه‌ی اسکن/انتخاب کالا (مورد ۳).
@@ -2529,6 +2529,18 @@ export default function Pos() {
                       />
                     </label>
                   </div>
+                  {/* دفتر آزمون ۴-۸۸ — خط زرد زیر کادر: فاکتورهای باز همین شماره + هشدار سقف نسیه (کامپوننت مشترک هر دو پنل) */}
+                  <DebtorPhoneHint
+                    phone={debtorPhone}
+                    invoiceCredit={creditRemaining}
+                    capRial={settings.sale.debtCapRial ?? 0}
+                    first={debtorFirst}
+                    last={debtorLast}
+                    onFill={(f, l) => {
+                      if (f) setDebtorFirst(f)
+                      if (l) setDebtorLast(l)
+                    }}
+                  />
                   <div className="kbd leading-6">
                     {debtorReady
                       ? 'این مشخصات فقط روی همین فاکتور ثبت می‌شود و کارت مشتری سراسری نمی‌سازد.'

@@ -438,6 +438,26 @@ export interface DebtorStatementView {
   invoices: DebtorStatementInvoice[]
 }
 
+/**
+ * دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» (فقط‌خواندنی).
+ *
+ * پرسشِ خط زرد زیر کادرِ تلفن و پر شدن خودکارِ نام: فقط برای همان شمارهٔ
+ * تاییدشده، بدون فهرست بدهکاران. جمع‌ها از همان مسیر صورت‌حساب ۴-۸۷ می‌آیند
+ * (پس عدد با تب نسیه یکی است) و «چک در جریان» از مانده جداست.
+ */
+export interface DebtorStatementSummary {
+  /** شمارهٔ کامل با فاکتور قبلی پیدا شد؟ (false ⇐ هیچ‌کاری نمی‌شود) */
+  found: boolean
+  /** نام/نام خانوادگی آخرین فاکتورِ همین شماره که نام دارد — برای پر کردن کادرها */
+  firstName: string | null
+  lastName: string | null
+  /** نام کاملِ نمایشی همان فاکتور */
+  name: string | null
+  openCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
+}
+
 /** ثبت یک پرداختی جدید روی فاکتور (پرداختی دوم، سوم، ...). */
 export interface AddInvoicePaymentInput {
   invoiceId: number

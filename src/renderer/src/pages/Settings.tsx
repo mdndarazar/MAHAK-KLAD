@@ -2908,6 +2908,22 @@ export default function Settings() {
                   <Field label="نام فروشنده روی رسید">
                     <input className="inp" value={sale.cashierName} onChange={(e) => setS({ cashierName: e.target.value })} />
                   </Field>
+                  {/* دفتر آزمون ۴-۸۸ — «سقف نسیه»: پیش‌فرض خالی (خاموش)؛ فقط‌هشدار */}
+                  <Field label="سقف نسیه (ریال)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="inp"
+                      value={sale.debtCapRial || ''}
+                      placeholder="خالی = بدون سقف"
+                      onChange={(e) => setS({ debtCapRial: Math.max(0, Math.round(+e.target.value || 0)) })}
+                    />
+                  </Field>
+                </div>
+                <div className="kbd leading-6">
+                  «سقف نسیه» اختیاری و فقط‌هشدار است: اگر ماندهٔ قبلیِ همین شماره به‌اضافهٔ نسیهٔ همین فاکتور از این عدد
+                  بیشتر شود، زیر کادرِ تلفن یک خط زرد می‌گوید چقدر می‌شود — بدون رمز، بدون توقف و بدون پنجرهٔ تأیید؛
+                  فروش ثبت می‌شود. خالی (پیش‌فرض) یعنی خاموش.
                 </div>
                 <label className="flex items-start gap-2 cursor-pointer mt-2">
                   <input

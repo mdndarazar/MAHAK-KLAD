@@ -1084,6 +1084,16 @@ export function registerIpcHandlers(): void {
     await assertSalesCreditRead('دیدن صورت‌حساب بدهکار')
     return debtorStatementService.statement(p ?? {})
   })
+  /**
+   * دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» برای خط زرد و پر شدن
+   * خودکارِ نام. **بدون قفل** (TL-D30، تصویب مالک): خط زرد باید در جریان
+   * فروش دیده شود؛ فقط «کلیک ⇐ صورت‌حساب» پشت قفل «نسیه» می‌رود. فقط همان
+   * شمارهٔ تاییدشده — فهرست بدهکاران نمی‌دهد.
+   */
+  handle(IPC.debtorSummary, async (p) => {
+    const phone = String((p as { phone?: unknown } | undefined)?.phone ?? '').trim()
+    return debtorStatementService.summary({ phone })
+  })
   // سرجمع و ردیف‌های گزارش فروش، جمع‌های مالی و جزئیات پرداخت را برمی‌گردانند.
   // ManagerGate رندرر کافی نیست: invoke مستقیم باید همان scope گزارش را داشته باشد.
   handle(IPC.saleReportSummary, async (p) => {

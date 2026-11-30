@@ -39,6 +39,7 @@ import { describeChargeRule } from '@shared/charges'
 import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
+import DebtorPhoneHint from '../components/DebtorPhoneHint'
 import { creditCartCoverage, creditLastUseLines, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
 import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
@@ -1824,6 +1825,21 @@ export default function SalesInvoice() {
                   {debtorPhoneTyped == null && customer?.phone ? ' · تلفن از خریدار انتخاب‌شده آمد و قابل تغییر است.' : ''}
                 </div>
               </div>
+            ) : null}
+            {/* دفتر آزمون ۴-۸۸ — خط زرد زیر کادر: فاکتورهای باز همین شماره + هشدار سقف نسیه (کامپوننت مشترک هر دو پنل؛
+                بیرونِ بلوک ۴-۵۷ تا ساختار استخراج‌شدهٔ آزمون tl-4-57 دست‌نخورده بماند) */}
+            {saleDebt > 0 ? (
+              <DebtorPhoneHint
+                phone={debtorPhone}
+                invoiceCredit={saleDebt}
+                capRial={settings.sale.debtCapRial ?? 0}
+                first={debtorFirst}
+                last={debtorLast}
+                onFill={(f, l) => {
+                  if (f) setDebtorFirst(f)
+                  if (l) setDebtorLast(l)
+                }}
+              />
             ) : null}
             <label className="col-span-12">
               <div className="mb-1">یادداشت</div>

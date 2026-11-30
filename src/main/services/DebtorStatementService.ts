@@ -26,7 +26,12 @@ import { prisma } from '../db/client'
 import { BusinessError } from '../errors'
 import { phoneTail } from './PartyService'
 import { REPORT_EXCLUDED_SALE_STATUSES, debtorSnapshotName, salesService } from './SalesService'
-import type { DebtorStatementInput, DebtorStatementInvoice, DebtorStatementView } from '@shared/types'
+import type {
+  DebtorStatementInput,
+  DebtorStatementInvoice,
+  DebtorStatementSummary,
+  DebtorStatementView
+} from '@shared/types'
 
 /** هر پرس‌وجو در دسته‌های ثابت خوانده می‌شود تا حجمِ یکجا سربار نشود. */
 const READ_BATCH = 400
@@ -36,6 +41,55 @@ const GENERIC_CUSTOMER_NAME = 'مشتری عمومی'
 const MIN_TAIL = 7
 
 const clean = (v: unknown): string => String(v ?? '').trim().replace(/\s+/g, ' ')
+
+/** ردیفِ خوانده‌شده از فاکتورها — شکل مشترک صورت‌حساب (۴-۸۷) و خلاصهٔ شماره (۴-۸۸). */
+interface CandidateInvoice {
+  id: number
+  receiptNo: number
+  issuedAt: Date | string
+  issuedAtJalali: string | null
+  orderType: string
+  debtorFirstName: string | null
+  debtorLastName: string | null
+  debtorPhone: string | null
+  customer: { name: string; phone: string | null; isDefault: boolean } | null
+}
+
+/**
+ * شاخه‌های SQLِ فقط‌تلفن (هر سه شکل یک شماره): `endsWith` فقط «نامزد» می‌آورد؛
+ * تساوی دقیق `phoneTail` در `matchesPhoneTail` همین‌جا سنجیده می‌شود.
+ */
+function phoneBranches(tail: string): Prisma.SaleInvoiceWhereInput[] {
+  if (tail.length < MIN_TAIL) return []
+  return [{ debtorPhone: { endsWith: tail } }, { customer: { phone: { endsWith: tail } } }]
+}
+
+/** تطبیق نهاییِ تلفن: تلفنِ بدهکار یا تلفنِ مشتریِ ثبت‌شده ⇐ دُمای دقیق برابر. */
+function matchesPhoneTail(inv: CandidateInvoice, tail: string): boolean {
+  if (tail.length < MIN_TAIL) return false
+  const debtor = clean(inv.debtorPhone)
+  if (debtor && phoneTail(debtor) === tail) return true
+  const customer = clean(inv.customer?.phone)
+  if (customer && phoneTail(customer) === tail) return true
+  return false
+}
+
+/** خواندن همهٔ کاندیداها در دسته‌های ثابت — همان حلقهٔ §۲-۱ برای هر دو پرسش. */
+async function loadCandidates(where: Prisma.SaleInvoiceWhereInput): Promise<CandidateInvoice[]> {
+  const out: CandidateInvoice[] = []
+  for (let batchSkip = 0; ; batchSkip += READ_BATCH) {
+    const batch = await prisma.saleInvoice.findMany({
+      where,
+      include: { customer: { select: { name: true, phone: true, isDefault: true } } },
+      orderBy: [{ issuedAt: 'asc' }, { receiptNo: 'asc' }, { id: 'asc' }],
+      skip: batchSkip,
+      take: READ_BATCH
+    })
+    out.push(...(batch as unknown as CandidateInvoice[]))
+    if (batch.length < READ_BATCH) break
+  }
+  return out
+}
 
 interface StatementSeed {
   /** تلفن همان‌طور که روی فاکتور/مشتری ثبت شده (برای نمایش) */
@@ -93,11 +147,7 @@ export const debtorStatementService = {
     const tail = phoneTail(seed.phone)
 
     /** شاخه‌های پرس‌وجو: تلفن (هر شکلی) یا نامِ فاکتورهای بی‌تلفن. */
-    const branches: Prisma.SaleInvoiceWhereInput[] = []
-    if (tail.length >= MIN_TAIL) {
-      branches.push({ debtorPhone: { endsWith: tail } })
-      branches.push({ customer: { phone: { endsWith: tail } } })
-    }
+    const branches: Prisma.SaleInvoiceWhereInput[] = [...phoneBranches(tail)]
     if (seed.firstName && seed.lastName)
       branches.push({ AND: [{ debtorPhone: null }, { debtorFirstName: seed.firstName }, { debtorLastName: seed.lastName }] })
     /** دادهٔ قدیمیِ بی‌snapshot: هویت روی مشتری ثبت‌شده است (بی‌تلفن، وگرنه شاخهٔ تلفن خودش می‌آوردش) */
@@ -114,28 +164,7 @@ export const debtorStatementService = {
     }
 
     /** خواندن در دسته‌های ثابت؛ ترتیب همان تب نسیه (تاریخ صعودی). */
-    const candidates: Array<{
-      id: number
-      receiptNo: number
-      issuedAt: Date | string
-      issuedAtJalali: string | null
-      orderType: string
-      debtorFirstName: string | null
-      debtorLastName: string | null
-      debtorPhone: string | null
-      customer: { name: string; phone: string | null; isDefault: boolean } | null
-    }> = []
-    for (let batchSkip = 0; ; batchSkip += READ_BATCH) {
-      const batch = await prisma.saleInvoice.findMany({
-        where,
-        include: { customer: { select: { name: true, phone: true, isDefault: true } } },
-        orderBy: [{ issuedAt: 'asc' }, { receiptNo: 'asc' }, { id: 'asc' }],
-        skip: batchSkip,
-        take: READ_BATCH
-      })
-      candidates.push(...(batch as typeof candidates))
-      if (batch.length < READ_BATCH) break
-    }
+    const candidates = await loadCandidates(where)
 
     /**
      * سنجش نهایی با همان قاعدهٔ یکی‌دانستن شماره‌ها: `endsWith` در SQL فقط
@@ -145,18 +174,12 @@ export const debtorStatementService = {
      */
     const matched: typeof candidates = []
     for (const inv of candidates) {
+      if (matchesPhoneTail(inv, tail)) {
+        matched.push(inv)
+        continue
+      }
       const invDebtorPhone = clean(inv.debtorPhone)
       const customerPhone = clean(inv.customer?.phone)
-      if (tail.length >= MIN_TAIL) {
-        if (invDebtorPhone && phoneTail(invDebtorPhone) === tail) {
-          matched.push(inv)
-          continue
-        }
-        if (customerPhone && phoneTail(customerPhone) === tail) {
-          matched.push(inv)
-          continue
-        }
-      }
       if (invDebtorPhone || customerPhone) continue
       if (!seed.name) continue
       const snapshot = debtorSnapshotName(inv)
@@ -202,5 +225,79 @@ export const debtorStatementService = {
       includeSettled,
       invoices
     }
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» (فقط‌خواندنی).
+   *
+   * خط زرد زیر کادرِ تلفن و پر شدن خودکارِ نام در هر دو پنل تکی و عمده:
+   * فقط همان شمارهٔ تاییدشده (بدون فهرست بدهکاران و بدون قفل — تصویب مالک،
+   * TL-D30: خط زرد همیشه دیده شود؛ «کلیک ⇐ صورت‌حساب» پشت «نسیه»).
+   * مانده و «چک در جریان» با همان تابع پولِ صورت‌حساب ۴-۸۷ می‌آیند، پس عدد
+   * خط زرد ⇐ تب نسیه ⇐ صورت‌حساب همیشه یکی است. نام = آخرین فاکتورِ همین
+   * شماره که نام دارد (snapshot بدهکار، وگرنه نام مشتریِ ثبت‌شده).
+   */
+  async summary(input: { phone?: string } = {}): Promise<DebtorStatementSummary> {
+    const empty: DebtorStatementSummary = {
+      found: false,
+      firstName: null,
+      lastName: null,
+      name: null,
+      openCount: 0,
+      totalRemaining: 0,
+      pendingChequeTotal: 0
+    }
+    const tail = phoneTail(clean(input.phone))
+    // شمارهٔ نیمه‌کاره یا تازه ⇐ هیچ (همان قاعدهٔ ۸ رقم پنل‌ها)
+    if (tail.length < MIN_TAIL) return empty
+
+    const where: Prisma.SaleInvoiceWhereInput = {
+      voidedAt: null,
+      status: { notIn: REPORT_EXCLUDED_SALE_STATUSES },
+      OR: phoneBranches(tail)
+    }
+    const candidates = await loadCandidates(where)
+    const matched = candidates.filter((inv) => matchesPhoneTail(inv, tail))
+    if (!matched.length) return empty
+
+    /** آخرین نام: از انتهای فهرستِ صعودی (تازه‌ترین فاکتور) به عقب می‌گردیم. */
+    let firstName: string | null = null
+    let lastName: string | null = null
+    let name: string | null = null
+    for (let i = matched.length - 1; i >= 0; i--) {
+      const inv = matched[i]
+      const f = clean(inv.debtorFirstName)
+      const l = clean(inv.debtorLastName)
+      if (f && l) {
+        firstName = f
+        lastName = l
+        name = `${f} ${l}`
+        break
+      }
+      const registered = inv.customer && !inv.customer.isDefault ? inv.customer : null
+      const full = clean(registered?.name)
+      if (full && full !== GENERIC_CUSTOMER_NAME) {
+        const sp = full.indexOf(' ')
+        firstName = sp > 0 ? full.slice(0, sp) : full
+        lastName = sp > 0 ? full.slice(sp + 1) : null
+        name = full
+        break
+      }
+      // فاکتورِ بی‌نام ⇐ سراغ فاکتور قبلیِ همان شماره
+    }
+
+    /** آمار بازها — همان تابع پولِ صورت‌حساب؛ هیچ محاسبهٔ پولیِ تازه‌ای نیست. */
+    let openCount = 0
+    let totalRemaining = 0
+    let pendingChequeTotal = 0
+    for (const inv of matched) {
+      const view = await salesService.payments({ invoiceId: inv.id })
+      if (view.settled) continue
+      openCount += 1
+      totalRemaining += view.remaining
+      pendingChequeTotal += view.pendingChequeTotal
+    }
+
+    return { found: true, firstName, lastName, name, openCount, totalRemaining, pendingChequeTotal }
   }
 }

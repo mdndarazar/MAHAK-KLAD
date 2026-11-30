@@ -23,6 +23,7 @@ import {
   type LabelSensorType,
   type ReceiptPaperPreset
 } from './printSpec'
+import { faDigits, money } from './jalali'
 
 /** کلیدهای جدول Setting. یک‌جا، تا در main و renderer یکسان بمانند. */
 export const SETTING_KEYS = {
@@ -591,6 +592,15 @@ export interface SaleDefaults {
    */
   debtPaymentReceiptPrint: boolean
   /**
+   * دفتر آزمون ۴-۸۸ — «سقف نسیه» (پیش‌فرض خالی = ۰ = خاموش).
+   *
+   * فقط‌هشدار: اگر «ماندهٔ قبلی همین شماره + نسیهٔ همین فاکتور» از این عدد
+   * بیشتر شود، همان خط زرد زیر کادرِ تلفن می‌گوید چقدر می‌شود و چقدر از
+   * سقف گذشته — بی‌رمز، بی‌توقف و بی‌پنجرهٔ تأیید؛ فروش ثبت می‌شود.
+   * (اصل «هشدار، نه دیوار»؛ هیچ محاسبهٔ پولی از این کلید عبور نمی‌کند.)
+   */
+  debtCapRial: number
+  /**
    * فعال‌بودن پرداخت ترکیبی «اعتبار خرید + نقد/کارت» در POS.
    * پیش‌فرض روشن است تا فروشگاه‌های موجود دقیقاً همان رفتار قبلی را نگه دارند.
    * خاموش = اعتبار همچنان کامل مصرف می‌شود، ولی درخواست مبلغِ دلخواهِ مصرف
@@ -617,7 +627,9 @@ export const DEFAULT_SALE_DEFAULTS: SaleDefaults = {
   autoCentralWithdraw: false,
   debtPaymentReceiptPrint: true,
   // پرداخت ترکیبی پیشاپیش وجود داشته است؛ پیش‌فرض روشن مانع تغییر رفتار فروشگاه‌های قبلی است.
-  splitStoreCreditPayment: true
+  splitStoreCreditPayment: true,
+  // دفتر آزمون ۴-۸۸ — «سقف نسیه»: پیش‌فرض خالی (خاموش)
+  debtCapRial: 0
 }
 
 /**
@@ -1430,7 +1442,52 @@ export const parseReceiptTemplate = (raw: unknown): ReceiptTemplate => {
 export const parseSaleDefaults = (raw: unknown): SaleDefaults => {
   const parsed = merge(DEFAULT_SALE_DEFAULTS, raw)
   // تنها false صریح این feature flag را می‌بندد؛ داده‌ی قدیمی/خراب رفتار پیشین (روشن) را دارد.
-  return { ...parsed, splitStoreCreditPayment: parsed.splitStoreCreditPayment !== false }
+  return {
+    ...parsed,
+    splitStoreCreditPayment: parsed.splitStoreCreditPayment !== false,
+    // دفتر آزمون ۴-۸۸ — سقف نسیه: فقط عدد صحیح مثبت معتبر است؛ هر چیز دیگر ⇐ خاموش (۰)
+    debtCapRial: Number.isFinite(parsed.debtCapRial) && parsed.debtCapRial > 0 ? Math.round(parsed.debtCapRial) : 0
+  }
+}
+
+/**
+ * ------------------------------------------------------------------
+ * دفتر آزمون ۴-۸۸ — متن‌های خط زردِ زیر کادرِ تلفن (مشترکِ هر دو پنل).
+ *
+ * این دو تابع هیچ محاسبهٔ پولی نمی‌کنند: عدد را می‌گیرند و متن می‌دهند؛
+ * جمع‌ها را سرویس صورت‌حساب ۴-۸۷ می‌دهد (همان مسیر پولِ پنجرهٔ
+ * پرداختی‌ها)، پس خط زرد ⇐ تب نسیه ⇐ صورت‌حساب همیشه یک عدد نشان می‌دهند.
+ * ------------------------------------------------------------------
+ */
+
+/** متن «خط زرد» برای شمارهٔ تاییدشده؛ `null` ⇐ چیزی نشان داده نمی‌شود (شمارهٔ تازه یا بدون فاکتور باز). */
+export function debtSummaryLineText(s: {
+  openCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
+}): string | null {
+  if (!(s.openCount > 0)) return null
+  let text = `این شماره ${faDigits(String(s.openCount))} فاکتور باز دارد · مانده ${money(s.totalRemaining)} ریال`
+  // «چک در جریان» از مانده جداست (پول دریافت‌شده نیست) — همان قاعدهٔ صورت‌حساب
+  if (s.pendingChequeTotal > 0) text += ` · چک در جریان ${money(s.pendingChequeTotal)} ریال`
+  return text
+}
+
+/**
+ * هشدار «سقف نسیه»: ماندهٔ قبلیِ همین شماره + نسیهٔ همین فاکتور از سقف بیشتر شود.
+ * فقط‌هشدار (بی‌رمز، بی‌توقف، بی‌پنجرهٔ تأیید)؛ سقف خالی/صفر ⇐ خاموش ⇐ `null`.
+ */
+export function debtCapWarningText(o: {
+  capRial: number
+  prevRemaining: number
+  invoiceCredit: number
+}): string | null {
+  const cap = Number.isFinite(o.capRial) ? Math.round(o.capRial) : 0
+  if (cap <= 0) return null
+  const prev = Math.max(0, Math.round(o.prevRemaining || 0))
+  const credit = Math.max(0, Math.round(o.invoiceCredit || 0))
+  if (prev + credit <= cap) return null
+  return `با این فاکتور مانده ${money(prev + credit)} می‌شود؛ بیش از سقف ${money(cap)}`
 }
 /**
  * خواندن ایمن تنظیمات چاپ لیبل.
