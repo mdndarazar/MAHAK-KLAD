@@ -24,13 +24,29 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db/client'
 import { BusinessError } from '../errors'
+import { audit } from './AuditService'
+import { AuditAction } from '@shared/enums'
 import { phoneTail } from './PartyService'
 import { REPORT_EXCLUDED_SALE_STATUSES, debtorSnapshotName, salesService } from './SalesService'
+import { enqueueSms } from './sms/SmsQueue'
+import { smsTemplateService } from './sms/SmsTemplates'
+import { smsCredentialService } from './sms/SmsCredentials'
+import {
+  DEFAULT_SMS_DEBT_RECEIPT,
+  SMS_SETTING_KEYS,
+  parseSmsSwitch,
+  renderSmsTemplate,
+  smsDedupeKey,
+  validateSmsBody
+} from '@shared/sms'
+import { jalaliToday, money, toLatinDigits } from '@shared/jalali'
 import type {
   DebtorStatementInput,
   DebtorStatementInvoice,
   DebtorStatementSummary,
-  DebtorStatementView
+  DebtorStatementView,
+  DebtorSmsPreview,
+  DebtorSmsStatus
 } from '@shared/types'
 
 /** هر پرس‌وجو در دسته‌های ثابت خوانده می‌شود تا حجمِ یکجا سربار نشود. */
@@ -134,6 +150,93 @@ async function resolveSeed(input: DebtorStatementInput): Promise<StatementSeed> 
   const firstName = sp > 0 ? name!.slice(0, sp) : null
   const lastName = sp > 0 ? name!.slice(sp + 1) : null
   return { phone: phone || null, name, firstName, lastName }
+}
+
+// ---------------------------------------------------------------------------
+// دفتر آزمون ۴-۸۹ — پیامک بدهی، فقط دستی
+//
+// دو قالب «یادآوری بدهی» و «رسید پرداخت نسیه»؛ ارسال فقط با دکمه (صورت‌حساب
+// و کنار هر پرداختی) یا با تیک تنظیمات برای رسیدِ وصول. اعداد پولی عیناً از
+// `salesService.payments` می‌آیند (همان پولِ صورت‌حساب/پنجرهٔ پرداختی‌ها)؛
+// خودِ این ماژول هیچ محاسبهٔ پولی نمی‌کند و هیچ‌وقت throw نمی‌کند.
+// ---------------------------------------------------------------------------
+
+/** کد قالب هر نوع پیامک بدهی. */
+const DEBT_SMS_CODES = { reminder: 'DEBT_REMINDER', receipt: 'DEBT_PAYMENT_RECEIPT' } as const
+type DebtSmsKind = keyof typeof DEBT_SMS_CODES
+
+async function readSetting(key: string): Promise<string | null> {
+  const row = await prisma.setting.findUnique({ where: { key } }).catch(() => null)
+  return row?.value ?? null
+}
+
+/**
+ * گیتِ مشترک دکمه/پیش‌نمایش/ارسال: تلفن + ماژولِ تنظیمشده + قالبِ روشن.
+ * پول این‌جا نیست (بعداً از `payments` می‌آید)؛ فقط هویت و شرط‌ها.
+ */
+async function debtSmsGate(
+  invoiceId: number,
+  kind: DebtSmsKind
+): Promise<DebtorSmsStatus & { phone: string; name: string; customerId: number | null; templateCode: string }> {
+  const dead = (reason: string, phone = ''): DebtorSmsStatus & { phone: string; name: string; customerId: number | null; templateCode: string } => ({
+    sendable: false,
+    reason,
+    phone,
+    name: 'مشتری',
+    customerId: null,
+    templateCode: DEBT_SMS_CODES[kind]
+  })
+  const inv = await prisma.saleInvoice
+    .findUnique({
+      where: { id: invoiceId },
+      select: {
+        id: true,
+        debtorPhone: true,
+        debtorFirstName: true,
+        debtorLastName: true,
+        customerId: true,
+        customer: { select: { id: true, name: true, phone: true, isDefault: true } }
+      }
+    })
+    .catch(() => null)
+  if (!inv) return dead('این فاکتور پیدا نشد؛ فهرست را تازه کنید.')
+  const phone = clean(inv.debtorPhone) || clean(inv.customer?.phone)
+  if (!phone) return dead('شماره‌ی تلفنی روی این فاکتور ثبت نشده؛ از کادر بدهکار یا مشتری ثبت کنید.')
+  if (!(await smsCredentialService.active()))
+    return dead('ماژول پیامک تنظیم نشده است (تنظیمات → پیامک → سرویس‌دهنده).', phone)
+  const templateCode = DEBT_SMS_CODES[kind]
+  const body = await smsTemplateService.bodyOf(templateCode)
+  if (!body) return dead(`قالب «${templateCode}» خاموش یا ناموجود است (قالب‌های پیامک).`, phone)
+  let name = debtorSnapshotName(inv) || clean(inv.customer?.name)
+  if (name === GENERIC_CUSTOMER_NAME) name = ''
+  return {
+    sendable: true,
+    reason: '',
+    phone,
+    name: name || 'مشتری',
+    customerId: inv.customer?.id ?? inv.customerId ?? null,
+    templateCode
+  }
+}
+
+/** کلید یکتای روزانهٔ یادآوری: دوباره‌کلیک امروز ⇐ یک پیام؛ فردا دوباره می‌شود. */
+function debtReminderPeriod(): string {
+  return toLatinDigits(jalaliToday()).replace(/[^0-9]/g, '-')
+}
+
+/** متنِ نهاییِ یک قالب با اعدادِ همین لحظه؛ موعدِ خالی ⇐ حذف «· موعد:» (تا ۴-۸۳). */
+async function renderDebtBody(
+  templateCode: string,
+  vars: Record<string, string>
+): Promise<{ body: string; error: string | null }> {
+  const template = await smsTemplateService.bodyOf(templateCode)
+  if (!template) return { body: '', error: `قالب «${templateCode}» خاموش یا ناموجود است.` }
+  const rendered = renderSmsTemplate(template, vars)
+  if (rendered.unknown.length) return { body: '', error: `قالب «${templateCode}» متغیر ناشناخته دارد: ${rendered.unknown.join(' ')}` }
+  let text = rendered.text
+  if (!String(vars.due_date ?? '').trim()) text = text.replace(/\s*·\s*موعد:\s*$/, '').replace(/\s*موعد:\s*$/, '').trim()
+  if (!text) return { body: '', error: 'متن پیام خالی شد.' }
+  return { body: text, error: null }
 }
 
 export const debtorStatementService = {
@@ -299,5 +402,184 @@ export const debtorStatementService = {
     }
 
     return { found: true, firstName, lastName, name, openCount, totalRemaining, pendingChequeTotal }
+  },
+
+  /** دفتر آزمون ۴-۸۹ — وضعیت دکمهٔ «📩 پیامک» برای فهرستی از فاکتورها (خاکستری+دلیل). */
+  async debtSmsStatus(input: { invoiceIds?: unknown; kind?: unknown }): Promise<Record<string, DebtorSmsStatus>> {
+    const ids = [...new Set((Array.isArray(input?.invoiceIds) ? input.invoiceIds : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))].slice(0, 300)
+    const kind: DebtSmsKind = input?.kind === 'receipt' ? 'receipt' : 'reminder'
+    const out: Record<string, DebtorSmsStatus> = {}
+    for (const id of ids) {
+      const gate = await debtSmsGate(id, kind)
+      out[String(id)] = { sendable: gate.sendable, reason: gate.reason }
+    }
+    return out
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۹ — پیش‌نمایش متن نهایی پیش از ارسال (متن همان است که دکمه
+   * می‌فرستد؛ اعداد عیناً از `salesService.payments`).
+   */
+  async previewDebtSms(input: { invoiceId?: unknown; kind?: unknown; paymentId?: unknown }): Promise<DebtorSmsPreview> {
+    const invoiceId = Number(input?.invoiceId)
+    const kind: DebtSmsKind = input?.kind === 'receipt' ? 'receipt' : 'reminder'
+    const title = kind === 'receipt' ? 'رسید پرداخت نسیه' : 'یادآوری بدهی'
+    const gate = await debtSmsGate(Number.isSafeInteger(invoiceId) && invoiceId > 0 ? invoiceId : 0, kind)
+    if (!gate.sendable) return { ...gate, body: '', title }
+    const view = await salesService.payments({ invoiceId })
+    let paid = 0
+    if (kind === 'receipt') {
+      const paymentId = Number(input?.paymentId)
+      const row = view.payments.find(p => p.id === paymentId)
+      if (!row)
+        return {
+          sendable: false,
+          reason: 'این پرداختی پیدا نشد؛ فهرست را تازه کنید.',
+          phone: gate.phone,
+          body: '',
+          title
+        }
+      paid = row.amount
+    }
+    // هویت فروشگاه همان کلیدهای رسید (مثل تشکر از خرید) — بدون محاسبهٔ تازه
+    const [shopNameRaw, shopPhoneRaw] = await Promise.all([
+      readSetting('receipt.storeName'),
+      readSetting('receipt.storePhone')
+    ])
+    const { body, error } = await renderDebtBody(gate.templateCode, {
+      customer_name: gate.name,
+      store_name: clean(shopNameRaw) || 'فروشگاه',
+      store_phone: clean(shopPhoneRaw),
+      customer_phone: gate.phone,
+      invoice_no: String(view.receiptNo),
+      invoice_total: money(view.grandTotal),
+      paid_amount: money(paid),
+      remaining_amount: money(view.remaining),
+      due_date: '' // ۴-۸۳ موعد می‌آورد؛ تا آن‌موقع حذفِ بند «· موعد:»
+    })
+    if (error) return { sendable: false, reason: error, phone: gate.phone, body: '', title }
+    return { sendable: true, reason: '', phone: gate.phone, body, title }
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۹ — ارسال با دکمه: `body` عیناً همان چیزی است که پیش‌نمایش
+   * نشان داده (echo)؛ صفِ تکراری با کلید dedupe جذب می‌شود. هیچ‌وقت throw نمی‌کند.
+   */
+  async sendDebtSms(input: {
+    invoiceId?: unknown
+    kind?: unknown
+    paymentId?: unknown
+    body?: unknown
+    userId?: number | null
+  }): Promise<{ queued: boolean; detail: string; outboxId: number | null }> {
+    try {
+      const invoiceId = Number(input?.invoiceId)
+      const kind: DebtSmsKind = input?.kind === 'receipt' ? 'receipt' : 'reminder'
+      if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0)
+        return { queued: false, detail: 'فاکتور انتخاب‌نشده.', outboxId: null }
+      const gate = await debtSmsGate(invoiceId, kind)
+      if (!gate.sendable) return { queued: false, detail: gate.reason, outboxId: null }
+      const body = String(input?.body ?? '').trim()
+      const check = validateSmsBody(body)
+      if (!check.ok) return { queued: false, detail: check.reason, outboxId: null }
+      const paymentId = kind === 'receipt' ? Number(input?.paymentId) : null
+      const dedupeKey =
+        kind === 'receipt'
+          ? smsDedupeKey({
+              eventType: 'DEBT_PAYMENT_RECEIPT',
+              entityType: 'Payment',
+              entityId: paymentId,
+              templateCode: gate.templateCode,
+              phone: gate.phone
+            })
+          : smsDedupeKey({
+              eventType: 'DEBT_REMINDER',
+              entityType: 'SaleInvoice',
+              entityId: invoiceId,
+              templateCode: gate.templateCode,
+              phone: gate.phone,
+              period: debtReminderPeriod()
+            })
+      const res = await enqueueSms({
+        eventType: gate.templateCode,
+        phone: gate.phone,
+        body,
+        templateCode: gate.templateCode,
+        customerId: gate.customerId,
+        customerName: gate.name,
+        relatedEntity: 'SaleInvoice',
+        relatedEntityId: invoiceId,
+        dedupeKey,
+        priority: 4,
+        createdByUserId: input?.userId ?? null
+      })
+      if (res.ok) {
+        await audit(prisma, {
+          action: AuditAction.SMS_OUTBOX_ENQUEUE,
+          entity: 'SaleInvoice',
+          entityId: invoiceId,
+          userId: input?.userId ?? null,
+          after: JSON.stringify({
+            eventType: gate.templateCode,
+            phone: gate.phone,
+            templateCode: gate.templateCode,
+            kind,
+            dedupeKey,
+            outboxId: res.id,
+            duplicate: !!res.duplicate,
+            period: kind === 'reminder' ? debtReminderPeriod() : null
+          }),
+          note: `ارسال دستی پیامک بدهی (${kind}) از صورت‌حساب · فاکتور ${invoiceId}`
+        })
+      }
+      return {
+        // تکرارِ جذب‌شده = موفق (قبلاً در صف است)؛ پنجره با پیامِ «قبلاً» بسته می‌شود
+        queued: res.ok || res.duplicate,
+        detail: res.duplicate
+          ? 'برای همین پرداخت/امروز، پیامِ مشابهی قبلاً در صف است (تکرار جذب شد).'
+          : res.detail || (res.ok ? 'در صف پیامک قرار گرفت.' : 'در صف قرار نگرفت.'),
+        outboxId: res.id ?? null
+      }
+    } catch (e) {
+      console.error('debt sms send failed', e)
+      return { queued: false, detail: 'ارسال پیامک ناموفق بود؛ دوباره تلاش کنید.', outboxId: null }
+    }
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۹ — تیک «رسید پرداخت نسیه بعد از وصول»: فقط همین پرداخت،
+   * فقط یک‌بار (کلید per-payment)، چکِ وصول‌نشده ⇐ صرفنظر، خاموش/خطا ⇐ بدون
+   * اثر روی ثبت پرداخت. هیچ‌وقت throw نمی‌کند (fire-and-forget).
+   */
+  async notifyDebtPaymentReceipt(input: {
+    invoiceId?: unknown
+    paymentId?: unknown
+    userId?: number | null
+  }): Promise<{ queued: boolean; detail: string }> {
+    try {
+      const tick = parseSmsSwitch(await readSetting(SMS_SETTING_KEYS.debtReceiptAuto), DEFAULT_SMS_DEBT_RECEIPT)
+      if (!tick) return { queued: false, detail: 'تیک «رسید پرداخت نسیه» خاموش است.' }
+      const invoiceId = Number(input?.invoiceId)
+      const paymentId = Number(input?.paymentId)
+      if (!Number.isSafeInteger(paymentId) || paymentId <= 0) return { queued: false, detail: 'پرداختی انتخاب‌نشده.' }
+      const pay = await prisma.payment
+        .findUnique({ where: { id: paymentId }, select: { id: true, kind: true, voidedAt: true } })
+        .catch(() => null)
+      if (!pay || pay.voidedAt) return { queued: false, detail: 'پرداختی پیدا نشد یا باطل شده است.' }
+      if (pay.kind === 'CHEQUE') return { queued: false, detail: 'چک هنوز وصول نیست؛ رسید با پرداخت نقدی/کارتی می‌رود.' }
+      const preview = await this.previewDebtSms({ invoiceId, kind: 'receipt', paymentId })
+      if (!preview.sendable || !preview.body) return { queued: false, detail: preview.reason || 'متن رسید ساخته نشد.' }
+      const sent = await this.sendDebtSms({
+        invoiceId,
+        kind: 'receipt',
+        paymentId,
+        body: preview.body,
+        userId: input?.userId ?? null
+      })
+      return { queued: sent.queued, detail: sent.detail }
+    } catch (e) {
+      console.error('debt receipt sms failed', e)
+      return { queued: false, detail: 'ارسال رسید ناموفق بود؛ ثبت پرداخت اثری نگرفت.' }
+    }
   }
 }

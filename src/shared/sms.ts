@@ -104,7 +104,11 @@ export const SmsEventType = {
   /** ارسال دستی از پنل */
   MANUAL: 'MANUAL',
   /** تست اتصال سرویس‌دهنده */
-  TEST: 'TEST'
+  TEST: 'TEST',
+  /** دفتر آزمون ۴-۸۹ — یادآوری بدهی نسیه (فقط با دکمه) */
+  DEBT_REMINDER: 'DEBT_REMINDER',
+  /** دفتر آزمون ۴-۸۹ — رسید پرداخت نسیه (دکمه، یا تیک تنظیمات بعد از وصول) */
+  DEBT_PAYMENT_RECEIPT: 'DEBT_PAYMENT_RECEIPT'
 } as const
 export type SmsEventType = (typeof SmsEventType)[keyof typeof SmsEventType]
 
@@ -115,7 +119,9 @@ export const SMS_EVENT_LABELS: Record<string, string> = {
   CREDIT_REMINDER_NO_EXPIRY: 'یادآوری اعتبار بدون تاریخ',
   CAMPAIGN: 'پیامک انبوه',
   MANUAL: 'ارسال دستی',
-  TEST: 'تست اتصال'
+  TEST: 'تست اتصال',
+  DEBT_REMINDER: 'یادآوری بدهی',
+  DEBT_PAYMENT_RECEIPT: 'رسید پرداخت نسیه'
 }
 
 export function smsEventLabel(eventType: unknown): string {
@@ -203,6 +209,8 @@ export const SMS_PLACEHOLDERS = [
   'invoice_total',
   'paid_amount',
   'remaining_amount',
+  /** دفتر آزمون ۴-۸۹ — موعد پرداخت نسیه (تا ۴-۸۳ خالی؛ بند ۴-۸۳ پرش می‌کند) */
+  'due_date',
   'credit_code',
   'credit_amount',
   'credit_remaining',
@@ -222,6 +230,7 @@ export const SMS_PLACEHOLDER_LABELS: Record<string, string> = {
   invoice_total: 'مبلغ کل فاکتور',
   paid_amount: 'مبلغ پرداختی',
   remaining_amount: 'مانده',
+  due_date: 'موعد پرداخت',
   credit_code: 'کد اعتبار',
   credit_amount: 'مبلغ اعتبار',
   credit_remaining: 'باقی‌مانده اعتبار',
@@ -511,6 +520,11 @@ export const SMS_SETTING_KEYS = {
    * (قالبِ غیرفعال ⇒ هیچ پیامی برای آن نوع ساخته نمی‌شود).
    */
   thankYou: 'sms.thankYou',
+  /**
+   * دفتر آزمون ۴-۸۹ — «پس از ثبت وصول نسیه، پیامک رسید هم فرستاده شود».
+   * پیش‌فرض خاموش؛ فقط‌ارسالِ رسیدِ همان پرداخت (یادآوری خودکار نیست).
+   */
+  debtReceiptAuto: 'sms.debtReceiptAuto',
   /** امضای انتهای پیام‌های تبلیغاتی (متن «لغو ۱۱» و مانند آن) */
   optOutNote: 'sms.optOutNote',
   /** نام و تلفن فروشگاه که در متن پیام‌ها می‌نشیند */
@@ -557,6 +571,9 @@ export function parseSmsSwitch(raw: unknown, fallback = false): boolean {
  * نشان می‌دهد تا روشن‌کردنش دو ثانیه باشد.
  */
 export const DEFAULT_SMS_THANK_YOU = false
+
+/** دفتر آزمون ۴-۸۹ — «رسید پرداخت نسیه بعد از وصول»: پیش‌فرض خاموش (بند۳ سند). */
+export const DEFAULT_SMS_DEBT_RECEIPT = false
 
 export interface SmsAutoSettings {
   /**

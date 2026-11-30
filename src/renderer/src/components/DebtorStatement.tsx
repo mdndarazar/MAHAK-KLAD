@@ -15,12 +15,13 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import Modal from './Modal'
 import InvoicePaymentsModal from './InvoicePaymentsModal'
+import SmsPreviewDialog from './SmsPreviewDialog'
 import { call, CH } from '../lib/api'
 import { exportTable } from '../lib/exportCsv'
 import { printWith } from '../lib/printFlow'
 import { isPrintCancelledError } from '../lib/printErrors'
 import { faDigits, money } from '@shared/jalali'
-import type { DebtorStatementView } from '@shared/types'
+import type { DebtorStatementView, DebtorSmsStatus } from '@shared/types'
 
 type PaymentMethodOption = { id: number; label: string; kind?: string | null }
 
@@ -49,6 +50,9 @@ export default function DebtorStatement({
   const [payFor, setPayFor] = useState<number | null>(null)
   const [methods, setMethods] = useState<PaymentMethodOption[]>([])
   const [printing, setPrinting] = useState(false)
+  // دفتر آزمون ۴-۸۹ — وضعیت دکمهٔ «📩 پیامک یادآوری» برای همهٔ فاکتورها (یک درخواست)
+  const [smsStatus, setSmsStatus] = useState<Record<string, DebtorSmsStatus> | null>(null)
+  const [smsInvoice, setSmsInvoice] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     if (!open || (invoiceId == null && !phone)) return
@@ -72,6 +76,36 @@ export default function DebtorStatement({
   useEffect(() => {
     void load()
   }, [load])
+
+  // دفتر آزمون ۴-۸۹ — وضعیت دکمه‌ها بعد از هر بار تازه‌شدن صورت‌حساب (یک درخواست برای همه)
+  useEffect(() => {
+    if (!open) {
+      setSmsStatus(null)
+      setSmsInvoice(null)
+      return
+    }
+    const ids = (view?.invoices ?? []).map((i) => i.invoiceId)
+    if (!ids.length) {
+      setSmsStatus(null)
+      return
+    }
+    let alive = true
+    void (async () => {
+      try {
+        const s = await call<Record<string, DebtorSmsStatus>>(CH.debtorSms, {
+          mode: 'status',
+          invoiceIds: ids,
+          kind: 'reminder'
+        })
+        if (alive) setSmsStatus(s)
+      } catch {
+        /* بی‌صدا؛ دکمه‌ها با وضعیت نامعلوم (معمولی) می‌مانند و پیش‌نمایش دلیل را می‌گوید */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [open, view])
 
   useEffect(() => {
     if (!open) return
@@ -284,6 +318,26 @@ export default function DebtorStatement({
                       >
                         ثبت پرداختی
                       </button>
+                      {/* دفتر آزمون ۴-۸۹ — «📩 پیامک یادآوری بدهی» کنار هر فاکتور (فقط دستی؛
+                          متن نهایی قبل از ارسال دیده می‌شود). بدون تلفن/ماژول/قالب ⇐ خاکستری
+                          + یک خط دلیل؛ هیچ‌وقت جلوی ثبت پرداخت را نمی‌گیرد. */}
+                      <span className="opacity-40 px-1">|</span>
+                      <button
+                        className={smsStatus?.[String(inv.invoiceId)]?.sendable === false ? 'text-slate-400' : 'text-brand'}
+                        title={
+                          smsStatus?.[String(inv.invoiceId)]?.sendable === false
+                            ? smsStatus?.[String(inv.invoiceId)]?.reason
+                            : 'پیش‌نمایش و ارسال یادآوری بدهی این فاکتور'
+                        }
+                        onClick={() => setSmsInvoice(inv.invoiceId)}
+                      >
+                        📩 پیامک
+                      </button>
+                      {smsStatus?.[String(inv.invoiceId)]?.sendable === false && smsStatus?.[String(inv.invoiceId)]?.reason ? (
+                        <div className="text-[10px] text-slate-400 whitespace-normal">
+                          {smsStatus?.[String(inv.invoiceId)]?.reason}
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                   {inv.payments.map((p) => (
@@ -357,6 +411,15 @@ export default function DebtorStatement({
           }}
         />
       )}
+      {/* دفتر آزمون ۴-۸۹ — پیش‌نمایش متن نهایی یادآوری بدهی پیش از ارسال */}
+      <SmsPreviewDialog
+        open={smsInvoice != null}
+        title="یادآوری بدهی"
+        invoiceId={smsInvoice ?? 0}
+        kind="reminder"
+        onClose={() => setSmsInvoice(null)}
+        onSent={() => flash('یادآوری بدهی در صف پیامک قرار گرفت.')}
+      />
     </Modal>
   )
 }

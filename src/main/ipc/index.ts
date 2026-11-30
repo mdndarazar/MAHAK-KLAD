@@ -717,7 +717,18 @@ export function registerIpcHandlers(): void {
   // userId ارسالی renderer در این مسیرها عمداً نادیده گرفته می‌شود.
   handle(IPC.salePaymentAdd, async (p) => {
     await assertPaymentsAccess('ثبت پرداختی یا چک')
-    return salesService.addPayment(await withSessionActor(p))
+    const res = await salesService.addPayment(await withSessionActor(p))
+    // دفتر آزمون ۴-۸۹ — تیک «رسید پرداخت نسیه بعد از وصول»: fire-and-forget؛
+    // خطا ⇐ بدون اثر، و ثبتِ پرداخت همیشه زودتر برمی‌گردد. چک ⇐ صرفنظر
+    // («وصول» یعنی پول رسید؛ چک هنوز وصول نیست — داخل notify هم هست).
+    if (res.payment?.id && res.payment.kind !== 'CHEQUE') {
+      void debtorStatementService.notifyDebtPaymentReceipt({
+        invoiceId: res.payment.invoiceId,
+        paymentId: res.payment.id,
+        userId: await shiftService.currentStaffId().catch(() => null)
+      })
+    }
+    return res
   })
   handle(IPC.saleOverpayCredit, async (p) => salesService.overpayCreditIssue(await withSessionActor(p)))
   handle(IPC.salePaymentUpdate, async (p) => salesService.updatePayment(await withSessionActor(p)))
@@ -1093,6 +1104,23 @@ export function registerIpcHandlers(): void {
   handle(IPC.debtorSummary, async (p) => {
     const phone = String((p as { phone?: unknown } | undefined)?.phone ?? '').trim()
     return debtorStatementService.summary({ phone })
+  })
+  /**
+   * دفتر آزمون ۴-۸۹ — پیامک بدهی «فقط دستی»: status/preview/send.
+   * پشت قفل «ثبت پرداختی» — همان قفلِ هر دو جایی که دکمهٔ «📩 پیامک» هست
+   * (صورت‌حساب بدهکار و کنار پرداختی‌های فاکتور). ارسالِ خودکارِ تیکِ
+   * «وصول نسیه» همان‌جا زده می‌شود و از همین قفل رد شد.
+   */
+  handle(IPC.debtorSms, async (p) => {
+    await assertPaymentsAccess('پیامک بدهی')
+    const mode = String((p as { mode?: unknown } | undefined)?.mode ?? '')
+    if (mode === 'status') return debtorStatementService.debtSmsStatus((p ?? {}) as { invoiceIds?: unknown; kind?: unknown })
+    if (mode === 'preview') return debtorStatementService.previewDebtSms((p ?? {}) as { invoiceId?: unknown; kind?: unknown; paymentId?: unknown })
+    if (mode === 'send')
+      return debtorStatementService.sendDebtSms(
+        (p ?? {}) as { invoiceId?: unknown; kind?: unknown; paymentId?: unknown; body?: unknown; userId?: number | null }
+      )
+    return { queued: false, detail: 'حالت نامعتبر است.', outboxId: null }
   })
   // سرجمع و ردیف‌های گزارش فروش، جمع‌های مالی و جزئیات پرداخت را برمی‌گردانند.
   // ManagerGate رندرر کافی نیست: invoke مستقیم باید همان scope گزارش را داشته باشد.

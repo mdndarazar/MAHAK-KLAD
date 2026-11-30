@@ -445,6 +445,19 @@ export interface DebtorStatementView {
  * تاییدشده، بدون فهرست بدهکاران. جمع‌ها از همان مسیر صورت‌حساب ۴-۸۷ می‌آیند
  * (پس عدد با تب نسیه یکی است) و «چک در جریان» از مانده جداست.
  */
+/** دفتر آزمون ۴-۸۹ — وضعیت دکمهٔ «📩 پیامک» یک فاکتور (خاکستری + دلیل فارسی). */
+export interface DebtorSmsStatus {
+  sendable: boolean
+  reason: string
+}
+
+/** دفتر آزمون ۴-۸۹ — پیش‌نمایش متن نهایی پیامک بدهی پیش از ارسال. */
+export interface DebtorSmsPreview extends DebtorSmsStatus {
+  phone: string
+  body: string
+  title: string
+}
+
 export interface DebtorStatementSummary {
   /** شمارهٔ کامل با فاکتور قبلی پیدا شد؟ (false ⇐ هیچ‌کاری نمی‌شود) */
   found: boolean

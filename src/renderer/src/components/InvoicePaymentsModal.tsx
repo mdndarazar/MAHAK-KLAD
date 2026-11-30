@@ -3,6 +3,7 @@ import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 /** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار از داخل همین پنجره */
 import DebtorStatement from './DebtorStatement'
+import SmsPreviewDialog from './SmsPreviewDialog'
 import JalaliDateInput from './JalaliDateInput'
 import PaymentDestinationBox from './PaymentDestinationBox'
 import PasswordField from './PasswordField'
@@ -17,7 +18,7 @@ import {
   PAYMENT_DESTINATION_LABELS,
   MANAGER_ACCOUNT_ROW_NOTE
 } from '@shared/enums'
-import type { InvoicePaymentsView } from '@shared/types'
+import type { DebtorSmsStatus, InvoicePaymentsView } from '@shared/types'
 import OverpayFlowDialogs, { printOverpayCredit, type OverpayCreditPrintProblem } from './OverpayFlowDialogs'
 import {
   isOverpayWarning,
@@ -437,6 +438,34 @@ export default function InvoicePaymentsModal({
     if (debtReceiptPrint && printedPaymentId) void printDebtReceipt(printedPaymentId)
   }
 
+  // دفتر آزمون ۴-۸۹ — وضعیت دکمهٔ «📩 پیامک» کنار هر پرداختی (خاکستری+دلیل)
+  const [smsStatus, setSmsStatus] = useState<Record<string, DebtorSmsStatus> | null>(null)
+  const [smsPayment, setSmsPayment] = useState<number | null>(null)
+  useEffect(() => {
+    if (!open) {
+      setSmsStatus(null)
+      setSmsPayment(null)
+      return
+    }
+    let alive = true
+    void (async () => {
+      try {
+        const s = await call<Record<string, DebtorSmsStatus>>(CH.debtorSms, {
+          mode: 'status',
+          invoiceIds: [invoiceId],
+          kind: 'receipt'
+        })
+        if (alive) setSmsStatus(s)
+      } catch {
+        /* بی‌صدا؛ دکمه با وضعیت نامعلوم (معمولی) می‌ماند و پیش‌نمایش خودش دلیل را می‌گوید */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [open, invoiceId])
+  const smsFor = (id: number) => smsStatus?.[String(id)]
+
   const setStatus = async (
     id: number,
     status: 'PENDING' | 'CLEARED' | 'BOUNCED',
@@ -755,6 +784,21 @@ export default function InvoicePaymentsModal({
                         >
                           چاپ رسید
                         </button>
+                        {/* دفتر آزمون ۴-۸۹ — «📩 پیامک» رسید نسیه کنار هر پرداختی (فقط دستی؛
+                            متن نهایی قبل از ارسال دیده می‌شود). بدون تلفن/ماژول/قالب ⇐ خاکستری
+                            + یک خط دلیل؛ هیچ‌وقت جلوی ثبت پرداخت را نمی‌گیرد. */}
+                        <span className="opacity-40 px-1">|</span>
+                        <button
+                          className={smsFor(r.id)?.sendable === false ? 'text-slate-400' : 'text-brand'}
+                          title={smsFor(r.id)?.sendable === false ? smsFor(r.id)?.reason : 'پیش‌نمایش و ارسال رسید پرداخت نسیه'}
+                          onClick={() => setSmsPayment(r.id)}
+                          disabled={busy}
+                        >
+                          📩 پیامک
+                        </button>
+                        {smsFor(r.id)?.sendable === false && smsFor(r.id)?.reason ? (
+                          <span className="block text-[10px] text-slate-400 whitespace-normal">{smsFor(r.id)?.reason}</span>
+                        ) : null}
                         <span className="opacity-40 px-1">|</span>
                         {confirmDelete === r.id ? (
                           <button className="text-red-600 font-bold" onClick={() => void removePayment(r.id)} disabled={busy}>
@@ -1112,6 +1156,15 @@ export default function InvoicePaymentsModal({
           }}
         />
       )}
+      {/* دفتر آزمون ۴-۸۹ — پیش‌نمایش متن نهایی رسید نسیه پیش از ارسال */}
+      <SmsPreviewDialog
+        open={smsPayment != null && invoiceId != null}
+        title="رسید پرداخت نسیه"
+        invoiceId={invoiceId ?? 0}
+        kind="receipt"
+        paymentId={smsPayment ?? undefined}
+        onClose={() => setSmsPayment(null)}
+      />
     </Modal>
   )
 }

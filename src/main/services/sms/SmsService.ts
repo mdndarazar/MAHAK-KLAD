@@ -36,6 +36,7 @@ import {
   pickSmsLine,
   parseSmsSwitch,
   DEFAULT_SMS_THANK_YOU,
+  DEFAULT_SMS_DEBT_RECEIPT,
   smsNeedsOptOutNote,
   validateSmsBody,
   isSmsCancelable,
@@ -69,6 +70,8 @@ export interface SmsSettings {
   auto: SmsAutoSettings
   /** کلید سراسری «تشکر از خرید» (یک کلید برای تکی و عمده) */
   thankYou: boolean
+  /** دفتر آزمون ۴-۸۹ — «رسید پرداخت نسیه بعد از وصول»؛ پیش‌فرض خاموش */
+  debtReceiptAuto: boolean
   pricePerSegment: number
   optOutNote: string
   storeName: string
@@ -103,11 +106,12 @@ export const smsService = {
   },
 
   async settings(): Promise<SmsSettings> {
-    const [autoRaw, priceRaw, noteRaw, thankRaw] = await Promise.all([
+    const [autoRaw, priceRaw, noteRaw, thankRaw, debtReceiptRaw] = await Promise.all([
       readSetting(SMS_SETTING_KEYS.auto),
       readSetting(SMS_SETTING_KEYS.pricePerSegment),
       readSetting(SMS_SETTING_KEYS.optOutNote),
-      readSetting(SMS_SETTING_KEYS.thankYou)
+      readSetting(SMS_SETTING_KEYS.thankYou),
+      readSetting(SMS_SETTING_KEYS.debtReceiptAuto)
     ])
     const storeName = (await readSetting('receipt.storeName')) ?? ''
     const storePhone = (await readSetting('receipt.storePhone')) ?? ''
@@ -115,6 +119,7 @@ export const smsService = {
     return {
       auto: parseSmsAuto(autoRaw),
       thankYou: parseSmsSwitch(thankRaw, DEFAULT_SMS_THANK_YOU),
+      debtReceiptAuto: parseSmsSwitch(debtReceiptRaw, DEFAULT_SMS_DEBT_RECEIPT),
       pricePerSegment: Number.isFinite(price) && price > 0 ? price : 0,
       optOutNote: noteRaw != null && String(noteRaw).trim() !== '' ? String(noteRaw) : DEFAULT_SMS_OPT_OUT_NOTE,
       storeName: String(storeName ?? ''),
@@ -123,7 +128,13 @@ export const smsService = {
   },
 
   async saveSettings(
-    input: { auto?: unknown; thankYou?: unknown; pricePerSegment?: unknown; optOutNote?: unknown },
+    input: {
+      auto?: unknown
+      thankYou?: unknown
+      debtReceiptAuto?: unknown
+      pricePerSegment?: unknown
+      optOutNote?: unknown
+    },
     userId?: number | null
   ): Promise<SmsSettings> {
     const before = await smsService.settings()
@@ -138,6 +149,13 @@ export const smsService = {
     }
     if (input?.thankYou !== undefined) {
       await writeSetting(SMS_SETTING_KEYS.thankYou, String(parseSmsSwitch(input.thankYou, DEFAULT_SMS_THANK_YOU)))
+    }
+    // دفتر آزمون ۴-۸۹ — تیک «رسید پرداخت نسیه بعد از وصول» (پیش‌فرض خاموش)
+    if (input?.debtReceiptAuto !== undefined) {
+      await writeSetting(
+        SMS_SETTING_KEYS.debtReceiptAuto,
+        String(parseSmsSwitch(input.debtReceiptAuto, DEFAULT_SMS_DEBT_RECEIPT))
+      )
     }
     if (input?.optOutNote !== undefined) {
       const v = String(input.optOutNote ?? '').trim() || DEFAULT_SMS_OPT_OUT_NOTE
@@ -155,6 +173,7 @@ export const smsService = {
       note:
         `ویرایش تنظیمات پنل پیامکی · یادآوری خودکار: ${after.auto.enabled ? 'روشن' : 'خاموش'}` +
         ` · تشکر از خرید: ${after.thankYou ? 'روشن' : 'خاموش'}` +
+        ` · رسید نسیه: ${after.debtReceiptAuto ? 'روشن' : 'خاموش'}` +
         (after.auto.enabled ? ` ساعت ${String(after.auto.hour).padStart(2, '0')}:${String(after.auto.minute).padStart(2, '0')}` : '')
     })
     return after
@@ -202,6 +221,7 @@ export const smsService = {
        * تنظیمات بارگذاری نمی‌شود، وضعیت درست دیده شود).
        */
       thankYou: settings.thankYou,
+      debtReceiptAuto: settings.debtReceiptAuto,
       pending: SMS_LIVE_STATUSES.reduce((n, s) => n + (byStatus[s] ?? 0), 0),
       todaySent: Math.round(Number(todaySent) || 0),
       scheduled: Math.round(Number(scheduled) || 0),

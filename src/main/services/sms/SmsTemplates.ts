@@ -55,6 +55,20 @@ export const DEFAULT_SMS_TEMPLATES: ReadonlyArray<{
       '{customer_name} عزیز، فاکتور عمده‌ی شما در {store_name} ثبت شد. مبلغ کل: {invoice_total} ریال · مانده: {remaining_amount} ریال'
   },
   {
+    /** دفتر آزمون ۴-۸۹ — «یادآوری بدهی»؛ فقط با دکمه (روی صورت‌حساب/چیپ ۴-۸۳) ارسال می‌شود. */
+    code: 'DEBT_REMINDER',
+    title: 'یادآوری بدهی',
+    category: 'DEBT',
+    body: '{customer_name} عزیز، ماندهٔ حساب شما در {store_name}: {remaining_amount} ریال · موعد: {due_date}'
+  },
+  {
+    /** دفتر آزمون ۴-۸۹ — «رسید پرداخت نسیه»؛ با دکمهٔ کنار پرداختی، یا با تیک تنظیمات بعد از وصول. */
+    code: 'DEBT_PAYMENT_RECEIPT',
+    title: 'رسید پرداخت نسیه',
+    category: 'DEBT',
+    body: '{customer_name} عزیز، {paid_amount} ریال دریافت شد؛ مانده: {remaining_amount} ریال · {store_name}'
+  },
+  {
     code: 'CREDIT_REMINDER',
     title: 'یادآوری اعتبار خرید (تاریخ‌دار)',
     category: 'CREDIT',

@@ -212,6 +212,11 @@ export const IPC = {
   debtorStatement: 'sale:debtor:statement',
   /** دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» برای خط زرد (فقط‌خواندنی، بدون قفل — TL-D30) */
   debtorSummary: 'sale:debtor:summary',
+  /**
+   * دفتر آزمون ۴-۸۹ — پیامک بدهی (فقط دستی): status | preview | send.
+   * پشت قفل «ثبت پرداختی» (همان دو مکانی که این دکمه‌ها را دارند).
+   */
+  debtorSms: 'sms:debt:sms',
   saleReportSummary: 'sale:report:summary',
   /** ردیف‌های آماده‌ی جدول «سرجمع فروش» + جمع‌ها */
   saleReportRows: 'sale:report:rows',

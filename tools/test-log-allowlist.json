@@ -313,7 +313,10 @@
     "tests/audit-fixes/fix-s64-return-void.mjs": null,
     "tests/audit-fixes/fix-s65-exchange-void.mjs": null,
     "tests/audit-fixes/fix-s151b-sale-price-override-discount-range.mjs": null,
-    "tests/audit-fixes/fix-s185-review-critical.mjs": null
+    "tests/audit-fixes/fix-s185-review-critical.mjs": null,
+    "src/main/services/sms/SmsService.ts": null,
+    "src/renderer/src/pages/SmsPanel.tsx": null,
+    "src/shared/sms.ts": null
    }
   },
   "6": {

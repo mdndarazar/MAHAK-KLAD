@@ -1417,6 +1417,8 @@ function SettingsTab({
 }) {
   const [auto, setAuto] = useState<SmsAutoSettings | null>(null)
   const [thankYou, setThankYou] = useState(false)
+  // دفتر آزمون ۴-۸۹ — تیک «رسید پرداخت نسیه بعد از وصول» (پیش‌فرض خاموش)
+  const [debtReceiptAuto, setDebtReceiptAuto] = useState(false)
   const [price, setPrice] = useState('')
   const [note, setNote] = useState('')
 
@@ -1424,6 +1426,7 @@ function SettingsTab({
     if (!settings) return
     setAuto(settings.auto)
     setThankYou(settings.thankYou === true)
+    setDebtReceiptAuto(settings.debtReceiptAuto === true)
     setPrice(settings.pricePerSegment ? String(settings.pricePerSegment) : '')
     setNote(settings.optOutNote ?? '')
   }, [settings])
@@ -1457,6 +1460,32 @@ function SettingsTab({
         <div className="kbd">
           خاموش‌کردن این کلید فقط پیام خودکارِ تشکر را می‌خواباند؛ ارسال دستی از تب داشبورد همیشه کار می‌کند. متن هر
           دو پیام در تب «قالب‌ها» قابل ویرایش است، و اگر قالب یکی از دو نوع را خاموش کنی، فقط همان نوع پیام نمی‌رود.
+        </div>
+      </div>
+
+      {/* دفتر آزمون ۴-۸۹ — «رسید پرداخت نسیه بعد از وصول»؛ پیش‌فرض خاموش.
+          فقط همان رسیدِ همان پرداخت را می‌فرستد؛ یادآوریِ بدهی اصلاً خودکار نیست. */}
+      <div className="bg-white rounded shadow p-3 space-y-2">
+        <div className="font-bold">رسید پرداخت نسیه</div>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={debtReceiptAuto}
+            disabled={busy}
+            onChange={(e) => {
+              const next = e.target.checked
+              setDebtReceiptAuto(next)
+              void act(
+                () => call(CH.smsSettingsSet, { debtReceiptAuto: next }),
+                next ? 'رسید پرداخت نسیه روشن شد.' : 'رسید پرداخت نسیه خاموش شد.'
+              )
+            }}
+          />
+          <span>پس از ثبت وصول نسیه، پیامک رسید هم فرستاده شود (چکِ وصول‌نشده هرگز؛ فقط پرداخت نقدی/کارتی).</span>
+        </label>
+        <div className="kbd">
+          پیش‌فرض خاموش است. ارسالِ دستیِ «📩 پیامک» کنار هر پرداختی و روی صورت‌حساب بدهکار همیشه در دسترس است (با
+          پیش‌نمایش متن قبل از ارسال)؛ این کلید فقط وصولِ همان پرداخت را خودکار می‌کند و هر پرداخت فقط یک‌بار.
         </div>
       </div>
 
