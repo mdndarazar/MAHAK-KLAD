@@ -17,6 +17,8 @@ import {
   verifyManagerCorrectionApproval
 } from './AuthService'
 import { gateAction, gateProbe } from './locks/gate'
+import { currentGateFrame } from './locks/callContext'
+import { setPendingGateDetail } from './RemoteGrantRegistry'
 import { wholesaleDiscountCeilingFor } from '@shared/priceAdjust'
 import { categoryAncestryPath, categoryParentMap } from '@shared/categoryAncestry'
 import { exchangeTenderTotalsOf } from '@shared/exchangeTender'
@@ -3975,17 +3977,111 @@ async function rootReturnCodeExpiry(client: Client, invoiceId: number): Promise<
   return (await rootReturnCodeInfo(client, invoiceId)).returnCodeExpiresAt
 }
 
-async function assertReturnDeadline(client: Client, invoiceId: number, now = new Date()): Promise<Date | null> {
+async function assertReturnDeadline(
+  client: Client,
+  invoiceId: number,
+  now = new Date(),
+  opts: { password?: string | null; reason?: string | null } = {}
+): Promise<{ deadline: Date | null; unlocked: boolean }> {
   const root = await rootReturnCodeInfo(client, invoiceId)
   const deadline = root.returnCodeExpiresAt
+  const noCode = !root.hasReturnCode
+  const expired = deadline != null && isPastTehranExpiryDate(deadline, now)
   // نشست ۲۲۳ · مورد ۸ — کدِ بدون تاریخ انقضا معتبر است؛ فقط کدِ خالی معتبر نیست.
-  if (!root.hasReturnCode)
-    throw new BusinessError('این فاکتور کد برگشت معتبر ندارد؛ برگشت با کد انجام نشد.')
-  if (deadline != null && isPastTehranExpiryDate(deadline, now))
-    throw new BusinessError(
-      `مهلت برگشت فاکتور به پایان رسیده است (تا پایان روز ${faDigits(toJalaliDate(deadline))} به وقت تهران). هیچ تغییری ثبت نشد.`
+  if (!noCode && !expired) return { deadline, unlocked: false }
+  const message = noCode
+    ? 'این فاکتور کد برگشت معتبر ندارد؛ برگشت با کد انجام نشد.'
+    : `مهلت برگشت فاکتور به پایان رسیده است (تا پایان روز ${faDigits(toJalaliDate(deadline as Date))} به وقت تهران). هیچ تغییری ثبت نشد.`
+  /**
+   * دفتر آزمون ۴-۴۸/۴-۴۹ — قفل «برگشت و تعویض پس از مهلت (با ۴-۴۹: یا بی کد)».
+   * پنج راهِ باز شدن همه از همین دروازه می‌گذرند: نشست یا رمز مدیر، رمز دوم/سومِ
+   * خودِ قفل، کد یک‌بارمصرف، و مجوز راه دور (تلگرام/بله). بدون اثبات، همان پیام
+   * امروز (fix-r1-b07) با کد `GATE_REQUIRED` — کد فقط داخل IPC به پیام می‌چسبد تا
+   * پنجرهٔ پنج راه باز شود؛ بیرون از IPC پیام عیناً امروز می‌ماند (§۳-۸).
+   */
+  const pass = String(opts.password ?? '').trim()
+  const reason = String(opts.reason ?? '').trim()
+  let opened = false
+  await gateAction('return.after-deadline', async () => {
+    if (await gateProbe('return.after-deadline')) {
+      opened = true
+      return
+    }
+    if (pass) {
+      await openReturnDeadlineWithPassword(pass)
+      opened = true
+      return
+    }
+    const frame = currentGateFrame()
+    if (frame) frame.required = 'return.after-deadline'
+    // درخواست مجوز راه دور (راه چهارم) همین حالا ریز فاکتور را برای پیام مدیر می‌فرستد.
+    setPendingGateDetail(
+      'return.after-deadline',
+      await returnDeadlineDetailLines(client, invoiceId, { noCode, expired, deadline, reason })
     )
-  return deadline
+    throw new BusinessError(message)
+  })
+  if (!opened) throw new BusinessError(message)
+  // دفتر آزمون ۴-۴۸ — دلیلِ باز کردن قفل اجباری است و بعداً در سابقهٔ همین برگشت ثبت می‌شود.
+  if (reason.length < 3)
+    throw new BusinessError('دلیل باز کردن مهلت برگشت اجباری است (دست‌کم ۳ نویسه). هیچ چیزی ثبت نشد.')
+  return { deadline, unlocked: true }
+}
+
+/**
+ * دفتر آزمون ۴-۴۸ — باز کردن قفل با رمز (مدیر، یا رمز دوم/سومِ خودِ قفل). بدنهٔ
+ * تک‌دستوریِ `gateAction` همان الگویی است که اسکنر call-site (plan1405) به‌عنوان
+ * «پوشیده» می‌شناسد؛ رمزِ غلط همان خطای امروز را با کد `GATE_REQUIRED` می‌دهد.
+ */
+const openReturnDeadlineWithPassword = (password: string): Promise<void> =>
+  gateAction('return.after-deadline', () => assertManagerPassword(password, 'برگشت و تعویض پس از مهلت یا بی کد'))
+
+/**
+ * دفتر آزمون ۴-۴۸ — ریز فاکتور برای پیامِ درخواست مجوزِ راه دور: شماره و تاریخ و
+ * ساعت صدور، اقلام و مبالغ (کل، تخفیف، ارزش افزوده)، نام فروشنده، دلیل و وضعیت
+ * برگشت. فقط هنگامِ ردِ بی‌مجوز ساخته می‌شود؛ با اولین درخواستِ مجوز مصرف می‌شود.
+ */
+async function returnDeadlineDetailLines(
+  client: Client,
+  invoiceId: number,
+  info: { noCode: boolean; expired: boolean; deadline: Date | null; reason: string }
+): Promise<string[]> {
+  try {
+    // پرسش‌های ساده و بدون relation تا در هارنسِ بدون Prismaِ کامل هم کار کند.
+    const inv: any = await (client as any).saleInvoice.findUnique({ where: { id: invoiceId } })
+    if (!inv) return ['فاکتور: در دسترس نیست']
+    const items: any[] = await (client as any).saleInvoiceItem.findMany({ where: { invoiceId } })
+    let seller = '—'
+    try {
+      if (inv.userId != null) {
+        const u: any = await (client as any).user.findUnique({ where: { id: inv.userId } })
+        seller = String(u?.displayName || u?.username || '—')
+      }
+    } catch { /* نام فروشنده در دسترس نبود؛ خطِ بعدی ادامه می‌دهد. */ }
+    const rawIssued = inv.issuedAt
+    const created = rawIssued instanceof Date ? rawIssued : new Date(Number(rawIssued))
+    const t = new Date(created.getTime() + 12_600_000) // تهران = UTC+3:30
+    const hh = String(t.getUTCHours()).padStart(2, '0')
+    const mm = String(t.getUTCMinutes()).padStart(2, '0')
+    const lines = [
+      `فاکتور: ${faDigits(String(inv.receiptNo))}${String(inv.orderType ?? '') === 'WHOLESALE' ? ' · عمده' : ''}`,
+      `تاریخ و ساعت صدور: ${faDigits(toJalaliDate(created))} ساعت ${faDigits(hh)}:${faDigits(mm)} به وقت تهران`,
+      info.expired && info.deadline
+        ? `مهلت برگشت: تا پایان روز ${faDigits(toJalaliDate(info.deadline))} تمام شده`
+        : 'کد برگشت: هنگام صدور صادر نشده (کد فاکتور عمده خاموش بوده)',
+      `فروشنده: ${seller}`,
+      `کل: ${faDigits(String(inv.total ?? 0))} ریال · تخفیف: ${faDigits(String(inv.discountTotal ?? 0))} · ارزش افزوده: ${faDigits(String(inv.taxTotal ?? 0))}`,
+      'اقلام:',
+      ...items
+        .slice(0, 8)
+        .map((i: any) => `· ${String(i.variantName || `کالا #${i.variantId}`)} × ${faDigits(String(i.qty))}`),
+      ...(items.length > 8 ? [`· … و ${faDigits(String(items.length - 8))} قلم دیگر`] : [])
+    ]
+    if (info.reason) lines.push(`دلیل فروشنده: ${info.reason}`)
+    return lines.slice(0, 14)
+  } catch {
+    return ['ریز فاکتور در دسترس نیست']
+  }
 }
 
 async function exchangeChannelOf(client: Client, invoiceId: number): Promise<'pos' | 'wholesale'> {
@@ -4864,7 +4960,12 @@ async function runReturn(
       )
     // Final transactional guard: lookup/UI can be bypassed or become stale.
     // The same guard covers both ordinary returns and exchanges before writes.
-    await assertReturnDeadline(tx, Number(invoice.id), now)
+    // دفتر آزمون ۴-۴۸ — باز شدن با یکی از پنج راه (رمز/نشست، رمز دوم/سوم، کد
+    // یک‌بارمصرف، مجوز راه دور) همین‌جا ثبت می‌شود تا در سابقهٔ برگشت بیاید.
+    const deadlineGate = await assertReturnDeadline(tx, Number(invoice.id), now, {
+      password: input.managerPassword,
+      reason: input.afterDeadlineReason
+    })
 
     const returnedByItem = new Map<number, number>()
     for (const r of invoice.returns)
@@ -5603,14 +5704,26 @@ async function runReturn(
         /** جلسه ۴۷ — چه مقدار به انبارهای مبدأ (نه انبار فروشگاه) برگشت */
         restoredToWarehouses: restoreSplit?.warehouseQty ?? 0
       }),
-      note: deferRestock
-        ? 'کالای برگشتی به موجودی قابل‌فروش اضافه نشد و در انتظار پرداخت مدیر است ' +
-          '(فیزیکی در فروشگاه، بیرون از موجودی قابل‌فروش)'
-        : restockNow
-          ? hasRemovedItems
-            ? 'برگشت موجودی به انبار (شامل کالای حذف‌شده، با تایید دستی کاربر)'
-            : 'برگشت موجودی به انبار'
-          : 'فاکتور بدون کسر موجودی بود؛ حرکت انبار ثبت نشد'
+      note: [
+        deferRestock
+          ? 'کالای برگشتی به موجودی قابل‌فروش اضافه نشد و در انتظار پرداخت مدیر است ' +
+            '(فیزیکی در فروشگاه، بیرون از موجودی قابل‌فروش)'
+          : restockNow
+            ? hasRemovedItems
+              ? 'برگشت موجودی به انبار (شامل کالای حذف‌شده، با تایید دستی کاربر)'
+              : 'برگشت موجودی به انبار'
+            : 'فاکتور بدون کسر موجودی بود؛ حرکت انبار ثبت نشد',
+        // دفتر آزمون ۴-۴۸ — قفل «برگشت و تعویض پس از مهلت (یا بی کد)» باز شده؛
+        // دلیل فروشنده اجباری و همین‌جا در سابقه می‌ماند. خط «روش تأیید» (کدام رمز،
+        // کد شمارهٔ چند، یا مجوز کدام مدیر) را AuditService با withGateMethodNote
+        // خودش به همین note می‌افزاید.
+        ...(deadlineGate.unlocked
+          ? [
+              'باز شدن مهلت/کد برگشت: قفل «برگشت و تعویض پس از مهلت» (دفتر آزمون ۴-۴۸)',
+              `دلیل باز کردن مهلت: ${String(input.afterDeadlineReason ?? '').trim()}`
+            ]
+          : [])
+      ].join('\n')
     })
 
     /**
@@ -8794,7 +8907,10 @@ export const salesService = {
           note: returnNote,
           userId: input.userId ?? null,
           force: input.force,
-          allowRemoved: input.allowRemoved
+          allowRemoved: input.allowRemoved,
+          // دفتر آزمون ۴-۴۸ — قفل «پس از مهلت (یا بی کد)» هم در مسیر تعویض همین‌ها را می‌خواهد.
+          managerPassword: input.managerPassword ?? null,
+          afterDeadlineReason: input.afterDeadlineReason ?? null
         } as ReturnSaleInput,
         // تسویه‌ی مابه‌التفاوت بعد از ساخته‌شدن سند تعویض انجام می‌شود، نه اینجا
         {

@@ -12,7 +12,16 @@ import { GATE_ACTION_IDS } from '../../shared/gateCatalog'
 
 export type GrantTier = 'NORMAL' | 'SENSITIVE_MONEY'
 export type GrantMode = 'PANEL' | 'ONE_SHOT'
-type Pending = { requestId: string; code: string; tokenHash: Buffer; panel: string; ownerWindowId: number; createdAt: number; recent: number }
+type Pending = { requestId: string; code: string; tokenHash: Buffer; panel: string; ownerWindowId: number; createdAt: number; recent: number; detail?: string[] }
+/**
+ * دفتر آزمون ۴-۴۸ — ریزِ فاکتورِ دیررس برای پیامِ درخواست مجوزِ راه دور (تلگرام/بله):
+ * سرویس فروش هنگامِ ردِ بی‌مجوز همین حالا خطوط را می‌گذارد؛ `requestCode` همان پنل
+ * مصرفش می‌کند و به ردیفِ درخواست می‌چسباند تا `requestText` ربات نشانش دهد.
+ */
+let pendingGateDetail: { panel: string; lines: string[] } | null = null
+export function setPendingGateDetail(panel: string, lines: readonly string[]): void {
+  pendingGateDetail = { panel: String(panel), lines: [...lines].slice(0, 14) }
+}
 type Grant = {
   id: string; panel: string; ownerWindowId: number; tier: GrantTier; mode: GrantMode
   approvedAt: number; claimBy: number; expiresAt: number; lastUsedAt: number
@@ -362,6 +371,11 @@ export function requestCode(panel: string, ownerWindowId: number): { code: strin
   const code = String(randomInt(100_000, 1_000_000))
   const token = randomBytes(32).toString('base64url'), requestId = randomBytes(16).toString('hex')
   const pending: Pending = { requestId, code, tokenHash: tokenHash(token), panel, ownerWindowId, createdAt: now(), recent: noteRequest(panel) }
+  // دفتر آزمون ۴-۴۸ — ریز فاکتورِ دیررس (اگر همین پنل در انتظار است) با اولین درخواست مصرف می‌شود.
+  if (pendingGateDetail && pendingGateDetail.panel === panel) {
+    pending.detail = pendingGateDetail.lines
+    pendingGateDetail = null
+  }
   pendingRequests.set(k, pending)
   setTimeout(() => { if (pendingRequests.get(k) === pending) pendingRequests.delete(k) }, PENDING_MS).unref?.()
   return { code, gt: `gt-${token}`, requestId }
@@ -371,7 +385,7 @@ export function getPending(ownerWindowId: number, panel: string) {
   const k = keyOf(ownerWindowId, panel), p = pendingRequests.get(k)
   if (!p) return null
   if (now() - p.createdAt >= PENDING_MS) { pendingRequests.delete(k); return null }
-  return { requestId: p.requestId, code: p.code, panel: p.panel, ownerWindowId: p.ownerWindowId }
+  return { requestId: p.requestId, code: p.code, panel: p.panel, ownerWindowId: p.ownerWindowId, ...(p.detail ? { detail: p.detail } : {}) }
 }
 /** Trusted host only: active grants for the owner's live view, without token,
  * request or member identifiers. `remainingMs` is the time until the grant

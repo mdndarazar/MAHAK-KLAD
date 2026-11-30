@@ -43,7 +43,7 @@ import { fmtAt, fmtClock, formatMessage, itemLine, num, rial, scrubText, splitTe
 import type { SalesSummaryLike } from './messengerSummary'
 import type { MessengerProvider, MessengerRecipient, MessengerSettings } from './messengerTypes'
 
-export interface BotRemoteRequest { requestId: string; code: string; panel: string; ownerWindowId: number; recent?: number }
+export interface BotRemoteRequest { requestId: string; code: string; panel: string; ownerWindowId: number; recent?: number; /** دفتر آزمون ۴-۴۸ — ریز فاکتور دیررس در پیام درخواست */ detail?: string[] }
 /** پل به همان مسیر مجوز راه دور روی رایانه (`botRemoteBridge.ts`)؛ در آزمون ساختگی یا با رجیستری واقعی. */
 export interface BotRemote {
   pending(): BotRemoteRequest[]
@@ -297,6 +297,9 @@ export function createBotController(ctx: BotContext) {
     return formatMessage(`🔐 درخواست مجوز از رایانهٔ فروشگاه · ${fmtAt(ctx.now(), offset)}`, [
       `قفل: ${titleOf(req.panel)}`,
       botKindLine(req.panel, computerUses(req.panel)),
+      // دفتر آزمون ۴-۴۸ — برای برگشت/تعویض دیررس، ریز فاکتور (شماره، تاریخ و ساعت،
+      // اقلام و مبالغ، فروشنده، دلیل و وضعیت برگشت) همین زیرِ قفل می‌آید.
+      ...(Array.isArray(req.detail) && req.detail.length ? req.detail.slice(0, 14) : []),
       ...(minutes !== null ? [`⏱ زمان رایانه برای این نوع: ${num(minutes)} دقیقه`] : []),
       `کد مقایسه: ${req.code}`,
       `پنجرهٔ ${num(req.ownerWindowId)}`,

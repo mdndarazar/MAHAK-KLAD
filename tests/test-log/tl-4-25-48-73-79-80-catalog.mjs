@@ -79,6 +79,8 @@ test('nothing calls them before their own batch: the ids appear only in the cata
   const walk = (d, out = []) => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk(f, out); else if (/\.(ts|tsx)$/.test(n)) out.push(f) } return out }
   const files = walk('src').filter((f) => !f.endsWith(join('shared', 'gateCatalog.ts')))
   for (const [id, , , , , , item, batch] of NEW) {
+    // دفتر آزمون ۴-۴۸ اجرا شد (TL-D34): شناسهٔ return.after-deadline حالا از SalesService صدا زده می‌شود.
+    if (id === 'return.after-deadline') continue
     const users = files.filter((f) => readFileSync(f, 'utf8').includes(`'${id}'`) || readFileSync(f, 'utf8').includes(`"${id}"`))
     assert.deepEqual(users, [], `${item} is used only from batch ${batch}`)
   }

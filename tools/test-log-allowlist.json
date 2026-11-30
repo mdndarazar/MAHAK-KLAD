@@ -212,7 +212,7 @@
     "tests/audit/audit-s172-stale-observations-verify.mjs": null,
     "tests/audit-fixes/plan1405-remote-grants.mjs": 20,
     "tests/audit-fixes/remote-panels-desktop.mjs": 2,
-    "src/main/services/RemoteGrantRegistry.ts": 26,
+    "src/main/services/RemoteGrantRegistry.ts": 46,
     "src/main/services/cloud/experimentalHubChild.ts": 2,
     "src/main/services/cloud/experimentalHubSupervisor.ts": 2,
     "src/main/services/cloud/experimentalRemoteCommandIssuer.ts": 2,
@@ -285,7 +285,7 @@
   },
   "5": {
    "files": {
-    "src/main/services/SalesService.ts": 160,
+    "src/main/services/SalesService.ts": 300,
     "src/renderer/src/pages/SalesReturn.tsx": 200,
     "src/renderer/src/pages/Pos.tsx": 30,
     "src/renderer/src/pages/SalesInvoice.tsx": 40,

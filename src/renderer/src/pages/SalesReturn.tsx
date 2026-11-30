@@ -206,6 +206,8 @@ export default function SalesReturn() {
   const [qty, setQty] = useState<QtyMap>({})
   const [allowRemoved, setAllowRemoved] = useState(false)
   const [note, setNote] = useState('')
+  /** دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت؛ کنار متن قرمز و هنگام باز شدن قفل اجباری است. */
+  const [deadlineReason, setDeadlineReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [printing, setPrinting] = useState(false)
   const printingRef = useRef(false)
@@ -900,7 +902,9 @@ export default function SalesReturn() {
           overpayManagerPassword: req.managerPassword || undefined,
           // ---- بند ۱۷: فقط وقتی دوره بسته است و کاربر رمز/دلیل داده ----
           managerPassword: (managerFullRefund ? fullRefundPw : lockPw).trim() || undefined,
-          overrideReason: (managerFullRefund ? fullRefundReason : lockReason).trim() || undefined
+          overrideReason: (managerFullRefund ? fullRefundReason : lockReason).trim() || undefined,
+          // دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت (کنار متن قرمز)؛ سرور بدون آن قفل را باز نمی‌کند.
+          afterDeadlineReason: deadlineReason.trim() || undefined
         })
         setOverpayFlow(null)
         setOverpayReq({})
@@ -1104,7 +1108,9 @@ export default function SalesReturn() {
             // مجوز قیمت/دوره از گیت اختصاصی سقف اعتبار جداست.
             managerPassword: (priceOverrideOn ? managerPw.trim() : lockPw.trim()) || undefined,
             storeCreditManagerPassword: creditLimitPw.trim() || undefined,
-            overrideReason: lockReason.trim() || undefined
+            overrideReason: lockReason.trim() || undefined,
+            // دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت در مسیر تعویض (همان قفل).
+            afterDeadlineReason: deadlineReason.trim() || undefined
           }
         )
         setExResult(res)
@@ -2608,6 +2614,26 @@ export default function SalesReturn() {
                 {lookup.expiryState === 'EXPIRED'
                   ? `مهلت برگشت تا پایان روز ${lookup.expiresAtJalali ? faDigits(lookup.expiresAtJalali) : 'ثبت‌شده'} به وقت تهران تمام شده است؛ برگشت و تعویض ثبت نمی‌شود.`
                   : 'مهلت کد در سابقه ثبت نشده است؛ برای جلوگیری از ثبت خارج از مهلت، برگشت و تعویض مسدود است.'}
+                {/* دفتر آزمون ۴-۴۸ — «باز کردن مهلت»: دلیل اجباری، بعد ثبت یا پنجرهٔ
+                    پنج راه (رمز/نشست، رمز دوم/سوم، کد یک‌بارمصرف، مجوز راه دور) باز می‌شود. */}
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-gray-800">
+                  <input
+                    className="input input-bordered input-sm"
+                    placeholder="دلیل باز کردن مهلت (اجباری، دست‌کم ۳ نویسه)"
+                    value={deadlineReason}
+                    onChange={(e) => setDeadlineReason(e.target.value)}
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-warning btn-sm"
+                    onClick={() => (exchangeMode ? void doExchange(false) : void doSubmit(false))}
+                    disabled={busy || lookupLocked || deadlineReason.trim().length < 3}
+                    title="برگشت/تعویض پس از مهلت فقط با یکی از راه‌های مجوز: رمز یا نشست مدیر، رمز دوم/سوم خود قفل، کد یک‌بارمصرف، یا مجوز راه دور"
+                  >
+                    باز کردن مهلت 🔑
+                  </button>
+                </div>
               </div>
             )}
             {lookup && !isReturnableStatus(lookup.status) && (
