@@ -43,7 +43,8 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   SHIFT_OPEN: ['name', 'number', 'session'],
   SHIFT_CLOSE: ['name', 'number', 'session'],
   SHIFT_OVERTIME: ['name', 'number', 'session'],
-  VOID: [],
+  /** دفتر آزمون ۴-۷۰ — مبلغ ردیفِ اصلاح جبرانی در خبرِ ابطالش (شامل `reconciliation`؛ بدون یادداشت/دلیل). */
+  VOID: ['reconciliation'],
   DELETE: [],
   DATA_ARCHIVE_PURGE: [],
   SALE_PRICE_OVERRIDE: [],
@@ -681,7 +682,28 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
     case 'VOID': {
       const payment = row.entity === 'Payment' && row.entityId ? ctx.data.payments.get(row.entityId) : undefined
       const receipt = payment ? ctx.data.invoices.get(payment.invoiceId)?.receiptNo ?? null : null
+      /**
+       * دفتر آزمون ۴-۷۰ — ب: مبلغِ ردیفِ همان اصلاح جبرانی در خبرِ ابطالش
+       * (تلگرام/بله و هر کانال دیگری از همین ساخت‌ار می‌روند؛ رویداد/کانال جدید نیست).
+       */
+      const correctionMoney =
+        row.entity === 'ReturnCorrection'
+          ? (() => {
+              const rec = (f.reconciliation ?? null) as Record<string, unknown> | null
+              const val = (key: string) => (rec ? n(rec[key]) : null)
+              const sum = (...keys: string[]) => keys.reduce((acc, key) => acc + (val(key) ?? 0), 0)
+              const recovered = sum('cashRecovered', 'cardRecovered')
+              const paidOut = sum('cashPaidOut', 'cardPaidOut')
+              return [
+                val('creditAmount') ? `مبلغ اعتبار: ${rial(val('creditAmount'))}` : '',
+                recovered ? `بازیافتی نقد/کارت: ${rial(recovered)}` : '',
+                paidOut ? `پرداخت جبرانی: ${rial(paidOut)}` : '',
+                val('unrecoveredAmount') ? `مغایرت بازیافت‌نشده: ${rial(val('unrecoveredAmount'))}` : ''
+              ]
+            })()
+          : []
       return [h.event(row, `⛔ ابطال ${entityLabel(row.entity)}${receipt !== null ? ` · فاکتور ${num(receipt)}` : row.entityId ? ` ${num(row.entityId)}` : ''}`, [
+        ...(Array.isArray(correctionMoney) ? correctionMoney : []),
         payment ? `مبلغ: ${rial(payment.amount)}` : '', `کاربر: ${h.who(row.userId)}`
       ], { important: true })]
     }

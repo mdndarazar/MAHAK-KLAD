@@ -2836,6 +2836,7 @@ export default function SalesReports() {
                 placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال"
               />
               <span className="kbd block mt-1">قفل عملیات روز جاری در نصب تازه روشن است و رمز مدیر یا رمز دوم/سوم «{lockName(PANEL_KEYS.salesReturnCorrection)}» را می‌پذیرد. برای روزهای بعد یا دوره‌ی بسته، هویت شخصی مدیر در فیلدهای پایین لازم است.</span>
+              <span className="block mt-1 text-xs font-bold text-slate-600">رمز بخش «برگشت از فروش» را اینجا وارد کنید</span>
             </label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="text-sm font-bold text-amber-900">تأیید شخصی مدیر — فقط اصلاح دیرهنگام یا دوره‌ی بسته</p>

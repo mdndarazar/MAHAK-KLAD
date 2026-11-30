@@ -117,7 +117,7 @@ const lockedVoid = await safe('رمز مدیر ابطال تعویض را مجا
 )
 truthy('ابطال تعویض با رمز، هر دو سند را باطل می‌کند', lockedVoid?.voided === true && lockedVoid?.exchangeVoided === true)
 /** باقی تست، اثرهای مالی را جداگانه می‌سنجد؛ مدیر عمداً قفل را برای setup آن‌ها خاموش کرده است. */
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 
 // ===========================================================================
 console.log('\n۱) نسیه‌ی پرداخت‌نشده ۱٬۰۰۰، تعویض قلم ۶۰۰ با کالای ۲۰۰ ⇒ ۴۰۰ کاهش بدهی ⇒ ابطال کل گراف')

@@ -66,7 +66,7 @@ const printSetup = () => {
   mock.state.printers = [{ name: 'Axiom', displayName: 'Axiom', isDefault: true }]
   mock.state.executeJavaScriptOutcome = 500
 }
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 seed.setting(SETTING_KEYS.receiptTemplate, { ...DEFAULT_RECEIPT_TEMPLATE, printerName: 'Axiom', printMethod: 'CHROMIUM' })
 seed.creditSettings(DEFAULT_CREDIT_SETTINGS)
 

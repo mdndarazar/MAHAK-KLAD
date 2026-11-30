@@ -56,7 +56,7 @@
   },
   "src/main/services/SalesService.ts": {
     "assertPanelPassword": {
-      "known": 5
+      "known": 6
     },
     "verifyManagerCorrectionApproval": {
       "identity": 2

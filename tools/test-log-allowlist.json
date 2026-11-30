@@ -238,7 +238,7 @@
     "docs/audit/day-boundary-scenarios.mjs": 2,
     "docs/audit/volume-scenarios.mjs": 2,
     "docs/audit/year-scenarios.mjs": 4,
-    "tests/plan-1405/gate-callsite-inventory.json": 2,
+    "tests/plan-1405/gate-callsite-inventory.json": 4,
     "tests/audit-fixes/fix-s179-fraud-actor-duplicate-cheque.mjs": 1,
     "src/renderer/src/pages/SalesReturn.tsx": 27,
     "src/renderer/src/components/CardTransferPanel.tsx": 8,
@@ -285,7 +285,7 @@
   },
   "5": {
    "files": {
-    "src/main/services/SalesService.ts": 300,
+    "src/main/services/SalesService.ts": 400,
     "src/renderer/src/pages/SalesReturn.tsx": 200,
     "src/renderer/src/pages/Pos.tsx": 30,
     "src/renderer/src/pages/SalesInvoice.tsx": 40,
@@ -438,6 +438,7 @@
   "fix-cred-med-03-credit-settings-strict-gate.mjs (batch 3)": "Owner permission 2026-11-28 (tl-b3-4-46-tests-3; TL-D21): 4-46 changed the shared strict-gate refusal «… همیشه رمز می‌خواهد …» ⇒ «… قفل جدا دارد …» (TL-D17). Line 50 of this test still looked for «همیشه رمز» in the refusal of a password-less credit-settings save with the visual lock off; it was missed in the 4-46 list and found by the batch-3 close. Only that regex changes (⇒ /قفل جدا دارد/); the refusal and the no-write checks stay as they are.",
   "sampleCredit.ts, CreditPrintCard.tsx, four fix-s222 print tests, store-credit tool (batch 4)": "Owner permission 2026-11-29 (TL-D25): 4-93 adds the credit voucher paper «مثل فاکتور» (the invoice template's width, margins and font; the invoice printer, print method and cut). sampleCredit.ts gives the preview the invoice paper and sends the test print to the invoice printer (12 changed lines); CreditPrintCard.tsx names the invoice printer on the test-print button and help sentence, shows «ابعاد: مثل فاکتور» and disables the card's own font and margin boxes for this paper (13). The fix-s222 tests count the receipt print routes in PrintService.ts; 4-93 adds one route, so diagnose lines 410/416, phase1 lines 340/341, phase3 lines 295/298/300 and phase5 lines 448/451 count one more (phase5 asked separately: tl-b4-4-93-s222-2). The store-credit tool gains one scenario, G2-paper-like-invoice (+8, cap 9 => 17).",
   "fix-s223-item12-credit-doc-usage-text.mjs (batch 4)": "Owner permission 2026-11-29 (TL-D26): tl-b4-4-94-s223 ⇒ yes-4. 4-94 prints manager-issued cards (single and batch) as a gift card that states the usage rule in customer language («باقی‌ماندهٔ خرید روی همین کارت می‌ماند») instead of the misleading «دفعات مجاز: یک‌بارمصرف · استفاده‌شده ۰». Section 2 of the test now checks that rule (l.104) and the absence of «یک‌بارمصرف» (l.106); l.103 and l.105 are the two labels (4 lines; guard budget 8 = +4/-4). Section 1 (refund credit) is untouched. Any other line or file ⇒ ask again.",
+  "SalesService.ts budget 400 (batch 5), gate-callsite-inventory.json budget 4 (batch 3)": "Owner permission 2026-11-30 (TL-D36, 4-70): 4-70-F adds one known unwrapped assertPanelPassword in SalesService.returnReconcileVoid (same pattern as the returnUpdate money gate), so SalesService batch-5 budget goes 300 => 400 (cumulative 400 => 500 across batches 1/4/5; the gate block is +26 lines) and the gate-callsite inventory known count goes 5 => 6 (two changed lines, batch-3 budget 2 => 4 cumulative with the earlier 4-64/4-65 lines). DECISIONS TL-D36 carries both answers.",
   "StoreCreditService.ts bulk issue and credit.ts messages (batch 4)": "Owner permission 2026-11-29 (TL-D27): tl-b4-4-97-files ⇒ yes. 4-97 lets bulk issue store the override reason and the four holder fields like single issue (BulkIssueInput picks the five optional IssueCreditInput fields; every card of the batch stores them; the CREDIT_BULK_GENERATE audit note gets « · با استثنا: reason» like the single-issue note); StoreCreditService.ts stays under its batch-4 cap of 80. tl-b4-4-99-files ⇒ yes-3: 4-99 changes only the three decideRedeem messages in src/shared/credit.ts (minimum purchase, the eligible-items note, the per-purchase cap) to Persian digits with separators; the usage-exhausted message (fix-r2-b02), the requested-amount message (sales-barcode tool) and the form label «سقف مصرف در هر تراکنش» (fix-s179) stay.",
   "api.ts and SalesInvoice.tsx for 4-114 (batch 4)": "Owner permission 2026-11-29 (TL-D28): tl-b4-4-114-files ⇒ yes-both. SalesInvoice.tsx (frozen file, separate permission per the item) gets the same day-price refresh as Pos.tsx for rows without a manual price; src/renderer/src/lib/api.ts (outside the batch list, cap 4 = the two changed lines) lets call() take an optional quietGates list so a «price below the reference» refusal does not open the global lock window when the page handles it (POS always; wholesale only without manual rows); if nothing changed, the page dispatches the same event itself, so today's window still opens."
  }

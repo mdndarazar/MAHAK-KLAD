@@ -12051,6 +12051,31 @@ export const salesService = {
       input?.panelPassword ?? null,
       'اصلاح/ابطال جبرانی برگشت از فروش'
     )
+    /**
+     * دفتر آزمون ۴-۷۰ — الف: خاموش‌بودن قفلِ «اصلاح/ابطال» نباید حفاظت پول را
+     * کم کند. اگر مدیر قفل اصلاح را خاموش کرده ولی همین برگشت اثر پولی دارد
+     * (بازپرداخت نقد/کارتِ پرداخت‌شده یا اعتبار صادرشده — همان سنجهٔ `returnUpdateFinancialGate`)،
+     * همان گیتِ ویرایشِ برگشت رمز قفل «برگشت از فروش» را می‌خواهد. اگر آن قفل هم
+     * خاموش باشد، `assertPanelPassword` خودش بی‌رمز می‌گذراند (قاعدهٔ مالک: قفل خاموش
+     * یعنی بدون رمز). سنجش بیرون تراکنش است (درس نشست ۲۰۱ — AuthLockout).
+     */
+    if (correctionAuthScope === 'OPEN') {
+      const preCredit = await prisma.storeCredit.findFirst({
+        where: { returnId: pre.id, voidedAt: null },
+        select: { id: true, amount: true }
+      })
+      const preTransfer = await prisma.cardTransferRequest.findFirst({
+        where: { returnId: pre.id, status: { not: CardTransferStatus.CANCELED } },
+        select: { id: true, status: true, amount: true }
+      })
+      const preGate = returnUpdateFinancialGate(pre, preCredit, preTransfer)
+      if (preGate.hasMoneyEffect)
+        await assertPanelPassword(
+          PANEL_KEYS.salesReturn,
+          input?.panelPassword ?? null,
+          `اصلاح/ابطال جبرانی برگشت ${faDigits(pre.id)} که ${preGate.what.join(' و ')} دارد`
+        )
+    }
     /** نشست باز مرجع قطعی کاربر/شیفتِ جبران است؛ renderer نمی‌تواند آن را جعل کند. */
     const operationalShift = await shiftService.shiftForNow()
     if (!operationalShift?.id || !operationalShift.userId)
@@ -12665,6 +12690,8 @@ export const salesService = {
         cardPaidOut: toNumberRial(row.cardPaidOut ?? 0),
         unrecoveredAmount: toNumberRial(row.unrecoveredAmount),
         creditOutcome: row.creditOutcome,
+        /** دفتر آزمون ۴-۷۰ — ب: مبلغ اعتبارِ همین ردیف برای خط قرمز «اعتبار خرج‌شده» در دفتر (فقط نمایش). */
+        creditAffectedAmount: toNumberRial(row.creditAffectedAmount ?? 0),
         originalUser: row.originalUserId ? userName.get(row.originalUserId) ?? `کاربر #${row.originalUserId}` : 'نامشخص',
         correctingUser: userName.get(row.correctingUserId) ?? `کاربر #${row.correctingUserId}`,
         approvingManager: row.approvingManagerId ? userName.get(row.approvingManagerId) ?? `مدیر #${row.approvingManagerId}` : null,

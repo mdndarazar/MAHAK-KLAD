@@ -3008,6 +3008,7 @@ export default function SalesReturn() {
               <span className="kbd block mt-1">
                 در روز جاری این فیلد فقط وقتی لازم است که مدیر قفل عملیات ابطال را روشن کرده باشد. رمز شخصیِ مدیرِ مشخص برای روزهای بعد یا دوره‌ی بسته در فیلدهای پایین وارد می‌شود.
               </span>
+              <span className="block mt-1 text-xs font-bold text-slate-600">رمز بخش «برگشت از فروش» را اینجا وارد کنید</span>
             </label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="text-sm font-bold text-amber-900">تأیید شخصی مدیر — فقط اصلاح دیرهنگام یا دوره‌ی بسته</p>
