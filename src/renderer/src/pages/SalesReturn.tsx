@@ -24,6 +24,7 @@ import JalaliDateInput from '../components/JalaliDateInput'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { useCharges } from '../hooks/useCharges'
 import { faDigits, money, jalaliToday, isValidJalaliDate, parseGroupedInteger } from '@shared/jalali'
+import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/customerCard'
 import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
@@ -218,6 +219,10 @@ export default function SalesReturn() {
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReference, setRefundReference] = useState('')
   const [refundNote, setRefundNote] = useState('')
+  /** دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری برای «کارت‌به‌کارت مدیر» (۱۶ رقم؛ خالی مجاز با هشدار). */
+  const [customerCard, setCustomerCard] = useState('')
+  const customerCardDigits = normalizeCustomerCardNumber(customerCard)
+  const customerCardInvalid = customerCard.trim() !== '' && !isValidCustomerCardNumber(customerCardDigits)
   const [managerFullRefund, setManagerFullRefund] = useState(false)
   const [fullRefundPw, setFullRefundPw] = useState('')
   const [fullRefundReason, setFullRefundReason] = useState('')
@@ -868,6 +873,9 @@ export default function SalesReturn() {
             removedSelected.map((i) => `• ${i.name}`).join('\n') +
             '\nبرگشت خودکار انجام نمی‌شود. برای ثبت برگشت این قلم(ها)، گزینه‌ی «رسیدگی دستی» را تیک بزنید.'
         )
+      // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت را می‌گیرد؛ خالی با هشدار می‌گذرد.
+      if (refundMethod === 'CARD_TO_CARD' && customerCardInvalid)
+        return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
       setBusy(true)
       try {
         const res = await call<any>(CH.saleReturn, {
@@ -884,6 +892,7 @@ export default function SalesReturn() {
           managerFullRefund: managerFullRefund || undefined,
           refundReference: refundReference.trim() || undefined,
           refundNote: refundNote.trim() || undefined,
+          customerCardNumber: refundMethod === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
           cardPosOverride: refundMethod === 'CARD' ? cardPosOverride : undefined,
           // رمز دریافت‌شده در دیالوگ اضافه‌دریافت فقط مجوز سقف صدور اعتبار است؛
           // آن را با رمز قفل دوره/بازپرداخت کامل یکی نمی‌کنیم.
@@ -1014,6 +1023,9 @@ export default function SalesReturn() {
             removedSelected.map((i) => `• ${i.name}`).join('\n') +
             '\nبرای ثبت تعویض این قلم(ها)، گزینه‌ی «رسیدگی دستی» را تیک بزنید.'
         )
+      // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت تعویض را می‌گیرد؛ خالی با هشدار می‌گذرد.
+      if (exRefundMode === 'CARD_TO_CARD' && customerCardInvalid)
+        return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
       setBusy(true)
       try {
         const requestLines = selected.map((i) => ({ saleItemId: i.saleItemId, qty: qty[i.saleItemId] ?? 0 }))
@@ -1042,6 +1054,7 @@ export default function SalesReturn() {
           refundMode: exSettlementDiff < 0 ? exRefundMode : undefined,
           exchangeSettlementDecision: exSettlementDiff < 0 ? (exRefundMode ? 'METHOD' : 'UNSELECTED') : undefined,
           refundAmount: exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') ? requestedPayout : undefined,
+          customerCardNumber: exRefundMode === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
           cardPosOverride: exRefundMode === 'CARD' ? cardPosOverride : undefined
         })
         if (exchangeRequestSignatureRef.current !== requestSignature) exchangeRequestKeyRef.current = null
@@ -1383,6 +1396,7 @@ export default function SalesReturn() {
     setRefundAmount('')
     setRefundReference('')
     setRefundNote('')
+    setCustomerCard('')
     setExRefundMode(null)
     setDiscountTransferOption(null)
     setExCreditCode('')
@@ -2181,6 +2195,26 @@ export default function SalesReturn() {
                         </label>
                       ))}
                     </div>
+                    {exRefundMode === 'CARD_TO_CARD' && (
+                      <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
+                        <div className="kbd font-bold">شمارهٔ کارت مشتری (۱۶ رقم — برای «کارت‌به‌کارت مدیر»)</div>
+                        <input
+                          className="inp w-64"
+                          dir="ltr"
+                          inputMode="numeric"
+                          value={customerCard}
+                          onChange={(e) => setCustomerCard(e.target.value)}
+                          placeholder="۶۰۳۷ ۹۹… یا 603799… (ارقام فارسی هم)"
+                        />
+                        {customerCardInvalid ? (
+                          <div className="kbd text-rose-700">شمارهٔ کارت درست نیست؛ ۱۶ رقم با بررسی درستی لازم است — ثبت متوقف می‌شود.</div>
+                        ) : customerCardDigits ? (
+                          <div className="kbd text-emerald-700">شماره ثبت می‌شود: {faDigits(customerCardDigits)} — فقط در یادداشت درخواست و پنل/گزارش کارت‌به‌کارت مدیر دیده می‌شود.</div>
+                        ) : (
+                          <div className="kbd text-amber-700">خالی بماند: ثبت انجام می‌شود ولی هشدار — مدیر شماره‌ای برای انجام کارت‌به‌کارت نخواهد داشت.</div>
+                        )}
+                      </div>
+                    )}
                     {(exRefundMode === 'CASH' || exRefundMode === 'CARD') && (
                       <div className="mt-2 rounded border border-emerald-200 bg-emerald-50 p-2 space-y-1">
                         <label className="block font-bold" htmlFor="exchange-payout-amount">
@@ -2469,6 +2503,26 @@ export default function SalesReturn() {
                     <label>
                       <div className="kbd">شماره پیگیری / مرجع بازپرداخت</div>
                       <input className="inp w-48" dir="ltr" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} />
+                    </label>
+                  )}
+                  {refundMethod === 'CARD_TO_CARD' && (
+                    <label className="flex-1 min-w-[260px]">
+                      <div className="kbd">شمارهٔ کارت مشتری (۱۶ رقم — برای «کارت‌به‌کارت مدیر»)</div>
+                      <input
+                        className="inp w-64"
+                        dir="ltr"
+                        inputMode="numeric"
+                        value={customerCard}
+                        onChange={(e) => setCustomerCard(e.target.value)}
+                        placeholder="۶۰۳۷ ۹۹… یا 603799… (ارقام فارسی هم)"
+                      />
+                      {customerCardInvalid ? (
+                        <span className="kbd block mt-1 text-rose-700">شمارهٔ کارت درست نیست؛ ۱۶ رقم با بررسی درستی لازم است — ثبت متوقف می‌شود.</span>
+                      ) : customerCardDigits ? (
+                        <span className="kbd block mt-1 text-emerald-700">شماره ثبت می‌شود: {faDigits(customerCardDigits)} — فقط در یادداشت درخواست و پنل/گزارش کارت‌به‌کارت مدیر دیده می‌شود.</span>
+                      ) : (
+                        <span className="kbd block mt-1 text-amber-700">خالی بماند: ثبت انجام می‌شود ولی هشدار — مدیر شماره‌ای برای انجام کارت‌به‌کارت نخواهد داشت.</span>
+                      )}
                     </label>
                   )}
                   <label className="flex-1 min-w-[200px]">

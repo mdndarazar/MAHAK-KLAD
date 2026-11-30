@@ -148,6 +148,7 @@ import {
   jalaliAtClock,
   money
 } from '@shared/jalali'
+import { normalizeCustomerCardNumber, isValidCustomerCardNumber, withCustomerCardNote } from '@shared/customerCard'
 import { SETTING_KEYS, parseSaleDefaults } from '@shared/receipt'
 import { discountCeilingFor, fixedDiscountFor } from '@shared/priceAdjust'
 import { computeCharges, type ChargeBreakdown } from '@shared/charges'
@@ -8100,6 +8101,11 @@ export const salesService = {
    */
   async createReturn(input: ReturnSaleInput) {
     validateReturnMutation(input)
+    // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری (فقط در یادداشت درخواست کارت‌به‌کارت):
+    // خالی مجاز است؛ نادرست (کمتر/بیشتر از ۱۶ رقم یا غلط لوهن) همین اول رد می‌شود.
+    const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
+    if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
+      throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
     const refundDecision = input.refundDecision
     if (refundDecision != null && !['UNSELECTED', 'METHOD', 'DECLINED'].includes(refundDecision))
       throw new BusinessError('تصمیم بازپرداخت نامعتبر است؛ روش را دوباره انتخاب کنید.')
@@ -8219,7 +8225,7 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId: rec?.shiftId ?? null,
           shiftName: shift?.name ?? null,
-          note: 'ثبت‌شده از پنل برگشت از فروش'
+          note: withCustomerCardNote('ثبت‌شده از پنل برگشت از فروش', customerCardDigits)
         })
         await tx.auditLog.create({
           data: {
@@ -8564,6 +8570,11 @@ export const salesService = {
 
   async createExchange(input: ExchangeSaleInput): Promise<ExchangeSaleResult> {
     validateExchangeMutation(input)
+    // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری (فقط در یادداشت درخواست کارت‌به‌کارت):
+    // خالی مجاز است؛ نادرست همین اول رد می‌شود. پول و مبلغ تعویض دست نمی‌خورد.
+    const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
+    if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
+      throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
     const requestKey = String(input.requestIdempotencyKey ?? '').trim() || null
     const requestFingerprint = requestKey ? exchangeRequestFingerprint(input) : null
     if (requestKey && requestFingerprint) {
@@ -9793,7 +9804,7 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId,
           shiftName: shiftRow?.name ?? null,
-          note: 'ثبت‌شده از پنل تعویض کالا'
+          note: withCustomerCardNote('ثبت‌شده از پنل تعویض کالا', customerCardDigits)
         })
         await tx.auditLog.create({
           data: {

@@ -69,7 +69,8 @@
   "^src/main/services/autoConsolidation\\.ts$",
   "^src/main/services/consolidationPreview\\.ts$",
   "^src/main/services/DebtorStatementService\\.ts$",
-  "^src/renderer/src/components/(?:[^/]+/)?[^/]+\\.tsx?$"
+  "^src/renderer/src/components/(?:[^/]+/)?[^/]+\\.tsx?$",
+  "^src/shared/customerCard\\.ts$"
  ],
  "batches": {
   "1": {

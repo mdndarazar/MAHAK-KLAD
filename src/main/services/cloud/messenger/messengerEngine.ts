@@ -618,7 +618,8 @@ export function createMessengerEngine(deps: EngineDeps) {
           modeLabel: RECIPIENT_MODE_LABELS[r.mode], trust: RECIPIENT_MODE_TRUST[r.mode], active: r.active, inactiveReason: r.inactiveReason,
           queued: box.items.length, expiredTotal: box.stats.expiredTotal, failedTotal: box.stats.failedTotal,
           lastSuccessAt: box.stats.lastSuccessAt, lastError: box.stats.lastError, canApprove: r.canApprove,
-          canViewReports: r.canViewReports === true, receiveCodes: r.receiveCodes === true
+          canViewReports: r.canViewReports === true, receiveCodes: r.receiveCodes === true,
+          canSeeFullCard: r.canSeeFullCard === true
         }
       }),
       pairing: pairing ? {
@@ -775,6 +776,17 @@ export function createMessengerEngine(deps: EngineDeps) {
         persist(next)
       })
     }),
+    /** دفتر آزمون ۴-۳۴: تیک «شمارهٔ کامل کارت مشتری را ببیند» (پیش‌فرض خاموش؛ همان رمز مدیر و همان خبر ۴-۳۳؛ فقط گزارش کارت‌به‌کارت). */
+    setRecipientFullCard: (id: string, canSeeFullCard: boolean) => exclusive(async () => {
+      const next = editable()
+      const r = next.recipients.find((x) => x.id === id)
+      if (!r) fail('NOT_FOUND')
+      if ((r!.canSeeFullCard === true) === canSeeFullCard) return
+      await announceThenApply(canSeeFullCard ? '💳 دیدن شمارهٔ کامل کارت مشتری برای این گیرنده روشن شد' : '💳 دیدن شمارهٔ کامل کارت مشتری برای این گیرنده خاموش شد', [`گیرنده: ${r!.name} (${PROVIDER_INFO[r!.provider].label})`, 'فقط در گزارش «کارت به کارت مدیر»؛ بقیه گزارش‌ها چهار رقم آخر را می‌بینند.'], () => {
+        r!.canSeeFullCard = canSeeFullCard
+        persist(next)
+      })
+    }),
     /** دفتر آزمون ۴-۱۲: تیک «دریافت کدهای یک‌بارمصرف» برای یک گیرنده (پیش‌فرض خاموش؛ همان رمز مدیر و همان خبر ۴-۳۳). */
     setRecipientCodes: (id: string, receiveCodes: boolean) => exclusive(async () => {
       const next = editable()
@@ -845,7 +857,8 @@ export function createMessengerEngine(deps: EngineDeps) {
       if (next.recipients.length >= 20) fail('LIMIT')
       const recipient: MessengerRecipient = {
         id: newRecipientId(), provider: p!.provider, chatId: p!.candidate!.chatId, name: p!.candidate!.name, mode,
-        active: true, inactiveReason: null, addedAt: now(), canApprove: false, canViewReports: false, receiveCodes: false
+        active: true, inactiveReason: null, addedAt: now(), canApprove: false, canViewReports: false, receiveCodes: false,
+        canSeeFullCard: false
       }
       await announceThenApply('➕ گیرندهٔ تازه افزوده شد', [`گیرنده: ${recipient.name} (${PROVIDER_INFO[recipient.provider].label})`, `گزینه: ${RECIPIENT_MODE_LABELS[mode]}`], () => {
         next.recipients.push(recipient)

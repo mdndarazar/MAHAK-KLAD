@@ -31,6 +31,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { CARD_TRANSFER_STATUS_LABELS } from '@shared/enums'
+import { maskCustomerCardNumber } from '@shared/customerCard'
 import { gateEntry } from '@shared/gateCatalog'
 import { faDigits, jalaliAddDays, toJalaliDate } from '@shared/jalali'
 import { LOCKED_PANELS, LOCK_KIND_SIGNS, LOCK_KIND_TITLES, lockKindOf, panelTitle } from '@shared/panels'
@@ -541,7 +542,7 @@ export function createBotController(ctx: BotContext) {
       return { lines, pages: Math.max(1, Math.ceil(all.length / INVOICES_PER_PAGE)), hasMore: (page + 1) * INVOICES_PER_PAGE < all.length }
     }
     if (key === 'k') {
-      // خوانندهٔ تازهٔ فقط‌خواندنی (همان شرط فهرست کارت‌به‌کارت برنامه)؛ شمارهٔ کارت مشتری با ۴-۳۴
+      // خوانندهٔ تازهٔ فقط‌خواندنی (همان شرط فهرست کارت‌به‌کارت برنامه)
       const res = await src.cardTransfers(from, to, page * ROWS_PER_PAGE, ROWS_PER_PAGE)
       if (page === 0) {
         lines.push(`شمار ردیف‌ها در این بازه: ${num(res.total)}`)
@@ -552,6 +553,9 @@ export function createBotController(ctx: BotContext) {
           `💳 ${row.kind === 'ADJUSTMENT' ? `رویداد اصلاحی${row.adjustsRequestId != null ? ` درخواست ${num(row.adjustsRequestId)}` : ''}` : `درخواست ${num(row.id)}`} · ${CARD_TRANSFER_STATUS_LABELS[row.status] ?? row.status} · ${faDigits(row.createdAtJalali)} ساعت ${faDigits(row.createdAtTime)}`,
           `برای ${row.operationKind === 'EXCHANGE' ? 'تعویض' : 'برگشت'} سند ${num(row.returnId)}${row.sourceReceiptNo != null ? ` · فاکتور ${num(row.sourceReceiptNo)}` : ''}${row.exchangeReceiptNo != null ? ` · فاکتور تعویض ${num(row.exchangeReceiptNo)}` : ''}`,
           `مبلغ: ${rial(row.amount)}${row.userName ? ` · فروشنده: ${row.userName}` : ''}`)
+        // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری فقط در همین گزارش؛ کامل با تیک «شمارهٔ کامل کارت را ببیند»، وگرنه چهار رقم آخر
+        if (row.customerCard)
+          lines.push(`شمارهٔ کارت مشتری: ${faDigits(r.canSeeFullCard === true ? row.customerCard : maskCustomerCardNumber(row.customerCard))}`)
         if (row.paid) lines.push(`پرداخت: ${rial(row.paidAmount ?? row.amount)} · ${faDigits(row.paidAtJalali)} ساعت ${faDigits(row.paidAtTime)}${row.paidByUserName ? ` · ${row.paidByUserName}` : ''}`)
         lines.push(...row.items.map((i) => itemLine(i.name, i.qty, i.unitPrice)))
       }

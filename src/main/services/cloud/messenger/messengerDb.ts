@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { prisma as defaultPrisma } from '../../../db/client'
 import { SETTING_KEYS, minutesOfTime, parseAccountingPolicy, parseCustodyConfig, parseOfficialTimeConfig, parseShiftConfig } from '@shared/receipt'
 import { faDigits, jalaliEndOfDay, jalaliStartOfDay } from '@shared/jalali'
+import { extractCustomerCardNumber } from '@shared/customerCard'
 import { custodyBoundaryId, custodyTargetUserId, minutesAfterShiftEnd, type AuditRowLite, type CustodyCountLite, type CustodyEventLite, type DocLineLite, type IdsNeeded, type LookupData } from './messengerEvents'
 import { emptyLookups, type ShiftPlanLite, type ShiftReminderSegment } from './messengerEvents'
 
@@ -38,6 +39,8 @@ export interface BotCardTransferRow {
   amount: number; userName: string; createdAtJalali: string; createdAtTime: string
   paid: boolean; paidAmount: number | null; paidAtJalali: string; paidAtTime: string; paidByUserName: string
   items: Array<{ name: string; qty: number; unitPrice: number }>
+  /** دفتر آزمون ۴-۳۴ — فقط شمارهٔ استخراج‌شده از یادداشت (متن خام یادداشت هرگز از اینجا بیرون نمی‌رود). */
+  customerCard: string | null
 }
 export interface BotCardTransferPage {
   /** شمار ردیف‌های بازه (همان شرط فهرست برنامه: ثبت یا پرداخت در بازه) */
@@ -427,7 +430,7 @@ export function createMessengerDb(client: Client = defaultPrisma) {
       select: {
         id: true, kind: true, status: true, operationKind: true, returnId: true, sourceReceiptNo: true, exchangeReceiptNo: true, adjustsRequestId: true,
         amount: true, itemsJson: true, userName: true, createdAtJalali: true, createdAtTime: true,
-        paidAmount: true, paidAt: true, paidAtJalali: true, paidAtTime: true, paidByUserName: true
+        paidAmount: true, paidAt: true, paidAtJalali: true, paidAtTime: true, paidByUserName: true, note: true
       }
     })
     const pending = await db.cardTransferRequest.findMany({ where: { status: 'PENDING', kind: 'REQUEST', createdAt: { lt: range.gte } }, take: 1000, select: { amount: true } })
@@ -446,7 +449,8 @@ export function createMessengerDb(client: Client = defaultPrisma) {
         adjustsRequestId: r.adjustsRequestId == null ? null : toNum(r.adjustsRequestId), amount: toNum(r.amount), userName: text(r.userName, 60),
         createdAtJalali: text(r.createdAtJalali, 16), createdAtTime: text(r.createdAtTime, 8), paid: r.paidAt != null,
         paidAmount: r.paidAmount == null ? null : toNum(r.paidAmount), paidAtJalali: text(r.paidAtJalali, 16), paidAtTime: text(r.paidAtTime, 8),
-        paidByUserName: text(r.paidByUserName, 60), items: itemsOf(r.itemsJson)
+        paidByUserName: text(r.paidByUserName, 60), items: itemsOf(r.itemsJson),
+        customerCard: extractCustomerCardNumber(r.note)
       })),
       pendingBefore: { count: pending.length, total: pending.reduce((sum: number, r: any) => sum + toNum(r.amount), 0) }
     }

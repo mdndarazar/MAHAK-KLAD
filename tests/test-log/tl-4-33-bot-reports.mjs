@@ -446,7 +446,10 @@ test('card-to-card: pending and paid of the range, which return or exchange, ite
   assert.ok(numbered(k.text, `شلوار بگ سایز ۳۱ - ذغالی — ۱ × ${money(1_500_000)}`), k.text)
   const src = read('src/main/services/cloud/messenger/messengerDb.ts')
   const reader = src.slice(src.indexOf('async function botCardTransfers'), src.indexOf('async function botCustodyNow'))
-  for (const col of ['note', 'trackingNo', 'cancelReason', 'adjustReason', 'stockNote', 'paidMethod']) assert.equal(new RegExp(`[{ ,]${col}: true`).test(reader), false, `the card-to-card reader never selects ${col}`)
+  // اجازهٔ مالک (۴-۳۴): `note` فقط برای استخراج برچسبِ سندیِ «شمارهٔ کارت مشتری: ۱۶ رقم»
+  // select می‌شود؛ متن خام یادداشت هرگز به ردیف/پیام نمی‌رسد (رفتاری‌ها پایین‌تر همین‌اند).
+  for (const col of ['trackingNo', 'cancelReason', 'adjustReason', 'stockNote', 'paidMethod']) assert.equal(new RegExp(`[{ ,]${col}: true`).test(reader), false, `the card-to-card reader never selects ${col}`)
+  assert.ok(reader.includes('customerCard: extractCustomerCardNumber(r.note)'), 'note only feeds the labeled 4-34 card extraction')
 })
 
 test('cashbox: the phone «cashbox closes» reader with its own labels; the close note never appears', async () => {

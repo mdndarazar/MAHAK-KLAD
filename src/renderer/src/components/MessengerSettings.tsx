@@ -21,6 +21,8 @@ interface RecipientView {
   canViewReports?: boolean
   /** دفتر آزمون ۴-۱۲: «دریافت کدهای یک‌بارمصرف» (پیش‌فرض خاموش) */
   receiveCodes?: boolean
+  /** دفتر آزمون ۴-۳۴: «شمارهٔ کامل کارت مشتری را ببیند» (پیش‌فرض خاموش؛ فقط گزارش کارت‌به‌کارت) */
+  canSeeFullCard?: boolean
 }
 interface MessengerStatus {
   secureStorage: boolean
@@ -196,6 +198,13 @@ export default function MessengerSettings() {
                 <input type="checkbox" checked={r.canViewReports === true} disabled={busy || needPassword}
                   onChange={(e) => void run(CH.messengerRecipientUpdate, { id: r.id, canViewReports: e.target.checked }, e.target.checked ? 'این گیرنده می‌تواند گزارش‌ها را با ربات ببیند.' : 'اجازهٔ دیدن گزارش‌ها با ربات برداشته شد.')} />
                 می‌تواند گزارش‌ها را با ربات ببیند (فروش، برگشت، تعویض، نسیه، کارت به کارت مدیر، صندوق و «وضعیت الان»؛ با «/» یا «منو»، وقتی «پاسخ ربات به دکمه‌ها» روشن است)
+              </label>
+            )}
+            {status.botAvailable && (
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={r.canSeeFullCard === true} disabled={busy || needPassword}
+                  onChange={(e) => void run(CH.messengerRecipientUpdate, { id: r.id, canSeeFullCard: e.target.checked }, e.target.checked ? 'شمارهٔ کامل کارت مشتری فقط در گزارش «کارت به کارت مدیر» برای این گیرنده نشان داده می‌شود.' : 'دیدن شمارهٔ کامل کارت مشتری برای این گیرنده خاموش شد؛ از این پس چهار رقم آخر را می‌بیند.')} />
+                شمارهٔ کامل کارت مشتری را ببیند <span className="text-rose-700">(فقط در گزارش «💳 کارت به کارت مدیر»؛ بدون تیک چهار رقم آخر؛ فقط برای گفت‌وگوی خودتان روشن کنید)</span>
               </label>
             )}
             <label className="flex items-center gap-2">

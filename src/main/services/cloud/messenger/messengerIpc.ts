@@ -124,6 +124,12 @@ export function registerMessengerHandlers(): void {
       await messengerEngine().setRecipientReports(input.id, input.canViewReports)
       return
     }
+    // دفتر آزمون ۴-۳۴: تیک «شمارهٔ کامل کارت مشتری را ببیند» از همین کانال (تنظیم یک گیرنده؛ همان رمز مدیر)
+    if (typeof input.canSeeFullCard === 'boolean' && input.mode === undefined) {
+      if (typeof input.id !== 'string') throw new MessengerError('INVALID', 'ورودی نامعتبر است.')
+      await messengerEngine().setRecipientFullCard(input.id, input.canSeeFullCard)
+      return
+    }
     // دفتر آزمون ۴-۱۲: تیک «دریافت کدهای یک‌بارمصرف» از همین کانال (همان رمز مدیر)
     if (typeof input.receiveCodes === 'boolean' && input.mode === undefined) {
       if (typeof input.id !== 'string') throw new MessengerError('INVALID', 'ورودی نامعتبر است.')

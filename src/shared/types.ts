@@ -707,6 +707,12 @@ export interface ReturnSaleInput {
   /** شماره پیگیری/مرجع بازپرداخت کارتی */
   refundReference?: string | null
   refundNote?: string | null
+  /**
+   * دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری وقتی refundMethod = CARD_TO_CARD:
+   * ۱۶ رقم (ارقام فارسی هم) با بررسی درستی؛ خالی مجاز است ولی هشدار می‌آید.
+   * فقط در یادداشتِ همان درخواست کارت‌به‌کارت ذخیره می‌شود؛ بدون ستون تازه.
+   */
+  customerCardNumber?: string | null
   /** مهلت بارکد اعتبارِ صادرشده وقتی refundMethod = STORE_CREDIT */
   creditDays?: number | null
   /**
@@ -2129,6 +2135,12 @@ export interface ExchangeSaleInput {
   /** اقلام جایگزین */
   replacements: ExchangeReplacementLine[]
   note?: string | null
+  /**
+   * دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری وقتی سهمی برای کارت‌به‌کارت مدیر ثبت
+   * می‌شود: ۱۶ رقم (ارقام فارسی هم) با بررسی درستی؛ خالی مجاز است ولی هشدار
+   * می‌آید. فقط در یادداشتِ همان درخواست؛ بدون ستون تازه و بدون تغییر پول.
+   */
+  customerCardNumber?: string | null
   userId?: number | null
   /** تایید برگشت بیشتر از تعداد قابل برگشت */
   force?: boolean

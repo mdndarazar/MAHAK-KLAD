@@ -39,8 +39,10 @@ test('the messenger never reads phone, credit code, barcode or return-code colum
   for (const col of ['phone', 'code', 'legacyCode', 'returnCode', 'holderPhone', 'passwordHash', 'reference', 'chequeNo']) {
     assert.equal(new RegExp(`[{ ,]${col}: true`).test(dbSrc), false, `messengerDb selects ${col}`)
   }
-  // `note` فقط از AuditLog خوانده می‌شود، برای خط ثابت «روش تأیید»؛ هرگز در پیام کپی نمی‌شود (پایین)
-  assert.equal((dbSrc.match(/note: true/g) ?? []).length, 1, 'note is selected only by the AuditLog page reader')
+  // `note` فقط از AuditLog خوانده می‌شود (خط ثابت «روش تأیید») و از خوانندهٔ کارت‌به‌کارت
+  // برای استخراج برچسبِ سندیِ شمارهٔ کارت ۴-۳۴؛ متن خام در پیام کپی نمی‌شود (پایین‌تر).
+  // اجازهٔ مالک در۴-۳۴: شمارنده ۱ ⇐ ۲.
+  assert.equal((dbSrc.match(/note: true/g) ?? []).length, 2, 'note is selected only by the AuditLog page reader and the 4-34 card extractor')
   const ev = read('src/main/services/cloud/messenger/messengerEvents.ts')
   const uses = ev.match(/\.note\b/g) ?? []
   assert.deepEqual(uses, ['.note', '.note'], 'only parseMethodLine(row.note) and the fixed-start 4-142 reader read the note column')
