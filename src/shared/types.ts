@@ -388,6 +388,56 @@ export interface InvoicePaymentsView {
   payments: InvoicePaymentRow[]
 }
 
+/**
+ * دفتر آزمون ۴-۸۷ — ورودی صورت‌حساب بدهکار (فقط خواندنی؛ پشت قفل «نسیه»).
+ * هویت بدهکار از `invoiceId` (مسیر دکمهٔ «صورت‌حساب») یا مستقیم از phone/name
+ * خوانده می‌شود؛ شکل‌های مختلف یک شماره با `phoneTail` یکی شمرده می‌شوند.
+ */
+export interface DebtorStatementInput {
+  /** یکی از فاکتورهای همان بدهکار؛ تلفن/نام از خودِ همان فاکتور */
+  invoiceId?: number | null
+  /** تلفن مستقیم (مسیر ۴-۸۸) */
+  phone?: string | null
+  /** نام کامل بدهکار — کلید فاکتورهای بی‌تلفنِ دادهٔ قدیمی */
+  name?: string | null
+  /** تیک «صورت‌حساب جمع تسویه‌شده‌ها هم بیایند» */
+  includeSettled?: boolean
+}
+
+/** یک فاکتور داخل صورت‌حساب؛ مانده و «سنجش چک» عیناً از پنجرهٔ پرداختی‌ها. */
+export interface DebtorStatementInvoice {
+  invoiceId: number
+  receiptNo: number
+  dateJalali: string
+  time: string
+  orderTypeLabel: string
+  customerName: string
+  grandTotal: number
+  paidTotal: number
+  remaining: number
+  /** چک‌های در جریان (پاس‌نشده) — پول دریافت‌شده نیست و از مانده کم نمی‌شود */
+  pendingChequeTotal: number
+  settlementLabel: string
+  settled: boolean
+  /** موعد پرداخت (۴-۸۳)؛ تا پیاده‌سازی آن بند همیشه `null` — بدون مهاجرت */
+  dueJalali: string | null
+  payments: InvoicePaymentRow[]
+}
+
+/** دفتر آزمون ۴-۸۷ — صورت‌حساب یک بدهکار (همهٔ فاکتورهای همان شماره/نام). */
+export interface DebtorStatementView {
+  debtorName: string | null
+  debtorPhone: string | null
+  /** شمار فاکتورهای باز (تسویه‌نشده) در این صورت‌حساب */
+  openCount: number
+  /** شمار همهٔ فاکتورهای نمایش‌داده‌شده (با تیک: تسویه‌شده‌ها هم) */
+  invoiceCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
+  includeSettled: boolean
+  invoices: DebtorStatementInvoice[]
+}
+
 /** ثبت یک پرداختی جدید روی فاکتور (پرداختی دوم، سوم، ...). */
 export interface AddInvoicePaymentInput {
   invoiceId: number

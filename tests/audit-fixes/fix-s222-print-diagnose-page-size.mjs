@@ -407,13 +407,13 @@ console.log('\n— ۸) بررسی ساختاری (نگهبان قرارداده�
      * چاپ اعتبار و دسته‌ای) و شمارش ipc همان ۴ ماند. برای اینکه گارد ضعیف نشود،
      * تعداد فراخوانی‌های `printMaybeRaw` هم بررسی می‌شود.
      */
-    'فراخوانی‌های موجود printHtml دست‌نخورده‌اند (۴ در ipc + ۲ در PrintService + ۵ مسیر از router؛ پنجمی سند اعتبار «مثل فاکتور»، ۴-۹۳)',
+    'فراخوانی‌های موجود printHtml دست‌نخورده‌اند (۴ در ipc + ۲ در PrintService + ۶ مسیر از router؛ پنجمی سند اعتبار «مثل فاکتور» ۴-۹۳، ششمی صورت‌حساب بدهکار ۴-۸۷)',
     [
       (readSrc('src/main/ipc/index.ts').match(/await printHtml\(/g) || []).length,
       (readSrc('src/main/services/PrintService.ts').match(/await printHtml\(/g) || []).length,
       (readSrc('src/main/services/PrintService.ts').match(/await printMaybeRaw\(/g) || []).length
     ],
-    [4, 2, 5]
+    [4, 2, 6]
   )
 }
 

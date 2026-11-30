@@ -48,6 +48,8 @@ import OutOfShiftPanel from '../components/OutOfShiftPanel'
 import OverrideSessionsPanel from '../components/OverrideSessionsPanel'
 import InvoicePaymentsModal from '../components/InvoicePaymentsModal'
 import CreditSettlementModal from '../components/CreditSettlementModal'
+/** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار از ردیف فهرست نسیه */
+import DebtorStatement from '../components/DebtorStatement'
 import ReturnCorrectionLedger from '../components/ReturnCorrectionLedger'
 import { useSettings } from '../hooks/useSettings'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -803,6 +805,8 @@ export default function SalesReports() {
   const [paymentsFor, setPaymentsFor] = useState<number | null>(null)
   /** کلیک ستون اعتبار، مسیر mutation پرداختی‌ها نیست؛ فقط تاریخچهٔ امن را می‌بیند. */
   const [creditSettlementFor, setCreditSettlementFor] = useState<number | null>(null)
+  /** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکارِ همان ردیف فهرست نسیه */
+  const [statementFor, setStatementFor] = useState<number | null>(null)
   /** نشست ۳۱۸ — نمای تشخیص پل تطبیق؛ باز-بسته شدن آن هیچ‌وقت گزارش را بازنمی‌خواند. */
   const [bridgeDiagOpen, setBridgeDiagOpen] = useState(false)
   const openBridgeDiag = useCallback(() => setBridgeDiagOpen(true), [])
@@ -2714,6 +2718,7 @@ export default function SalesReports() {
               settlementCols={settlementCols}
               onPayments={setPaymentsFor}
               onReprint={reprint}
+              onStatement={setStatementFor}
             />
           </ManagerGate>
         ) : (
@@ -3200,6 +3205,18 @@ export default function SalesReports() {
           void load()
         }}
       />
+      {/* دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار؛ قفلش همان قفل «نسیه» در سرور است */}
+      {statementFor != null && (
+        <DebtorStatement
+          open
+          invoiceId={statementFor}
+          onClose={() => setStatementFor(null)}
+          onChanged={() => {
+            flash('صورت‌حساب تازه شد')
+            void load()
+          }}
+        />
+      )}
 
       {/**
         * نوار پایین (تهیه گزارش · چاپ · خروجی اکسل · جمع‌های بازه) مخصوص تب‌های
@@ -4146,13 +4163,16 @@ function CreditTables({
   cols,
   settlementCols,
   onPayments,
-  onReprint
+  onReprint,
+  onStatement
 }: {
   data: CreditReportResult
   cols: ResizableColumns
   settlementCols: ResizableColumns
   onPayments: (invoiceId: number) => void
   onReprint: (invoiceId: number) => void
+  /** دفتر آزمون ۴-۸۷ — باز کردن صورت‌حساب همان بدهکار */
+  onStatement: (invoiceId: number) => void
 }) {
   const t = data.totals
   return (
@@ -4226,6 +4246,15 @@ function CreditTables({
                   title="ثبت پرداختی جدید (تاریخ و ساعت پیش‌فرض «همین حالا» و قابل تغییر دستی)، ثبت چک، و تاریخچه‌ی پرداختی‌ها"
                 >
                   ثبت پرداختی
+                </button>
+                <span className="opacity-40 px-1">|</span>
+                {/* دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای همین بدهکار */}
+                <button
+                  className="text-brand"
+                  onClick={() => onStatement(r.id)}
+                  title="صورت‌حساب بدهکار: همهٔ فاکتورهای همین شماره/نام در یک صفحه، با چاپ و خروجی اکسل"
+                >
+                  صورت‌حساب
                 </button>
                 <span className="opacity-40 px-1">|</span>
                 <button className="text-brand" onClick={() => onReprint(r.id)} title="چاپ دوباره‌ی رسید این فاکتور">

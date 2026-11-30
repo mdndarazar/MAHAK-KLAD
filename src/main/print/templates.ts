@@ -1,5 +1,7 @@
 import { money, toJalaliDate, toClock, faDigits, jalaliToday, JALALI_MONTHS } from '@shared/jalali'
 import type { DebtPaymentReceiptData } from '@shared/debtReceipt'
+/** دفتر آزمون ۴-۸۷ — دادهٔ صورت‌حساب بدهکار برای کاغذ حرارتی */
+import type { DebtorStatementView } from '@shared/types'
 import {
   DEFAULT_LABEL_TEMPLATE,
   DEFAULT_RECEIPT_TEMPLATE,
@@ -1020,6 +1022,79 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
     .row.big { font-weight:700; font-size:1.15em; margin-top:3px; }
     .c.big { font-weight:700; font-size:1.1em; }
     .msg { border:1px solid #000; text-align:center; padding:2px; margin:3px 0; }
+    .kbd { font-size:max(6pt, 0.75em); }
+    .row.sign { margin-top:8px; }
+  </style>`
+  return base(style + rows.join('') + footers.join(''), spec)
+}
+
+/**
+ * ===========================================================================
+ * دفتر آزمون ۴-۸۷ — «صورت‌حساب بدهکار» (چاپ حرارتی).
+ *
+ * همان کاغذ/قلم/روشِ رسید فروش (پروفایل RETAIL، همان `receiptPageSpec`).
+ * فقط کاغذ است: داده را `DebtorStatementService.statement` می‌دهد (مانده و
+ * سنجش چک از همان قاعدهٔ پنجرهٔ پرداختی‌ها)، پس جمع این برگه با تب نسیه
+ * و صفحهٔ صورت‌حساب یکی است. عناوین: «صورت‌حساب بدهکار» + نام فروشگاه +
+ * تاریخ چاپ (خواستهٔ بند).
+ * ===========================================================================
+ */
+export type DebtorStatementPrintData = DebtorStatementView & {
+  shopName: string
+  printedJalali: string
+  printedTime: string
+}
+
+export function debtorStatementReceiptHtml(d: DebtorStatementPrintData, template?: Partial<ReceiptTemplate>): string {
+  const t: ReceiptTemplate = { ...DEFAULT_RECEIPT_TEMPLATE, ...(template ?? {}) }
+  const spec = receiptPageSpec(t, 'RETAIL')
+  const rows: string[] = []
+  rows.push(`<h1>${escapeHtml(d.shopName || t.shopName)}</h1>`)
+  rows.push('<div class="c big">صورت‌حساب بدهکار</div>')
+  rows.push(`<div class="row"><span>تاریخ چاپ</span><span>${faDigits(d.printedJalali)} — ${faDigits(d.printedTime)}</span></div>`)
+  const name = String(d.debtorName ?? '').trim()
+  const phone = String(d.debtorPhone ?? '').trim()
+  if (name)
+    rows.push(
+      `<div class="row"><span>بدهکار</span><span>${escapeHtml(name)}${phone ? ` — <bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>` : ''}</span></div>`
+    )
+  else if (phone) rows.push(`<div class="row"><span>تلفن</span><span><bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi></span></div>`)
+  rows.push(`<div class="row"><span>شمار فاکتورهای باز</span><span>${faDigits(d.openCount)}</span></div>`)
+  rows.push(`<div class="row big"><span>ماندهٔ کل</span><span>${money(d.totalRemaining)}</span></div>`)
+  if (d.pendingChequeTotal > 0) {
+    rows.push(`<div class="row"><span>از آن چک در جریان</span><span>${money(d.pendingChequeTotal)}</span></div>`)
+    rows.push('<div class="c kbd">چک در جریان تا پاس شدن از مانده کم نمی‌شود</div>')
+  }
+  if (d.includeSettled) rows.push('<div class="c kbd">شامل فاکتورهای تسویه‌شده</div>')
+  for (const inv of d.invoices) {
+    rows.push(`<div class="sep">${faDigits(inv.dateJalali)} · فاکتور ${faDigits(String(inv.receiptNo))}${inv.settled ? ' · تسویه‌شده' : ''}</div>`)
+    rows.push(`<div class="row"><span>جمع</span><span>${money(inv.grandTotal)}</span></div>`)
+    rows.push(`<div class="row"><span>پرداخت‌شده</span><span>${money(inv.paidTotal)}</span></div>`)
+    rows.push(`<div class="row big"><span>مانده</span><span>${money(inv.remaining)}</span></div>`)
+    if (inv.pendingChequeTotal > 0) rows.push(`<div class="row"><span>چک در جریان</span><span>${money(inv.pendingChequeTotal)}</span></div>`)
+    if (inv.dueJalali) rows.push(`<div class="row"><span>موعد</span><span>${faDigits(inv.dueJalali)}</span></div>`)
+    if (!inv.payments.length) rows.push('<div class="pay">پرداختی ثبت نشده است</div>')
+    for (const p of inv.payments) {
+      const cheque =
+        p.kind === 'CHEQUE'
+          ? ` · ${escapeHtml(p.chequeStatusLabel ?? 'چک')}${p.dueDateJalali ? ` سررسید ${faDigits(p.dueDateJalali)}` : ''}${
+              p.clearedAtJalali ? ` · پاس ${faDigits(p.clearedAtJalali)}` : ''
+            }`
+          : ''
+      rows.push(`<div class="pay">${faDigits(p.dateJalali)} ${faDigits(p.time)} · ${escapeHtml(p.methodLabel)} · ${money(p.amount)}${cheque}</div>`)
+    }
+  }
+  rows.push(`<div class="row big"><span>جمع کل مانده</span><span>${money(d.totalRemaining)}</span></div>`)
+  rows.push('<div class="row sign"><span>مهر و امضای فروشگاه:</span><span>............</span></div>')
+  const footers: string[] = []
+  if (t.footerLine1) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine1)}</div>`)
+  if (t.footerLine2) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine2)}</div>`)
+  const style = `<style>
+    .row { display:flex; justify-content:space-between; gap:4px; margin:1px 0; }
+    .row.big { font-weight:700; font-size:1.15em; margin-top:3px; }
+    .c.big { font-weight:700; font-size:1.1em; }
+    .sep { border-top:1px dashed #000; margin-top:4px; padding-top:3px; font-weight:700; }
+    .pay { font-size:max(6pt, 0.75em); margin:1px 10px 0 10px; }
     .kbd { font-size:max(6pt, 0.75em); }
     .row.sign { margin-top:8px; }
   </style>`

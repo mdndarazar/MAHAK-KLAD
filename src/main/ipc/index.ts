@@ -13,6 +13,7 @@ import { prisma } from '../db/client'
 import { productService } from '../services/ProductService'
 import { wooSyncService } from '../services/WooSyncService'
 import { attachVerifiedCustodySaleOperator, salesService } from '../services/SalesService'
+import { debtorStatementService } from '../services/DebtorStatementService'
 import { salesLedger } from '../services/SalesLedger'
 import { reportLimitsService } from '../services/reportLimits'
 import { periodLockService } from '../services/PeriodLockService'
@@ -762,6 +763,15 @@ export function registerIpcHandlers(): void {
     printService.debtPaymentHtml(Number(p?.paymentId ?? 0), { reprint: p?.reprint === true })
   )
   /**
+   * دفتر آزمون ۴-۸۷ — چاپ حرارتی صورت‌حساب بدهکار. داده سمت سرور از همان
+   * سرویس صورت‌حساب خوانده می‌شود، پس پشت همان قفل «نسیه» است (چاپ A4 و
+   * اکسل از داده‌ای می‌آیند که رندرر پشت همین قفل گرفته است).
+   */
+  handle(IPC.printDebtorStatement, async (p) => {
+    await assertSalesCreditRead('چاپ صورت‌حساب بدهکار')
+    return printService.printDebtorStatement(p ?? {})
+  })
+  /**
    * 🔴 نشست ۱۸۲ · بند ۴-۴۱ — گردش دستی نقد در سمت *سرور* هم گیت می‌خواهد.
    *
    * تا امروز هیچ رمزی سنجیده نمی‌شد و قفل فقط در UI بود (صفحه‌ی بستن صندوق).
@@ -1065,6 +1075,14 @@ export function registerIpcHandlers(): void {
   handle(IPC.saleCreditList, async (p) => {
     await assertSalesCreditRead('دیدن فهرست بدهکاران و تسویه‌های نسیه')
     return salesService.creditList(p ?? {})
+  })
+  /**
+   * دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار (فقط خواندنی). پشت همان قفل «نسیه»؛
+   * قفل تازه‌ای ساخته نمی‌شود (بندهای ۴-۸۷ و ۴-۹۰، تأیید معماری بخش ۶).
+   */
+  handle(IPC.debtorStatement, async (p) => {
+    await assertSalesCreditRead('دیدن صورت‌حساب بدهکار')
+    return debtorStatementService.statement(p ?? {})
   })
   // سرجمع و ردیف‌های گزارش فروش، جمع‌های مالی و جزئیات پرداخت را برمی‌گردانند.
   // ManagerGate رندرر کافی نیست: invoke مستقیم باید همان scope گزارش را داشته باشد.

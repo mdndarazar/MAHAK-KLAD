@@ -68,6 +68,7 @@
   "^tools/test-log-allowlist\\.json$",
   "^src/main/services/autoConsolidation\\.ts$",
   "^src/main/services/consolidationPreview\\.ts$",
+  "^src/main/services/DebtorStatementService\\.ts$",
   "^src/renderer/src/components/(?:[^/]+/)?[^/]+\\.tsx?$"
  ],
  "batches": {
@@ -274,7 +275,7 @@
     "src/main/print/sampleCredit.ts": 12,
     "src/renderer/src/components/CreditPrintCard.tsx": 13,
     "tests/audit-fixes/fix-s222-print-diagnose-page-size.mjs": 4,
-    "tests/audit-fixes/fix-s222-print-phase1-receipt-size.mjs": 4,
+    "tests/audit-fixes/fix-s222-print-phase1-receipt-size.mjs": 7,
     "tests/audit-fixes/fix-s222-print-phase3-printer-resolver.mjs": 6,
     "tests/audit-fixes/fix-s222-print-phase5-raw.mjs": 4,
     "tests/audit-fixes/fix-s223-item12-credit-doc-usage-text.mjs": 8,

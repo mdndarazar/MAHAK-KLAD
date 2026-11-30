@@ -4,6 +4,8 @@ import { certificatePrinterDevice } from './storeCreditSellerReprint'
 import { PANEL_KEYS } from '@shared/panels'
 import { settingsService } from './SettingsService'
 import { salesService } from './SalesService'
+/** دفتر آزمون ۴-۸۷ — دادهٔ صورت‌حساب بدهکار برای کاغذ حرارتی (فقط خواندنی) */
+import { debtorStatementService } from './DebtorStatementService'
 import { printHtml, listPrinters, pdfFromHtml, isPrintOutcomeUnknown } from '../print/printer'
 /**
  * نشست ۲۲۲ · فاز ۱ طرح چاپ — اندازه‌ی کاغذ فاکتور از همین توابع خالص می‌آید تا
@@ -22,6 +24,7 @@ import {
   exchangeReceiptHtml,
   returnReceiptHtml,
   debtPaymentReceiptHtml,
+  debtorStatementReceiptHtml,
   creditDocHtml,
   creditBatchHtml,
   type CreditDocData,
@@ -999,6 +1002,49 @@ export const printService = {
       cutMode: tpl.cutMode
     })
     return { paymentId }
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۷ — HTML صورت‌حساب بدهکار (برای چاپ/تست؛ بدون چاپ).
+   * داده از همان سرویس صورت‌حساب می‌آید؛ کاغذ همان رسید فروش (RETAIL).
+   */
+  async debtorStatementHtml(input: { invoiceId?: number | null; phone?: string | null; name?: string | null; includeSettled?: boolean }): Promise<string> {
+    const view = await debtorStatementService.statement(input)
+    const tpl = await settingsService.receiptTemplate()
+    return debtorStatementReceiptHtml(
+      { ...view, shopName: tpl.shopName, printedJalali: toJalaliDate(new Date()), printedTime: toClock(new Date()) },
+      tpl
+    )
+  },
+
+  /** چاپ حرارتی صورت‌حساب بدهکار — همان روش/کاغذ/چاپگرِ رسید فروش. */
+  async printDebtorStatement(input: {
+    invoiceId?: number | null
+    phone?: string | null
+    name?: string | null
+    includeSettled?: boolean
+    silent?: boolean
+    deviceName?: string
+  }) {
+    const view = await debtorStatementService.statement(input)
+    const tpl = await settingsService.receiptTemplate()
+    const html = debtorStatementReceiptHtml(
+      { ...view, shopName: tpl.shopName, printedJalali: toJalaliDate(new Date()), printedTime: toClock(new Date()) },
+      tpl
+    )
+    const spec = receiptPageSpec(tpl, 'RETAIL')
+    const deviceName = await receiptTargetDevice({ requestedDeviceName: input.deviceName, tpl, profile: 'RETAIL' })
+    await printMaybeRaw({
+      method: tpl.printMethod,
+      html,
+      deviceName,
+      silent: input.silent ?? true,
+      pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
+      rawDpi: tpl.rawDpi,
+      rawInvert: tpl.rawInvert,
+      cutMode: tpl.cutMode
+    })
+    return { invoiceCount: view.invoiceCount, totalRemaining: view.totalRemaining }
   },
 
   /**

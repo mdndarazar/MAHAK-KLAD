@@ -103,6 +103,8 @@ export const IPC = {
   printDebtPayment: 'print:debtPayment',
   /** HTML همان فیش برای تست/پیش‌نمایش (بدون چاپ) */
   printDebtPaymentPreviewHtml: 'print:debtPaymentPreviewHtml',
+  /** دفتر آزمون ۴-۸۷ — چاپ حرارتی صورت‌حساب بدهکار (پشت قفل «نسیه») */
+  printDebtorStatement: 'print:debtorStatement',
   /** بند ۱۶ — ثبت موجودی اول صندوق / برداشت / واریز وسط شیفت */
   cashboxMovementAdd: 'cashbox:movement:add',
   /** فهرست گردش‌های نقدی یک شیفت یا بازه */
@@ -206,6 +208,8 @@ export const IPC = {
   creditSamplePrint: 'credit:samplePrint',
   /** فهرست فاکتورهای نسیه (تسویه‌نشده/جزئی) + تسویه‌های نسیه‌ی بازه‌های قبل */
   saleCreditList: 'sale:credit:list',
+  /** دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای یک بدهکار (فقط خواندنی) */
+  debtorStatement: 'sale:debtor:statement',
   saleReportSummary: 'sale:report:summary',
   /** ردیف‌های آماده‌ی جدول «سرجمع فروش» + جمع‌ها */
   saleReportRows: 'sale:report:rows',

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+/** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار از داخل همین پنجره */
+import DebtorStatement from './DebtorStatement'
 import JalaliDateInput from './JalaliDateInput'
 import PaymentDestinationBox from './PaymentDestinationBox'
 import PasswordField from './PasswordField'
@@ -115,6 +117,8 @@ export default function InvoicePaymentsModal({
     | { paymentId: number; state: 'failed'; msg: string }
   >(null)
   const receiptPrintingRef = useRef(false)
+  /** دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای همین بدهکار */
+  const [statementOpen, setStatementOpen] = useState(false)
   /** retry همان کلیک/timeout باید همان ردیف Payment را بخواند، نه ردیف دوم بسازد. */
   const addPaymentRequestKey = useRef<string | null>(null)
 
@@ -244,6 +248,7 @@ export default function InvoicePaymentsModal({
     setMethodId((cur) =>
       cur != null && directPaymentMethods.some((method) => method.id === cur) ? cur : directPaymentMethods[0]?.id ?? null
     )
+    setStatementOpen(false)
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, invoiceId])
@@ -612,6 +617,19 @@ export default function InvoicePaymentsModal({
                   ? ' · این فاکتور در «تجمیع و انتقال» قطعی شده است؛ ثبت پرداختی جدید همچنان ممکن است (تجمیع فقط کسر انبار را قطعی می‌کند).'
                   : ''}
               </div>
+            </div>
+          )}
+
+          {/* دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار (پشت همان قفل «نسیه» در سرور) */}
+          {view && (
+            <div>
+              <button
+                className="btn py-1"
+                onClick={() => setStatementOpen(true)}
+                title="همهٔ فاکتورهای همان بدهکار در یک صفحه، با چاپ و خروجی اکسل؛ قفلش قفل «نسیه» است"
+              >
+                صورت‌حساب بدهکار
+              </button>
             </div>
           )}
 
@@ -1078,6 +1096,21 @@ export default function InvoicePaymentsModal({
             creditPrintProblem={creditPrintProblem}
           />
         </>
+      )}
+
+      {/* دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار روی همین پنجره؛ پس از هر پرداختی
+          (ثبت‌شده از دکمهٔ «ثبت پرداختی» همان صورت‌حساب) همین پنجره و همین
+          صفحه تازه می‌شوند. قفلش در سرور همان قفل «نسیه» است. */}
+      {statementOpen && invoiceId != null && (
+        <DebtorStatement
+          open
+          invoiceId={invoiceId}
+          onClose={() => setStatementOpen(false)}
+          onChanged={(m) => {
+            void load()
+            if (m) onChanged?.(m)
+          }}
+        />
       )}
     </Modal>
   )
