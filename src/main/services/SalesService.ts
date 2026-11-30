@@ -186,7 +186,8 @@ import type {
   StoreCreditSafeRow,
   SaleAccountingStatements,
   PagedRows,
-  SaleReportPage
+  SaleReportPage,
+  ManagerDepositList
 } from '@shared/types'
 import type { Prisma } from '@prisma/client'
 
@@ -5814,6 +5815,52 @@ export function debtorSnapshotName(inv: {
     .join(' ')
     .trim()
   return name || null
+}
+
+// ---------------------------------------------------------------------------
+// دفتر آزمون ۴-۹۰ — «تیک تطبیق» حساب مدیر (فهرست واریزها + یک تیک)
+//
+// فقط‌خواندنی به‌جز همان تیک: پول، بدهی و گزارش‌ها هیچ‌جا دست نمی‌خورند.
+// دادهٔ تیک بدون migration در یک `Setting` (فهرست شناسه‌ها مثل سابقهٔ
+// یادآوری امروز)؛ هر زدن/برداشتن با نام کاربر و ساعت در `AuditLog`.
+// ---------------------------------------------------------------------------
+
+/** کلید تنظیم: شناسهٔ واریزهایی که «با پیامک بانک دیده شد». */
+const MANAGER_DEPOSIT_SEEN_KEY = 'managerDeposit.seen'
+
+async function managerDepositSeenIds(): Promise<Set<number>> {
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: MANAGER_DEPOSIT_SEEN_KEY } })
+    const parsed = JSON.parse(String(row?.value ?? '[]'))
+    const ids: unknown[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.ids) ? parsed.ids : []
+    return new Set(ids.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0))
+  } catch {
+    return new Set()
+  }
+}
+
+async function saveManagerDepositSeenIds(ids: Set<number>): Promise<void> {
+  const value = JSON.stringify([...ids].sort((a, b) => a - b))
+  await prisma.setting.upsert({
+    where: { key: MANAGER_DEPOSIT_SEEN_KEY },
+    update: { value },
+    create: { key: MANAGER_DEPOSIT_SEEN_KEY, value }
+  })
+}
+
+/** نوع واریز برای فهرست ۴-۹۰ — برچسب‌های خودِ سند. */
+function managerDepositType(p: {
+  kind: string
+  note?: string | null
+  paidAtJalali?: string | null
+  invoiceIssued?: string | null
+}): { key: string; label: string } {
+  if (String(p.kind) === PaymentEntryKind.CHEQUE) return { key: 'CHEQUE_CLEARED', label: 'چک پاس‌شده' }
+  // قرارداد با ۴-۸۰ (TL-D32): پولِ «تسویهٔ چک» یادداشت «تسویهٔ چک» دارد
+  if (String(p.note ?? '').includes('تسویهٔ چک')) return { key: 'CHEQUE_SETTLEMENT', label: 'تسویهٔ چک' }
+  if (p.invoiceIssued && p.paidAtJalali && p.invoiceIssued !== p.paidAtJalali)
+    return { key: 'CREDIT_COLLECTION', label: 'وصول نسیه' }
+  return { key: 'SALE', label: 'فروش' }
 }
 
 export const salesService = {
@@ -14382,5 +14429,127 @@ export const salesService = {
       restoredVariants: restore ? stock.plan.length : 0,
       grandTotal
     }
+  },
+
+  /**
+   * دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر برای بازهٔ تاریخ (فقط‌خواندنی).
+   * نقدی/کارتی با `paidAt`، چکِ پاس‌شده با `clearedAt` (همان قرارداد گزارش).
+   */
+  async managerDeposits(input: { fromJalali?: unknown; toJalali?: unknown } = {}): Promise<ManagerDepositList> {
+    const fromRaw = String(input?.fromJalali ?? '').trim()
+    const toRaw = String(input?.toJalali ?? '').trim()
+    const from = isValidJalaliDate(fromRaw) ? fromRaw : null
+    const to = isValidJalaliDate(toRaw) ? toRaw : null
+    const range: any =
+      from || to
+        ? {
+            ...(from ? { gte: jalaliStartOfDay(from) } : {}),
+            ...(to ? { lte: jalaliEndOfDay(to) } : {})
+          }
+        : undefined
+    const rows = await prisma.payment.findMany({
+      where: {
+        destination: PaymentDestination.MANAGER,
+        voidedAt: null,
+        OR: [
+          { kind: PaymentEntryKind.CASH, ...(range ? { paidAt: range } : {}) },
+          { kind: PaymentEntryKind.CHEQUE, ...(range ? { clearedAt: range } : {}) }
+        ]
+      },
+      orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+      take: 1000,
+      select: {
+        id: true,
+        amount: true,
+        kind: true,
+        note: true,
+        paidAt: true,
+        paidAtJalali: true,
+        paidAtTime: true,
+        clearedAt: true,
+        clearedAtJalali: true,
+        createdByUserId: true,
+        invoice: { select: { receiptNo: true, issuedAtJalali: true } }
+      }
+    })
+    const seen = await managerDepositSeenIds()
+    const userIds = [...new Set(rows.map((r: any) => r.createdByUserId).filter((n: any): n is number => n != null))]
+    const users: any[] = userIds.length
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })
+      : []
+    const nameOf = new Map<number, string>(users.map((u: any) => [u.id, u.displayName]))
+    const shaped = rows.map((r: any) => {
+      const isCheque = r.kind === PaymentEntryKind.CHEQUE
+      const at = isCheque ? new Date(r.clearedAt ?? r.paidAt) : new Date(r.paidAt)
+      const t = managerDepositType({
+        kind: String(r.kind),
+        note: r.note,
+        paidAtJalali: r.paidAtJalali,
+        invoiceIssued: r.invoice?.issuedAtJalali ?? null
+      })
+      return {
+        paymentId: r.id,
+        dateJalali: (isCheque ? r.clearedAtJalali : r.paidAtJalali) || '',
+        time: toClock(at),
+        receiptNo: Number(r.invoice?.receiptNo ?? 0),
+        amount: toNumberRial(r.amount),
+        typeKey: t.key,
+        typeLabel: t.label,
+        sellerName: r.createdByUserId != null ? (nameOf.get(r.createdByUserId) ?? null) : null,
+        seen: seen.has(r.id)
+      }
+    })
+    const total = shaped.reduce((s: number, r: any) => s + r.amount, 0)
+    const unseen = shaped.filter((r: any) => !r.seen)
+    return {
+      rows: shaped,
+      count: shaped.length,
+      total,
+      unseenCount: unseen.length,
+      unseenTotal: unseen.reduce((s: number, r: any) => s + r.amount, 0)
+    }
+  },
+
+  /**
+   * دفتر آزمون ۴-۹۰ — زدن/برداشتن تیک «با پیامک بانک دیده شد» روی یک واریز.
+   * فقط همین تیک + سابقه؛ هیچ پول/بدهی/گزارشی عوض نمی‌شود.
+   */
+  async managerDepositSetSeen(input: {
+    paymentId?: unknown
+    seen?: unknown
+    userId?: number | null
+  } = {}): Promise<{ paymentId: number; seen: boolean }> {
+    const paymentId = Number(input?.paymentId)
+    if (!Number.isSafeInteger(paymentId) || paymentId <= 0) throw new BusinessError('واریزی مشخص نشده است.')
+    const seen = input?.seen !== false
+    const pay = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: { id: true, amount: true, destination: true, voidedAt: true, invoice: { select: { receiptNo: true } } }
+    })
+    if (!pay || pay.voidedAt || pay.destination !== PaymentDestination.MANAGER)
+      throw new BusinessError('واریزی با این شناسه در فهرست حساب مدیر نیست.')
+    const ids = await managerDepositSeenIds()
+    const before = ids.has(paymentId)
+    const base = [...ids]
+    const next = new Set(
+      seen
+        ? (before ? base : [...base, paymentId])
+        : base.filter((x) => x !== paymentId)
+    )
+    await saveManagerDepositSeenIds(next)
+    const amount = toNumberRial(pay.amount)
+    const receiptNo = Number(pay.invoice?.receiptNo ?? 0)
+    await audit(prisma as any, {
+      action: AuditAction.MANAGER_DEPOSIT_SEEN,
+      entity: 'Payment',
+      entityId: paymentId,
+      userId: input?.userId ?? null,
+      before: JSON.stringify({ seen: before }),
+      after: JSON.stringify({ seen }),
+      note:
+        (seen ? 'تیک «با پیامک بانک دیده شد» زده شد' : 'تیک «با پیامک بانک دیده شد» برداشته شد') +
+        ` · واریز ${money(amount)} ریال فاکتور ${faDigits(receiptNo)}`
+    })
+    return { paymentId, seen }
   }
 }

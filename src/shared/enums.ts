@@ -797,7 +797,9 @@ export const AuditAction = {
   /** اجرای زمان‌بند خودکار یادآوری اعتبار */
   SMS_AUTO_RUN: 'SMS_AUTO_RUN',
   ACCESS_EVENT: 'ACCESS_EVENT', // طرح ۱۴۰۵ §۳-۹ — رویدادهای خود دسترسی (کد، مجوز راه دور، مدت‌ها)
-  FACTORY_RESET: 'FACTORY_RESET' // طرح ۱۴۰۵ §۴-۲ — صفر کردن برنامه
+  FACTORY_RESET: 'FACTORY_RESET', // طرح ۱۴۰۵ §۴-۲ — صفر کردن برنامه
+  /** دفتر آزمون ۴-۹۰ — زدن/برداشتن تیک «با پیامک بانک دیده شد» روی واریز حساب مدیر */
+  MANAGER_DEPOSIT_SEEN: 'MANAGER_DEPOSIT_SEEN'
 } as const
 
 /** وضعیت یک روز در پنل «تجمیع و انتقال». */

@@ -458,6 +458,29 @@ export interface DebtorSmsPreview extends DebtorSmsStatus {
   title: string
 }
 
+/** دفتر آزمون ۴-۹۰ — یک واریز به حساب مدیر در فهرست «گزارشات فروش». */
+export interface ManagerDepositRow {
+  paymentId: number
+  dateJalali: string
+  time: string
+  receiptNo: number
+  amount: number
+  /** SALE | CREDIT_COLLECTION | CHEQUE_SETTLEMENT | CHEQUE_CLEARED */
+  typeKey: string
+  typeLabel: string
+  sellerName: string | null
+  seen: boolean
+}
+
+/** خلاصهٔ بالای فهرست: «N واریز به مبلغ X هنوز تطبیق نشده». */
+export interface ManagerDepositList {
+  rows: ManagerDepositRow[]
+  count: number
+  total: number
+  unseenCount: number
+  unseenTotal: number
+}
+
 export interface DebtorStatementSummary {
   /** شمارهٔ کامل با فاکتور قبلی پیدا شد؟ (false ⇐ هیچ‌کاری نمی‌شود) */
   found: boolean

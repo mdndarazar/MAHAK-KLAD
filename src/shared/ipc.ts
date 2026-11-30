@@ -217,6 +217,12 @@ export const IPC = {
    * پشت قفل «ثبت پرداختی» (همان دو مکانی که این دکمه‌ها را دارند).
    */
   debtorSms: 'sms:debt:sms',
+  /**
+   * دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر (فقط‌خواندنی) و تیک
+   * «با پیامک بانک دیده شد». هر دو پشت همان قفل «گزارشات فروش».
+   */
+  managerDepositList: 'report:managerDeposits:list',
+  managerDepositSetSeen: 'report:managerDeposits:setSeen',
   saleReportSummary: 'sale:report:summary',
   /** ردیف‌های آماده‌ی جدول «سرجمع فروش» + جمع‌ها */
   saleReportRows: 'sale:report:rows',

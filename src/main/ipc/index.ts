@@ -1122,6 +1122,18 @@ export function registerIpcHandlers(): void {
       )
     return { queued: false, detail: 'حالت نامعتبر است.', outboxId: null }
   })
+  /**
+   * دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر و تیک «با پیامک بانک دیده
+   * شد». پشت همان قفل «گزارشات فروش» (بند ۴: قفل/رمز تازه نیست).
+   */
+  handle(IPC.managerDepositList, async (p) => {
+    await assertSalesReportsRead('دیدن فهرست واریزهای حساب مدیر')
+    return salesService.managerDeposits((p ?? {}) as { fromJalali?: unknown; toJalali?: unknown })
+  })
+  handle(IPC.managerDepositSetSeen, async (p) => {
+    await assertSalesReportsRead('تیک تطبیق واریز حساب مدیر')
+    return salesService.managerDepositSetSeen(await withSessionActor(p))
+  })
   // سرجمع و ردیف‌های گزارش فروش، جمع‌های مالی و جزئیات پرداخت را برمی‌گردانند.
   // ManagerGate رندرر کافی نیست: invoke مستقیم باید همان scope گزارش را داشته باشد.
   handle(IPC.saleReportSummary, async (p) => {

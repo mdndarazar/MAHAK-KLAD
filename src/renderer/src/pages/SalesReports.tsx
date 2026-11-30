@@ -26,6 +26,7 @@ import ReportExtraTables from '../components/ReportExtraTables'
  * (که از قبل بلند است) پیچیده‌تر نشود و هیچ‌کدام از تب‌های سالم فعلی دست نخورند.
  */
 import CardTransferPanel, { PendingStockBadge } from '../components/CardTransferPanel'
+import ManagerDepositsPanel from '../components/ManagerDepositsPanel'
 /**
  * جلسه ۴۳ · کار ب (فقط خواندنی) — «کالای برگشتیِ در انتظار تأیید مدیر» در تب
  * برگشت/تعویض و در بلوک خلاصه. این صفحه در قفل `salesReports` خودش می‌ماند و
@@ -185,6 +186,8 @@ type Tab =
   | 'receiptGaps'
   /** جلسه ۱۸ · بند ۱ — درخواست‌های کارت‌به‌کارت توسط مدیر (فقط مدیر) */
   | 'cardTransfers'
+  /** دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر + تیک تطبیق */
+  | 'managerDeposits'
   /** جلسه ۱۸ · بند ۲ و ۳ — عملکرد کارمندان + تخفیف‌های غیرعادی */
   | 'staff'
   /** جلسه ۱۸ · بند ۶ — تراکنش‌های خارج از بازه‌ی شیفت رسمی */
@@ -868,6 +871,8 @@ export default function SalesReports() {
       if (tab === 'cardTransfers' || tab === 'staff' || tab === 'outOfShift' || tab === 'overrideSessions') return
       // جلسه ۲۴ — تب «مدیریت اعتبار» هم داده‌اش را درون خودش می‌خواند (قفل و فیلتر مستقل)
       if (tab === 'creditManagement') return
+      // دفتر آزمون ۴-۹۰ — تب «واریزهای حساب مدیر» داده‌اش را درون خودش می‌خواند
+      if (tab === 'managerDeposits') return
       if (tab === 'receiptGaps') return
       // ---------------- جلسه ۱۵: چهار تب تازه ----------------
       // دفتر آزمون ۴-۶۴: تا قفل «نسیه» باز نشده، فهرست چک‌ها خوانده نمی‌شود
@@ -2279,6 +2284,13 @@ export default function SalesReports() {
             درخواست‌های کارت‌به‌کارت 🔒
           </button>
           <button
+            className={`btn ${tab === 'managerDeposits' ? 'btn-primary' : ''}`}
+            onClick={() => setTab('managerDeposits')}
+            title="فهرست واریزهای حساب مدیر برای بازهٔ تاریخ و تیک «با پیامک بانک دیده شد»"
+          >
+            واریزهای حساب مدیر
+          </button>
+          <button
             className={`btn ${tab === 'staff' ? 'btn-primary' : ''}`}
             onClick={() => setTab('staff')}
             title="فروش، تخفیف، برگشت و اعتبار خرید هر کارمند + تخفیف‌های غیرعادی"
@@ -2928,6 +2940,10 @@ export default function SalesReports() {
         <div className="card p-3 mb-3 border border-amber-300 bg-amber-50 text-amber-900 text-sm">{dateOnlyTabNotice(tab, filters)}</div>
       )}
       {tab === 'cardTransfers' && <CardTransferPanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />}
+      {/* دفتر آزمون ۴-۹۰ — واریزهای حساب مدیر + تیک تطبیق (قفلِ همین صفحه) */}
+      {tab === 'managerDeposits' && (
+        <ManagerDepositsPanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />
+      )}
       {/* بند ۲ و ۳ — عملکرد کارمندان + فهرست تخفیف‌های غیرعادی */}
       {tab === 'staff' && <StaffPerformancePanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />}
       {/* بند ۶ — تراکنش‌های خارج از بازه‌ی شیفت (فقط در حالت شیفت ساعتی) */}
