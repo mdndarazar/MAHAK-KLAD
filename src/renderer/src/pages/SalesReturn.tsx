@@ -1718,6 +1718,14 @@ export default function SalesReturn() {
             </div>
           </div>
 
+          {/* دفتر آزمون ۴-۴۹ — هشدار همان لحظهٔ جست‌وجو، پیش از وارد کردن اقلام؛ فقط نمایش.
+              برگشت/تعویض بی‌کد از همان دروازهٔ ۴-۴۸ با مجوز و دلیل می‌گذرد. */}
+          {lookup.codeState === 'NOT_ISSUED' && (
+            <div className="bg-amber-50 border-2 border-amber-500 rounded px-3 py-2 text-amber-900 font-bold">
+              این فاکتور کد برگشت ندارد (هنگام صدور، کد فاکتور عمده خاموش بوده). برگشت و تعویض آن فقط با مجوز ممکن است.
+            </div>
+          )}
+
           {!lookup.deductInventory && (
             <div className="bg-amber-50 border-2 border-amber-400 rounded px-3 py-2">
               این فاکتور «بدون کسر از موجودی انبار» ثبت شده بود، پس برگشتش هم موجودی انبار را زیاد نمی‌کند (فقط سند
