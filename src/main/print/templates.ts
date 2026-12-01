@@ -806,6 +806,23 @@ export interface ReturnReceiptData {
   sourceReturnBarcodeDataUrl?: string | null
   note?: string
   footer?: string
+  /**
+   * دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی برگشت (از پیش‌نمایش فقط‌خوانندهٔ همان لحظهٔ
+   * ثبت). چاپ‌های دوباره از تاریخچه این بلوک را ندارند؛ کد اعتبار همچنان روی این
+   * برگه نمی‌آید.
+   */
+  summary?: ReturnSummaryData
+}
+
+export type ReturnSummaryData = {
+  value: number
+  creditDebt: number
+  barcode: number
+  cheque: number
+  money: number
+  /** فقط چک‌های خانوادهٔ «در جریان/برگشتی»؛ خالی ⇐ خط ۳ چاپ نمی‌شود. */
+  cheques?: { chequeNo: string | null; amount: number; statusLabel: string; fate: string }[]
+  note?: string | null
 }
 
 export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<ReceiptTemplate>): string {
@@ -871,6 +888,27 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
     sums.push('<div class="c kbd">این سند قدیمی است و روش بازپرداختش ثبت نشده بود (فرض‌شده از داده‌ی قدیمی).</div>')
   if (d.refundReference)
     sums.push(`<div class="row"><span>شماره پیگیری</span><span>${escapeHtml(d.refundReference)}</span></div>`)
+
+  /** دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی (جمع هر چهار خط = ارزش برگشت). */
+  if (d.summary) {
+    const s = d.summary
+    sums.push('<div class="line"></div>')
+    sums.push('<div class="c sec">خلاصهٔ برگشت</div>')
+    sums.push(`<div class="row"><span>ارزش کالای برگشتی</span><span>${money(s.value)}</span></div>`)
+    sums.push(`<div class="row"><span>۱. کم شدن نسیه/بدهی</span><span>${money(s.creditDebt)}</span></div>`)
+    sums.push(`<div class="row"><span>۲. برگشت به بارکد</span><span>${money(s.barcode)}</span></div>`)
+    if ((s.cheques?.length ?? 0) > 0) {
+      sums.push(`<div class="row"><span>۳. چک</span><span>${money(s.cheque)}</span></div>`)
+      for (const c of s.cheques ?? [])
+        sums.push(
+          `<div class="c kbd">چک ${c.chequeNo ? faDigits(c.chequeNo) : ''} ${money(c.amount)} · ` +
+            `${escapeHtml(c.statusLabel)} — ${escapeHtml(c.fate)}</div>`
+        )
+    }
+    sums.push(`<div class="row"><span>۴. سهم پولی مشتری</span><span>${money(s.money)}</span></div>`)
+    sums.push(`<div class="c kbd">جمع چهار خط: ${money(s.creditDebt + s.barcode + s.cheque + s.money)} ریال = ارزش برگشت</div>`)
+    if (s.note) sums.push(`<div class="c kbd">${escapeHtml(s.note)}</div>`)
+  }
 
   // وضعیت موجودی: «سند مالی» و «برگشت کالا به انبار» دو چیز متفاوت‌اند
   sums.push(

@@ -29,6 +29,8 @@ import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
 import InvoiceFinanceBadge from '../components/returns/InvoiceFinanceBadge'
+import ReturnFundingSummary, { chequeFate, chequeStatusLabel, type FundingPreview } from '../components/returns/ReturnFundingSummary'
+import ReturnChequeStage from '../components/returns/ReturnChequeStage'
 import SmartSettlementPanel from '../components/returns/SmartSettlementPanel'
 import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import CardPosOverrideDialog from '../components/returns/CardPosOverrideDialog'
@@ -230,6 +232,9 @@ export default function SalesReturn() {
   const [fullRefundReason, setFullRefundReason] = useState('')
   /** نتیجه‌ی برگشت ساده‌ی تازه ثبت‌شده — برای دکمه‌ی «چاپ رسید برگشت» (بند ۱۳) */
   const [retResult, setRetResult] = useState<any | null>(null)
+  // دفتر آزمون ۴-۷۸ — آخرین پیش‌نمایش فقط‌خوانندهٔ خلاصهٔ برگشت (برای نمایش پس از ثبت هم نگه داشته می‌شود)
+  const [returnPreview, setReturnPreview] = useState<FundingPreview | null>(null)
+  const [stageClosed, setStageClosed] = useState(false)
   /** نشست ۱۸۹ · بند ۴-۳۵ — فلو چهارمرحله‌ای اضافه‌دریافت ساخته‌شده با برگشت */
   const [overpayFlow, setOverpayFlow] = useState<OverpayFlowState | null>(null)
   const [overpayReq, setOverpayReq] = useState<OverpayRequest>({})
@@ -725,6 +730,40 @@ export default function SalesReturn() {
     }
   }, [exchangeMode, lookup, selected, qty, reps, exCharges, exScope, discountTransferOption, exRefundPayoutAmount])
 
+  const exchangeSummaryPreview: FundingPreview | null =
+    exchangeMode && exFundingPreview?.ok === true
+      ? {
+          ok: true,
+          returnTotal: Math.max(0, Math.round(Number(exFundingPreview.returnTotal ?? 0) - Number(exFundingPreview.exchangeTotal ?? 0))),
+          fourLines: exFundingPreview.fourLines,
+          cheques: exFundingPreview.cheques,
+          payments: exFundingPreview.payments,
+          creditGap: exFundingPreview.creditGap
+        }
+      : null
+
+  /** دفتر آزمون ۴-۷۸ — بلوک خلاصهٔ چهارخطی برای برگهٔ برگشت (از همان پیش‌نمایش). */
+  const returnPrintSummary = useMemo(() => {
+    const p = exchangeMode ? null : returnPreview
+    if (!p?.ok || !p.fourLines) return undefined
+    const family = (p.cheques ?? []).filter((c) => c.status === 'PENDING' || c.status === 'BOUNCED')
+    const cleared = p.projection?.clearedChequeTotal ?? 0
+    return {
+      value: p.returnTotal ?? 0,
+      ...p.fourLines,
+      cheques: family.map((c) => ({
+        chequeNo: c.chequeNo,
+        amount: c.amount,
+        statusLabel: chequeStatusLabel(c.status),
+        fate: chequeFate(p, c.id)
+      })),
+      note:
+        p.fourLines.money > 0 && cleared > 0
+          ? `${money(cleared)} ریال از این پول با چک به حساب مدیر رفته بود؛ می‌توانید «کارت‌به‌کارت توسط مدیر» را بزنید.`
+          : null
+    }
+  }, [returnPreview, exchangeMode])
+
   const exSettlementDiff = exFundingPreview?.ok === true
     ? Math.round(Number(exFundingPreview.effectiveDiff ?? exTotals.diff))
     : exTotals.diff
@@ -833,6 +872,32 @@ export default function SalesReturn() {
     [items, qty]
   )
 
+  /**
+   * دفتر آزمون ۴-۷۸ — پیش‌نمایش خلاصهٔ برگشت (فقط‌خواندنی، همان الگوی پیش‌نمایش
+   * تعویض). در حالت تعویض همان چهارخط از `sale:exchange:preview` می‌آید.
+   */
+  useEffect(() => {
+    if (exchangeMode || !lookup || !selected.length) {
+      setReturnPreview(null)
+      return
+    }
+    let alive = true
+    setReturnPreview(null)
+    const timer = window.setTimeout(() => {
+      call<any>(CH.saleReturnPreview, {
+        invoiceId: lookup.invoiceId,
+        full: isFull,
+        lines: selected.map((item) => ({ saleItemId: item.saleItemId, qty: qty[item.saleItemId] ?? 0 }))
+      })
+        .then((p) => alive && setReturnPreview(p))
+        .catch((e: any) => alive && setReturnPreview({ ok: false, error: String(e?.message ?? e) }))
+    }, 180)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [exchangeMode, lookup, selected, qty, isFull])
+
   const setQtyFor = (i: ReturnLookupItem, v: number) =>
     setQty((p) => ({ ...p, [i.saleItemId]: Math.max(0, Math.min(Math.round(v || 0), i.remainingQty)) }))
 
@@ -909,6 +974,7 @@ export default function SalesReturn() {
         setOverpayFlow(null)
         setOverpayReq({})
         setRetResult(res)
+        setStageClosed(false)
         setLockNeeded(false)
         setLockPw('')
         setLockReason('')
@@ -1196,14 +1262,14 @@ export default function SalesReturn() {
    * بازپرداخت**). رسید برگشت عمداً کد قابل‌مصرف ندارد؛ گواهی بارکد جدا چاپ
    * می‌شود و چاپ آن نیز به‌تنهایی تحویل/فعال‌سازی اعتبار نیست.
    */
-  const printReturn = useCallback(async (returnId: number) => {
+  const printReturn = useCallback(async (returnId: number, summary?: any) => {
     if (printingRef.current) return
     printingRef.current = true
     setPrinting(true)
     try {
       /** فاز ۳ — مسیر مشترک چاپ؛ انصراف = لغو قطعی و بی‌صدا. */
       const res = await printWith('INVOICE', (deviceName, opts) =>
-        call(CH.printReturn, { returnId, deviceName, silent: opts?.silent })
+        call(CH.printReturn, { returnId, deviceName, silent: opts?.silent, summary })
       )
       if (res === 'CANCELLED') return
       flash('رسید برگشت از فروش برای چاپ فرستاده شد')
@@ -1593,12 +1659,26 @@ export default function SalesReturn() {
               {money(retResult.cardTransfer.amount)} ریال · در انتظار پرداخت مدیر
             </span>
           )}
-          <button className="btn btn-primary" onClick={() => void printReturn(retResult.id)} disabled={printing}>
+          <button className="btn btn-primary" onClick={() => void printReturn(retResult.id, returnPrintSummary)} disabled={printing}>
             {printing ? 'در حال چاپ…' : 'چاپ رسید برگشت'}
           </button>
           <button className="btn ms-auto" onClick={() => setRetResult(null)}>
             بستن
           </button>
+          {/* دفتر آزمون ۴-۷۸ — همان خلاصه با نتیجهٔ نهایی + مرحلهٔ چک (فقط اگر چک درگیر باشد) */}
+          <div className="w-full">
+            <ReturnFundingSummary mode="return" preview={returnPreview} />
+          </div>
+          {!stageClosed && (
+            <div className="w-full">
+              <ReturnChequeStage
+                invoiceId={retResult.invoiceId}
+                result={retResult}
+                preview={returnPreview}
+                onClose={() => setStageClosed(true)}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -1854,6 +1934,14 @@ export default function SalesReturn() {
               </tfoot>
             </table>
           </div>
+
+          {/* دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی برگشت، پیش از ثبت، زیر کالاهای انتخاب‌شده */}
+          {!retResult && (
+            <ReturnFundingSummary
+              mode={exchangeMode ? 'exchange' : 'return'}
+              preview={exchangeMode ? exchangeSummaryPreview : returnPreview}
+            />
+          )}
 
           {/* ---------------- کالای جایگزین (بخش ۶) ---------------- */}
           {exchangeMode && (

@@ -707,7 +707,7 @@ export const printService = {
    * خروج وجه از کشو است و نباید از state صفحه بیاید.
    * =========================================================================
    */
-  async returnDataFor(returnId: number, tpl: ReceiptTemplate): Promise<ReturnReceiptData> {
+  async returnDataFor(returnId: number, tpl: ReceiptTemplate, summary?: ReturnReceiptData['summary']): Promise<ReturnReceiptData> {
     const ret = await prisma.saleReturn.findUnique({
       where: { id: returnId },
       include: {
@@ -837,7 +837,9 @@ export const printService = {
       hasRemovedItems: ret.hasRemovedItems,
       storeCredits,
       closedExpiredSourceCredits: [...closedExpiredSourceCredits.values()],
-      note: ret.note ?? undefined
+      note: ret.note ?? undefined,
+      // دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی فقط از پیش‌نمایشِ همان لحظه می‌آید
+      summary
     }
   },
 
@@ -848,11 +850,19 @@ export const printService = {
   },
 
   /** چاپ رسید «برگشت از فروش» (کانال print:return). */
-  async printReturn(input: { returnId?: number; id?: number; copies?: number; silent?: boolean; deviceName?: string }) {
+  async printReturn(input: {
+    returnId?: number
+    id?: number
+    copies?: number
+    silent?: boolean
+    deviceName?: string
+    /** دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی از پیش‌نمایش فقط‌خوانندهٔ همان لحظه. */
+    summary?: ReturnReceiptData['summary']
+  }) {
     const returnId = Number(input?.returnId ?? input?.id ?? 0)
     if (!returnId) throw new BusinessError('سند برگشتی برای چاپ مشخص نشده است.')
     const tpl = await settingsService.receiptTemplate()
-    const html = await this.returnHtml(returnId)
+    const html = returnReceiptHtml(await this.returnDataFor(returnId, tpl, input.summary), tpl)
     /** نشست ۲۲۲ · فاز ۱ — همان اندازه‌ی کاغذ فاکتور (رسید برگشت هم رول حرارتی است). */
     const spec = receiptPageSpec(tpl, 'RETAIL')
     /** فاز ۳ — نام چاپگر از resolver (بدون fallback خودکار). */

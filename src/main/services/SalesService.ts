@@ -3002,8 +3002,31 @@ async function chequePolicyAfterReturn(
     where: { invoiceId: ctx.invoiceId, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.PENDING },
     select: { id: true, amount: true, seq: true, chequeNo: true }
   })
-  if (!cheques.length) return { voided: [], flagged: [] }
+  /**
+   * دفتر آزمون ۴-۷۸ — «چک نیازمند بازبینی» برای چکِ برگشتیِ بزرگ‌تر از باقی‌ماندهٔ
+   * بدهی (فقط نشانهٔ گزارشی؛ عدد پولی و رفتار ابطالِ چک‌های در جریان دست نمی‌خورد).
+   */
+  const bounced = (await tx.payment.findMany({
+    where: { invoiceId: ctx.invoiceId, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.BOUNCED },
+    select: { id: true, amount: true, seq: true, chequeNo: true }
+  })).filter((c) => toNumberRial(c.amount) > Math.max(0, ctx.remainingAfter))
+  if (!cheques.length && !bounced.length) return { voided: [], flagged: [] }
   const receipt = faDigits(ctx.receiptNo)
+  const flagBounced = async () => {
+    for (const c of bounced) {
+      await audit(tx, {
+        action: AuditAction.CHEQUE_STATUS,
+        entity: 'Payment',
+        entityId: c.id,
+        userId: ctx.userId ?? null,
+        after: JSON.stringify({ needsManagerReview: true, returnId: ctx.returnId, remaining: ctx.remainingAfter, chequeAmount: c.amount, bouncedOverDebt: true }),
+        note:
+          `⚠️ رسیدگی مدیر · چک برگشتیِ بزرگ‌تر از بدهی باقی‌ماندهٔ فاکتور ${receipt}: ` +
+          `مبلغ چک ${money(toNumberRial(c.amount))} ریال در برابر بدهی ${money(Math.max(0, ctx.remainingAfter))} ریال ` +
+          `(سند ${faDigits(ctx.returnId)}؛ بند ۴-۷۸).`
+      })
+    }
+  }
   if (ctx.remainingBefore > 0 && ctx.remainingAfter <= 0) {
     const voidedAt = new Date()
     const reason = `ابطال خودکار ${chequeAutoVoidMarker(ctx.returnId)}بدهی فاکتور ${receipt} را صفر کرد`
@@ -3024,7 +3047,8 @@ async function chequePolicyAfterReturn(
           `برگشت سند ${faDigits(ctx.returnId)} بدهی این فاکتور را صفر کرد (بند ۴-۵۲). چک فیزیکی را به مشتری پس بدهید یا نزد مدیر نگه دارید؛ نباید به بانک برود.`
       })
     }
-    return { voided: cheques.map((c) => c.id), flagged: [] }
+    await flagBounced()
+    return { voided: cheques.map((c) => c.id), flagged: bounced.map((c) => c.id) }
   }
   for (const c of cheques) {
     await audit(tx, {
@@ -3038,7 +3062,8 @@ async function chequePolicyAfterReturn(
         `مبلغ چک ${money(toNumberRial(c.amount))} ریال، بدهی باقی‌مانده ${money(Math.max(0, ctx.remainingAfter))} ریال (بند ۴-۵۲).`
     })
   }
-  return { voided: [], flagged: cheques.map((c) => c.id) }
+  await flagBounced()
+  return { voided: [], flagged: [...cheques.map((c) => c.id), ...bounced.map((c) => c.id)] }
 }
 
 /** نشست ۱۶۴ · Y22 · بند ۴-۲۲ — ابطال برگشت ⇒ چکی که همین سند خودکار باطل کرده بود برمی‌گردد */
@@ -8410,11 +8435,192 @@ export const salesService = {
    * -------------------------------------------------------------------------
    */
   /** Read-only settlement preview. It uses the same return lineage and scope planner as createExchange. */
+  /**
+   * دفتر آزمون ۴-۷۸ — پیش‌نمایش فقط‌خوانندهٔ «خلاصهٔ برگشت»: مشتری چه پرداخته،
+   * چهار خطِ سرنوشتِ ارزش برگشتی (نسیه/بارکد/چک/پول) و پیش‌بینی وضعیت چک‌ها پس از
+   * ثبت. همان حساب `runReturn` بدون هیچ نوشتن؛ مثل `previewExchangeFunding` برای تعویض.
+   */
+  async previewReturnFunding(input: {
+    invoiceId?: number
+    lines?: Array<{ saleItemId?: number; qty?: number }>
+    full?: boolean
+  }): Promise<{
+    ok: boolean
+    error?: string
+    returnTotal?: number
+    debtBefore?: number
+    fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
+    payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean; cheque?: { id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number } }>
+    creditGap?: number
+    cheques?: Array<{ id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number; exceedsAfter: boolean }>
+    projection?: { remainingAfter: number; autoVoidIds: number[]; needReviewIds: number[]; clearedChequeTotal: number }
+  }> {
+    try {
+      if (!Number.isSafeInteger(Number(input?.invoiceId)) || Number(input.invoiceId) <= 0)
+        throw new BusinessError('فاکتور اصلی برای پیش‌نمایش برگشت معتبر نیست.')
+      return await prisma.$transaction(async (tx) => {
+        const invoice = await tx.saleInvoice.findUnique({
+          where: { id: Number(input.invoiceId) },
+          include: { items: true, returns: { where: { voidedAt: null }, include: { items: true } } }
+        })
+        if (!invoice) throw new BusinessError('فاکتور اصلی پیدا نشد؛ پیش‌نمایش برگشت ممکن نیست.')
+        if (!isReturnableStatus(invoice.status)) throw new BusinessError('فاکتور در وضعیت فعلی قابل برگشت یا تعویض نیست.')
+        const returnedByItem = new Map<number, number>()
+        for (const ret of invoice.returns)
+          for (const item of ret.items)
+            returnedByItem.set(item.saleItemId, (returnedByItem.get(item.saleItemId) ?? 0) + item.qty)
+        const targets = mergeReturnTargets(
+          input.full
+            ? invoice.items.map((item) => ({ saleItemId: item.id, qty: Math.max(0, item.qty - (returnedByItem.get(item.id) ?? 0)) }))
+            : (input.lines ?? [])
+        )
+        if (!targets.length) throw new BusinessError('هیچ قلم قابل‌برگشتی برای پیش‌نمایش انتخاب نشده است.')
+        const lineNet = allocateLineNet(invoice as any)
+        const returnedLines = targets.map((target) => {
+          const item = invoice.items.find((row) => row.id === target.saleItemId)
+          if (!item) throw new BusinessError('یکی از اقلام انتخاب‌شده متعلق به فاکتور اصلی نیست.')
+          const remaining = Math.max(0, item.qty - (returnedByItem.get(item.id) ?? 0))
+          if (target.qty <= 0 || target.qty > remaining)
+            throw new BusinessError('تعداد برگشتی برای پیش‌نمایش از باقی‌ماندهٔ مجاز بیشتر است.')
+          return {
+            saleItemId: Number(item.id),
+            variantId: Number(item.variantId),
+            value: returnValueOf(lineNet.get(item.id) ?? 0, item.qty, returnedByItem.get(item.id) ?? 0, target.qty)
+          }
+        })
+        const returnTotal = returnedLines.reduce((sum, line) => sum + line.value, 0)
+        const paymentRows = await tx.payment.findMany({
+          where: { invoiceId: invoice.id, voidedAt: null },
+          select: {
+            id: true, amount: true, kind: true, chequeStatus: true, chequeNo: true, dueDateJalali: true, seq: true,
+            storeCreditId: true, method: { select: { key: true, label: true, kind: true } }
+          }
+        })
+        const debt = await invoiceRemaining(tx, invoice.id, toNumberRial(invoice.grandTotal), receivedTotalOf(paymentRows as any[]))
+        const debtBefore = Math.max(0, debt.remaining)
+        const debtReduction = Math.min(returnTotal, debtBefore)
+        /**
+         * سهم بارکد: همان بارگذاریِ `planCreditReturn` بدون هیچ نوشتنی (خط جانشینِ
+         * اعتبار ساخته نمی‌شود؛ ثبتِ واقعی همان مسیر قبلی را دارد).
+         */
+        const previewCreditShare = async (): Promise<number> => {
+          const redemptions = await tx.storeCreditRedemption.findMany({ where: { invoiceId: invoice.id }, orderBy: [{ id: 'asc' }] })
+          const open = (redemptions as any[]).filter((row) => row.reversedAt == null)
+          if (!open.length) return 0
+          const creditIds = [...new Set(open.map((row) => Number(row.creditId)))]
+          const credits = await tx.storeCredit.findMany({ where: { id: { in: creditIds } } })
+          const creditsById = new Map<number, any>((credits as any[]).map((credit) => [Number(credit.id), credit]))
+          if (creditsById.size !== creditIds.length) throw new BusinessError('یکی از بارکدهای مصرف‌شده پیدا نشد؛ سهم بارکد قابل بررسی نیست.')
+          for (const row of open)
+            await assertCreditScopeUnchangedSinceRedemption(tx, { creditId: Number(row.creditId), redemptionAt: row.at })
+          const priorByRedemption = new Map<number, number>()
+          for (const allocation of await tx.creditReturnAllocation.findMany({ where: { invoiceId: invoice.id }, orderBy: [{ id: 'asc' }] })) {
+            const id = Number(allocation.redemptionId)
+            priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
+          }
+          const scoped = open.filter((row) => {
+            const credit = creditsById.get(Number(row.creditId))
+            return credit && String(credit.restrictScope ?? 'ALL').toUpperCase() !== 'ALL'
+          })
+          const variantIds = [...new Set(returnedLines.map((line) => Number(line.variantId)))]
+          const variants = scoped.length
+            ? await tx.productVariant.findMany({ where: { id: { in: variantIds } }, select: { id: true, product: { select: { categoryId: true } } } })
+            : []
+          if (scoped.length && variants.length !== variantIds.length) throw new BusinessError('یکی از کالاهای برگشتی پیدا نشد؛ سهم بارکد قابل بررسی نیست.')
+          const variantMap = new Map((variants as any[]).map((variant) => [Number(variant.id), variant]))
+          const needsCategoryAncestry = scoped.some((row) => String(creditsById.get(Number(row.creditId))?.restrictScope ?? '').toUpperCase() === 'CATEGORY')
+          let parentById = new Map<number, number | null>()
+          if (needsCategoryAncestry) {
+            try {
+              parentById = categoryParentMap(await tx.category.findMany({ select: { id: true, parentId: true } }))
+            } catch (error) {
+              throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ سهم بارکد قابل بررسی نیست.'))
+            }
+          }
+          const categoryPath = (categoryId: number | null): number[] => {
+            if (!needsCategoryAncestry || categoryId == null) return []
+            try { return categoryAncestryPath(categoryId, parentById) } catch (error) { throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ سهم بارکد قابل بررسی نیست.')) }
+          }
+          const policyLines = returnedLines.map((line) => {
+            const variant = variantMap.get(Number(line.variantId))
+            return {
+              saleItemId: line.saleItemId, variantId: line.variantId, value: line.value,
+              categoryPath: variant?.product?.categoryId == null ? [] : categoryPath(Number(variant.product.categoryId))
+            }
+          })
+          const sources = open.map((row) => {
+            const credit = creditsById.get(Number(row.creditId))
+            return {
+              redemptionId: Number(row.id), creditId: Number(row.creditId), amount: toNumberRial(row.amount),
+              priorAmount: priorByRedemption.get(Number(row.id)) ?? 0, expiresAt: credit?.expiresAt ?? null,
+              restrictScope: credit?.restrictScope ?? 'ALL', restrictVariantIdsJson: credit?.restrictVariantIdsJson ?? null,
+              restrictCategoryIdsJson: credit?.restrictCategoryIdsJson ?? null
+            }
+          })
+          const plan = planReturnCreditSources({ lines: policyLines, sources, debtReduction })
+          for (const source of sources)
+            if ((source.priorAmount ?? 0) > source.amount) throw new BusinessError('سابقهٔ بازگشت اعتبار از خودِ اعتبار بیشتر است؛ سهم بارکد قابل محاسبه نیست.')
+          return plan.credit
+        }
+        const barcode = await previewCreditShare()
+        const money = Math.max(0, returnTotal - debtReduction - barcode)
+        const chequeRows = paymentRows.filter((p) => p.kind === PaymentEntryKind.CHEQUE)
+        const backing = chequeRows
+          .filter((p) => p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const creditDebt = Math.min(debtReduction, Math.max(0, debtBefore - backing))
+        const chequePart = debtReduction - creditDebt
+        const remainingAfter = Math.max(0, debtBefore - debtReduction)
+        const pendingIds = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.PENDING).map((p) => p.id)
+        const bouncedOver = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.BOUNCED && toNumberRial(p.amount) > remainingAfter)
+        const clearedChequeTotal = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.CLEARED).reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const payments = paymentRows.map((p) => ({
+          kind: p.kind,
+          label: p.kind === PaymentEntryKind.CHEQUE
+            ? `چک${p.chequeNo ? ` ${p.chequeNo}` : ''}`
+            : p.storeCreditId != null ? 'بارکد' : (p.method?.label ?? 'پرداختی'),
+          amount: toNumberRial(p.amount),
+          barcode: p.storeCreditId != null,
+          cheque: p.kind === PaymentEntryKind.CHEQUE
+            ? { id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali, status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount) }
+            : undefined
+        }))
+        const paidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        return {
+          ok: true,
+          returnTotal,
+          debtBefore,
+          fourLines: { creditDebt, barcode, cheque: chequePart, money },
+          payments,
+          creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - paidTotal),
+          cheques: chequeRows.map((p) => ({
+            id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali,
+            status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount),
+            exceedsAfter: (p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED) && toNumberRial(p.amount) > remainingAfter
+          })),
+          projection: {
+            remainingAfter,
+            autoVoidIds: debtBefore > 0 && remainingAfter <= 0 ? pendingIds : [],
+            needReviewIds: [...(remainingAfter > 0 ? pendingIds : []), ...bouncedOver.map((p) => p.id)],
+            clearedChequeTotal
+          }
+        }
+      }, TX_OPTIONS)
+    } catch (error: any) {
+      return { ok: false, error: String(error?.message ?? error) }
+    }
+  },
+
   async previewExchangeFunding(input: Pick<ExchangeSaleInput,
     'invoiceId' | 'lines' | 'replacements' | 'full' | 'invoiceDiscount' | 'invoiceTax' | 'serviceCharge' | 'discountTransferOption' | 'refundAmount'>): Promise<{
       ok: boolean
       error?: string
       returnTotal?: number
+      /** دفتر آزمون ۴-۷۸ — چهارخطِ خلاصهٔ برگشت در حالت تعویض (مازاد N−R). */
+      fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
+      payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean }>
+      creditGap?: number
+      cheques?: Array<{ id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number }>
       exchangeTotal?: number
       baseExchangeTotal?: number
       replacementTaxes?: number[]
@@ -8514,7 +8720,10 @@ export const salesService = {
         })
         const paymentRows = await tx.payment.findMany({
           where: { invoiceId: invoice.id, voidedAt: null },
-          select: { amount: true, kind: true, chequeStatus: true }
+          select: {
+            id: true, amount: true, kind: true, chequeStatus: true, chequeNo: true, dueDateJalali: true,
+            storeCreditId: true, method: { select: { key: true, label: true, kind: true } }
+          }
         })
         const debt = await invoiceRemaining(
           tx, invoice.id, toNumberRial(invoice.grandTotal), receivedTotalOf(paymentRows as any[])
@@ -8645,9 +8854,40 @@ export const salesService = {
             ? null
             : 'مبلغ بازپرداخت باید عدد صحیح ریالیِ نامنفی باشد.'
         }
+        /**
+         * دفتر آزمون ۴-۷۸ — چهارخطِ برگشت در حالت تعویض: مازادِ کالای برگشتی بر
+         * کالای تازه (N−R) اول به بدهی، بعد به بارکد و باقی‌مانده پول؛ جمعِ هر چهار
+         * خط همیشه برابر همان مازاد است (خط پول، باقیماندهٔ تعریفی).
+         */
+        const excessValue = Math.max(0, returnTotal - selected.exchangeTotal)
+        const exDebt = Math.min(Math.max(0, Math.round(Number(selected.refund.debtReduction ?? 0))), excessValue)
+        const exBarcode = Math.min(Math.max(0, Math.round(Number(selected.refund.sourceCreditRestoration ?? 0))), excessValue - exDebt)
+        const exMoney = Math.max(0, excessValue - exDebt - exBarcode)
+        const exChequeRows = paymentRows.filter((p) => p.kind === PaymentEntryKind.CHEQUE)
+        const exBacking = exChequeRows
+          .filter((p) => p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const exCreditDebt = Math.min(exDebt, Math.max(0, Math.max(0, debt.remaining) - exBacking))
+        // «مشتری چه پرداخته» — همان تفکیک پیش‌نمایش برگشت، روی پرداخت‌های همین فاکتور
+        const exPaidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const exPayments = paymentRows.map((p) => ({
+          kind: p.kind,
+          label: p.kind === PaymentEntryKind.CHEQUE
+            ? `چک${p.chequeNo ? ` ${p.chequeNo}` : ''}`
+            : p.storeCreditId != null ? 'بارکد' : (p.method?.label ?? 'پرداختی'),
+          amount: toNumberRial(p.amount),
+          barcode: p.storeCreditId != null
+        }))
         return {
           ok: true,
           returnTotal,
+          fourLines: { creditDebt: exCreditDebt, barcode: exBarcode, cheque: exDebt - exCreditDebt, money: exMoney },
+          payments: exPayments,
+          creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - exPaidTotal),
+          cheques: exChequeRows.map((p) => ({
+            id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali,
+            status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount)
+          })),
           exchangeTotal: selected.exchangeTotal,
           baseExchangeTotal,
           replacementTaxes: selected.replacementTaxes,

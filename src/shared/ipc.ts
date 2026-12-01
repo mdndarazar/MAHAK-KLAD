@@ -85,6 +85,8 @@ export const IPC = {
    */
   /** محاسبهٔ read-only پشتوانهٔ واقعی مابه‌التفاوت تعویض */
   saleExchangePreview: 'sale:exchange:preview',
+  /** دفتر آزمون ۴-۷۸ — پیش‌نمایش فقط‌خوانندهٔ «خلاصهٔ برگشت» (چهار خط + چک‌ها) */
+  saleReturnPreview: 'sale:return:preview',
   /** ثبت یک تعویض: برگشت اقلام + فروش اقلام جایگزین در یک تراکنش */
   saleExchangeCreate: 'sale:exchange:create',
   /** فهرست تعویض‌های یک بازه با جزئیات کامل (تب «تعویض کالا» گزارشات) */

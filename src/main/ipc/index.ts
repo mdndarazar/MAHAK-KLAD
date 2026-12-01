@@ -742,6 +742,11 @@ export function registerIpcHandlers(): void {
     return salesService.chequeList(p ?? {})
   })
   // ---- تعویض کالا و بارکد اعتبار خرید بعدی (بخش ۶) ----
+  // دفتر آزمون ۴-۷۸ — پیش‌نمایش خلاصهٔ برگشت، فقط‌خواندنی، با همان قفل صفحهٔ برگشت
+  handle(IPC.saleReturnPreview, async (p) => {
+    await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'پیش‌نمایش خلاصهٔ برگشت')
+    return salesService.previewReturnFunding(p ?? {})
+  })
   handle(IPC.saleExchangePreview, async (p) => {
     await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'پیش‌نمایش پشتوانهٔ مابه‌التفاوت تعویض')
     return salesService.previewExchangeFunding(p ?? {})
