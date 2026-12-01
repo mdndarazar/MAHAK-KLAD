@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:43:53.172Z",
-  "isolatedDatabase": "/tmp/mahak-prior-a-cd-return-ejxwSB/isolated.db",
+  "generatedAt": "2026-12-01T17:18:41.617Z",
+  "isolatedDatabase": "/tmp/mahak-prior-a-cd-return-ys0UEv/isolated.db",
   "suite": "Full C/D returns after A cash return or A exchange, exact per-category restricted sources.",
   "totals": {
     "cases": 4,
@@ -98,7 +98,7 @@
           "issued": [
             {
               "id": 4,
-              "code": "EED8WF",
+              "code": "E827U4",
               "amount": 200000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -109,7 +109,7 @@
             },
             {
               "id": 5,
-              "code": "CRNHWWEY",
+              "code": "CRDDPG7F",
               "amount": 100000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -206,7 +206,7 @@
           "issued": [
             {
               "id": 9,
-              "code": "EKTUWU",
+              "code": "EUV4ET",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -294,7 +294,7 @@
           "issued": [
             {
               "id": 10,
-              "code": "EMW8B6",
+              "code": "EK4NGV",
               "amount": 200000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -305,7 +305,7 @@
             },
             {
               "id": 11,
-              "code": "CR64NYR2",
+              "code": "CRFDCLRT",
               "amount": 100000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -478,7 +478,7 @@
           "issued": [
             {
               "id": 15,
-              "code": "EFJ46Y",
+              "code": "EUVVJ3",
               "amount": 250000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -489,7 +489,7 @@
             },
             {
               "id": 16,
-              "code": "CRFQX22N",
+              "code": "CRBRHBY6",
               "amount": 50000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -586,7 +586,7 @@
           "issued": [
             {
               "id": 20,
-              "code": "E9DT3C",
+              "code": "EFYFLR",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -674,7 +674,7 @@
           "issued": [
             {
               "id": 21,
-              "code": "E3ZMX4",
+              "code": "EZZ9WY",
               "amount": 250000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -685,7 +685,7 @@
             },
             {
               "id": 22,
-              "code": "CRDJELHU",
+              "code": "CRB4DT83",
               "amount": 50000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",

@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:41:05.786Z",
-  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-Fae3Qw/isolated.db",
+  "generatedAt": "2026-12-01T17:15:41.898Z",
+  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-k34qRf/isolated.db",
   "verdict": "FAIL_FINANCIAL_RECONCILIATION",
   "checks": {
     "gross20mDiscount2mNet18m": true,

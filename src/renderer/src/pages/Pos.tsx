@@ -37,6 +37,7 @@ import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 /** کار الف — کادر مشترک «مقصد پول» (بدون پیش‌فرض) */
 import PaymentDestinationBox from '../components/PaymentDestinationBox'
 import DebtorPhoneHint from '../components/DebtorPhoneHint'
+import DebtDuePicker from '../components/DebtDuePicker'
 import { allowedDestinationsFor, paymentDestinationLabel, PaymentDestination } from '@shared/enums'
 
 /** جلسه ۵۲ · مرحله ۳ — پنجره‌ی «از کدام انبار کسر شود؟» و لایه‌ی خالصِ همان جلسه ۵۱ */
@@ -351,6 +352,8 @@ export default function Pos() {
   const [debtorLast, setDebtorLast] = useState('')
   const [debtorPhone, setDebtorPhone] = useState('')
   const [debtorNationalId, setDebtorNationalId] = useState('')
+  /** دفتر آزمون ۴-۸۳ — «موعد پرداخت» اختیاری نسیه؛ پس از ثبت، جدا ذخیره می‌شود. */
+  const [debtDue, setDebtDue] = useState<string | null>(null)
   const searchRef = useRef<VariantSearchBoxHandle>(null)
   const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 })
 
@@ -1437,6 +1440,18 @@ export default function Pos() {
               : '') +
             printNote
         )
+        /**
+         * دفتر آزمون ۴-۸۳ — موعد پرداخت: جدا از ثبت فروش، با شمارهٔ فاکتورِ همین
+         * لحظه (AuditLog). نوشتنِ نشدن فروش را خراب نمی‌کند؛ فقط پیام کوچک.
+         */
+        if (debtDue && (inv.remaining ?? 0) > 0) {
+          try {
+            await call(CH.debtDueSet, { invoiceId: inv.id, dueJalali: debtDue })
+          } catch {
+            notify('موعد ذخیره نشد؛ در پنجرهٔ پرداختی‌ها بگذارید.')
+          }
+        }
+        setDebtDue(null)
         searchRef.current?.clear()
         searchRef.current?.focus()
         call<ShiftInfo | null>(CH.shiftCurrent, {})
@@ -2529,6 +2544,8 @@ export default function Pos() {
                       />
                     </label>
                   </div>
+                  {/* دفتر آزمون ۴-۸۳ — موعد پرداخت اختیاری؛ درست زیر کادر «کد ملی» (مالک ۴-۸۳)؛ پس از ثبتِ فروش جدا ذخیره می‌شود */}
+                  <DebtDuePicker value={debtDue} onChange={setDebtDue} />
                   {/* دفتر آزمون ۴-۸۸ — خط زرد زیر کادر: فاکتورهای باز همین شماره + هشدار سقف نسیه (کامپوننت مشترک هر دو پنل) */}
                   <DebtorPhoneHint
                     phone={debtorPhone}

@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useNavigate } from 'react-router-dom'
 import { call, CH } from '../lib/api'
 import { digitsOnly, groupThousands } from '../lib/moneyInput'
+import { OPEN_PAYMENTS_EVENT, takeOpenPaymentsRequest } from '../lib/openPayments'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
 import { printWith } from '../lib/printFlow'
 import { isPrintCancelledError } from '../lib/printErrors'
@@ -813,6 +814,20 @@ export default function SalesReports() {
   const [summaryOn, setSummaryOn] = useState<SummaryPartKey[]>([...ALL_SUMMARY_PARTS])
   /** پنجره‌ی «پرداختی‌ها / اقساط» برای ثبت پرداختی نسیه‌ی یک فاکتور */
   const [paymentsFor, setPaymentsFor] = useState<number | null>(null)
+  /**
+   * دفتر آزمون ۴-۸۳ — کلیک روی چیپ یادآوری (ردیف زیر نوار بالا) همین صفحه را
+   * باز می‌کند و پنجرهٔ پرداختی‌های همان فاکتور را می‌نشاند؛ هم هنگام mount
+   * (صفحه تازه باز شده) و هم اگر همین‌جا ایستاده‌ایم.
+   */
+  useEffect(() => {
+    const take = () => {
+      const id = takeOpenPaymentsRequest()
+      if (id != null) setPaymentsFor(id)
+    }
+    take()
+    window.addEventListener(OPEN_PAYMENTS_EVENT, take)
+    return () => window.removeEventListener(OPEN_PAYMENTS_EVENT, take)
+  }, [])
   /** کلیک ستون اعتبار، مسیر mutation پرداختی‌ها نیست؛ فقط تاریخچهٔ امن را می‌بیند. */
   const [creditSettlementFor, setCreditSettlementFor] = useState<number | null>(null)
   /** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکارِ همان ردیف فهرست نسیه */

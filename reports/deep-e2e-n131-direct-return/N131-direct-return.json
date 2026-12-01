@@ -1,6 +1,6 @@
 {
   "scenario": "N131 follow-up: direct return after invoice-level discount",
-  "isolatedDatabase": "/tmp/mahak-n131-direct-return-u1oSWs/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-n131-direct-return-ku3Yol/isolated.db",
   "status": "PASS",
   "fixture": {
     "stickerPrice": 100000,

@@ -644,6 +644,8 @@ export const AuditAction = {
   SALE_PAYMENT_DELETE: 'SALE_PAYMENT_DELETE',
   /** تغییر وضعیت یک چک (پاس شد / برگشت خورد / در جریان) */
   CHEQUE_STATUS: 'CHEQUE_STATUS',
+  /** دفتر آزمون ۴-۸۳ — گذاشتن/عوض کردن «موعد پرداخت نسیه» روی یک فاکتور (بدون پول؛ با کاربر و ساعت) */
+  DEBT_DUE_SET: 'DEBT_DUE_SET',
   /** تعویض کالا: برگشت یک قلم + فروش قلم جایگزین در یک سند (بخش ۶) */
   SALE_EXCHANGE: 'SALE_EXCHANGE',
   /** صدور «بارکد اعتبار خرید بعدی» (ما به مشتری بدهکار شدیم) */

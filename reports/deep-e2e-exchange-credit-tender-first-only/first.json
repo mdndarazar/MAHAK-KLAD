@@ -1,7 +1,7 @@
 {
   "status": "PASS",
   "scenario": "first numbered example only",
-  "isolatedDatabase": "/tmp/mahak-exchange-credit-first-only-bJMTMO/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-exchange-credit-first-only-HcX3w7/isolated.db",
   "setup": {
     "originalSaleTotal": 2000,
     "cashPaid": 2000,

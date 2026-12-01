@@ -3,6 +3,7 @@ import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 /** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار از داخل همین پنجره */
 import DebtorStatement from './DebtorStatement'
+import DebtDuePicker from './DebtDuePicker'
 import SmsPreviewDialog from './SmsPreviewDialog'
 import JalaliDateInput from './JalaliDateInput'
 import PaymentDestinationBox from './PaymentDestinationBox'
@@ -241,6 +242,10 @@ export default function InvoicePaymentsModal({
     setLockReason('')
   }
 
+  /** دفتر آزمون ۴-۸۳ — موعد پرداخت نسیهٔ همین فاکتور (دیده و عوض می‌شود). */
+  const [debtDue, setDebtDue] = useState<string | null>(null)
+  const [dueErr, setDueErr] = useState<string | null>(null)
+
   const load = useCallback(async () => {
     if (!invoiceId) return
     setLoading(true)
@@ -250,6 +255,10 @@ export default function InvoicePaymentsModal({
       setErr(null)
       // پیش‌فرض مبلغ = همان باقی‌مانده (کار روزانه: مشتری کل مانده را می‌آورد)
       setAmount(v?.remaining ?? 0)
+      // دفتر آزمون ۴-۸۳ — موعد از AuditLog خوانده می‌شود (خالی ⇐ روز بعدِ فاکتور)
+      call<{ dueJalali: string | null }>(CH.debtDueGet, { invoiceId })
+        .then((d) => setDebtDue(d?.dueJalali ?? null))
+        .catch(() => setDebtDue(null))
     } catch (e: any) {
       setErr(e.message)
     } finally {
@@ -298,6 +307,8 @@ export default function InvoicePaymentsModal({
       cur != null && directPaymentMethods.some((method) => method.id === cur) ? cur : directPaymentMethods[0]?.id ?? null
     )
     setStatementOpen(false)
+    setDebtDue(null)
+    setDueErr(null)
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, invoiceId])
@@ -922,6 +933,25 @@ export default function InvoicePaymentsModal({
                 <div className={`font-bold text-base ${view.settled ? 'text-emerald-800' : 'text-amber-800'}`}>
                   {view.settled ? 'تسویه‌شده ✔' : money(view.remaining)}
                 </div>
+              </div>
+              {/* دفتر آزمون ۴-۸۳ — موعد پرداخت نسیه: دیده و عوض می‌شود (ذخیرهٔ فوری، بی رمز) */}
+              <div className="col-span-2 md:col-span-5">
+                <div className="kbd">موعد پرداخت نسیه</div>
+                <DebtDuePicker
+                  compact
+                  value={debtDue}
+                  onChange={(v) => {
+                    if (!invoiceId) return
+                    setDebtDue(v)
+                    setDueErr(null)
+                    call<{ dueJalali: string | null }>(CH.debtDueSet, { invoiceId, dueJalali: v })
+                      .then((r) => setDebtDue(r?.dueJalali ?? null))
+                      .catch(() => {
+                        setDueErr('موعد ذخیره نشد؛ دوباره بگذارید.')
+                      })
+                  }}
+                />
+                {dueErr ? <div className="text-rose-700 kbd">{dueErr}</div> : null}
               </div>
               <div className="col-span-2 md:col-span-5 kbd leading-6">
                 وضعیت: <b>{view.settlementLabel}</b>

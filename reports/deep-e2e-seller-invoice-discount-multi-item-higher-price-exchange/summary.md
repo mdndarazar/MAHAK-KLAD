@@ -1,7 +1,7 @@
 # تعویض قلم گران‌تر از فاکتور چندقلمی با تخفیف کلی
 
 **وضعیت تست و reconciliation:** FAIL
-**SQLite موقت:** /tmp/mahak-seller-discount-multi-high-exchange-1Ngu8N/isolated.db
+**SQLite موقت:** /tmp/mahak-seller-discount-multi-high-exchange-BppMPH/isolated.db
 
 ## مثال
 - چهار قلم، هرکدام ۲٬۰۰۰٬۰۰۰ تومان؛ جمع ناخالص ۸٬۰۰۰٬۰۰۰ تومان.

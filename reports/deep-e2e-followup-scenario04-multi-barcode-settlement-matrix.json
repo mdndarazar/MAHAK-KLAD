@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T14:42:12.657Z",
+  "generatedAt": "2026-12-01T17:16:55.805Z",
   "independentScenario": 3,
   "status": "PASS",
-  "isolatedDatabase": "/tmp/mahak-followup-s04-ccGz6u/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s04-EGPAhR/isolated.db",
   "userPolicy": {
     "storeCreditIsNonPhysical": true,
     "blue": "cash received + POS received - cash refunds - POS refunds",

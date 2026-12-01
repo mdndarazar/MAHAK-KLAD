@@ -1,6 +1,6 @@
 {
   "scenario": "4 lines x 10m; invoice-level discount 10m; direct cash return of one line",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-direct-return-pl4kGq/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-direct-return-XY1RDy/isolated.db",
   "status": "PASS",
   "sale": {
     "gross": 40000000,

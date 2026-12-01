@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T14:43:08.113Z",
+  "generatedAt": "2026-12-01T17:17:52.418Z",
   "independentScenario": 10,
-  "isolatedDatabase": "/tmp/mahak-followup-s11-7vgZgx/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s11-XkgmCV/isolated.db",
   "status": "EVALUATED_WITH_FINDINGS",
   "passBranches": 8,
   "policyGapBranches": 1,
@@ -1741,7 +1741,7 @@
       },
       "sourceAfterExchange": {
         "id": 3,
-        "code": "CRGPFL4D",
+        "code": "CREXANK9",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -2499,7 +2499,7 @@
       },
       "sourceAfterExchange": {
         "id": 4,
-        "code": "CRGBL3MP",
+        "code": "CRT6DYAC",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -3590,7 +3590,7 @@
       },
       "sourceAfterExchange": {
         "id": 5,
-        "code": "CRZCEAMR",
+        "code": "CRLEQ8XC",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -4630,7 +4630,7 @@
       },
       "sourceAfterExchange": {
         "id": 6,
-        "code": "CRH66JXQ",
+        "code": "CRZVTPAH",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -4656,7 +4656,7 @@
       "returnCredits": [
         {
           "id": 7,
-          "code": "E46TZT",
+          "code": "E44K8V",
           "amount": 300000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -5838,7 +5838,7 @@
       },
       "sourceAfterExchange": {
         "id": 8,
-        "code": "CREVZY2H",
+        "code": "CRKYE9DH",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -7712,7 +7712,7 @@
       },
       "sourceAfterExchange": {
         "id": 9,
-        "code": "CRFMWZBT",
+        "code": "CRPAJEUV",
         "amount": 300000,
         "usedAmount": 200000,
         "status": "PARTIALLY_USED"

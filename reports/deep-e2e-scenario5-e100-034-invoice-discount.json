@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:45:11.698Z",
-  "isolatedDatabase": "/tmp/mahak-e100-034-discount-SnDrk2/isolated.db",
+  "generatedAt": "2026-12-01T17:20:12.347Z",
+  "isolatedDatabase": "/tmp/mahak-e100-034-discount-wRVI7h/isolated.db",
   "case": "E100-034; positive-exchange credit provenance and later C+D settlement",
   "checks": {
     "noDiscountControlPass": true,

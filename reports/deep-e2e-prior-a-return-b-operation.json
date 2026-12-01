@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:43:59.285Z",
-  "isolatedDatabase": "/tmp/mahak-prior-a-b-operation-EpyH49/isolated.db",
+  "generatedAt": "2026-12-01T17:18:48.826Z",
+  "isolatedDatabase": "/tmp/mahak-prior-a-b-operation-JvFibb/isolated.db",
   "suite": "Does a prior cash-backed A return or exchange block the next B exchange or B return? Four isolated flows; B-only credit share 50,000; C/D-only other sources.",
   "totals": {
     "cases": 4,
@@ -128,7 +128,7 @@
           "issuedCredits": [
             {
               "id": 5,
-              "code": "CRKCWTWF",
+              "code": "CRYDBPXZ",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -241,26 +241,26 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 1,
-          "code": "CRW6JWGT",
+          "code": "CR7PMLYE",
           "amount": 50000,
           "scope": "B category only"
         },
         "otherSources": [
           {
             "id": 2,
-            "code": "CRW7VYVV",
+            "code": "CRZY6GNK",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 3,
-            "code": "CRF8LG6P",
+            "code": "CRRNAKNY",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 4,
-            "code": "CRUNZAER",
+            "code": "CRLJCYX6",
             "amount": 50000,
             "scope": "C/D categories only"
           }
@@ -385,7 +385,7 @@
           "issuedCredits": [
             {
               "id": 10,
-              "code": "EN34X8",
+              "code": "EVFDEW",
               "amount": 150000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -396,7 +396,7 @@
             },
             {
               "id": 11,
-              "code": "CRJMGZ24",
+              "code": "CRYCTVFQ",
               "amount": 50000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -509,26 +509,26 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 6,
-          "code": "CRYKDPLB",
+          "code": "CRNMZ46R",
           "amount": 50000,
           "scope": "B category only"
         },
         "otherSources": [
           {
             "id": 7,
-            "code": "CRWZVMEF",
+            "code": "CRDNEAXU",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 8,
-            "code": "CRYG4X3K",
+            "code": "CRTRXWVV",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 9,
-            "code": "CRTJ9PLJ",
+            "code": "CRDZNZ32",
             "amount": 50000,
             "scope": "C/D categories only"
           }
@@ -551,7 +551,7 @@
           "issuedCredits": [
             {
               "id": 16,
-              "code": "EEKQ66",
+              "code": "EBWT8G",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -663,7 +663,7 @@
           "issuedCredits": [
             {
               "id": 17,
-              "code": "CR9XL26R",
+              "code": "CREA82NV",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -776,26 +776,26 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 12,
-          "code": "CRW7CVT2",
+          "code": "CRB9MBGJ",
           "amount": 50000,
           "scope": "B category only"
         },
         "otherSources": [
           {
             "id": 13,
-            "code": "CRPJFF9P",
+            "code": "CRX7FJHK",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 14,
-            "code": "CRGVY4U4",
+            "code": "CREWJYAQ",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 15,
-            "code": "CR7LRNLV",
+            "code": "CRBXR48N",
             "amount": 50000,
             "scope": "C/D categories only"
           }
@@ -818,7 +818,7 @@
           "issuedCredits": [
             {
               "id": 22,
-              "code": "EMFCTU",
+              "code": "EG3ZHV",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -930,7 +930,7 @@
           "issuedCredits": [
             {
               "id": 23,
-              "code": "EU89JG",
+              "code": "EYGV43",
               "amount": 150000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -941,7 +941,7 @@
             },
             {
               "id": 24,
-              "code": "CRB4QRET",
+              "code": "CRQ7WGN2",
               "amount": 50000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -1054,26 +1054,26 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 18,
-          "code": "CR726VPZ",
+          "code": "CR49R8C9",
           "amount": 50000,
           "scope": "B category only"
         },
         "otherSources": [
           {
             "id": 19,
-            "code": "CRFW6WDA",
+            "code": "CRU4V63R",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 20,
-            "code": "CRP8XBW4",
+            "code": "CRBZCRNL",
             "amount": 50000,
             "scope": "C/D categories only"
           },
           {
             "id": 21,
-            "code": "CRQK9YNA",
+            "code": "CRHMANVX",
             "amount": 50000,
             "scope": "C/D categories only"
           }

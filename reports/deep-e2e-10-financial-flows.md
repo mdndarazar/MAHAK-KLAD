@@ -1,5 +1,5 @@
 # Deep E2E financial flows — isolated harness
-Generated: 2026-12-01T14:37:43.692Z
+Generated: 2026-12-01T17:12:12.758Z
 **Overall:** 11/11 PASS · 0 FAIL · 0 BLOCKED.
 **Blue reference:** cashReceived + posReceived - cashRefunded - posRefunded; store credit and debt are excluded. The value was independently recomputed from raw test-harness financial documents at every checkpoint and compared to the service/report aggregate.
 | # | Scenario | Status | Checkpoints | Result / failure |

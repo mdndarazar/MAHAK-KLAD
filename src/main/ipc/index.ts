@@ -377,7 +377,9 @@ async function withCustodyFenceOrOptionalActor<T extends Record<string, any> | n
  */
 const RAW_SETTING_SAFE_KEYS = new Set<string>([
   SETTING_KEYS.receiptTemplate,
-  SETTING_KEYS.labelTemplate
+  SETTING_KEYS.labelTemplate,
+  /** ۴-۸۳ — ساعت تکرار چیپ یادآوری: فقط عددی برای هشدار، بی رمز (پیش‌فرض ۴) */
+  SETTING_KEYS.debtReminderRepeatHours
 ])
 
 const RAW_SETTING_MANAGER_KEYS = new Set<string>([
@@ -1868,6 +1870,9 @@ export function registerIpcHandlers(): void {
   handle(IPC.stocktakeDismiss, async (p) => stocktakeReminderService.dismiss(await withOptionalSessionActor(p ?? {})))
   handle(IPC.debtReminderDue, () => debtReminderService.due())
   handle(IPC.debtReminderDismiss, async (p) => debtReminderService.dismiss(await withOptionalSessionActor(p ?? {})))
+  /** ۴-۸۳ — موعد پرداخت نسیه: خواندن و نوشتنِ جدا از ثبت فروش (AuditLog، بی رمز) */
+  handle(IPC.debtDueGet, (p) => debtReminderService.getDue(Number(p?.invoiceId ?? 0)))
+  handle(IPC.debtDueSet, async (p) => debtReminderService.setDue(await withOptionalSessionActor(p ?? {})))
 
   // بندهای ۲، ۳ و ۶ — عملکرد کارمندان، تخفیف غیرعادی، خارج از بازه‌ی شیفت
   handle(IPC.staffList, () => staffReportService.staff())

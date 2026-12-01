@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:44:15.368Z",
-  "isolatedDatabase": "/tmp/mahak-restricted-b-expiry-RGux8B/isolated.db",
+  "generatedAt": "2026-12-01T17:19:06.887Z",
+  "isolatedDatabase": "/tmp/mahak-restricted-b-expiry-GWJdeR/isolated.db",
   "suite": "B-restricted source share and expiry policy; B credit share exactly 50,000; C/D codes are restricted to a separate category",
   "includeReturnA": true,
   "expectedPolicy": {
@@ -121,7 +121,7 @@
             "issuedCredits": [
               {
                 "id": 5,
-                "code": "CR99DFAT",
+                "code": "CRL2RJ8V",
                 "amount": 20000,
                 "expiresAt": 1798748999999,
                 "expiresAtJalali": "1405/10/10",
@@ -137,7 +137,7 @@
             ],
             "oldBSourceAfter": {
               "id": 1,
-              "code": "CRWVLHXR",
+              "code": "CRJAJVBZ",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
@@ -251,7 +251,7 @@
       ],
       "sourceCredit": {
         "id": 1,
-        "code": "CRWVLHXR",
+        "code": "CRJAJVBZ",
         "initialExpiry": 1798748999999,
         "categoryId": 1,
         "expiryAtExchange": 1798748999999,
@@ -303,7 +303,7 @@
         "issuedCredits": [
           {
             "id": 5,
-            "code": "CR99DFAT",
+            "code": "CRL2RJ8V",
             "amount": 20000,
             "expiresAt": 1798748999999,
             "expiresAtJalali": "1405/10/10",
@@ -319,7 +319,7 @@
         ],
         "oldBSourceAfter": {
           "id": 1,
-          "code": "CRWVLHXR",
+          "code": "CRJAJVBZ",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -525,12 +525,12 @@
             "issuedCredits": [],
             "oldBSourceAfter": {
               "id": 6,
-              "code": "CRUCXNZB",
+              "code": "CRYDAPJY",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1796049854101,
+              "expiresAt": 1796059145596,
               "expiresAtJalali": "1405/09/09",
               "restrictScope": "CATEGORY",
               "restrictCategoryIdsJson": "[4]",
@@ -582,7 +582,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1796049854101
+                  "expiresAt": 1796059145596
                 },
                 {
                   "id": 7,
@@ -640,10 +640,10 @@
       ],
       "sourceCredit": {
         "id": 6,
-        "code": "CRUCXNZB",
+        "code": "CRYDAPJY",
         "initialExpiry": 1798748999999,
         "categoryId": 4,
-        "expiryAtExchange": 1796049854101,
+        "expiryAtExchange": 1796059145596,
         "statusAtExchange": "USED"
       },
       "verdict": "PASS",
@@ -656,7 +656,7 @@
       },
       "expirySimulation": {
         "note": "Only the temporary harness DB was adjusted after original sale to simulate passage of time; this does not alter production data.",
-        "expiresAt": 1796049854101,
+        "expiresAt": 1796059145596,
         "expiresAtJalali": "1405/09/09"
       },
       "exchangePreview": {
@@ -691,12 +691,12 @@
         "issuedCredits": [],
         "oldBSourceAfter": {
           "id": 6,
-          "code": "CRUCXNZB",
+          "code": "CRYDAPJY",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1796049854101,
+          "expiresAt": 1796059145596,
           "expiresAtJalali": "1405/09/09",
           "restrictScope": "CATEGORY",
           "restrictCategoryIdsJson": "[4]",
@@ -748,7 +748,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1796049854101
+              "expiresAt": 1796059145596
             },
             {
               "id": 7,
@@ -898,7 +898,7 @@
             "issuedCredits": [
               {
                 "id": 14,
-                "code": "ELWUQR",
+                "code": "EQEBYJ",
                 "amount": 10000,
                 "expiresAt": null,
                 "expiresAtJalali": null,
@@ -914,12 +914,12 @@
             ],
             "oldBSourceAfter": {
               "id": 10,
-              "code": "CR79Q3XG",
+              "code": "CRHRF2TU",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1796049855241,
+              "expiresAt": 1796059146778,
               "expiresAtJalali": "1405/09/09",
               "restrictScope": "CATEGORY",
               "restrictCategoryIdsJson": "[7]",
@@ -971,7 +971,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1796049855241
+                  "expiresAt": 1796059146778
                 },
                 {
                   "id": 11,
@@ -1029,10 +1029,10 @@
       ],
       "sourceCredit": {
         "id": 10,
-        "code": "CR79Q3XG",
+        "code": "CRHRF2TU",
         "initialExpiry": 1798748999999,
         "categoryId": 7,
-        "expiryAtExchange": 1796049855241,
+        "expiryAtExchange": 1796059146778,
         "statusAtExchange": "USED"
       },
       "verdict": "PASS",
@@ -1045,7 +1045,7 @@
       },
       "expirySimulation": {
         "note": "Only the temporary harness DB was adjusted after original sale to simulate passage of time; this does not alter production data.",
-        "expiresAt": 1796049855241,
+        "expiresAt": 1796059146778,
         "expiresAtJalali": "1405/09/09"
       },
       "exchangePreview": {
@@ -1080,7 +1080,7 @@
         "issuedCredits": [
           {
             "id": 14,
-            "code": "ELWUQR",
+            "code": "EQEBYJ",
             "amount": 10000,
             "expiresAt": null,
             "expiresAtJalali": null,
@@ -1096,12 +1096,12 @@
         ],
         "oldBSourceAfter": {
           "id": 10,
-          "code": "CR79Q3XG",
+          "code": "CRHRF2TU",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1796049855241,
+          "expiresAt": 1796059146778,
           "expiresAtJalali": "1405/09/09",
           "restrictScope": "CATEGORY",
           "restrictCategoryIdsJson": "[7]",
@@ -1153,7 +1153,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1796049855241
+              "expiresAt": 1796059146778
             },
             {
               "id": 11,

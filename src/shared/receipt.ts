@@ -92,6 +92,8 @@ export const SETTING_KEYS = {
   stocktakeSchedule: 'stocktake.schedule',
   /** لاگ بستن هشدار نسیه/چک سررسیدشده (شیفت و زمان) — پول جابه‌جا نمی‌کند */
   debtReminderLog: 'debtReminder.log',
+  /** دفتر آزمون ۴-۸۳ — ساعت تکرار چیپ یادآوری پس از ✕ (پیش‌فرض ۴) */
+  debtReminderRepeatHours: 'debtReminder.repeatHours',
   accountingPolicy: 'accounting.policy',
   /**
    * جلسه ۱۷ · بند ۲ — «کارمند فعالِ پشت سیستم».

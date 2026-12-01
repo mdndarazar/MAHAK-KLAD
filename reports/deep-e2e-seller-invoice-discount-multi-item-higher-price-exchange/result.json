@@ -1,6 +1,6 @@
 {
   "scenario": "4 x 2m toman = 8m toman gross; invoice discount 800k toman; exchange one item to 3m toman",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-high-exchange-1Ngu8N/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-high-exchange-BppMPH/isolated.db",
   "status": "FAIL",
   "failure": {
     "message": "پیش از ثبت تعویض، گزینهٔ انتقال تخفیف تاریخی را صریح انتخاب کنید.",

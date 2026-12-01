@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:37:43.692Z",
-  "isolatedDatabase": "/tmp/mahak-deep-e2e-10-rYxzNq/isolated-test.db",
+  "generatedAt": "2026-12-01T17:12:12.758Z",
+  "isolatedDatabase": "/tmp/mahak-deep-e2e-10-etIZjS/isolated-test.db",
   "blueDefinition": "cashReceived + posReceived - cashRefunded - posRefunded; store credit and debt are excluded",
   "blueSource": "CustodyAggregateService.physicalMovementForCustodyShift uses salesService.reportRows; each checkpoint independently sums physical Payment kinds and active return documents/CashMovement rows.",
   "totalScenarios": 11,
@@ -15,7 +15,7 @@
       "detail": "Invoice 1,000,000; 1,000,000 cash; two variants decrement by one.",
       "events": [
         {
-          "at": "2026-12-01T14:37:39.813Z",
+          "at": "2026-12-01T17:12:09.021Z",
           "scenario": "01 exact cash sale and inventory",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -54,7 +54,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.064Z",
+          "at": "2026-12-01T17:12:09.319Z",
           "scenario": "01 exact cash sale and inventory",
           "operation": "cash sale",
           "note": "two item invoice, exact cash settlement",
@@ -170,7 +170,7 @@
       "detail": "1,000,000 invoice paid 600,000 cash + 400,000 POS; 600,000 cash refund; returned stock restored.",
       "events": [
         {
-          "at": "2026-12-01T14:37:40.073Z",
+          "at": "2026-12-01T17:12:09.338Z",
           "scenario": "02 split cash and POS, partial cash return",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -209,7 +209,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.143Z",
+          "at": "2026-12-01T17:12:09.399Z",
           "scenario": "02 split cash and POS, partial cash return",
           "operation": "split tender sale",
           "note": "",
@@ -323,7 +323,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.205Z",
+          "at": "2026-12-01T17:12:09.500Z",
           "scenario": "02 split cash and POS, partial cash return",
           "operation": "partial cash return",
           "note": "return #1",
@@ -478,7 +478,7 @@
       "detail": "850,000 POS receipt reversed by 850,000 POS refund; blue returns to zero.",
       "events": [
         {
-          "at": "2026-12-01T14:37:40.230Z",
+          "at": "2026-12-01T17:12:09.512Z",
           "scenario": "03 POS sale and POS return",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -517,7 +517,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.269Z",
+          "at": "2026-12-01T17:12:09.549Z",
           "scenario": "03 POS sale and POS return",
           "operation": "POS sale",
           "note": "",
@@ -602,7 +602,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.410Z",
+          "at": "2026-12-01T17:12:09.642Z",
           "scenario": "03 POS sale and POS return",
           "operation": "POS refund",
           "note": "return #2",
@@ -720,7 +720,7 @@
       "detail": "1,000,000 cash sale exchanged for 800,000 replacement; 200,000 retained as noncash credit; blue stays 1,000,000.",
       "events": [
         {
-          "at": "2026-12-01T14:37:40.433Z",
+          "at": "2026-12-01T17:12:09.650Z",
           "scenario": "04 exchange down with store-credit difference",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -759,7 +759,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.495Z",
+          "at": "2026-12-01T17:12:09.708Z",
           "scenario": "04 exchange down with store-credit difference",
           "operation": "source sale",
           "note": "",
@@ -851,7 +851,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.631Z",
+          "at": "2026-12-01T17:12:09.804Z",
           "scenario": "04 exchange down with store-credit difference",
           "operation": "exchange down; noncash successor",
           "note": "exchange return #3, diff -200,000, no physical refund",
@@ -1024,7 +1024,7 @@
       "detail": "500,000 source + 200,000 additional cash funds 700,000 replacement; blue becomes 700,000.",
       "events": [
         {
-          "at": "2026-12-01T14:37:40.644Z",
+          "at": "2026-12-01T17:12:09.819Z",
           "scenario": "05 exchange up with cash difference",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -1063,7 +1063,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.705Z",
+          "at": "2026-12-01T17:12:09.888Z",
           "scenario": "05 exchange up with cash difference",
           "operation": "source sale",
           "note": "",
@@ -1155,7 +1155,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.815Z",
+          "at": "2026-12-01T17:12:09.971Z",
           "scenario": "05 exchange up with cash difference",
           "operation": "exchange up; cash difference collected",
           "note": "",
@@ -1322,7 +1322,7 @@
       "detail": "600,000 POS source exchanged for 500,000 replacement; 100,000 card refund; blue net 500,000.",
       "events": [
         {
-          "at": "2026-12-01T14:37:40.864Z",
+          "at": "2026-12-01T17:12:09.988Z",
           "scenario": "06 exchange down with card refund",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -1361,7 +1361,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:40.917Z",
+          "at": "2026-12-01T17:12:10.033Z",
           "scenario": "06 exchange down with card refund",
           "operation": "source POS sale",
           "note": "",
@@ -1453,7 +1453,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.122Z",
+          "at": "2026-12-01T17:12:10.199Z",
           "scenario": "06 exchange down with card refund",
           "operation": "exchange down; POS difference refunded",
           "note": "",
@@ -1614,7 +1614,7 @@
       "detail": "600,000 fully settled by credit; 400,000 remains on original barcode; blue remains zero.",
       "events": [
         {
-          "at": "2026-12-01T14:37:41.135Z",
+          "at": "2026-12-01T17:12:10.210Z",
           "scenario": "07 store-credit-only sale and partial remainder",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -1653,7 +1653,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.281Z",
+          "at": "2026-12-01T17:12:10.387Z",
           "scenario": "07 store-credit-only sale and partial remainder",
           "operation": "manual credit fixture baseline",
           "note": "credit issued in isolated harness before sale; 1,000,000 available, physical blue zero",
@@ -1712,7 +1712,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.326Z",
+          "at": "2026-12-01T17:12:10.480Z",
           "scenario": "07 store-credit-only sale and partial remainder",
           "operation": "credit-only sale",
           "note": "",
@@ -1824,7 +1824,7 @@
       "detail": "1,000,000 two-unit sale; 500,000 cash return; remaining 500,000 unit exchanged for 450,000 and 50,000 noncash difference.",
       "events": [
         {
-          "at": "2026-12-01T14:37:41.347Z",
+          "at": "2026-12-01T17:12:10.497Z",
           "scenario": "08 return followed by exchange chain",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -1863,7 +1863,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.414Z",
+          "at": "2026-12-01T17:12:10.542Z",
           "scenario": "08 return followed by exchange chain",
           "operation": "two-unit source sale",
           "note": "",
@@ -1955,7 +1955,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.469Z",
+          "at": "2026-12-01T17:12:10.584Z",
           "scenario": "08 return followed by exchange chain",
           "operation": "return first unit",
           "note": "return #6",
@@ -2080,7 +2080,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.553Z",
+          "at": "2026-12-01T17:12:10.778Z",
           "scenario": "08 return followed by exchange chain",
           "operation": "exchange remaining unit down",
           "note": "exchange return #7",
@@ -2285,7 +2285,7 @@
       "detail": "Four independent barcodes funded 1,000,000; 500,000 returned value restored through 2 pooled successors; the remaining item has a 50,000 nominal price gap, but the actual settlement preview is 0 because that source-credit share is restored to its barcode lineage. Redemption reversal 500000; no pooled allocation to goods is assumed.",
       "events": [
         {
-          "at": "2026-12-01T14:37:41.568Z",
+          "at": "2026-12-01T17:12:10.796Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -2324,7 +2324,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.819Z",
+          "at": "2026-12-01T17:12:11.015Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "issue barcode fixture 1/4",
           "note": "credit 1 of 4 issued; physical blue remains zero",
@@ -2390,7 +2390,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:41.936Z",
+          "at": "2026-12-01T17:12:11.198Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "issue barcode fixture 2/4",
           "note": "credit 2 of 4 issued; physical blue remains zero",
@@ -2467,7 +2467,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.071Z",
+          "at": "2026-12-01T17:12:11.383Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "issue barcode fixture 3/4",
           "note": "credit 3 of 4 issued; physical blue remains zero",
@@ -2555,7 +2555,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.244Z",
+          "at": "2026-12-01T17:12:11.551Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "issue barcode fixture 4/4",
           "note": "credit 4 of 4 issued; physical blue remains zero",
@@ -2654,7 +2654,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.264Z",
+          "at": "2026-12-01T17:12:11.565Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "four barcode fixture baseline",
           "note": "four independent 250,000 balances, none consumed",
@@ -2753,7 +2753,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.331Z",
+          "at": "2026-12-01T17:12:11.620Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "four barcode sale",
           "note": "",
@@ -2934,7 +2934,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.382Z",
+          "at": "2026-12-01T17:12:11.706Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "return one of two pooled-funded items",
           "note": "return #8; no per-item credit lineage presumed",
@@ -3140,7 +3140,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.404Z",
+          "at": "2026-12-01T17:12:11.720Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "inspect return successor barcodes",
           "note": "each returned source credit successor is independently tracked by amount/status; no source-to-line allocation assumed",
@@ -3368,7 +3368,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.563Z",
+          "at": "2026-12-01T17:12:11.807Z",
           "scenario": "09 four-barcode sale then multi-source return",
           "operation": "exchange remaining item after four-credit sale and return",
           "note": "exchange return #9; four source barcodes stayed pooled",
@@ -3682,7 +3682,7 @@
       "detail": "1,000,000 split 400,000 cash + 600,000 POS; exchange down to 700,000; 700,000 cash refund; subsequent 500,000 POS sale. Blue = 200,000 net.",
       "events": [
         {
-          "at": "2026-12-01T14:37:42.570Z",
+          "at": "2026-12-01T17:12:11.814Z",
           "scenario": "10 mixed-tender sale, return, and exchange",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -3721,7 +3721,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.627Z",
+          "at": "2026-12-01T17:12:11.858Z",
           "scenario": "10 mixed-tender sale, return, and exchange",
           "operation": "mixed tender sale",
           "note": "",
@@ -3826,7 +3826,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.706Z",
+          "at": "2026-12-01T17:12:11.908Z",
           "scenario": "10 mixed-tender sale, return, and exchange",
           "operation": "mixed tender exchange down",
           "note": "",
@@ -4004,7 +4004,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.766Z",
+          "at": "2026-12-01T17:12:11.954Z",
           "scenario": "10 mixed-tender sale, return, and exchange",
           "operation": "return exchange replacement for cash",
           "note": "return #11",
@@ -4214,7 +4214,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.825Z",
+          "at": "2026-12-01T17:12:11.995Z",
           "scenario": "10 mixed-tender sale, return, and exchange",
           "operation": "final POS sale after return",
           "note": "",
@@ -4475,7 +4475,7 @@
       "detail": "Four barcodes × 250,000 funded 1,000,000; returned 400,000 value generated 2 successors; source attribution remains pooled.",
       "events": [
         {
-          "at": "2026-12-01T14:37:42.840Z",
+          "at": "2026-12-01T17:12:12.022Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "BASELINE",
           "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -4514,7 +4514,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:42.980Z",
+          "at": "2026-12-01T17:12:12.154Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "issue barcode 1/4",
           "note": "individual issuance checkpoint; blue remains zero",
@@ -4580,7 +4580,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.163Z",
+          "at": "2026-12-01T17:12:12.346Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "issue barcode 2/4",
           "note": "individual issuance checkpoint; blue remains zero",
@@ -4657,7 +4657,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.309Z",
+          "at": "2026-12-01T17:12:12.499Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "issue barcode 3/4",
           "note": "individual issuance checkpoint; blue remains zero",
@@ -4745,7 +4745,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.461Z",
+          "at": "2026-12-01T17:12:12.612Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "issue barcode 4/4",
           "note": "individual issuance checkpoint; blue remains zero",
@@ -4844,7 +4844,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.566Z",
+          "at": "2026-12-01T17:12:12.678Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "four-code sale",
           "note": "",
@@ -5025,7 +5025,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.652Z",
+          "at": "2026-12-01T17:12:12.705Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "four-code funded partial return",
           "note": "return #12; pooled sources remain unattributed to goods",
@@ -5231,7 +5231,7 @@
           }
         },
         {
-          "at": "2026-12-01T14:37:43.692Z",
+          "at": "2026-12-01T17:12:12.758Z",
           "scenario": "11 four-barcode pooled return without forced attribution",
           "operation": "four-code return successor status",
           "note": "every source and successor barcode is recorded; pooled allocation is not inferred",
@@ -5463,7 +5463,7 @@
   ],
   "events": [
     {
-      "at": "2026-12-01T14:37:39.813Z",
+      "at": "2026-12-01T17:12:09.021Z",
       "scenario": "01 exact cash sale and inventory",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -5502,7 +5502,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.064Z",
+      "at": "2026-12-01T17:12:09.319Z",
       "scenario": "01 exact cash sale and inventory",
       "operation": "cash sale",
       "note": "two item invoice, exact cash settlement",
@@ -5610,7 +5610,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.073Z",
+      "at": "2026-12-01T17:12:09.338Z",
       "scenario": "02 split cash and POS, partial cash return",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -5649,7 +5649,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.143Z",
+      "at": "2026-12-01T17:12:09.399Z",
       "scenario": "02 split cash and POS, partial cash return",
       "operation": "split tender sale",
       "note": "",
@@ -5763,7 +5763,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.205Z",
+      "at": "2026-12-01T17:12:09.500Z",
       "scenario": "02 split cash and POS, partial cash return",
       "operation": "partial cash return",
       "note": "return #1",
@@ -5910,7 +5910,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.230Z",
+      "at": "2026-12-01T17:12:09.512Z",
       "scenario": "03 POS sale and POS return",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -5949,7 +5949,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.269Z",
+      "at": "2026-12-01T17:12:09.549Z",
       "scenario": "03 POS sale and POS return",
       "operation": "POS sale",
       "note": "",
@@ -6034,7 +6034,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.410Z",
+      "at": "2026-12-01T17:12:09.642Z",
       "scenario": "03 POS sale and POS return",
       "operation": "POS refund",
       "note": "return #2",
@@ -6144,7 +6144,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.433Z",
+      "at": "2026-12-01T17:12:09.650Z",
       "scenario": "04 exchange down with store-credit difference",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -6183,7 +6183,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.495Z",
+      "at": "2026-12-01T17:12:09.708Z",
       "scenario": "04 exchange down with store-credit difference",
       "operation": "source sale",
       "note": "",
@@ -6275,7 +6275,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.631Z",
+      "at": "2026-12-01T17:12:09.804Z",
       "scenario": "04 exchange down with store-credit difference",
       "operation": "exchange down; noncash successor",
       "note": "exchange return #3, diff -200,000, no physical refund",
@@ -6440,7 +6440,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.644Z",
+      "at": "2026-12-01T17:12:09.819Z",
       "scenario": "05 exchange up with cash difference",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -6479,7 +6479,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.705Z",
+      "at": "2026-12-01T17:12:09.888Z",
       "scenario": "05 exchange up with cash difference",
       "operation": "source sale",
       "note": "",
@@ -6571,7 +6571,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.815Z",
+      "at": "2026-12-01T17:12:09.971Z",
       "scenario": "05 exchange up with cash difference",
       "operation": "exchange up; cash difference collected",
       "note": "",
@@ -6730,7 +6730,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.864Z",
+      "at": "2026-12-01T17:12:09.988Z",
       "scenario": "06 exchange down with card refund",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -6769,7 +6769,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:40.917Z",
+      "at": "2026-12-01T17:12:10.033Z",
       "scenario": "06 exchange down with card refund",
       "operation": "source POS sale",
       "note": "",
@@ -6861,7 +6861,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.122Z",
+      "at": "2026-12-01T17:12:10.199Z",
       "scenario": "06 exchange down with card refund",
       "operation": "exchange down; POS difference refunded",
       "note": "",
@@ -7014,7 +7014,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.135Z",
+      "at": "2026-12-01T17:12:10.210Z",
       "scenario": "07 store-credit-only sale and partial remainder",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -7053,7 +7053,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.281Z",
+      "at": "2026-12-01T17:12:10.387Z",
       "scenario": "07 store-credit-only sale and partial remainder",
       "operation": "manual credit fixture baseline",
       "note": "credit issued in isolated harness before sale; 1,000,000 available, physical blue zero",
@@ -7112,7 +7112,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.326Z",
+      "at": "2026-12-01T17:12:10.480Z",
       "scenario": "07 store-credit-only sale and partial remainder",
       "operation": "credit-only sale",
       "note": "",
@@ -7216,7 +7216,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.347Z",
+      "at": "2026-12-01T17:12:10.497Z",
       "scenario": "08 return followed by exchange chain",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -7255,7 +7255,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.414Z",
+      "at": "2026-12-01T17:12:10.542Z",
       "scenario": "08 return followed by exchange chain",
       "operation": "two-unit source sale",
       "note": "",
@@ -7347,7 +7347,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.469Z",
+      "at": "2026-12-01T17:12:10.584Z",
       "scenario": "08 return followed by exchange chain",
       "operation": "return first unit",
       "note": "return #6",
@@ -7472,7 +7472,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.553Z",
+      "at": "2026-12-01T17:12:10.778Z",
       "scenario": "08 return followed by exchange chain",
       "operation": "exchange remaining unit down",
       "note": "exchange return #7",
@@ -7669,7 +7669,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.568Z",
+      "at": "2026-12-01T17:12:10.796Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -7708,7 +7708,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.819Z",
+      "at": "2026-12-01T17:12:11.015Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "issue barcode fixture 1/4",
       "note": "credit 1 of 4 issued; physical blue remains zero",
@@ -7774,7 +7774,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:41.936Z",
+      "at": "2026-12-01T17:12:11.198Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "issue barcode fixture 2/4",
       "note": "credit 2 of 4 issued; physical blue remains zero",
@@ -7851,7 +7851,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.071Z",
+      "at": "2026-12-01T17:12:11.383Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "issue barcode fixture 3/4",
       "note": "credit 3 of 4 issued; physical blue remains zero",
@@ -7939,7 +7939,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.244Z",
+      "at": "2026-12-01T17:12:11.551Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "issue barcode fixture 4/4",
       "note": "credit 4 of 4 issued; physical blue remains zero",
@@ -8038,7 +8038,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.264Z",
+      "at": "2026-12-01T17:12:11.565Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "four barcode fixture baseline",
       "note": "four independent 250,000 balances, none consumed",
@@ -8137,7 +8137,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.331Z",
+      "at": "2026-12-01T17:12:11.620Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "four barcode sale",
       "note": "",
@@ -8318,7 +8318,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.382Z",
+      "at": "2026-12-01T17:12:11.706Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "return one of two pooled-funded items",
       "note": "return #8; no per-item credit lineage presumed",
@@ -8524,7 +8524,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.404Z",
+      "at": "2026-12-01T17:12:11.720Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "inspect return successor barcodes",
       "note": "each returned source credit successor is independently tracked by amount/status; no source-to-line allocation assumed",
@@ -8752,7 +8752,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.563Z",
+      "at": "2026-12-01T17:12:11.807Z",
       "scenario": "09 four-barcode sale then multi-source return",
       "operation": "exchange remaining item after four-credit sale and return",
       "note": "exchange return #9; four source barcodes stayed pooled",
@@ -9058,7 +9058,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.570Z",
+      "at": "2026-12-01T17:12:11.814Z",
       "scenario": "10 mixed-tender sale, return, and exchange",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -9097,7 +9097,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.627Z",
+      "at": "2026-12-01T17:12:11.858Z",
       "scenario": "10 mixed-tender sale, return, and exchange",
       "operation": "mixed tender sale",
       "note": "",
@@ -9202,7 +9202,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.706Z",
+      "at": "2026-12-01T17:12:11.908Z",
       "scenario": "10 mixed-tender sale, return, and exchange",
       "operation": "mixed tender exchange down",
       "note": "",
@@ -9380,7 +9380,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.766Z",
+      "at": "2026-12-01T17:12:11.954Z",
       "scenario": "10 mixed-tender sale, return, and exchange",
       "operation": "return exchange replacement for cash",
       "note": "return #11",
@@ -9590,7 +9590,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.825Z",
+      "at": "2026-12-01T17:12:11.995Z",
       "scenario": "10 mixed-tender sale, return, and exchange",
       "operation": "final POS sale after return",
       "note": "",
@@ -9843,7 +9843,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.840Z",
+      "at": "2026-12-01T17:12:12.022Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "BASELINE",
       "note": "fresh isolated shift; opening physical movement and document totals are zero",
@@ -9882,7 +9882,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:42.980Z",
+      "at": "2026-12-01T17:12:12.154Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "issue barcode 1/4",
       "note": "individual issuance checkpoint; blue remains zero",
@@ -9948,7 +9948,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.163Z",
+      "at": "2026-12-01T17:12:12.346Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "issue barcode 2/4",
       "note": "individual issuance checkpoint; blue remains zero",
@@ -10025,7 +10025,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.309Z",
+      "at": "2026-12-01T17:12:12.499Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "issue barcode 3/4",
       "note": "individual issuance checkpoint; blue remains zero",
@@ -10113,7 +10113,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.461Z",
+      "at": "2026-12-01T17:12:12.612Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "issue barcode 4/4",
       "note": "individual issuance checkpoint; blue remains zero",
@@ -10212,7 +10212,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.566Z",
+      "at": "2026-12-01T17:12:12.678Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "four-code sale",
       "note": "",
@@ -10393,7 +10393,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.652Z",
+      "at": "2026-12-01T17:12:12.705Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "four-code funded partial return",
       "note": "return #12; pooled sources remain unattributed to goods",
@@ -10599,7 +10599,7 @@
       }
     },
     {
-      "at": "2026-12-01T14:37:43.692Z",
+      "at": "2026-12-01T17:12:12.758Z",
       "scenario": "11 four-barcode pooled return without forced attribution",
       "operation": "four-code return successor status",
       "note": "every source and successor barcode is recorded; pooled allocation is not inferred",

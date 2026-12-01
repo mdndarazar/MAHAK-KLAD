@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:43:46.973Z",
-  "isolatedDatabase": "/tmp/mahak-prior-a-cd-exchange-uVmju4/isolated.db",
+  "generatedAt": "2026-12-01T17:18:35.044Z",
+  "isolatedDatabase": "/tmp/mahak-prior-a-cd-exchange-ZZiH2s/isolated.db",
   "suite": "A cash return or exchange versus C/D restricted-category exchange; both orders tested; source pools are exact per category.",
   "totals": {
     "cases": 8,
@@ -100,7 +100,7 @@
           "issued": [
             {
               "id": 4,
-              "code": "CRC87QDD",
+              "code": "CRJWZ4UF",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -203,21 +203,21 @@
         "restrictedCredits": {
           "B": {
             "id": 1,
-            "code": "CRLTNHGP",
+            "code": "CR7MFV9W",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 2,
-            "code": "CRA3VTDA",
+            "code": "CRCAQJFV",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 3,
-            "code": "CRGUZB3J",
+            "code": "CRKRQTEH",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -241,7 +241,7 @@
           "issued": [
             {
               "id": 8,
-              "code": "CRK3AXJR",
+              "code": "CRJK23CH",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -419,21 +419,21 @@
         "restrictedCredits": {
           "B": {
             "id": 5,
-            "code": "CR6PDLXQ",
+            "code": "CRVNH4RC",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 6,
-            "code": "CRATPYTF",
+            "code": "CRE9G6FY",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 7,
-            "code": "CRMR2HZK",
+            "code": "CRBJK9NG",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -458,7 +458,7 @@
           "issued": [
             {
               "id": 12,
-              "code": "EBXAFW",
+              "code": "E7JKKA",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -544,7 +544,7 @@
           "issued": [
             {
               "id": 13,
-              "code": "CRGGF4AL",
+              "code": "CR3PGPE3",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -647,21 +647,21 @@
         "restrictedCredits": {
           "B": {
             "id": 9,
-            "code": "CR8QUT84",
+            "code": "CRBL6XFX",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 10,
-            "code": "CR96A4WR",
+            "code": "CRMARCPK",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 11,
-            "code": "CRUMFAMD",
+            "code": "CRPHWA47",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -685,7 +685,7 @@
           "issued": [
             {
               "id": 17,
-              "code": "CRGNJ3CZ",
+              "code": "CRD7AJZY",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -781,7 +781,7 @@
           "issued": [
             {
               "id": 18,
-              "code": "EHZDNA",
+              "code": "E2E2YV",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -875,21 +875,21 @@
         "restrictedCredits": {
           "B": {
             "id": 14,
-            "code": "CRBY3GN4",
+            "code": "CRQKE8YR",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 15,
-            "code": "CRLTH8WZ",
+            "code": "CRNGUKCK",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 16,
-            "code": "CRW34EH7",
+            "code": "CRUBJNYL",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -988,7 +988,7 @@
           "issued": [
             {
               "id": 22,
-              "code": "CRBDGR9K",
+              "code": "CR3P7LG9",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -1091,21 +1091,21 @@
         "restrictedCredits": {
           "B": {
             "id": 19,
-            "code": "CRUDVKBC",
+            "code": "CRHHFKRU",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 20,
-            "code": "CRZTMEDW",
+            "code": "CRQ4R7JQ",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 21,
-            "code": "CRFQRT8Y",
+            "code": "CRJ2D9E7",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -1129,7 +1129,7 @@
           "issued": [
             {
               "id": 26,
-              "code": "CRRWCHVX",
+              "code": "CRTUT9VT",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -1307,21 +1307,21 @@
         "restrictedCredits": {
           "B": {
             "id": 23,
-            "code": "CRDQUUJE",
+            "code": "CRR9A2UF",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 24,
-            "code": "CRBBLDHL",
+            "code": "CR9E37BW",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 25,
-            "code": "CRGQJB4L",
+            "code": "CR6V2HA8",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -1346,7 +1346,7 @@
           "issued": [
             {
               "id": 30,
-              "code": "E6VM3V",
+              "code": "E8ZY3W",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -1432,7 +1432,7 @@
           "issued": [
             {
               "id": 31,
-              "code": "CR33JGCB",
+              "code": "CRXG3HUZ",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -1535,21 +1535,21 @@
         "restrictedCredits": {
           "B": {
             "id": 27,
-            "code": "CRK7ZN6L",
+            "code": "CRPHFBEJ",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 28,
-            "code": "CR2TAL32",
+            "code": "CRVU7JWT",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 29,
-            "code": "CRKW7N9K",
+            "code": "CRYD8ZGP",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999
@@ -1573,7 +1573,7 @@
           "issued": [
             {
               "id": 35,
-              "code": "CRLVH4RV",
+              "code": "CRPHWRYF",
               "amount": 20000,
               "expiresAt": 1798748999999,
               "expiresAtJalali": "1405/10/10",
@@ -1669,7 +1669,7 @@
           "issued": [
             {
               "id": 36,
-              "code": "EXHWXZ",
+              "code": "EQNAQ2",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -1763,21 +1763,21 @@
         "restrictedCredits": {
           "B": {
             "id": 32,
-            "code": "CRKJRCR3",
+            "code": "CR6X7HY3",
             "amount": 50000,
             "scope": "B category only",
             "expiry": 1798748999999
           },
           "C": {
             "id": 33,
-            "code": "CRQLL66X",
+            "code": "CRR2G8PE",
             "amount": 100000,
             "scope": "C category only",
             "expiry": 1798748999999
           },
           "D": {
             "id": 34,
-            "code": "CRQQ2TVH",
+            "code": "CRT7J8NH",
             "amount": 50000,
             "scope": "D category only",
             "expiry": 1798748999999

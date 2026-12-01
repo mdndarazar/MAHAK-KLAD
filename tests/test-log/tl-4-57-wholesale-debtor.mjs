@@ -122,11 +122,15 @@ const entry = `
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { money } from '@shared/jalali'
+import DebtDuePicker from 'src/renderer/src/components/DebtDuePicker'
 export { renderToStaticMarkup }
 export function view({ editId = null, cashDue, methodId = 1, paid, customer = null, debtorPhoneTyped = null, debtorFirst = '', debtorLast = '', debtorNationalId = '' }) {
   const calls = []
   const setter = (name) => (value) => calls.push([name, value])
   const setDebtorFirst = setter('first'), setDebtorLast = setter('last'), setDebtorPhoneTyped = setter('phone'), setDebtorNationalId = setter('nationalId')
+  // ردیف تازهٔ ۴-۸۳ (موعد پرداخت) داخل بلوک است؛ برای رندر استخراج‌شده، مقدار/نویسندهٔ ساکن می‌دهیم.
+  const debtDue = null
+  const setDebtDue = () => {}
 ${debtLine}${phoneLine}${readyLines}  const tree = <div>
 ${block}
   </div>

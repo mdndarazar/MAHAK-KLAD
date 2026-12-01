@@ -682,9 +682,12 @@ export const IPC = {
   stocktakeDue: 'stocktake:due',
   stocktakeDismiss: 'stocktake:dismiss',
 
-  /** یادآوری نسیه/چک سررسیدشده (هشدار قرمز بالای صفحه، قابل بستن) */
+  /** یادآوری نسیه/چک سررسیدشده (ردیف چیپ‌ها زیر نوار بالا، هر کدام با ✕) */
   debtReminderDue: 'debtReminder:due',
   debtReminderDismiss: 'debtReminder:dismiss',
+  /** دفتر آزمون ۴-۸۳ — خواندن و گذاشتن/عوض کردن «موعد پرداخت نسیه» (AuditLog، بدون رمز) */
+  debtDueGet: 'debt:due:get',
+  debtDueSet: 'debt:due:set',
 
   /** بند ۲ — فهرست کارمندان برای فیلتر «انتخاب کارمند (یا همه‌ی کارمندان)» */
   staffList: 'staff:list',

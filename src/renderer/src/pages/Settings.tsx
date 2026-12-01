@@ -43,6 +43,7 @@ import type {
   PanelLockState
 } from '@shared/types'
 import {
+  SETTING_KEYS,
   applyLabelPreset,
   resetLabelPreset,
   labelPresetOf,
@@ -345,6 +346,8 @@ export default function Settings() {
   const [byTimePw, setByTimePw] = useState('')
   /** نشست ۳۱۰ · فاز ۲ — سقف اضافه‌کاری شیفت؛ ذخیره‌ی فوری با همان فیلد رمز مدیر */
   const [overtimeCap, setOvertimeCap] = useState('0')
+  /** دفتر آزمون ۴-۸۳ — ساعت تکرار چیپ یادآوری پس از ✕ (پیش‌فرض ۴؛ ذخیرهٔ فوری، بی رمز) */
+  const [remindHours, setRemindHours] = useState('4')
   const [custDelPw, setCustDelPw] = useState('')
   /** رمز شخصی مدیر برای تأیید اصلاح/ابطال دیرهنگام؛ هرگز از سرور خوانده نمی‌شود. */
   const [staffCorrectionApprovalPw, setStaffCorrectionApprovalPw] = useState('')
@@ -592,6 +595,16 @@ export default function Settings() {
       .catch(() => setPrinters([]))
     void refreshPrintersDetailed()
   }, [load])
+
+  // دفتر آزمون ۴-۸۳ — خواندن ساعت تکرار چیپ یادآوری (ناموجود ⇐ پیش‌فرض ۴)
+  useEffect(() => {
+    call<string>(CH.settingsGet, { key: SETTING_KEYS.debtReminderRepeatHours })
+      .then((v) => {
+        const n = Math.round(Number(String(v ?? '').trim()))
+        if (Number.isFinite(n) && n >= 1 && n <= 168) setRemindHours(String(n))
+      })
+      .catch(() => {})
+  }, [])
 
   // پیش‌نمایش زنده‌ی رسید با همان تنظیمات *ذخیره‌نشده*
   useEffect(() => {
@@ -2917,6 +2930,23 @@ export default function Settings() {
                       value={sale.debtCapRial || ''}
                       placeholder="خالی = بدون سقف"
                       onChange={(e) => setS({ debtCapRial: Math.max(0, Math.round(+e.target.value || 0)) })}
+                    />
+                  </Field>
+                  {/* دفتر آزمون ۴-۸۳ — ساعت تکرار چیپ یادآوری پس از ✕ (پیش‌فرض ۴) */}
+                  <Field label="تکرار چیپ یادآوری (ساعت)">
+                    <input
+                      type="number"
+                      min={1}
+                      max={168}
+                      className="inp"
+                      title="هر ساعتی که بعد از ✕ بگذرد (یا شیفت بعد، هر کدام زودتر) همان مورد دوباره می‌آید."
+                      value={remindHours}
+                      onChange={(e) => setRemindHours(e.target.value)}
+                      onBlur={() => {
+                        const n = Math.min(168, Math.max(1, Math.round(Number(remindHours) || 0)) || 4)
+                        setRemindHours(String(n))
+                        call(CH.settingsSet, { key: SETTING_KEYS.debtReminderRepeatHours, value: String(n) }).catch(() => {})
+                      }}
                     />
                   </Field>
                 </div>

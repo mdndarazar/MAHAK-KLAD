@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T14:42:44.398Z",
+  "generatedAt": "2026-12-01T17:17:28.896Z",
   "independentScenario": 7,
-  "isolatedDatabase": "/tmp/mahak-followup-s08-sVXGtK/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s08-FgCw1H/isolated.db",
   "status": "EVALUATED_WITH_FINDINGS",
   "passBranches": 6,
   "policyGapBranches": 0,
@@ -585,7 +585,7 @@
       "sourceBarcodesAfterSale": [
         {
           "id": 1,
-          "code": "CRY28CE4",
+          "code": "CR3PNBJT",
           "amount": 500000,
           "usedAmount": 200000,
           "usedCount": 1,
@@ -608,7 +608,7 @@
       "sourceBarcodesAfterReturn": [
         {
           "id": 1,
-          "code": "CRY28CE4",
+          "code": "CR3PNBJT",
           "amount": 500000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -629,7 +629,7 @@
           "id": 1,
           "creditId": 1,
           "amount": 200000,
-          "reversedAt": 1796136160290
+          "reversedAt": 1796145445366
         }
       ],
       "creditsIssuedOnReturn": [],
@@ -647,7 +647,7 @@
       },
       "differenceBarcodeAfterUse": {
         "id": 1,
-        "code": "CRY28CE4",
+        "code": "CR3PNBJT",
         "amount": 500000,
         "usedAmount": 50000,
         "usedCount": 1,
@@ -1332,7 +1332,7 @@
       "sourceBarcodesAfterSale": [
         {
           "id": 2,
-          "code": "CRNFY7XV",
+          "code": "CRAKNRRW",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -1341,7 +1341,7 @@
         },
         {
           "id": 3,
-          "code": "CRLMPZG8",
+          "code": "CRAPUNCE",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -1350,7 +1350,7 @@
         },
         {
           "id": 4,
-          "code": "CRL97699",
+          "code": "CR8NPJRL",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -1359,7 +1359,7 @@
         },
         {
           "id": 5,
-          "code": "CRM3VDRH",
+          "code": "CRTCK9KX",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -1394,7 +1394,7 @@
       "sourceBarcodesAfterReturn": [
         {
           "id": 2,
-          "code": "CRNFY7XV",
+          "code": "CRAKNRRW",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -1403,7 +1403,7 @@
         },
         {
           "id": 3,
-          "code": "CRLMPZG8",
+          "code": "CRAPUNCE",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -1412,7 +1412,7 @@
         },
         {
           "id": 4,
-          "code": "CRL97699",
+          "code": "CR8NPJRL",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -1421,7 +1421,7 @@
         },
         {
           "id": 5,
-          "code": "CRM3VDRH",
+          "code": "CRTCK9KX",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -1460,25 +1460,25 @@
           "id": 3,
           "creditId": 2,
           "amount": 50000,
-          "reversedAt": 1796136161254
+          "reversedAt": 1796145446086
         },
         {
           "id": 4,
           "creditId": 3,
           "amount": 50000,
-          "reversedAt": 1796136161254
+          "reversedAt": 1796145446086
         },
         {
           "id": 5,
           "creditId": 4,
           "amount": 50000,
-          "reversedAt": 1796136161254
+          "reversedAt": 1796145446086
         },
         {
           "id": 6,
           "creditId": 5,
           "amount": 50000,
-          "reversedAt": 1796136161254
+          "reversedAt": 1796145446086
         }
       ],
       "creditsIssuedOnReturn": [],
@@ -2273,7 +2273,7 @@
       "sourceBarcodesAfterSale": [
         {
           "id": 6,
-          "code": "CRLNHQ2B",
+          "code": "CRD78HPL",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -2282,7 +2282,7 @@
         },
         {
           "id": 7,
-          "code": "CRKXD37Q",
+          "code": "CR2R8ZBQ",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -2291,7 +2291,7 @@
         },
         {
           "id": 8,
-          "code": "CRNUUA42",
+          "code": "CRLM7YVU",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -2300,7 +2300,7 @@
         },
         {
           "id": 9,
-          "code": "CRNW9798",
+          "code": "CRKRX9PJ",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -2323,7 +2323,7 @@
       "sourceBarcodesAfterReturn": [
         {
           "id": 6,
-          "code": "CRLNHQ2B",
+          "code": "CRD78HPL",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -2332,7 +2332,7 @@
         },
         {
           "id": 7,
-          "code": "CRKXD37Q",
+          "code": "CR2R8ZBQ",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -2341,7 +2341,7 @@
         },
         {
           "id": 8,
-          "code": "CRNUUA42",
+          "code": "CRLM7YVU",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -2350,7 +2350,7 @@
         },
         {
           "id": 9,
-          "code": "CRNW9798",
+          "code": "CRKRX9PJ",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -2389,31 +2389,31 @@
           "id": 7,
           "creditId": 6,
           "amount": 50000,
-          "reversedAt": 1796136162562
+          "reversedAt": 1796145447322
         },
         {
           "id": 8,
           "creditId": 7,
           "amount": 50000,
-          "reversedAt": 1796136162562
+          "reversedAt": 1796145447322
         },
         {
           "id": 9,
           "creditId": 8,
           "amount": 50000,
-          "reversedAt": 1796136162562
+          "reversedAt": 1796145447322
         },
         {
           "id": 10,
           "creditId": 9,
           "amount": 50000,
-          "reversedAt": 1796136162562
+          "reversedAt": 1796145447322
         }
       ],
       "creditsIssuedOnReturn": [
         {
           "id": 10,
-          "code": "EWEFWF",
+          "code": "E3VQN8",
           "amount": 200000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -3450,7 +3450,7 @@
       "sourceBarcodesAfterSale": [
         {
           "id": 11,
-          "code": "CRBFRDKB",
+          "code": "CRNG2W6G",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -3459,7 +3459,7 @@
         },
         {
           "id": 12,
-          "code": "CRRFP7MX",
+          "code": "CRLNYULZ",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -3468,7 +3468,7 @@
         },
         {
           "id": 13,
-          "code": "CRT67H8K",
+          "code": "CRWB8HRP",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -3477,7 +3477,7 @@
         },
         {
           "id": 14,
-          "code": "CRWRRRVP",
+          "code": "CRA7UA8Q",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -3500,7 +3500,7 @@
       "sourceBarcodesAfterReturn": [
         {
           "id": 11,
-          "code": "CRBFRDKB",
+          "code": "CRNG2W6G",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -3509,7 +3509,7 @@
         },
         {
           "id": 12,
-          "code": "CRRFP7MX",
+          "code": "CRLNYULZ",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -3518,7 +3518,7 @@
         },
         {
           "id": 13,
-          "code": "CRT67H8K",
+          "code": "CRWB8HRP",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -3527,7 +3527,7 @@
         },
         {
           "id": 14,
-          "code": "CRWRRRVP",
+          "code": "CRA7UA8Q",
           "amount": 100000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -3566,25 +3566,25 @@
           "id": 11,
           "creditId": 11,
           "amount": 50000,
-          "reversedAt": 1796136163754
+          "reversedAt": 1796145448170
         },
         {
           "id": 12,
           "creditId": 12,
           "amount": 50000,
-          "reversedAt": 1796136163754
+          "reversedAt": 1796145448170
         },
         {
           "id": 13,
           "creditId": 13,
           "amount": 50000,
-          "reversedAt": 1796136163754
+          "reversedAt": 1796145448170
         },
         {
           "id": 14,
           "creditId": 14,
           "amount": 50000,
-          "reversedAt": 1796136163754
+          "reversedAt": 1796145448170
         }
       ],
       "creditsIssuedOnReturn": [],
@@ -3602,7 +3602,7 @@
       },
       "differenceBarcodeAfterUse": {
         "id": 11,
-        "code": "CRBFRDKB",
+        "code": "CRNG2W6G",
         "amount": 100000,
         "usedAmount": 50000,
         "usedCount": 1,
@@ -4732,7 +4732,7 @@
       "sourceBarcodesAfterSale": [
         {
           "id": 15,
-          "code": "CRUCC8KX",
+          "code": "CRQEMMKP",
           "amount": 500000,
           "usedAmount": 200000,
           "usedCount": 1,
@@ -4755,7 +4755,7 @@
       "sourceBarcodesAfterReturn": [
         {
           "id": 15,
-          "code": "CRUCC8KX",
+          "code": "CRQEMMKP",
           "amount": 500000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -4776,13 +4776,13 @@
           "id": 16,
           "creditId": 15,
           "amount": 200000,
-          "reversedAt": 1796136164145
+          "reversedAt": 1796145448598
         }
       ],
       "creditsIssuedOnReturn": [
         {
           "id": 16,
-          "code": "E9BEVB",
+          "code": "EAF7BC",
           "amount": 200000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -4792,7 +4792,7 @@
       ],
       "overpayCreditCode": {
         "id": 16,
-        "code": "E9BEVB",
+        "code": "EAF7BC",
         "amount": 200000,
         "expiresAt": null
       },
@@ -4810,7 +4810,7 @@
       },
       "differenceBarcodeAfterUse": {
         "id": 16,
-        "code": "E9BEVB",
+        "code": "EAF7BC",
         "amount": 200000,
         "usedAmount": 50000,
         "usedCount": 1,

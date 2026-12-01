@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T14:41:11.690Z",
-  "isolatedDatabase": "/tmp/mahak-e100-051-combined-4MNiwx/isolated.db",
+  "generatedAt": "2026-12-01T17:15:48.662Z",
+  "isolatedDatabase": "/tmp/mahak-e100-051-combined-ix9QvH/isolated.db",
   "case": "E100-051 combined A+B exchange from original root invoice; no separate prior A return",
   "setup": {
     "prices": {
@@ -16,11 +16,11 @@
     "sourceCredits": [
       {
         "id": 1,
-        "code": "CRQGZX38"
+        "code": "CRHAGVNW"
       },
       {
         "id": 2,
-        "code": "CRUPJMMX"
+        "code": "CR93NYKR"
       }
     ],
     "sourceCreditLifecycle": "two restricted multi-use codes; each 100,000 on root and 100,000 on auxiliary invoice; both USED, usedCount=2",
@@ -101,7 +101,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRQGZX38",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -111,7 +111,7 @@
         },
         {
           "id": 2,
-          "code": "CRUPJMMX",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -211,7 +211,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRQGZX38",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -221,7 +221,7 @@
         },
         {
           "id": 2,
-          "code": "CRUPJMMX",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -302,7 +302,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRQGZX38",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -312,7 +312,7 @@
         },
         {
           "id": 2,
-          "code": "CRUPJMMX",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -322,7 +322,7 @@
         },
         {
           "id": 3,
-          "code": "CRGCC9MK",
+          "code": "CRRAPC6K",
           "amount": 20000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -352,7 +352,7 @@
         "sourceInvoiceId": 1,
         "grandTotal": 380000,
         "paidTotal": 380000,
-        "settledAt": 1796136072358
+        "settledAt": 1796145349396
       },
       "childLines": [
         {

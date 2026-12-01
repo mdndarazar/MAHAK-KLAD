@@ -40,6 +40,7 @@ import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
 import DebtorPhoneHint from '../components/DebtorPhoneHint'
+import DebtDuePicker from '../components/DebtDuePicker'
 import { creditCartCoverage, creditLastUseLines, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
 import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
@@ -224,6 +225,8 @@ export default function SalesInvoice() {
   const [debtorLast, setDebtorLast] = useState('')
   const [debtorPhoneTyped, setDebtorPhoneTyped] = useState<string | null>(null)
   const [debtorNationalId, setDebtorNationalId] = useState('')
+  /** دفتر آزمون ۴-۸۳ — «موعد پرداخت» اختیاری نسیه؛ پس از ثبت، جدا ذخیره می‌شود. */
+  const [debtDue, setDebtDue] = useState<string | null>(null)
   /** ۴-۵۶ — ردیف دوم پرداخت در فاکتور تازه: نقد + کارت (رقم‌های لاتین)؛ روش کارت `null` = اولین روش کارتی */
   const [split2, setSplit2] = useState({ on: false, cash: '', card: '', cardId: null as number | null })
   const [note, setNote] = useState('')
@@ -633,6 +636,8 @@ export default function SalesInvoice() {
     setDebtorLast('')
     setDebtorPhoneTyped(null)
     setDebtorNationalId('')
+    // دفتر آزمون ۴-۸۳ — موعد هم مال همان فاکتور است
+    setDebtDue(null)
     setSplit2((s) => ({ ...s, on: false, cash: '', card: '' }))
     setEditId(null)
     setEditNo(null)
@@ -843,6 +848,18 @@ export default function SalesInvoice() {
             : await call<any>(CH.saleCreate, payload, lines.some((l) => l.manualPrice != null) ? undefined : { quietGates: [PRICE_GATE] })
           overpayPlanRef.current = null
           setLastSaved({ id: inv.id, receiptNo: inv.receiptNo, paid: Math.max(0, Math.round(paid)) })
+          /**
+           * دفتر آزمون ۴-۸۳ — موعد پرداخت: جدا از ثبت فروش، با شمارهٔ فاکتورِ همین
+           * لحظه (AuditLog، بی رمز). نوشتنِ نشدن فاکتور را خراب نمی‌کند؛ فقط پیام.
+           */
+          if (!editId && debtDue && saleDebt > 0) {
+            try {
+              await call(CH.debtDueSet, { invoiceId: inv.id, dueJalali: debtDue })
+            } catch {
+              setErr('موعد ذخیره نشد؛ در پنجرهٔ پرداختی‌ها بگذارید.')
+            }
+            setDebtDue(null)
+          }
           // نشست ۱۵۶ — رمز عوارض دستی بعد از ثبت موفق پاک می‌شود (در فلو اضافه‌دریافت برای تلاش دوم می‌ماند)
           setChargePw('')
           setPriceNeedPw(null)
@@ -1818,6 +1835,8 @@ export default function SalesInvoice() {
                     </label>
                   ))}
                 </div>
+                {/* دفتر آزمون ۴-۸۳ — موعد پرداخت اختیاری، کنار کادرهای بدهکار ۴-۵۷؛ پس از ثبت جدا ذخیره می‌شود */}
+                <DebtDuePicker value={debtDue} onChange={setDebtDue} />
                 <div className="kbd leading-6">
                   {debtorReady
                     ? 'این مشخصات فقط روی همین فاکتور ثبت می‌شود و کارت مشتری سراسری نمی‌سازد.'

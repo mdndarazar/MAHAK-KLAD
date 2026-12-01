@@ -2,7 +2,7 @@
 
 **نتیجهٔ بازآزمایی:** FAIL_FINANCIAL_RECONCILIATION. تطبیق‌های مالی مستقل: 3/9.
 **تطبیق با فرض‌های قدیمی این تست:** 16/21; فرض‌های ناسازگار: firstSurplusIsSourceCreditNotCash، secondReplacementReturnBlockedWithTraceabilityError، only500kOfCreditReturnRecordedAtRoot، reconstructionOverstatesCashRemovalBy1_5m، reconstructionLeaves7_5mInsteadOf9mCash.
-**DB:** SQLite موقت ایزوله (/tmp/mahak-discounted-invoice-mixed-credit-chain-Fae3Qw/isolated.db); دیتابیس واقعی و staging استفاده نشد.
+**DB:** SQLite موقت ایزوله (/tmp/mahak-discounted-invoice-mixed-credit-chain-k34qRf/isolated.db); دیتابیس واقعی و staging استفاده نشد.
 
 ## جریان اجراشده
 - فروش اصلی: دو قلم ناخالص ۱۰٬۰۰۰٬۰۰۰ + ۱۰٬۰۰۰٬۰۰۰؛ تخفیف فاکتور ۲٬۰۰۰٬۰۰۰؛ فاکتور خالص ۱۸٬۰۰۰٬۰۰۰ با ۲٬۰۰۰٬۰۰۰ اعتبار ALL و ۱۶٬۰۰۰٬۰۰۰ نقد.

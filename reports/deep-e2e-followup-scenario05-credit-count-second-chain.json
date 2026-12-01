@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T14:42:18.618Z",
+  "generatedAt": "2026-12-01T17:17:01.358Z",
   "independentScenario": 4,
   "status": "PASS",
-  "isolatedDatabase": "/tmp/mahak-followup-s05-YUlkYP/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s05-HVIYuL/isolated.db",
   "fundingVariations": [
     "no barcode",
     "one barcode",
@@ -598,7 +598,7 @@
       "exchange1Credits": [
         {
           "id": 2,
-          "code": "CRDGPEZZ",
+          "code": "CRJ2HKHV",
           "amount": 100000,
           "source": "MANUAL",
           "status": "ACTIVE",
@@ -1128,7 +1128,7 @@
       "exchange1Credits": [
         {
           "id": 8,
-          "code": "CR4VWU3D",
+          "code": "CRVCHJCU",
           "amount": 25000,
           "source": "MANUAL",
           "status": "ACTIVE",
@@ -1136,7 +1136,7 @@
         },
         {
           "id": 9,
-          "code": "CRUW9EZG",
+          "code": "CRL7DGQM",
           "amount": 25000,
           "source": "MANUAL",
           "status": "ACTIVE",
@@ -1144,7 +1144,7 @@
         },
         {
           "id": 10,
-          "code": "CR98M76M",
+          "code": "CRFHG2GF",
           "amount": 25000,
           "source": "MANUAL",
           "status": "ACTIVE",
@@ -1152,7 +1152,7 @@
         },
         {
           "id": 11,
-          "code": "CRD8ARAA",
+          "code": "CRHF2PQM",
           "amount": 25000,
           "source": "MANUAL",
           "status": "ACTIVE",
@@ -1160,7 +1160,7 @@
         },
         {
           "id": 12,
-          "code": "E78NE3",
+          "code": "EREWYU",
           "amount": 100000,
           "source": "EXCHANGE",
           "status": "ACTIVE",

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T14:42:58.900Z",
+  "generatedAt": "2026-12-01T17:17:43.075Z",
   "independentScenario": 9,
-  "isolatedDatabase": "/tmp/mahak-followup-s10-fKq2TM/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s10-djrWSC/isolated.db",
   "status": "EVALUATED_WITH_FINDINGS",
   "passBranches": 5,
   "policyGapBranches": 0,
@@ -611,7 +611,7 @@
       "sourceCreditAfterSale": [
         {
           "id": 1,
-          "code": "CRB7GKP8",
+          "code": "CR9GH9LB",
           "amount": 300000,
           "usedAmount": 100000,
           "status": "PARTIALLY_USED"
@@ -629,7 +629,7 @@
       },
       "exchangeBarcodeAfterUse": {
         "id": 1,
-        "code": "CRB7GKP8",
+        "code": "CR9GH9LB",
         "amount": 300000,
         "usedAmount": 250000,
         "status": "PARTIALLY_USED"
@@ -1465,28 +1465,28 @@
       "sourceCreditAfterSale": [
         {
           "id": 2,
-          "code": "CRNM876H",
+          "code": "CRFTL2PT",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 3,
-          "code": "CRLAEMGA",
+          "code": "CRWHK2CN",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 4,
-          "code": "CRKMEZGN",
+          "code": "CR68988L",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 5,
-          "code": "CRNJCPAY",
+          "code": "CRB4ZXYY",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
@@ -1504,7 +1504,7 @@
       },
       "exchangeBarcodeAfterUse": {
         "id": 2,
-        "code": "CRNM876H",
+        "code": "CRFTL2PT",
         "amount": 100000,
         "usedAmount": 100000,
         "status": "USED"
@@ -1548,7 +1548,7 @@
       "sourceSuccessorRows": [
         {
           "id": 6,
-          "code": "CRMZLQ2U",
+          "code": "CR2HQDQQ",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -1561,7 +1561,7 @@
         },
         {
           "id": 7,
-          "code": "CRHNN7GJ",
+          "code": "CRRYWRYP",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -1576,7 +1576,7 @@
       "creditsCreatedByChildReturn": [
         {
           "id": 6,
-          "code": "CRMZLQ2U",
+          "code": "CR2HQDQQ",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -1588,7 +1588,7 @@
         },
         {
           "id": 7,
-          "code": "CRHNN7GJ",
+          "code": "CRRYWRYP",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -2649,28 +2649,28 @@
       "sourceCreditAfterSale": [
         {
           "id": 8,
-          "code": "CREA66MJ",
+          "code": "CRDZMQQG",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 9,
-          "code": "CR9VGYGH",
+          "code": "CRFH2FDJ",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 10,
-          "code": "CRLQZUHH",
+          "code": "CR8RPZ27",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
         },
         {
           "id": 11,
-          "code": "CRFC9AY9",
+          "code": "CRXL8CPW",
           "amount": 100000,
           "usedAmount": 50000,
           "status": "PARTIALLY_USED"
@@ -2711,7 +2711,7 @@
       "creditsCreatedByChildReturn": [
         {
           "id": 12,
-          "code": "E6L43N",
+          "code": "ERPX3A",
           "amount": 350000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -3962,7 +3962,7 @@
       "sourceCreditAfterSale": [
         {
           "id": 13,
-          "code": "CRGXFFLY",
+          "code": "CRFXH2Y7",
           "amount": 300000,
           "usedAmount": 100000,
           "status": "PARTIALLY_USED"
@@ -4003,7 +4003,7 @@
       "creditsCreatedByChildReturn": [
         {
           "id": 14,
-          "code": "ECMUZ3",
+          "code": "E3TYLM",
           "amount": 450000,
           "usedAmount": 0,
           "status": "ACTIVE",
