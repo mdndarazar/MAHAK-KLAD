@@ -312,6 +312,16 @@ export interface InvoicePaymentRow {
    */
   chequeNeedsReview?: boolean
   chequeReviewNote?: string | null
+  /**
+   * ---------------- دفتر آزمون ۴-۷۹/۴-۸۰ (افزودنی) ----------------
+   * باطل‌شده؟ چه زمانی (شمسی) و با چه برچسبی — «عودت به مشتری»/«اشتباه ثبت
+   * شده بود»/«تسویه شد …»/ابطال خودکارِ برگشت. فیلترهای «عودت‌شده» و
+   * «تسویه‌شده»ی تب «چک‌ها» و ستون «واجد بازبینی» از همین‌ها می‌خوانند.
+   */
+  voidedAtJalali: string | null
+  voidReason: string | null
+  /** این ردیف به کدام چک وصل است؟ (جایگزینی/تسویهٔ چک با پول — بند ۴-۷۹/۴-۸۰) */
+  replacedChequeId: number | null
 }
 
 /**

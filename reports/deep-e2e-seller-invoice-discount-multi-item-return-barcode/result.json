@@ -1,6 +1,6 @@
 {
   "scenario": "4 x 10m; invoice discount 10m; return one item to STORE_CREDIT barcode",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-return-barcode-6iVtRx/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-return-barcode-mpPOdO/isolated.db",
   "status": "PASS",
   "sale": {
     "gross": 40000000,

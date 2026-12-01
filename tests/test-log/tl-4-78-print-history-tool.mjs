@@ -148,7 +148,8 @@ async function complexSale() {
   const before = await salesService.previewReturnFunding({ invoiceId: s1.invoiceId, lines: linesOf4(s1.invoiceId, C) })
   truthy('پیش‌نمایش اولیه چکِ نیازمند بازبینی', (before.projection?.needReviewIds ?? []).includes(s1.chequeId))
 
-  const del = await salesService.deletePayment({ id: s1.chequeId, reason: 'عودت به مشتری', userId })
+  // بند ۴-۷۹: ابطال چک در جریان رمز پنل نسیه می‌خواهد
+  const del = await salesService.deletePayment({ id: s1.chequeId, reason: 'عودت به مشتری', userId, managerPassword: PW })
   truthy('حذف انجام شد', del != null, String(del?.error ?? ''))
   const row = seed.one('SELECT "voidedAt", "voidReason" FROM "Payment" WHERE id=?', s1.chequeId)
   truthy('چک باطل شد', row?.voidedAt != null)

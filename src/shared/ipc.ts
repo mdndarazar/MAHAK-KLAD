@@ -74,8 +74,15 @@ export const IPC = {
   saleOverpayCredit: 'sale:overpay:credit',
   /** تغییر وضعیت یک چک: پاس شد / برگشت خورد / در جریان */
   saleChequeStatus: 'sale:cheque:status',
-  /** مورد ۶ — جایگزینی اتمیک چک با مبلغ دقیق (رمز پنل نسیه) */
+  /**
+   * مورد ۶ / بند ۴-۷۹ — جایگزینی اتمیک چک (با چک تازه یا با نقد/کارت)، با
+   * قاعدهٔ مبلغ «کمترِ چک قدیمی و بدهی آزاد» (رمز پنل نسیه)
+   */
   saleChequeReplace: 'sale:cheque:replace',
+  /** بند ۴-۸۰ — «تسویهٔ چک»: پول نقد/کارت امروز جای کاغذ (رمز پنل نسیه) */
+  saleChequeSettle: 'sale:cheque:settle',
+  /** بند ۴-۸۰ — «بستن چک»: وصل پرداخت‌های جدا ثبت‌شده به چک برگشتیِ باز (بدون پول تازه) */
+  saleChequeClose: 'sale:cheque:close',
   /** فهرست چک‌های ثبت‌شده (سررسید، وضعیت، فاکتور) */
   saleChequeList: 'sale:cheque:list',
   /**

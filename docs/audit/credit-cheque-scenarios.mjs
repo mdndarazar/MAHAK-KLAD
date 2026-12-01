@@ -11,6 +11,8 @@
  * سررسید با پول تسویه می‌شود. پس از اجرای ۴-۷۷ تا ۴-۷۹ عامل همهٔ این‌ها را دوباره اجرا و با عکس فوری مقایسه می‌کند.
  * P3 = پرداخت بخشی نسیه (پرسش مالک ۲۰۲۶-۱۱-۲۶): نسیهٔ ۱٬۰۰۰٬۰۰۰ و پرداخت ۳۰۰٬۰۰۰ در نوبت بعد با نقد، کارت‌خوان،
  * کارت مدیر یا بارکد اعتبار، در صندوق فروش و فاکتور عمده؛ با باقی‌مانده، گزارش همان نوبت، صندوق امانی و عدد آبی روز.
+ * P4 = «تسویهٔ چک» (دفتر آزمون ۴-۸۰): برگشتی کامل با سه روش، برگشتی بخشی، در جریان کامل/بخشی،
+ * «کاغذ در فروشگاه نیست»، تسویهٔ بی رمز، «بستن چک» روی پولِ جدا و ابطال پرداختِ تسویه — همه در نوبت بعد.
  *
  * فقط ابزار آزمون است: روی پایگاه دادهٔ موقت (پوشهٔ temp) اجرا می‌شود، چاپگر شبیه‌سازی‌شده است و به برنامه،
  * پایگاه واقعی یا آزمون‌های مخزن دست نمی‌زند. در پوشهٔ docs است تا هیچ اجراکنندهٔ آزمونی آن را برندارد.
@@ -981,6 +983,101 @@ for (const channel of ['POS', 'WHOLESALE'])
     })
 
 // =================================================================== merge shards
+// =================================================================== part F — «تسویهٔ چک» (P4)
+/**
+ * دفتر آزمون ۴-۸۰ — دکمهٔ «تسویهٔ چک»: پولی که به جای چک برگشتی یا در جریان می‌آید روی همان
+ * فاکتور می‌نشیند و چک بسته یا کوچک می‌شود. پول در نوبت کاری بعدی گرفته می‌شود (همان سنجش‌های P2:
+ * گزارش همان نوبت، صندوق امانی و عدد آبی). سناریوها: برگشتی کامل با سه روش، برگشتی بخشی،
+ * «بستن چک» روی پولِ جدا، در جریان کامل/بخشی، «کاغذ در فروشگاه نیست»، تسویهٔ بی رمز و ابطال
+ * پرداختِ تسویه (چک دوباره باز).
+ */
+const settleArgs = (sale, extra = {}) => ({ id: sale.chequeId, managerPassword: PW, userId, overrideReason: 'آزمون تسویهٔ چک', ...extra })
+const P4 = [
+  { id: 'P4-settle-bounced-cash', title: 'چک برگشتی؛ «تسویهٔ چک» با نقد صندوق در نوبت بعد', q: 'BO', parts: [{ amount: 800_000, dest: 'CASH' }] },
+  { id: 'P4-settle-bounced-card', title: 'چک برگشتی؛ «تسویهٔ چک» با کارت‌خوان فروشگاه', q: 'BO', parts: [{ amount: 800_000, dest: 'CARD' }] },
+  { id: 'P4-settle-bounced-manager', title: 'چک برگشتی؛ «تسویهٔ چک» با واریز به کارت مدیر', q: 'BO', parts: [{ amount: 800_000, dest: 'MANAGER' }] },
+  { id: 'P4-settle-bounced-partial', title: 'چک برگشتی؛ تسویهٔ بخشی ۳۰۰ هزار و بعد ۵۰۰ هزار', q: 'BO', parts: [{ amount: 300_000, dest: 'CASH' }, { amount: 500_000, dest: 'CASH' }] },
+  { id: 'P4-settle-pending-full', title: 'چک در جریان؛ تسویهٔ کامل زودتر از سررسید با تأیید کاغذ', q: 'P', parts: [{ amount: 800_000, dest: 'CASH', paper: true }] },
+  { id: 'P4-settle-pending-no-paper', title: 'چک در جریان؛ «کاغذ در فروشگاه نیست» ⇒ هیچ نوشتنی', q: 'P', parts: [{ amount: 800_000, dest: 'CASH', paper: false, refuse: true }] },
+  { id: 'P4-settle-pending-partial', title: 'چک در جریان؛ تسویهٔ بخشی ۳۰۰ هزار ⇒ چک تازهٔ ۵۰۰ هزار', q: 'P', parts: [{ amount: 300_000, dest: 'CASH', paper: true, newCheque: true }] },
+  { id: 'P4-settle-no-password', title: '«تسویهٔ چک» بی رمز ⇒ رد', q: 'BO', parts: [{ amount: 800_000, dest: 'CASH', refuse: true, noPassword: true }] }
+]
+for (const sc of P4)
+  await run(sc.id, sc.title, async (ctx) => {
+    const sale = await cqSale(ctx, sc.q)
+    if (!sale.ok) return
+    const sid = await laterShift(ctx)
+    const rec = { group: 'P4', tag: ctx.id, qstate: sc.q, pays: [] }
+    ctx.units.push(rec)
+    for (const p of sc.parts) {
+      const paysBefore = n(seed.count('Payment', 'invoiceId = ?', sale.invoiceId))
+      const r = await step(ctx, `settle ${p.amount} ${PAY_FA[p.dest]} (later shift)${p.paper === false ? ' without the paper' : ''}${p.noPassword ? ' without password' : ''}`,
+        p.refuse ? 'refuse' : 'ok', () => salesService.settleCheque(settleArgs(sale, {
+          amount: p.amount, destination: p.dest, methodId: p.dest === 'CASH' ? cashM : cardM,
+          ...(p.paper !== undefined ? { paperConfirmed: p.paper } : {}),
+          ...(p.noPassword ? { managerPassword: null } : {}),
+          ...(p.newCheque ? { newCheque: { chequeNo: `P4N-${++chequeSeq}`, bankName: 'ملت', dueDateJalali: dueJalali } } : {})
+        })))
+      const entry = { amount: p.amount, dest: p.dest, ok: !!r.ok }
+      if (p.refuse) {
+        const paysAfter = n(seed.count('Payment', 'invoiceId = ?', sale.invoiceId))
+        entry.noWrite = paysAfter === paysBefore
+      }
+      const t = await salesService.reportRows({ shiftId: sid })
+      entry.laterShift = { cash: n(t.totals.cashTotal), card: n(t.totals.cardTotal), manager: n(t.totals.managerAccountTotal ?? 0) }
+      entry.custodyPhysical = n(await physicalMovementForCustodyShift(sid))
+      rec.pays.push(entry)
+    }
+    const d = await snapshotInvoice(sale.invoiceId)
+    rec.invoice = { remaining: d.remaining, pending: d.pending, bounced: d.bounced, overpaid: d.overpaid }
+    rec.cheque = d.cheques.map((c) => `${n(c.amount)}:${c.chequeStatus}${c.voidedAt != null ? ':VOID' : ''}`)
+    await toolNote(ctx, 'after', sale.invoiceId)
+  })
+
+await run('P4-close-separate-money', 'پول جدا ثبت شده؛ «تسویهٔ چک» راه می‌دهد و «بستن چک» بدون پول تازه می‌بندد', async (ctx) => {
+  const sale = await cqSale(ctx, 'BO')
+  if (!sale.ok) return
+  const sid = await laterShift(ctx)
+  const rec = { group: 'P4', tag: ctx.id, qstate: 'BO', pays: [] }
+  ctx.units.push(rec)
+  await step(ctx, 'customer pays 800000 cash separately (later shift)', 'ok', () =>
+    salesService.addPayment({ invoiceId: sale.invoiceId, kind: 'CASH', amount: 800_000, methodId: cashM, destination: 'CASH', userId }))
+  await step(ctx, 'settle on already-separate money refuses → «بستن چک»', 'refuse', () =>
+    salesService.settleCheque(settleArgs(sale, { amount: 800_000, destination: 'CASH', methodId: cashM })))
+  const paysBefore = n(seed.count('Payment', 'invoiceId = ?', sale.invoiceId))
+  await step(ctx, 'close the cheque linking the separate payment (no new money)', 'ok', () =>
+    salesService.closeCheque({ id: sale.chequeId, managerPassword: PW, userId, overrideReason: 'پول جدا ثبت شد' }))
+  rec.pays.push({ amount: 800_000, dest: 'CASH', ok: true, closeNoNewMoney: n(seed.count('Payment', 'invoiceId = ?', sale.invoiceId)) === paysBefore })
+  const t = await salesService.reportRows({ shiftId: sid })
+  rec.invoice = { remaining: (await snapshotInvoice(sale.invoiceId)).remaining }
+  rec.cheque = (await snapshotInvoice(sale.invoiceId)).cheques.map((c) => `${n(c.amount)}:${c.chequeStatus}${c.voidedAt != null ? ':VOID' : ''}`)
+  rec.laterShift = { cash: n(t.totals.cashTotal) }
+  rec.custodyPhysical = n(await physicalMovementForCustodyShift(sid))
+  await toolNote(ctx, 'after', sale.invoiceId)
+})
+
+await run('P4-undo-settle-payment', 'ابطال پرداختِ تسویه ⇒ چک دوباره باز می‌شود', async (ctx) => {
+  const sale = await cqSale(ctx, 'BO')
+  if (!sale.ok) return
+  const sid = await laterShift(ctx)
+  const rec = { group: 'P4', tag: ctx.id, qstate: 'BO', pays: [] }
+  ctx.units.push(rec)
+  await step(ctx, 'settle 800000 cash (later shift)', 'ok', () =>
+    salesService.settleCheque(settleArgs(sale, { amount: 800_000, destination: 'CASH', methodId: cashM })))
+  const pay = seed.one('SELECT id FROM "Payment" WHERE invoiceId = ? AND replacedChequeId = ? AND voidedAt IS NULL', sale.invoiceId, sale.chequeId)
+  const r = await step(ctx, 'void the settle payment (payments window, with password)', 'ok', () =>
+    salesService.deletePayment({ id: n(pay?.id), userId, reason: 'ثبت اشتباه', managerPassword: PW }))
+  const d = await snapshotInvoice(sale.invoiceId)
+  rec.pays.push({ amount: 800_000, dest: 'CASH', ok: !!r.ok, chequeReopened: d.cheques.some((c) => n(c.amount) === 800_000 && c.chequeStatus === 'BOUNCED' && c.voidedAt == null) })
+  rec.invoice = { remaining: d.remaining, pending: d.pending, bounced: d.bounced, overpaid: d.overpaid }
+  rec.cheque = d.cheques.map((c) => `${n(c.amount)}:${c.chequeStatus}${c.voidedAt != null ? ':VOID' : ''}`)
+  const t = await salesService.reportRows({ shiftId: sid })
+  rec.laterShift = { cash: n(t.totals.cashTotal) }
+  rec.custodyPhysical = n(await physicalMovementForCustodyShift(sid))
+  await toolNote(ctx, 'after', sale.invoiceId)
+})
+
+// =================================================================== merge shards
 function normalizeScenarios(list) {
   const secretCodes = [
     ...seed.rows('SELECT code FROM "StoreCredit"').map((r) => String(r.code)),
@@ -1005,6 +1102,8 @@ function normalizeScenarios(list) {
       ? { group: 'P3', channel: u.channel, method: u.method, laterShift: u.laterShift, pays: u.pays, ...(u.settled !== undefined ? { settled: u.settled } : {}), ...(u.credit ? { credit: u.credit } : {}), ...(u.newPurchase ? { newPurchase: u.newPurchase } : {}) }
       : u.group === 'P2'
       ? { group: 'P2', ...(u.voidFirst ? { voidFirst: u.voidFirst } : {}), pays: u.pays, invoice: u.invoice ?? null, cheque: u.cheque ?? null }
+      : u.group === 'P4'
+      ? { group: 'P4', ...(u.qstate ? { qstate: u.qstate } : {}), pays: u.pays, invoice: u.invoice ?? null, cheque: u.cheque ?? null, ...(u.laterShift ? { laterShift: u.laterShift } : {}), ...(u.custodyPhysical !== undefined ? { custodyPhysical: u.custodyPhysical } : {}) }
       : { ...(u.group ? { group: u.group } : {}), parts: u.parts, ok: u.ok, saleFailed: u.saleFailed ?? false, refusal: u.refusal ? normText(u.refusal) : null, order: u.order ?? null, exchange: u.exchange ?? null, second: u.second ?? null,
           ...(u.secondOnExchange ? { secondOnExchange: u.secondOnExchange } : {}), ...(u.successors ? { successors: u.successors } : {}) }),
     notes: s.notes.map((x) => normText(stripTag(x, s.id))),
@@ -1034,6 +1133,7 @@ const units = scenarios.flatMap((s) => s.units.filter((u) => !u.group).map((u) =
 const xUnits = scenarios.flatMap((s) => s.units.filter((u) => u.group === 'X'))
 const p2Units = scenarios.flatMap((s) => s.units.filter((u) => u.group === 'P2'))
 const p3Units = scenarios.flatMap((s) => s.units.filter((u) => u.group === 'P3'))
+const p4Units = scenarios.flatMap((s) => s.units.filter((u) => u.group === 'P4'))
 const done = units.filter((u) => u.ok)
 const byAction = {}
 for (const u of units) {
@@ -1067,7 +1167,8 @@ const summary = {
     secondOnExchangeInvoice: count(xUnits.filter((u) => u.secondOnExchange).map((u) => u.secondOnExchange))
   },
   laterPayments: { scenarios: p2Units.length, payments: count(p2Units.flatMap((u) => u.pays.map((p) => `${u.qstate}${u.voidFirst ? '+void' : ''}:${p.dest}:${p.ok ? 'ACCEPTED' : 'REFUSED'}`))) },
-  partialCreditPayments: { scenarios: p3Units.length, first300k: count(p3Units.map((u) => `${u.channel}:${u.method}:${u.pays[0]?.ok ? 'ACCEPTED' : 'REFUSED'}:remaining ${u.pays[0]?.remaining}:ref ${u.pays[0]?.custodyPhysical}:blue ${u.pays[0]?.dayBlueDelta}:manager ${u.pays[0]?.shiftReport?.manager}`)) }
+  partialCreditPayments: { scenarios: p3Units.length, first300k: count(p3Units.map((u) => `${u.channel}:${u.method}:${u.pays[0]?.ok ? 'ACCEPTED' : 'REFUSED'}:remaining ${u.pays[0]?.remaining}:ref ${u.pays[0]?.custodyPhysical}:blue ${u.pays[0]?.dayBlueDelta}:manager ${u.pays[0]?.shiftReport?.manager}`)) },
+  chequeSettlements: { scenarios: p4Units.length, pays: count(p4Units.flatMap((u) => u.pays.map((p) => `${u.qstate}:${p.dest}:${p.ok ? 'ACCEPTED' : 'REFUSED'}${p.noWrite === false ? ':WROTE' : ''}${p.chequeReopened === true ? ':REOPENED' : ''}${p.closeNoNewMoney === true ? ':CLOSED' : ''}`))) }
 }
 const fullPath = join(dir, 'full.json')
 writeFileSync(fullPath, JSON.stringify({ summary, scenarios }, bigintSafe, 1))

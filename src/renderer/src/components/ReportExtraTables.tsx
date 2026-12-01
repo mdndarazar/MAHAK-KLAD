@@ -4,6 +4,7 @@ import {
   outstandingCreditRows,
   ledgerCashTitle,
   CHEQUE_COLUMNS,
+  CHEQUE_SPECIAL_COLUMNS,
   chequeIsLate,
   LEDGER_COLUMNS,
   STORE_CREDIT_COLUMNS,
@@ -172,6 +173,7 @@ export default function ReportExtraTables({
   cheques,
   chequeDateMode,
   onChequeDateMode,
+  chequeSpecialFilter,
   storeCredits,
   ledger,
   fraud,
@@ -181,6 +183,8 @@ export default function ReportExtraTables({
   cheques: any
   chequeDateMode: 'due' | 'paid' | 'cleared'
   onChequeDateMode: (m: 'due' | 'paid' | 'cleared') => void
+  /** دفتر آزمون ۴-۷۹/۴-۸۰ — فیلتر ویژهٔ تب: عودت‌شده / تسویه‌شده */
+  chequeSpecialFilter?: '' | 'CHEQUE_RETURNED' | 'CHEQUE_SETTLED'
   storeCredits: any
   ledger: any
   fraud: any
@@ -197,6 +201,30 @@ export default function ReportExtraTables({
     const late = pending.filter(chequeIsLate)
     const future = pending.filter((r) => !chequeIsLate(r))
     const sum = (l: any[]) => l.reduce((a, r) => a + Number(r.amount ?? r.total ?? 0), 0)
+    /**
+     * دفتر آزمون ۴-۷۹/۴-۸۰ — فیلتر ویژه: یک جدولِ جدا با ستون‌های تازه
+     * (تاریخ عودت/تسویه، دلیل، بدهکار). مبنای تاریخِ بالا در این حالت روی
+     * روزِ بازگشت/تسویه می‌نشیند (سرور همان را می‌خواند).
+     */
+    if (chequeSpecialFilter) {
+      return (
+        <div>
+          <Table
+            title={
+              chequeSpecialFilter === 'CHEQUE_RETURNED'
+                ? 'چک‌های عودت‌شده — کاغذ پیش مشتری است؛ به بانک نبرید'
+                : 'چک‌های تسویه‌شده — با پول جدا بسته شده‌اند'
+            }
+            rows={registered}
+            columns={CHEQUE_SPECIAL_COLUMNS}
+            sum={sum(registered)}
+            tone={chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'warn' : 'good'}
+            onOpenInvoice={onOpenInvoice}
+          />
+          <Notes items={cheques?.notes ?? cheques?.warnings} />
+        </div>
+      )
+    }
     return (
       <div>
         <div className="mt-3 flex items-center gap-2 text-xs">

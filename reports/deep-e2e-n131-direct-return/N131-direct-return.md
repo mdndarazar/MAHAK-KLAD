@@ -1,7 +1,7 @@
 # پیگیری محدود N131 — برگشت مستقیم پس از تخفیف فاکتور
 
 **وضعیت:** PASS
-**SQLite موقت ایزوله:** /tmp/mahak-n131-direct-return-LXfe6m/isolated.db
+**SQLite موقت ایزوله:** /tmp/mahak-n131-direct-return-u1oSWs/isolated.db
 
 ## پرسش و مثال
 - قیمت برچسب کالا: ۱۰۰٬۰۰۰ ریال.

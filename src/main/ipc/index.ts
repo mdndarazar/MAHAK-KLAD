@@ -735,6 +735,8 @@ export function registerIpcHandlers(): void {
   handle(IPC.salePaymentDelete, async (p) => salesService.deletePayment(await withSessionActor(p ?? {})))
   handle(IPC.saleChequeStatus, async (p) => salesService.setChequeStatus(await withSessionActor(p ?? {})))
   handle(IPC.saleChequeReplace, async (p) => salesService.replaceCheque(await withSessionActor(p ?? {})))
+  handle(IPC.saleChequeSettle, async (p) => salesService.settleCheque(await withSessionActor(p ?? {})))
+  handle(IPC.saleChequeClose, async (p) => salesService.closeCheque(await withSessionActor(p ?? {})))
   handle(IPC.saleChequeList, async (p) => {
     await assertSalesReportsRead('دیدن فهرست چک‌های فروش در گزارشات')
     // دفتر آزمون ۴-۶۴: تب «چک‌ها» قفل «نسیه» را هم دارد

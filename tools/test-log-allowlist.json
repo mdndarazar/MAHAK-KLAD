@@ -63,6 +63,7 @@
  },
  "newFiles": [
   "^tests/test-log/.+$",
+  "^tests/audit-fixes/plan1405-4-(?:79-cheque-replace-rules|80-cheque-settle)\\.mjs$",
   "^docs/audit/[^/]+$",
   "^tools/redline-test-log\\.mjs$",
   "^tools/test-log-allowlist\\.json$",
@@ -285,7 +286,9 @@
   },
   "5": {
    "files": {
-    "src/main/services/SalesService.ts": 560,
+    "src/main/services/SalesService.ts": 1200,
+    "docs/audit/credit-cheque-scenarios.mjs": 150,
+    "tests/audit-fixes/fix-s202-cleared-cheque-delete-password.mjs": 30,
     "src/renderer/src/pages/SalesReturn.tsx": 200,
     "src/renderer/src/pages/Pos.tsx": 30,
     "src/renderer/src/pages/SalesInvoice.tsx": 40,
@@ -446,5 +449,6 @@
   "StoreCreditService.ts bulk issue and credit.ts messages (batch 4)": "Owner permission 2026-11-29 (TL-D27): tl-b4-4-97-files ⇒ yes. 4-97 lets bulk issue store the override reason and the four holder fields like single issue (BulkIssueInput picks the five optional IssueCreditInput fields; every card of the batch stores them; the CREDIT_BULK_GENERATE audit note gets « · با استثنا: reason» like the single-issue note); StoreCreditService.ts stays under its batch-4 cap of 80. tl-b4-4-99-files ⇒ yes-3: 4-99 changes only the three decideRedeem messages in src/shared/credit.ts (minimum purchase, the eligible-items note, the per-purchase cap) to Persian digits with separators; the usage-exhausted message (fix-r2-b02), the requested-amount message (sales-barcode tool) and the form label «سقف مصرف در هر تراکنش» (fix-s179) stay.",
   "api.ts and SalesInvoice.tsx for 4-114 (batch 4)": "Owner permission 2026-11-29 (TL-D28): tl-b4-4-114-files ⇒ yes-both. SalesInvoice.tsx (frozen file, separate permission per the item) gets the same day-price refresh as Pos.tsx for rows without a manual price; src/renderer/src/lib/api.ts (outside the batch list, cap 4 = the two changed lines) lets call() take an optional quietGates list so a «price below the reference» refusal does not open the global lock window when the page handles it (POS always; wholesale only without manual rows); if nothing changed, the page dispatches the same event itself, so today's window still opens."
   ,"SalesService.ts budget 560 and four test-log/allowlist files (batch 5)": "Owner permission 2026-11-29 (TL-D37, 4-78): SalesService.ts batch-5 entry 400 ⇒ 560 (cumulative batches 1/4/5: 500 ⇒ 660) because 4-78 adds the read-only return-funding preview (previewReturnFunding), the four-line exchange preview fields and the bounced-cheque flag to that file (actual 611 changed lines vs base cc079c3 before the bump). Also declares four files that earlier sessions already changed but never listed (redline reports the same four at their own commits, e.g. b59fa24): tests/test-log/expected-diffs/batch-5.md (+11), tests/test-log/tl-4-25-48-73-79-80-catalog.mjs (+2), tests/test-log/tl-4-33-bot-reports.mjs (+4/-1) and tools/test-log-allowlist.json itself (+12/-6 before this entry) — null budgets (no line cap); they match the newFiles patterns but appear as modified-existing against the campaign base."
+  ,"SalesService.ts budget 1200, credit-cheque tool + fix-s202 + two new test files (batch 5)": "Owner permission 2026-11-29 (TL-D38, ۴-۷۹ و ۴-۸۰): SalesService.ts batch-5 entry 560 ⇒ 1200 (cumulative batches 1/4/5: 660 ⇒ 1300) because 4-79/4-80 add replaceCheque's cash path and amount rule, deletePayment's cheque.void-pending gate, settleCheque and closeCheque, chequeReportWhere's two special filters and the new addPayment message (actual 1268 changed lines vs base cc079c3). docs/audit/credit-cheque-scenarios.mjs gets a 150-line budget (+102/−1: part F, the ten P4 «تسویهٔ چک» scenarios plus normalize/summary lines) and tests/audit-fixes/fix-s202-cleared-cheque-delete-password.mjs a 30-line budget (+9/−3: passwordless void of an in-flight cheque now refuses). newFiles gains the pattern for the two new band tests plan1405-4-79-cheque-replace-rules.mjs and plan1405-4-80-cheque-settle.mjs. The six existing-test edits of the trial run (password-fields 98⇒102, fix-s223 item6 lower-amount, golden baseline line 227, fix-s202 section 1, tl-4-78-print-history-tool deletePayment password, tl-catalog skip for cheque.void-pending/cheque.settle) were listed in the owner ask_user of this band; the user answered «ادامه بده» with the recommended option (all six)."
  }
 }

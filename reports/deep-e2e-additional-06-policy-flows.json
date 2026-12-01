@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:44:57.823Z",
-  "isolatedDatabase": "/tmp/mahak-additional-06-Id3DZ4/isolated.db",
+  "generatedAt": "2026-12-01T14:39:18.617Z",
+  "isolatedDatabase": "/tmp/mahak-additional-06-0CzIpj/isolated.db",
   "totalScenarios": 6,
   "passed": 6,
   "failed": 0,
@@ -401,7 +401,7 @@
           "credits": [
             {
               "id": 1,
-              "code": "EKUC7Y",
+              "code": "ELDEU8",
               "label": "B-exchange-credit-1",
               "amount": 20000,
               "usedAmount": 0,
@@ -598,7 +598,7 @@
           "credits": [
             {
               "id": 1,
-              "code": "EKUC7Y",
+              "code": "ELDEU8",
               "label": "B-exchange-credit-1",
               "amount": 20000,
               "usedAmount": 0,
@@ -834,7 +834,7 @@
           "credits": [
             {
               "id": 1,
-              "code": "EKUC7Y",
+              "code": "ELDEU8",
               "label": "B-exchange-credit-1",
               "amount": 20000,
               "usedAmount": 0,
@@ -856,7 +856,7 @@
             },
             {
               "id": 2,
-              "code": "EXXAW8",
+              "code": "EBBNHJ",
               "label": "B1-reexchange-credit-1",
               "amount": 20000,
               "usedAmount": 0,
@@ -1226,7 +1226,7 @@
           "credits": [
             {
               "id": 3,
-              "code": "EX6XXP",
+              "code": "EN28H3",
               "label": "no-method-credit-1",
               "amount": 250000,
               "usedAmount": 0,
@@ -1350,13 +1350,13 @@
           "credits": [
             {
               "id": 4,
-              "code": "CRKA64WC",
+              "code": "CRMDDT9V",
               "label": "live-original-credit",
               "amount": 400000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1405,13 +1405,13 @@
           "credits": [
             {
               "id": 4,
-              "code": "CRKA64WC",
+              "code": "CRMDDT9V",
               "label": "live-original-credit",
               "amount": 400000,
               "usedAmount": 300000,
               "usedCount": 1,
               "status": "PARTIALLY_USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1487,13 +1487,13 @@
           "credits": [
             {
               "id": 4,
-              "code": "CRKA64WC",
+              "code": "CRMDDT9V",
               "label": "live-original-credit",
               "amount": 400000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1613,7 +1613,7 @@
           "credits": [
             {
               "id": 5,
-              "code": "CRK3E2RA",
+              "code": "CRQN8GW2",
               "label": "fully-used-original-credit",
               "amount": 180000,
               "usedAmount": 0,
@@ -1668,7 +1668,7 @@
           "credits": [
             {
               "id": 5,
-              "code": "CRK3E2RA",
+              "code": "CRQN8GW2",
               "label": "fully-used-original-credit",
               "amount": 180000,
               "usedAmount": 180000,
@@ -1715,7 +1715,7 @@
         },
         {
           "scenario": "04 used source stays USED and successor preserves raw expiry",
-          "operation": "return #7; old code remains USED; fresh successor CR9B2LW6 retains raw expiry",
+          "operation": "return #7; old code remains USED; fresh successor CRM4TQQ3 retains raw expiry",
           "note": "source ID/code is immutable history; successor ID/code is distinct and raw expiry copied in DB",
           "expected": {
             "cash": 0,
@@ -1750,7 +1750,7 @@
           "credits": [
             {
               "id": 5,
-              "code": "CRK3E2RA",
+              "code": "CRQN8GW2",
               "label": "fully-used-original-credit",
               "amount": 180000,
               "usedAmount": 180000,
@@ -1774,7 +1774,7 @@
             },
             {
               "id": 6,
-              "code": "CR9B2LW6",
+              "code": "CRM4TQQ3",
               "label": "successor-of-used-credit",
               "amount": 180000,
               "usedAmount": 0,
@@ -1898,13 +1898,13 @@
           "credits": [
             {
               "id": 7,
-              "code": "CR96QRY8",
+              "code": "CRPLHYTM",
               "label": "used-share-1",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1914,13 +1914,13 @@
             },
             {
               "id": 8,
-              "code": "CRL8EAM3",
+              "code": "CRT7RFGX",
               "label": "used-share-2",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1969,13 +1969,13 @@
           "credits": [
             {
               "id": 7,
-              "code": "CR96QRY8",
+              "code": "CRPLHYTM",
               "label": "used-share-1",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -1993,13 +1993,13 @@
             },
             {
               "id": 8,
-              "code": "CRL8EAM3",
+              "code": "CRT7RFGX",
               "label": "used-share-2",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -2075,13 +2075,13 @@
           "credits": [
             {
               "id": 7,
-              "code": "CR96QRY8",
+              "code": "CRPLHYTM",
               "label": "used-share-1",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -2099,13 +2099,13 @@
             },
             {
               "id": 8,
-              "code": "CRL8EAM3",
+              "code": "CRT7RFGX",
               "label": "used-share-2",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": null,
               "exchangeInvoiceId": null,
@@ -2123,13 +2123,13 @@
             },
             {
               "id": 9,
-              "code": "CRFX487G",
+              "code": "CRUGABFR",
               "label": "used-source-successor-1",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": 8,
               "exchangeInvoiceId": null,
@@ -2145,13 +2145,13 @@
             },
             {
               "id": 10,
-              "code": "CRFUTQ9N",
+              "code": "CRPNW72W",
               "label": "used-source-successor-2",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL",
               "returnId": 8,
               "exchangeInvoiceId": null,

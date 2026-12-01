@@ -227,6 +227,23 @@ export const CHEQUE_COLUMNS: ReportColumn[] = [
   { key: 'dueInDays', label: 'روز تأخیر یا روز مانده', text: chequeDaysText }
 ]
 
+/**
+ * دفتر آزمون ۴-۷۹/۴-۸۰ — ستون‌های جدول ویژهٔ فیلترهای «عودت‌شده» و «تسویه‌شده»ی
+ * تب «چک‌ها»: تاریخ بازگشت/تسویه، دلیل (سند برگشت یا چک جایگزین یا پرداخت
+ * تسویه) و نام بدهکار، تا مدیر بداند کدام کاغذ را باید به مشتری پس بدهد.
+ */
+export const CHEQUE_SPECIAL_COLUMNS: ReportColumn[] = [
+  { key: 'receiptNo', label: 'شماره فاکتور', text: (r) => cellText(r?.receiptNo) },
+  { key: 'debtorName', label: 'نام بدهکار (یا خریدار)', text: (r) => cellText(r?.debtorName || r?.customerName) },
+  { key: 'amount', label: 'مبلغ', text: (r) => money(Number(r?.amount ?? r?.total ?? 0)) },
+  { key: 'chequeNo', label: 'شماره چک', text: (r) => cellText(r?.chequeNo) },
+  { key: 'bankName', label: 'بانک', text: (r) => cellText(r?.bankName) },
+  { key: 'dueDateJalali', label: 'سررسید', text: (r) => cellText(r?.dueDateJalali) },
+  { key: 'dateJalali', label: 'تاریخ ثبت', text: (r) => cellText(r?.dateJalali) },
+  { key: 'voidedAtJalali', label: 'تاریخ عودت/تسویه', text: (r) => cellText(r?.voidedAtJalali) },
+  { key: 'voidReason', label: 'دلیل (سند برگشت / جایگزین / تسویه)', text: (r) => cellText(r?.voidReason) }
+]
+
 // ---------------------------------------------------------------------------
 // دفتر آزمون ۴-۶۲ — ستون‌های ثابت سه تب «دفتر رویداد»، «اعتبار خرید» و «بازبینی ضدتقلب» روی صفحه،
 // همان ستون‌ها و همان نگاشت چاپ A4 و اکسل (`SalesReports.tsx`)؛ فقط نمایش.

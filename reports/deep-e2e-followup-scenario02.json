@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-30T19:45:47.777Z",
+  "generatedAt": "2026-12-01T14:42:00.638Z",
   "scenario": 2,
   "status": "PASS",
-  "isolatedDatabase": "/tmp/mahak-followup-s02-3DZBpx/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s02-t9lis7/isolated.db",
   "amounts": {
     "invoice": 1000000,
     "cashPaid": 600000,
@@ -63,25 +63,25 @@
       "id": 5,
       "amount": 100000,
       "status": "ACTIVE",
-      "expiresAt": 1795984199999
+      "expiresAt": 1798748999999
     },
     {
       "id": 6,
       "amount": 100000,
       "status": "ACTIVE",
-      "expiresAt": 1795984199999
+      "expiresAt": 1798748999999
     },
     {
       "id": 7,
       "amount": 100000,
       "status": "ACTIVE",
-      "expiresAt": 1795984199999
+      "expiresAt": 1798748999999
     },
     {
       "id": 8,
       "amount": 100000,
       "status": "ACTIVE",
-      "expiresAt": 1795984199999
+      "expiresAt": 1798748999999
     }
   ],
   "cashMovements": [

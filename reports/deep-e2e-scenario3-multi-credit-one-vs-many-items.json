@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:47:25.127Z",
-  "isolatedDatabase": "/tmp/mahak-e100-021-multibarcode-W3WVe0/isolated.db",
+  "generatedAt": "2026-12-01T14:44:49.110Z",
+  "isolatedDatabase": "/tmp/mahak-e100-021-multibarcode-IDkVqr/isolated.db",
   "title": "POS multi-barcode FEFO allocation for one-item and multi-item 180,000 invoices",
   "barcodes": [
     {
@@ -43,29 +43,29 @@
       "issuedCredits": [
         {
           "id": 1,
-          "code": "CR4XZTDD",
+          "code": "CRLXKGWD",
           "amount": 25000,
           "days": 1,
           "purpose": "source-expiry-tomorrow",
-          "expiresAt": 1793478599999,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAt": 1796243399999,
+          "expiresAtJalali": "1405/09/11",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 2,
-          "code": "CRCYWHF8",
+          "code": "CRC6FEU9",
           "amount": 25000,
           "days": 2,
           "purpose": "source-expiry-in-two-days",
-          "expiresAt": 1793564999999,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAt": 1796329799999,
+          "expiresAtJalali": "1405/09/12",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 3,
-          "code": "CRQ8HK4N",
+          "code": "CRU69GV4",
           "amount": 150000,
           "days": 0,
           "purpose": "money-backed-no-expiry",
@@ -79,14 +79,14 @@
         {
           "id": 1,
           "amount": 25000,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAtJalali": "1405/09/11",
           "plannedAmount": 25000,
           "requestedAmount": null
         },
         {
           "id": 2,
           "amount": 25000,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAtJalali": "1405/09/12",
           "plannedAmount": 25000,
           "requestedAmount": null
         },
@@ -126,33 +126,33 @@
       "creditsAfter": [
         {
           "id": 1,
-          "code": "CR4XZTDD",
+          "code": "CRLXKGWD",
           "amount": 25000,
           "usedAmount": 25000,
           "remaining": 0,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793478599999,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAt": 1796243399999,
+          "expiresAtJalali": "1405/09/11",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 2,
-          "code": "CRCYWHF8",
+          "code": "CRC6FEU9",
           "amount": 25000,
           "usedAmount": 25000,
           "remaining": 0,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793564999999,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAt": 1796329799999,
+          "expiresAtJalali": "1405/09/12",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 3,
-          "code": "CRQ8HK4N",
+          "code": "CRU69GV4",
           "amount": 150000,
           "usedAmount": 130000,
           "remaining": 20000,
@@ -202,29 +202,29 @@
       "issuedCredits": [
         {
           "id": 4,
-          "code": "CREA4ZPR",
+          "code": "CRDKXH9C",
           "amount": 25000,
           "days": 1,
           "purpose": "source-expiry-tomorrow",
-          "expiresAt": 1793478599999,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAt": 1796243399999,
+          "expiresAtJalali": "1405/09/11",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 5,
-          "code": "CRJC6GLP",
+          "code": "CRQ2PD8D",
           "amount": 25000,
           "days": 2,
           "purpose": "source-expiry-in-two-days",
-          "expiresAt": 1793564999999,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAt": 1796329799999,
+          "expiresAtJalali": "1405/09/12",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 6,
-          "code": "CR23PHU3",
+          "code": "CRN73J9H",
           "amount": 150000,
           "days": 0,
           "purpose": "money-backed-no-expiry",
@@ -238,14 +238,14 @@
         {
           "id": 4,
           "amount": 25000,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAtJalali": "1405/09/11",
           "plannedAmount": 25000,
           "requestedAmount": null
         },
         {
           "id": 5,
           "amount": 25000,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAtJalali": "1405/09/12",
           "plannedAmount": 25000,
           "requestedAmount": null
         },
@@ -285,33 +285,33 @@
       "creditsAfter": [
         {
           "id": 4,
-          "code": "CREA4ZPR",
+          "code": "CRDKXH9C",
           "amount": 25000,
           "usedAmount": 25000,
           "remaining": 0,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793478599999,
-          "expiresAtJalali": "1405/08/09",
+          "expiresAt": 1796243399999,
+          "expiresAtJalali": "1405/09/11",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 5,
-          "code": "CRJC6GLP",
+          "code": "CRQ2PD8D",
           "amount": 25000,
           "usedAmount": 25000,
           "remaining": 0,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793564999999,
-          "expiresAtJalali": "1405/08/10",
+          "expiresAt": 1796329799999,
+          "expiresAtJalali": "1405/09/12",
           "source": "MANUAL",
           "scope": "ALL"
         },
         {
           "id": 6,
-          "code": "CR23PHU3",
+          "code": "CRN73J9H",
           "amount": 150000,
           "usedAmount": 130000,
           "remaining": 20000,

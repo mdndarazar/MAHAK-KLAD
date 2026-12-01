@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:47:05.624Z",
-  "isolatedDatabase": "/tmp/mahak-restricted-b-expiry-saI6DM/isolated.db",
+  "generatedAt": "2026-12-01T14:44:15.368Z",
+  "isolatedDatabase": "/tmp/mahak-restricted-b-expiry-RGux8B/isolated.db",
   "suite": "B-restricted source share and expiry policy; B credit share exactly 50,000; C/D codes are restricted to a separate category",
   "includeReturnA": true,
   "expectedPolicy": {
@@ -65,22 +65,22 @@
           "allocationRows": [
             {
               "id": 1,
-              "sourceCreditId": 3,
-              "amount": 0
-            },
-            {
-              "id": 2,
-              "sourceCreditId": 4,
-              "amount": 0
-            },
-            {
-              "id": 3,
               "sourceCreditId": 1,
               "amount": 0
             },
             {
-              "id": 4,
+              "id": 2,
               "sourceCreditId": 2,
+              "amount": 0
+            },
+            {
+              "id": 3,
+              "sourceCreditId": 3,
+              "amount": 0
+            },
+            {
+              "id": 4,
+              "sourceCreditId": 4,
               "amount": 0
             }
           ]
@@ -121,10 +121,10 @@
             "issuedCredits": [
               {
                 "id": 5,
-                "code": "CRL3LNA8",
+                "code": "CR99DFAT",
                 "amount": 20000,
-                "expiresAt": 1795984199999,
-                "expiresAtJalali": "1405/09/08",
+                "expiresAt": 1798748999999,
+                "expiresAtJalali": "1405/10/10",
                 "status": "ACTIVE",
                 "usedAmount": 0,
                 "source": "MANUAL",
@@ -137,13 +137,13 @@
             ],
             "oldBSourceAfter": {
               "id": 1,
-              "code": "CRWBEYHL",
+              "code": "CRWVLHXR",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "restrictScope": "CATEGORY",
               "restrictCategoryIdsJson": "[1]",
               "returnId": null,
@@ -194,7 +194,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 2,
@@ -202,7 +202,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 3,
@@ -210,7 +210,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 4,
@@ -218,7 +218,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 }
               ],
               "blue": 800000
@@ -251,10 +251,10 @@
       ],
       "sourceCredit": {
         "id": 1,
-        "code": "CRWBEYHL",
-        "initialExpiry": 1795984199999,
+        "code": "CRWVLHXR",
+        "initialExpiry": 1798748999999,
         "categoryId": 1,
-        "expiryAtExchange": 1795984199999,
+        "expiryAtExchange": 1798748999999,
         "statusAtExchange": "USED"
       },
       "verdict": "PASS",
@@ -303,10 +303,10 @@
         "issuedCredits": [
           {
             "id": 5,
-            "code": "CRL3LNA8",
+            "code": "CR99DFAT",
             "amount": 20000,
-            "expiresAt": 1795984199999,
-            "expiresAtJalali": "1405/09/08",
+            "expiresAt": 1798748999999,
+            "expiresAtJalali": "1405/10/10",
             "status": "ACTIVE",
             "usedAmount": 0,
             "source": "MANUAL",
@@ -319,13 +319,13 @@
         ],
         "oldBSourceAfter": {
           "id": 1,
-          "code": "CRWBEYHL",
+          "code": "CRWVLHXR",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795984199999,
-          "expiresAtJalali": "1405/09/08",
+          "expiresAt": 1798748999999,
+          "expiresAtJalali": "1405/10/10",
           "restrictScope": "CATEGORY",
           "restrictCategoryIdsJson": "[1]",
           "returnId": null,
@@ -376,7 +376,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 2,
@@ -384,7 +384,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 3,
@@ -392,7 +392,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 4,
@@ -400,7 +400,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             }
           ],
           "blue": 800000
@@ -412,7 +412,7 @@
         "actualDifference": -20000,
         "expectedNewCreditTotal": 20000,
         "actualNewCreditTotal": 20000,
-        "expectedCreditExpiry": 1795984199999,
+        "expectedCreditExpiry": 1798748999999,
         "exactSourceExpiryCreditTotal": 20000,
         "nonExpiringCreditTotal": 0,
         "expectedBlue": 800000,
@@ -475,22 +475,22 @@
           "allocationRows": [
             {
               "id": 7,
-              "sourceCreditId": 7,
-              "amount": 0
-            },
-            {
-              "id": 8,
               "sourceCreditId": 6,
               "amount": 0
             },
             {
+              "id": 8,
+              "sourceCreditId": 7,
+              "amount": 0
+            },
+            {
               "id": 9,
-              "sourceCreditId": 9,
+              "sourceCreditId": 8,
               "amount": 0
             },
             {
               "id": 10,
-              "sourceCreditId": 8,
+              "sourceCreditId": 9,
               "amount": 0
             }
           ]
@@ -525,13 +525,13 @@
             "issuedCredits": [],
             "oldBSourceAfter": {
               "id": 6,
-              "code": "CR47QGJX",
+              "code": "CRUCXNZB",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1793303225032,
-              "expiresAtJalali": "1405/08/07",
+              "expiresAt": 1796049854101,
+              "expiresAtJalali": "1405/09/09",
               "restrictScope": "CATEGORY",
               "restrictCategoryIdsJson": "[4]",
               "returnId": null,
@@ -582,7 +582,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1793303225032
+                  "expiresAt": 1796049854101
                 },
                 {
                   "id": 7,
@@ -590,7 +590,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 8,
@@ -598,7 +598,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 9,
@@ -606,7 +606,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 }
               ],
               "blue": 830000
@@ -640,10 +640,10 @@
       ],
       "sourceCredit": {
         "id": 6,
-        "code": "CR47QGJX",
-        "initialExpiry": 1795984199999,
+        "code": "CRUCXNZB",
+        "initialExpiry": 1798748999999,
         "categoryId": 4,
-        "expiryAtExchange": 1793303225032,
+        "expiryAtExchange": 1796049854101,
         "statusAtExchange": "USED"
       },
       "verdict": "PASS",
@@ -656,8 +656,8 @@
       },
       "expirySimulation": {
         "note": "Only the temporary harness DB was adjusted after original sale to simulate passage of time; this does not alter production data.",
-        "expiresAt": 1793303225032,
-        "expiresAtJalali": "1405/08/07"
+        "expiresAt": 1796049854101,
+        "expiresAtJalali": "1405/09/09"
       },
       "exchangePreview": {
         "nominalDiff": -20000,
@@ -691,13 +691,13 @@
         "issuedCredits": [],
         "oldBSourceAfter": {
           "id": 6,
-          "code": "CR47QGJX",
+          "code": "CRUCXNZB",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793303225032,
-          "expiresAtJalali": "1405/08/07",
+          "expiresAt": 1796049854101,
+          "expiresAtJalali": "1405/09/09",
           "restrictScope": "CATEGORY",
           "restrictCategoryIdsJson": "[4]",
           "returnId": null,
@@ -748,7 +748,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1793303225032
+              "expiresAt": 1796049854101
             },
             {
               "id": 7,
@@ -756,7 +756,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 8,
@@ -764,7 +764,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 9,
@@ -772,7 +772,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             }
           ],
           "blue": 830000
@@ -848,22 +848,22 @@
           "allocationRows": [
             {
               "id": 12,
-              "sourceCreditId": 12,
+              "sourceCreditId": 10,
               "amount": 0
             },
             {
               "id": 13,
-              "sourceCreditId": 13,
-              "amount": 0
-            },
-            {
-              "id": 14,
               "sourceCreditId": 11,
               "amount": 0
             },
             {
+              "id": 14,
+              "sourceCreditId": 12,
+              "amount": 0
+            },
+            {
               "id": 15,
-              "sourceCreditId": 10,
+              "sourceCreditId": 13,
               "amount": 0
             }
           ]
@@ -898,7 +898,7 @@
             "issuedCredits": [
               {
                 "id": 14,
-                "code": "ETAH3J",
+                "code": "ELWUQR",
                 "amount": 10000,
                 "expiresAt": null,
                 "expiresAtJalali": null,
@@ -914,13 +914,13 @@
             ],
             "oldBSourceAfter": {
               "id": 10,
-              "code": "CRZTHERM",
+              "code": "CR79Q3XG",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1793303225577,
-              "expiresAtJalali": "1405/08/07",
+              "expiresAt": 1796049855241,
+              "expiresAtJalali": "1405/09/09",
               "restrictScope": "CATEGORY",
               "restrictCategoryIdsJson": "[7]",
               "returnId": null,
@@ -971,7 +971,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1793303225577
+                  "expiresAt": 1796049855241
                 },
                 {
                   "id": 11,
@@ -979,7 +979,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 12,
@@ -987,7 +987,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 },
                 {
                   "id": 13,
@@ -995,7 +995,7 @@
                   "usedAmount": 50000,
                   "usedCount": 1,
                   "status": "USED",
-                  "expiresAt": 1795984199999
+                  "expiresAt": 1798748999999
                 }
               ],
               "blue": 800000
@@ -1029,10 +1029,10 @@
       ],
       "sourceCredit": {
         "id": 10,
-        "code": "CRZTHERM",
-        "initialExpiry": 1795984199999,
+        "code": "CR79Q3XG",
+        "initialExpiry": 1798748999999,
         "categoryId": 7,
-        "expiryAtExchange": 1793303225577,
+        "expiryAtExchange": 1796049855241,
         "statusAtExchange": "USED"
       },
       "verdict": "PASS",
@@ -1045,8 +1045,8 @@
       },
       "expirySimulation": {
         "note": "Only the temporary harness DB was adjusted after original sale to simulate passage of time; this does not alter production data.",
-        "expiresAt": 1793303225577,
-        "expiresAtJalali": "1405/08/07"
+        "expiresAt": 1796049855241,
+        "expiresAtJalali": "1405/09/09"
       },
       "exchangePreview": {
         "nominalDiff": -60000,
@@ -1080,7 +1080,7 @@
         "issuedCredits": [
           {
             "id": 14,
-            "code": "ETAH3J",
+            "code": "ELWUQR",
             "amount": 10000,
             "expiresAt": null,
             "expiresAtJalali": null,
@@ -1096,13 +1096,13 @@
         ],
         "oldBSourceAfter": {
           "id": 10,
-          "code": "CRZTHERM",
+          "code": "CR79Q3XG",
           "amount": 50000,
           "usedAmount": 50000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1793303225577,
-          "expiresAtJalali": "1405/08/07",
+          "expiresAt": 1796049855241,
+          "expiresAtJalali": "1405/09/09",
           "restrictScope": "CATEGORY",
           "restrictCategoryIdsJson": "[7]",
           "returnId": null,
@@ -1153,7 +1153,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1793303225577
+              "expiresAt": 1796049855241
             },
             {
               "id": 11,
@@ -1161,7 +1161,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 12,
@@ -1169,7 +1169,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             },
             {
               "id": 13,
@@ -1177,7 +1177,7 @@
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999
+              "expiresAt": 1798748999999
             }
           ],
           "blue": 800000

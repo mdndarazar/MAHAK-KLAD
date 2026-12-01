@@ -1,7 +1,7 @@
 # تست تخفیف مدیر روی یک دستهٔ مشخص
 
 **نتیجه:** PASS
-**SQLite موقت:** /tmp/mahak-category-scoped-discount-iFy1T0/isolated.db
+**SQLite موقت:** /tmp/mahak-category-scoped-discount-FTqH4d/isolated.db
 
 مدیر با `PriceAdjustService`، نوع تخفیف `DISCOUNT`، درصد ۱۰ و scope=`CATEGORY` فقط دستهٔ انتخابی را اعمال کرد. در این پیاده‌سازی زیردسته‌های آن دسته هم داخل دامنه‌اند؛ دستهٔ مستقل دیگر دست‌نخورده ماند.
 

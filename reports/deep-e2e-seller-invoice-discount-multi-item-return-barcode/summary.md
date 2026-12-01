@@ -1,7 +1,7 @@
 # برگشت یک قلم از فاکتور چندقلمی با صدور بارکد اعتبار
 
 **وضعیت اجرا و reconciliation:** PASS
-**SQLite موقت:** /tmp/mahak-seller-discount-multi-return-barcode-6iVtRx/isolated.db
+**SQLite موقت:** /tmp/mahak-seller-discount-multi-return-barcode-mpPOdO/isolated.db
 
 ## ورودی
 - چهار قلم ۱۰٬۰۰۰٬۰۰۰ ریالی؛ جمع ناخالص ۴۰٬۰۰۰٬۰۰۰ ریال.

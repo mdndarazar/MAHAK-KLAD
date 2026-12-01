@@ -793,6 +793,13 @@ export default function SalesReports() {
   const [allOpenDebts, setAllOpenDebts] = useState(false)
   const [ageBucket, setAgeBucket] = useState<CreditAgeKey | null>(null)
   const [chequesAheadDays, setChequesAheadDays] = useState<number | null>(null)
+  /**
+   * دفتر آزمون ۴-۷۹/۴-۸۰ — فیلترهای تب «چک‌ها» روی خودِ چک‌های باطل‌شده
+   * (کدهای جدا از وضعیت فاکتورِ نوار گزارش): «عودت‌شده» = برچسب عودت/ابطال
+   * خودکارِ برگشت؛ «تسویه‌شده» = برچسب تسویهٔ ۴-۸۰. فقط خواندن؛ با بازهٔ
+   * تاریخِ دکمه‌ها، تاریخ روی روزِ بازگشت/تسویه می‌نشیند.
+   */
+  const [chequeSpecialFilter, setChequeSpecialFilter] = useState<'' | 'CHEQUE_RETURNED' | 'CHEQUE_SETTLED'>('')
   /** جدول، چاپ و اکسل تب «نسیه» همان گروه سن انتخاب‌شده را دارند */
   const creditView = useMemo(() => {
     if (!ageBucket) return credit
@@ -876,7 +883,8 @@ export default function SalesReports() {
       if (tab === 'receiptGaps') return
       // ---------------- جلسه ۱۵: چهار تب تازه ----------------
       // دفتر آزمون ۴-۶۴: تا قفل «نسیه» باز نشده، فهرست چک‌ها خوانده نمی‌شود
-      if (tab === 'cheques') setCheques(creditOpen ? await call<any>(CH.saleChequeList, { ...f, ...chequesAheadRange(chequesAheadDays), dateMode: chequesAheadDays ? 'due' : chequeDateMode }) : null)
+      // دفتر آزمون ۴-۷۹/۴-۸۰ — status ویژهٔ تب (عودت‌شده/تسویه‌شده) بر وضعیت نوار گزارش مقدم است؛ سرور در این حالت تاریخ را روی voidedAt می‌گیرد
+      if (tab === 'cheques') setCheques(creditOpen ? await call<any>(CH.saleChequeList, { ...f, status: chequeSpecialFilter || f.status, ...chequesAheadRange(chequesAheadDays), dateMode: chequesAheadDays ? 'due' : chequeDateMode }) : null)
       else if (tab === 'storeCredits') setStoreCredits(creditMgmtOpen ? await call<any>(CH.storeCreditList, f) : null)
       else if (tab === 'ledger') setLedger(await call<any>(CH.saleReportLedger, f))
       else if (tab === 'fraud') setFraud(staffOpen ? await call<any>(CH.saleFraudReview, f) : null)
@@ -926,7 +934,7 @@ export default function SalesReports() {
     } finally {
       setBusy(false)
     }
-  }, [filters, tab, creditOpen, staffOpen, creditMgmtOpen, includeSettled, includeExchanges, chequeDateMode, allOpenDebts, chequesAheadDays])
+  }, [filters, tab, creditOpen, staffOpen, creditMgmtOpen, includeSettled, includeExchanges, chequeDateMode, allOpenDebts, chequesAheadDays, chequeSpecialFilter])
 
   /**
    * بند ۶ و ۷ — «فیلتر پویا»: عوض شدن تب، قفل نسیه، چک‌باکس تسویه‌شده‌ها و
@@ -944,6 +952,11 @@ export default function SalesReports() {
     if (tab === 'credit' || tab === 'cheques') void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allOpenDebts, chequesAheadDays])
+  /** دفتر آزمون ۴-۷۹/۴-۸۰ — فیلتر ویژهٔ تب «چک‌ها» (عودت‌شده/تسویه‌شده) همان لحظه تازه می‌شود */
+  useEffect(() => {
+    if (tab === 'cheques') void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chequeSpecialFilter])
   /** دفتر آزمون ۴-۶۵: باز یا بسته شدن قفل «عملکرد کارمندان» تب «بازبینی ضدتقلب» را همان لحظه دوباره می‌گیرد */
   useEffect(() => {
     if (tab === 'fraud') void load()
@@ -1283,8 +1296,9 @@ export default function SalesReports() {
       warnings.push(...all.warnings, ...allPrior.warnings)
     } else if (tab === 'cheques') {
       const all: ReadAllPagedResult<any> = await readAllReportPages(
+        // دفتر آزمون ۴-۷۹/۴-۸۰ — اکسل/چاپ همان فیلتر ویژهٔ تب را می‌گیرد
         (skip, take) =>
-          call<any>(CH.saleChequeList, { ...serviceFilter, ...chequesAheadRange(chequesAheadDays), skip, take, dateMode: chequesAheadDays ? 'due' : chequeDateMode }),
+          call<any>(CH.saleChequeList, { ...serviceFilter, status: chequeSpecialFilter || serviceFilter.status, ...chequesAheadRange(chequesAheadDays), skip, take, dateMode: chequesAheadDays ? 'due' : chequeDateMode }),
         (response) => rowsFromListResponse<any>(response),
         (response) => pageOfOutput(response)
       )
@@ -1519,19 +1533,37 @@ export default function SalesReports() {
         })
       } else if (tab === 'cheques') {
         await call(CH.printA4, {
-          title: 'گزارش چک‌ها',
+          title: chequeSpecialFilter
+            ? chequeSpecialFilter === 'CHEQUE_RETURNED'
+              ? 'گزارش چک‌های عودت‌شده'
+              : 'گزارش چک‌های تسویه‌شده'
+            : 'گزارش چک‌ها',
           meta: output.meta,
-          headers: ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
-          rows: output.chequeRows.map((r: any) => [
-            faDigits(r.receiptNo ?? '—'),
-            faDigits(r.chequeNo ?? '—'),
-            faDigits(r.dateJalali ?? '—'),
-            faDigits(r.dueDateJalali ?? '—'),
-            faDigits(r.clearedAtJalali ?? '—'),
-            (r.chequeStatusLabel ?? r.chequeStatus ?? '—') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
-            money(Number(r.amount ?? 0)),
-            r.chequeHistoryText ?? '—'
-          ])
+          // دفتر آزمون ۴-۷۹/۴-۸۰ — در فیلتر ویژه، ستون‌های دلیل و تاریخ عودت/تسویه
+          headers: chequeSpecialFilter
+            ? ['شماره فیش', 'نام بدهکار', 'شماره چک', 'مبلغ', 'تاریخ عودت/تسویه', 'دلیل']
+            : ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
+          rows: output.chequeRows.map((r: any) =>
+            chequeSpecialFilter
+              ? [
+                  faDigits(r.receiptNo ?? '—'),
+                  r.debtorName || r.customerName || '—',
+                  faDigits(r.chequeNo ?? '—'),
+                  money(Number(r.amount ?? 0)),
+                  faDigits(r.voidedAtJalali ?? '—'),
+                  r.voidReason ?? '—'
+                ]
+              : [
+                  faDigits(r.receiptNo ?? '—'),
+                  faDigits(r.chequeNo ?? '—'),
+                  faDigits(r.dateJalali ?? '—'),
+                  faDigits(r.dueDateJalali ?? '—'),
+                  faDigits(r.clearedAtJalali ?? '—'),
+                  (r.chequeStatusLabel ?? r.chequeStatus ?? '—') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
+                  money(Number(r.amount ?? 0)),
+                  r.chequeHistoryText ?? '—'
+                ]
+          )
         })
       } else if (tab === 'ledger') {
         await call(CH.printA4, {
@@ -1797,20 +1829,38 @@ export default function SalesReports() {
         })
       else if (tab === 'cheques')
         res = await exportTable({
-          fileName: 'گزارش-چک‌ها',
-          sheetName: 'چک‌ها',
-          title: `گزارش چک‌ها — ${meta}`,
-          headers: ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
-          rows: output.chequeRows.map((r: any) => [
-            r.receiptNo ?? '',
-            r.chequeNo ?? '',
-            r.dateJalali ?? '',
-            r.dueDateJalali ?? '',
-            r.clearedAtJalali ?? '',
-            (r.chequeStatusLabel ?? r.chequeStatus ?? '') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
-            Number(r.amount ?? 0),
-            r.chequeHistoryText ?? ''
-          ])
+          fileName: chequeSpecialFilter
+            ? chequeSpecialFilter === 'CHEQUE_RETURNED'
+              ? 'گزارش-چک‌های-عودت‌شده'
+              : 'گزارش-چک‌های-تسویه‌شده'
+            : 'گزارش-چک‌ها',
+          sheetName: chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'عودت‌شده' : chequeSpecialFilter === 'CHEQUE_SETTLED' ? 'تسویه‌شده' : 'چک‌ها',
+          title: `${chequeSpecialFilter ? (chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'گزارش چک‌های عودت‌شده' : 'گزارش چک‌های تسویه‌شده') : 'گزارش چک‌ها'} — ${meta}`,
+          // دفتر آزمون ۴-۷۹/۴-۸۰ — در فیلتر ویژه، ستون‌های دلیل و تاریخ عودت/تسویه
+          headers: chequeSpecialFilter
+            ? ['شماره فیش', 'نام بدهکار', 'شماره چک', 'مبلغ', 'تاریخ عودت/تسویه', 'دلیل']
+            : ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
+          rows: output.chequeRows.map((r: any) =>
+            chequeSpecialFilter
+              ? [
+                  r.receiptNo ?? '',
+                  r.debtorName || r.customerName || '',
+                  r.chequeNo ?? '',
+                  Number(r.amount ?? 0),
+                  r.voidedAtJalali ?? '',
+                  r.voidReason ?? ''
+                ]
+              : [
+                  r.receiptNo ?? '',
+                  r.chequeNo ?? '',
+                  r.dateJalali ?? '',
+                  r.dueDateJalali ?? '',
+                  r.clearedAtJalali ?? '',
+                  (r.chequeStatusLabel ?? r.chequeStatus ?? '') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
+                  Number(r.amount ?? 0),
+                  r.chequeHistoryText ?? ''
+                ]
+          )
         })
       else if (tab === 'ledger')
         res = await exportTable({
@@ -3075,18 +3125,60 @@ export default function SalesReports() {
         </div>
       )}
 
-      {/* دفتر آزمون ۴-۸۶ — چک‌های پیش رو: سررسید از امروز، با جمع؛ فقط وقتی قفل «نسیه» باز است */}
+      {/* دفتر آزمون ۴-۸۶ — چک‌های پیش رو: سررسید از امروز، با جمع؛ فقط وقتی قفل «نسیه» باز است
+          دفتر آزمون ۴-۷۹/۴-۸۰ — دو فیلتر ویژهٔ تب کنار همین دکمه‌ها: «عودت‌شده» (کاغذ پیش
+          مشتری است؛ به بانک نبرد) و «تسویه‌شده» (پول تسویه جدا ثبت شده). */}
       {tab === 'cheques' && creditOpen && (
         <div className="flex flex-wrap gap-2 items-center mb-2">
+          {(
+            [
+              ['', 'همه'],
+              ['CHEQUE_RETURNED', 'عودت‌شده'],
+              ['CHEQUE_SETTLED', 'تسویه‌شده']
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k || 'all'}
+              className={chequeSpecialFilter === k ? 'btn btn-primary py-1' : 'btn py-1'}
+              onClick={() => {
+                setChequeSpecialFilter(k)
+                setChequesAheadDays(null)
+              }}
+              title={
+                k === 'CHEQUE_RETURNED'
+                  ? 'چک‌هایی که کاغذشان به مشتری برگشته (جایگزینی/عودت دستی/ابطال خودکارِ برگشت) — با تاریخ، دلیل و نام بدهکار'
+                  : k === 'CHEQUE_SETTLED'
+                    ? 'چک‌هایی که با پول تسویه بسته شده‌اند و کاغذشان را باید پس گرفت'
+                    : 'همهٔ چک‌های باطل‌نشده'
+              }
+            >
+              {label}
+            </button>
+          ))}
+          <span className="opacity-40">|</span>
           {[7, 30].map((d) => (
             <button key={d} className={chequesAheadDays === d ? 'btn btn-primary py-1' : 'btn py-1'} onClick={() => setChequesAheadDays(chequesAheadDays === d ? null : d)}>
               {faDigits(d)} روز آینده
             </button>
           ))}
-          {chequesAheadDays && (
+          {(chequesAheadDays || chequeSpecialFilter) && (
             <span className="kbd">
-              سررسید {faDigits(chequesAheadDays)} روز آینده: {faDigits(rowsFromListResponse<any>(cheques).length)} چک، {money(rowsFromListResponse<any>(cheques).reduce((s, r) => s + Number(r.amount ?? 0), 0))} ریال
-              <button className="text-brand ms-2" onClick={() => setChequesAheadDays(null)}>بازهٔ تاریخ</button>
+              {chequeSpecialFilter
+                ? `${chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'عودت‌شده' : 'تسویه‌شده'}: ${faDigits(rowsFromListResponse<any>(cheques).length)} چک، ${money(
+                    rowsFromListResponse<any>(cheques).reduce((s, r) => s + Number(r.amount ?? 0), 0)
+                  )} ریال`
+                : `سررسید ${faDigits(String(chequesAheadDays ?? ''))} روز آینده: ${faDigits(rowsFromListResponse<any>(cheques).length)} چک، ${money(
+                    rowsFromListResponse<any>(cheques).reduce((s, r) => s + Number(r.amount ?? 0), 0)
+                  )} ریال`}
+              <button
+                className="text-brand ms-2"
+                onClick={() => {
+                  setChequesAheadDays(null)
+                  setChequeSpecialFilter('')
+                }}
+              >
+                بازهٔ تاریخ
+              </button>
             </span>
           )}
         </div>
@@ -3099,6 +3191,7 @@ export default function SalesReports() {
             cheques={cheques}
             chequeDateMode={chequeDateMode}
             onChequeDateMode={setChequeDateMode}
+            chequeSpecialFilter={chequeSpecialFilter}
             storeCredits={storeCredits}
             ledger={ledger}
             fraud={fraud}

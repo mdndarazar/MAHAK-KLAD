@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:45:01.371Z",
-  "isolatedDatabase": "/tmp/mahak-b-first-a-second-f4HKuO/isolated.db",
+  "generatedAt": "2026-12-01T14:39:25.012Z",
+  "isolatedDatabase": "/tmp/mahak-b-first-a-second-d589Pu/isolated.db",
   "suite": "Reverse-order controls: B operation first, then A operation; four independent sequences.",
   "totals": {
     "cases": 4,
@@ -25,9 +25,9 @@
           "issuedCredits": [
             {
               "id": 5,
-              "code": "CRABP6YW",
+              "code": "CRLLQE8V",
               "amount": 20000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -72,28 +72,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 4,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -150,28 +150,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 4,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -201,7 +201,7 @@
         "creditApplied": 200000,
         "cashPaid": 800000,
         "bSource": {
-          "code": "CR628TPR",
+          "code": "CRQA6AED",
           "amount": 50000,
           "scope": "B only"
         }
@@ -223,9 +223,9 @@
           "issuedCredits": [
             {
               "id": 10,
-              "code": "CRGBJ9FD",
+              "code": "CR67ZPHV",
               "amount": 20000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -270,28 +270,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 8,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 9,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -316,7 +316,7 @@
           "issuedCredits": [
             {
               "id": 11,
-              "code": "EWT7KL",
+              "code": "EVTY4P",
               "amount": 20000,
               "expiresAt": null,
               "status": "ACTIVE",
@@ -359,28 +359,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 8,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 9,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -410,7 +410,7 @@
         "creditApplied": 200000,
         "cashPaid": 800000,
         "bSource": {
-          "code": "CR6EEMUV",
+          "code": "CRBXGJJR",
           "amount": 50000,
           "scope": "B only"
         }
@@ -432,7 +432,7 @@
           "issuedCredits": [
             {
               "id": 16,
-              "code": "ENM63X",
+              "code": "EKLXPQ",
               "amount": 150000,
               "expiresAt": null,
               "status": "ACTIVE",
@@ -442,9 +442,9 @@
             },
             {
               "id": 17,
-              "code": "CRF9NG9R",
+              "code": "CRUU9HN6",
               "amount": 50000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -489,28 +489,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 13,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 14,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 15,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -567,28 +567,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 13,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 14,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 15,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -618,7 +618,7 @@
         "creditApplied": 200000,
         "cashPaid": 800000,
         "bSource": {
-          "code": "CRUXGXYC",
+          "code": "CR8CC4L7",
           "amount": 50000,
           "scope": "B only"
         }
@@ -640,7 +640,7 @@
           "issuedCredits": [
             {
               "id": 22,
-              "code": "EVMDTR",
+              "code": "E87XQH",
               "amount": 150000,
               "expiresAt": null,
               "status": "ACTIVE",
@@ -650,9 +650,9 @@
             },
             {
               "id": 23,
-              "code": "CRLYY46H",
+              "code": "CRTNNJZK",
               "amount": 50000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -697,28 +697,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 19,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 21,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -743,7 +743,7 @@
           "issuedCredits": [
             {
               "id": 24,
-              "code": "E9WJAR",
+              "code": "EZ9A6N",
               "amount": 20000,
               "expiresAt": null,
               "status": "ACTIVE",
@@ -786,28 +786,28 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 19,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 21,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -837,7 +837,7 @@
         "creditApplied": 200000,
         "cashPaid": 800000,
         "bSource": {
-          "code": "CRZZY2ZT",
+          "code": "CRXWTT9W",
           "amount": 50000,
           "scope": "B only"
         }

@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:45:03.816Z",
-  "isolatedDatabase": "/tmp/mahak-e100-018-control-u6YScX/isolated.db",
+  "generatedAt": "2026-12-01T14:39:29.140Z",
+  "isolatedDatabase": "/tmp/mahak-e100-018-control-ch3B1I/isolated.db",
   "scenario": "E100-018 no-B-exchange control; all credits scope ALL; A returned first; directly exchange C+D without B exchange.",
   "sale": {
     "invoiceId": 1,
@@ -11,37 +11,37 @@
     "credits": [
       {
         "id": 1,
-        "code": "CRZJYNG6",
+        "code": "CRPZYVRN",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 2,
-        "code": "CRGJ67VN",
+        "code": "CRP326AY",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 3,
-        "code": "CRYZZAAT",
+        "code": "CR2KPNR2",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 4,
-        "code": "CR3PXQQ7",
+        "code": "CRTBMV4M",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 5,
-        "code": "CRBH6ZYJ",
+        "code": "CRP7ENDU",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 6,
-        "code": "CRBRCFHF",
+        "code": "CR4UXA4W",
         "amount": 100000,
         "scope": "ALL"
       }
@@ -54,37 +54,37 @@
     "allocationRows": [
       {
         "id": 1,
-        "sourceCreditId": 4,
+        "sourceCreditId": 1,
         "redemptionId": 1,
         "amount": 100000
       },
       {
         "id": 2,
-        "sourceCreditId": 5,
+        "sourceCreditId": 2,
         "redemptionId": 2,
         "amount": 100000
       },
       {
         "id": 3,
-        "sourceCreditId": 6,
+        "sourceCreditId": 3,
         "redemptionId": 3,
         "amount": 0
       },
       {
         "id": 4,
-        "sourceCreditId": 2,
+        "sourceCreditId": 4,
         "redemptionId": 4,
         "amount": 0
       },
       {
         "id": 5,
-        "sourceCreditId": 3,
+        "sourceCreditId": 5,
         "redemptionId": 5,
         "amount": 0
       },
       {
         "id": 6,
-        "sourceCreditId": 1,
+        "sourceCreditId": 6,
         "redemptionId": 6,
         "amount": 0
       }
@@ -175,9 +175,9 @@
     "issued": [
       {
         "id": 9,
-        "code": "CRQU47FR",
+        "code": "CR8MC3GP",
         "amount": 20000,
-        "expiresAt": 1795984199999,
+        "expiresAt": 1798748999999,
         "status": "ACTIVE"
       }
     ],

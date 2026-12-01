@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:46:33.412Z",
-  "isolatedDatabase": "/tmp/mahak-invoice-discount-return-20m-xyk3hE/isolated.db",
+  "generatedAt": "2026-12-01T14:43:22.770Z",
+  "isolatedDatabase": "/tmp/mahak-invoice-discount-return-20m-SeaBUv/isolated.db",
   "verdict": "PASS",
   "checks": {
     "one-item: gross goods 20m and invoice net 18m": true,

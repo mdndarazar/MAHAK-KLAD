@@ -22,7 +22,8 @@ const EXPECTED = {
   gate: {
     'components/AutoCentralPasswordBox.tsx': ['box.password'], 'components/BridgeDiagnosticsModal.tsx': ['password'],
     'components/CardTransferPanel.tsx': ['payPassword', 'cancelPassword', 'adjPassword'], 'components/CreditForms.tsx': ['value.managerPassword', 'password'],
-    'components/InvoicePaymentsModal.tsx': ['chequePw', 'lockPw', 'chequePw'], 'components/NewStoreProductModal.tsx': ['toStorePw', 'newProductPw'],
+    // بند ۴-۷۹/۴-۸۰ (§۸-۴): چهار دیالوگ تازهٔ جایگزینی/تسویه/ابطالِ در جریان/بستن چک
+    'components/InvoicePaymentsModal.tsx': ['chequePw', 'chequePw', 'chequePw', 'chequePw', 'chequePw', 'chequePw', 'lockPw'], 'components/NewStoreProductModal.tsx': ['toStorePw', 'newProductPw'],
     'components/OverpayFlowDialogs.tsx': ['pw', 'reprintPw'], 'components/ProductFormModal.tsx': ['password'], 'components/ReturnEditModal.tsx': ['editPw'],
     'components/ShiftSessionModal.tsx': ['managerPassword'], 'components/StockAdjustModal.tsx': ['password'], 'components/StockSourceModal.tsx': ['password'],
     'components/StocktakeReminderBadge.tsx': ['pw'], 'components/returns/CardPosOverrideDialog.tsx': ['password'],
@@ -84,7 +85,8 @@ ok('کادرهای typedOnly دقیقاً همین فهرست‌اند', norm(fo
 ok('ورودی‌های خام فقط هویتی، کلیدسازی، دروازهٔ نگه‌داشته یا بیرون از دروازه‌اند',
   norm(found.raw) === norm(merge(EXPECTED.rawIdentity, EXPECTED.rawKeymaking, EXPECTED.rawGateKept, EXPECTED.outside)), norm(found.raw))
 const total = [found.gate, found.typedOnly, found.raw].reduce((s, m) => s + Object.values(m).reduce((a, v) => a + v.length, 0), 0)
-ok(`شمار کل کادرها ${total}`, total === 98)
+// §۸-۴: ۹۶ در دستهٔ ۳، ۹۸ در دستهٔ ۴، ۱۰۲ در دستهٔ ۵ (۴ دیالوگ چک ۴-۷۹/۴-۸۰)
+ok(`شمار کل کادرها ${total}`, total === 102)
 
 console.log('\n— ۲) «موجودی سایت»: هیچ پنجرهٔ prompt در رابط نیست (§۳-۷)')
 ok('هیچ window.prompt یا prompt() در src/renderer', prompts.length === 0, prompts.join(','))

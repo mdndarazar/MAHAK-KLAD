@@ -18,7 +18,7 @@ import {
   PAYMENT_DESTINATION_LABELS,
   MANAGER_ACCOUNT_ROW_NOTE
 } from '@shared/enums'
-import type { DebtorSmsStatus, InvoicePaymentsView } from '@shared/types'
+import type { DebtorSmsStatus, InvoicePaymentRow, InvoicePaymentsView } from '@shared/types'
 import OverpayFlowDialogs, { printOverpayCredit, type OverpayCreditPrintProblem } from './OverpayFlowDialogs'
 import {
   isOverpayWarning,
@@ -190,6 +190,46 @@ export default function InvoicePaymentsModal({
   /** نشست ۲۰۰ — پاس/برگشت/در جریان چک در دوره‌ی باز هم رمز می‌خواهد. */
   const [chequePw, setChequePw] = useState('')
   const [chequeGate, setChequeGate] = useState(false)
+  /**
+   * ---------------- دفتر آزمون ۴-۷۹/۴-۸۰ — کارهای تازهٔ چک ----------------
+   * چهار پنجره، همه با رمز پنل نسیه و دلیلِ خودشان (پیش‌فرض ندارند):
+   *   • `replacing`  — «جایگزینی چک»: با چک تازه (مبلغ ≤ کمترِ چک و بدهی آزاد)
+   *                   یا با نقد/کارت (همان تراکنش، «پول همان‌جا می‌رود که امروز»).
+   *   • `settling`   — «تسویهٔ چک»: پول امروز جای کاغذ؛ سؤال کاغذ برای چک در جریان.
+   *   • `voidPending`— ابطال/عودت دستی چک در جریان یا برگشتی با یکی از دو واژه.
+   *   • `closing`    — «بستن چک» برگشتیِ باز وقتی بدهی صفر و پول جدا ثبت شده.
+   * خط «X از Y پرداخت شد» روی همان ردیفِ پرداخت تسویه دیده می‌شود.
+   */
+  type ReplaceFlow = {
+    row: InvoicePaymentRow
+    mode: 'cheque' | 'cash'
+    amount: string
+    chequeNo: string
+    bankName: string
+    dueDateJalali: string
+    destination: '' | 'CASH' | 'CARD' | 'MANAGER'
+    methodId: number | null
+    why: string
+  } | null
+  type SettleFlow = {
+    row: InvoicePaymentRow
+    amount: string
+    destination: '' | 'CASH' | 'CARD' | 'MANAGER'
+    methodId: number | null
+    paperConfirmed: boolean
+    newChequeNo: string
+    newBankName: string
+    newDueDateJalali: string
+    why: string
+  } | null
+  type VoidPendingFlow = { row: InvoicePaymentRow; reason: '' | 'عودت به مشتری' | 'اشتباه ثبت شده بود'; note: string } | null
+  type CloseFlow = { row: InvoicePaymentRow; why: string } | null
+  const [replacing, setReplacing] = useState<ReplaceFlow>(null)
+  const [settling, setSettling] = useState<SettleFlow>(null)
+  const [voidPending, setVoidPending] = useState<VoidPendingFlow>(null)
+  const [closing, setClosing] = useState<CloseFlow>(null)
+  /** پیام خطای داخل همین پنجره‌ها (رمزِ نادرست، مبلغ بیش از سقف، …) */
+  const [flowError, setFlowError] = useState<string | null>(null)
   const lockFields = () =>
     lockNeeded && lockPw ? { managerPassword: lockPw, overrideReason: lockReason.trim() || null } : {}
   const noteLock = (message: string) => {
@@ -242,6 +282,14 @@ export default function InvoicePaymentsModal({
     setClearDest(null)
     setClearWarn(null)
     setFlow(null)
+    // دفتر آزمون ۴-۷۹/۴-۸۰ — پنجره‌های چک هم با بستن مدال پاک می‌شوند
+    setReplacing(null)
+    setSettling(null)
+    setVoidPending(null)
+    setClosing(null)
+    setFlowError(null)
+    setChequePw('')
+    setChequeGate(false)
     issuedCreditOpenRef.current = false
     setIssuedCredit(null)
     setCreditPrinting(false)
@@ -560,6 +608,247 @@ export default function InvoicePaymentsModal({
   const rows = view?.payments ?? []
   const cheques = useMemo(() => rows.filter((r) => r.kind === 'CHEQUE'), [rows])
 
+  /**
+   * ---------------- دفتر آزمون ۴-۷۹/۴-۸۰ — سقف‌ها و پنجره‌ها ----------------
+   * سقف جایگزینی/تسویه = کمترِ مبلغ همان چک و بدهی آزاد امروز (بدهی منهای
+   * چک‌های در جریانِ دیگر) — همان قاعدهٔ سرور، همان‌جا هم محاسبه می‌شود.
+   */
+  const otherPendingOf = (rowId: number) =>
+    rows
+      .filter((r) => r.id !== rowId && r.kind === 'CHEQUE' && r.chequeStatus === 'PENDING')
+      .reduce((s, r) => s + r.amount, 0)
+  const freeOf = (row: InvoicePaymentRow) => {
+    const remaining = Math.max(0, view?.remaining ?? 0)
+    const other = Math.min(otherPendingOf(row.id), remaining)
+    return Math.max(0, remaining - other)
+  }
+  const replaceMaxOf = (row: InvoicePaymentRow) => Math.max(0, Math.min(row.amount, freeOf(row)))
+  const settleTargetOf = (row: InvoicePaymentRow) => Math.max(0, Math.min(row.amount, freeOf(row)))
+  /** مقصد پولِ نقدی/کارتی ⇐ روش‌های همان نوع (روش‌های نسیه/اعتباری این‌جا نیستند) */
+  const methodsForDestination = (dest: '' | 'CASH' | 'CARD' | 'MANAGER') =>
+    directPaymentMethods.filter((m) => (dest === 'CASH' ? m.kind === 'CASH' : dest ? m.kind === 'CARD' : false))
+
+  const openReplace = (row: InvoicePaymentRow) => {
+    setFlowError(null)
+    setChequePw('')
+    setReplacing({
+      row,
+      mode: 'cheque',
+      amount: String(replaceMaxOf(row)),
+      chequeNo: '',
+      bankName: '',
+      dueDateJalali: jalaliToday(),
+      destination: '',
+      methodId: null,
+      why: ''
+    })
+  }
+  const openSettle = (row: InvoicePaymentRow) => {
+    setFlowError(null)
+    setChequePw('')
+    setSettling({
+      row,
+      amount: String(settleTargetOf(row)),
+      destination: '',
+      methodId: null,
+      paperConfirmed: false,
+      newChequeNo: '',
+      newBankName: '',
+      newDueDateJalali: jalaliToday(),
+      why: ''
+    })
+  }
+  const flowFail = (message: string) => {
+    setFlowError(message)
+    noteLock(message)
+  }
+
+  /** بند ۴-۷۹ — جایگزینی چک: با چک تازه یا با نقد/کارت، در یک فراخوانی */
+  const doReplace = async () => {
+    if (!replacing || busy) return
+    const { row } = replacing
+    const pw = chequePw.trim()
+    const why = replacing.why.trim()
+    const max = replaceMaxOf(row)
+    const amount = Math.round(Number(replacing.amount))
+    if (!pw) return flowFail('رمز مدیر یا رمز دوم/سوم نسیه لازم است؛ جایگزینی چک پس از تأیید رمز انجام می‌شود.')
+    if (why.length < 3) return flowFail('دلیل جایگزینی (حداقل ۳ نویسه) اجباری است.')
+    if (!(amount > 0) || amount > max)
+      return flowFail(
+        `مبلغ چک جدید باید بزرگ‌تر از صفر و حداکثر ${money(max)} ریال باشد (کمترِ مبلغ چک ${money(row.amount)} و بدهی آزاد ${money(freeOf(row))}). هیچ چکی ثبت یا باطل نشد.`
+      )
+    if (replacing.mode === 'cheque') {
+      if (replacing.chequeNo.trim().length < 3) return flowFail('شماره چک جدید الزامی است (دست‌کم ۳ نویسه).')
+      if (!replacing.dueDateJalali.trim()) return flowFail('سررسید چک جدید الزامی است.')
+    } else if (!replacing.destination) {
+      return flowFail('مقصد پول انتخاب نشده است: «نقد صندوق»، «کارت‌خوان» یا «واریز به کارت مدیر».')
+    }
+    setBusy(true)
+    setFlowError(null)
+    try {
+      const res = await call<any>(CH.saleChequeReplace, {
+        id: row.id,
+        amount,
+        managerPassword: pw,
+        overrideReason: why,
+        ...(replacing.mode === 'cheque'
+          ? {
+              chequeNo: replacing.chequeNo.trim(),
+              bankName: replacing.bankName.trim(),
+              dueDateJalali: replacing.dueDateJalali.trim()
+            }
+          : { destination: replacing.destination, ...(replacing.methodId ? { methodId: replacing.methodId } : {}) })
+      })
+      setReplacing(null)
+      setChequePw('')
+      setChequeGate(false)
+      setConfirmDelete(null)
+      await load()
+      flash(`چک جایگزین شد · چک قدیمی ${money(res?.amount ?? row.amount)} ریال عودت داده شد`)
+    } catch (e: any) {
+      flowFail(String(e.message ?? 'خطا در جایگزینی چک.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** بند ۴-۸۰ — تسویهٔ چک: پول امروز جای کاغذ (سؤال کاغذ برای چک در جریان) */
+  const doSettle = async () => {
+    if (!settling || busy) return
+    const { row } = settling
+    const pw = chequePw.trim()
+    const why = settling.why.trim()
+    const target = settleTargetOf(row)
+    const amountRaw = Math.round(Number(settling.amount))
+    const amount = settling.amount === '' || !(amountRaw > 0) ? target : amountRaw
+    const inFlight = row.chequeStatus === 'PENDING'
+    if (!pw) return flowFail('رمز مدیر یا رمز دوم/سوم نسیه لازم است؛ تسویهٔ چک پس از تأیید رمز انجام می‌شود.')
+    if (why.length < 3) return flowFail('دلیل تسویه (حداقل ۳ نویسه) اجباری است.')
+    if (!settling.destination) return flowFail('مقصد پول تسویه انتخاب نشده است: «نقد صندوق»، «کارت‌خوان» یا «واریز به کارت مدیر».')
+    if (amount > target)
+      return flowFail(
+        `مبلغ تسویه حداکثر ${money(target)} ریال است (کمترِ مبلغ چک ${money(row.amount)} و بدهی آزاد ${money(freeOf(row))}). هیچ پرداختی ثبت نشد.`
+      )
+    if (inFlight && !settling.paperConfirmed)
+      return flowFail('اول کاغذ چک را از بانک یا مدیر پس بگیرید؛ وگرنه ممکن است پولش دو بار گرفته شود. هیچ چیزی ثبت نشد.')
+    const partial = amount < target
+    if (inFlight && partial) {
+      if (settling.newChequeNo.trim().length < 3) return flowFail('برای پرداخت بخشیِ چک در جریان، شماره چک تازهٔ کوچک‌تر الزامی است.')
+      if (!settling.newDueDateJalali.trim()) return flowFail('سررسید چک تازه الزامی است.')
+    }
+    setBusy(true)
+    setFlowError(null)
+    try {
+      const res = await call<any>(CH.saleChequeSettle, {
+        id: row.id,
+        amount,
+        destination: settling.destination,
+        ...(settling.methodId ? { methodId: settling.methodId } : {}),
+        paperConfirmed: settling.paperConfirmed,
+        ...(inFlight && partial
+          ? {
+              newCheque: {
+                chequeNo: settling.newChequeNo.trim(),
+                bankName: settling.newBankName.trim(),
+                dueDateJalali: settling.newDueDateJalali.trim()
+              }
+            }
+          : {}),
+        managerPassword: pw,
+        overrideReason: why
+      })
+      setSettling(null)
+      setChequePw('')
+      setChequeGate(false)
+      await load()
+      flash(
+        res?.closed
+          ? `چک تسویه شد و بسته شد · پرداخت ${money(res?.amount ?? amount)} ریال · باقی‌مانده ${money(res?.remaining ?? 0)} ریال`
+          : `پرداخت تسویه ثبت شد · ${money(res?.amount ?? amount)} ریال · باقی‌مانده ${money(res?.remaining ?? 0)} ریال`
+      )
+      // بند ۴-۸۰ بند ۷ — فیش پرداخت نسیه مثل «ثبت پرداختی»، اگر چاپ خودکار روشن باشد
+      if (debtReceiptPrint && res?.paymentId) void printDebtReceipt(Number(res.paymentId))
+    } catch (e: any) {
+      flowFail(String(e.message ?? 'خطا در تسویهٔ چک.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** بند ۴-۷۹ — ابطال/عودت دستی چک در جریان یا برگشتی: رمز + یکی از دو واژه */
+  const doVoidPending = async () => {
+    if (!voidPending || busy) return
+    const { row } = voidPending
+    const pw = chequePw.trim()
+    if (!voidPending.reason) return flowFail('علت ابطال را انتخاب کنید: «عودت به مشتری» یا «اشتباه ثبت شده بود».')
+    if (!pw) return flowFail('برای ابطال چک در جریان یا برگشتی، رمز مدیر یا رمز دوم/سوم نسیه لازم است.')
+    const text = [voidPending.reason, voidPending.note.trim()].filter(Boolean).join(' · ')
+    setBusy(true)
+    setFlowError(null)
+    try {
+      const res = await call<any>(CH.salePaymentDelete, {
+        id: row.id,
+        managerPassword: pw,
+        reason: text,
+        overrideReason: text,
+        ...lockFields()
+      })
+      setVoidPending(null)
+      setChequePw('')
+      setChequeGate(false)
+      setConfirmDelete(null)
+      clearLock()
+      await load()
+      flash(`چک عودت/باطل شد · باقی‌مانده ${money(res?.remaining ?? view?.remaining ?? 0)} ریال`)
+    } catch (e: any) {
+      flowFail(String(e.message ?? 'خطا در ابطال چک.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** بند ۴-۸۰ — «بستن چک» برگشتیِ باز: پول قبلاً جدا ثبت شده؛ بدون پول تازه */
+  const doClose = async () => {
+    if (!closing || busy) return
+    const { row } = closing
+    const pw = chequePw.trim()
+    const why = closing.why.trim()
+    if (!pw) return flowFail('برای بستن چک، رمز مدیر یا رمز دوم/سوم نسیه لازم است.')
+    if (why.length < 3) return flowFail('دلیل بستن چک (حداقل ۳ نویسه) اجباری است.')
+    setBusy(true)
+    setFlowError(null)
+    try {
+      const res = await call<any>(CH.saleChequeClose, { id: row.id, managerPassword: pw, overrideReason: why })
+      setClosing(null)
+      setChequePw('')
+      await load()
+      flash(`چک بسته شد · پرداخت(ها) #${(res?.linkedIds ?? []).join('، #')} به آن وصل شد · باقی‌مانده ${money(res?.remaining ?? 0)} ریال`)
+    } catch (e: any) {
+      flowFail(String(e.message ?? 'خطا در بستن چک.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * بند ۴-۸۰ — خط «X از Y پرداخت شد؛ مانده Z»: روی آخرین پرداختِ وصل‌شده به
+   * هر چک (پول‌های دریافت‌شده‌ای که `replacedChequeId` دارند). چکِ تازهٔ کوچک‌تر
+   * و ردیف‌های باطل‌شده داخل جمع نمی‌آیند.
+   */
+  const settleProgress = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const ch of rows) {
+      if (ch.kind !== 'CHEQUE') continue
+      const linked = rows.filter((r) => r.replacedChequeId === ch.id && r.counted)
+      if (!linked.length) continue
+      const last = linked.reduce((a, b) => (b.seq > a.seq ? b : a))
+      const paid = linked.reduce((s, r) => s + r.amount, 0)
+      if (paid >= ch.amount) continue
+      map.set(last.id, `${money(paid)} از ${money(ch.amount)} پرداخت شد؛ مانده ${money(ch.amount - paid)} ریال`)
+    }
+    return map
+  }, [rows])
+
   return (
     <Modal
       open={open}
@@ -729,11 +1018,23 @@ export default function InvoicePaymentsModal({
                       <td className={r.counted ? 'text-emerald-700' : 'text-amber-700 font-bold'}>
                         {r.kind === 'CHEQUE' ? r.chequeStatusLabel : 'دریافت شد'}
                         {r.clearedAtJalali ? <span className="kbd"> ({faDigits(r.clearedAtJalali)})</span> : null}
+                        {/* دفتر آزمون ۴-۸۰ — پول جدا ثبت شده، چک برگشتی هنوز باز است */}
+                        {r.kind === 'CHEQUE' && r.chequeStatus === 'BOUNCED' && view && view.remaining === 0 ? (
+                          <div className="mt-1 rounded bg-amber-100 px-1 text-amber-900 font-bold whitespace-normal">
+                            ⚠️ پول این چک جدا دریافت شده؛ «بستن چک» را بزنید
+                          </div>
+                        ) : null}
                         {/* نشست ۱۶۴ · Y22 · بند ۴-۵۲ — هشدار کهربایی (نارنجی فقط برای ردیف ارجاعی است) */}
                         {r.chequeNeedsReview ? (
                           <div className="mt-1 rounded bg-amber-100 px-1 text-amber-900 font-bold whitespace-normal" title={r.chequeReviewNote ?? ''}>
                             ⚠️ نیاز به بازبینی
                             {r.chequeReviewNote ? <div className="kbd font-normal leading-5">{r.chequeReviewNote}</div> : null}
+                          </div>
+                        ) : null}
+                        {/* دفتر آزمون ۴-۸۰ — خط «X از Y پرداخت شد؛ مانده Z» روی آخرین پرداختِ وصل‌شده */}
+                        {settleProgress.get(r.id) ? (
+                          <div className="mt-1 rounded bg-sky-100 px-1 text-sky-900 font-bold whitespace-normal">
+                            {settleProgress.get(r.id)}
                           </div>
                         ) : null}
                       </td>
@@ -756,6 +1057,48 @@ export default function InvoicePaymentsModal({
                           >
                             پاس شد
                           </button>
+                        )}
+                        {/* دفتر آزمون ۴-۷۹ — جایگزینی چک: با چک تازه (مبلغ ≤ کمترِ چک و بدهی آزاد) یا با نقد/کارت */}
+                        {r.kind === 'CHEQUE' && r.chequeStatus !== 'CLEARED' && (
+                          <>
+                            <span className="opacity-40 px-1">|</span>
+                            <button
+                              className="text-brand font-bold"
+                              onClick={() => openReplace(r)}
+                              disabled={busy}
+                              title={`چک قدیمی عودت داده و چک/پول تازه ثبت می‌شود؛ سقف امروز ${money(replaceMaxOf(r))} ریال (کمترِ چک و بدهی آزاد)`}
+                            >
+                              جایگزینی
+                            </button>
+                            {/* دفتر آزمون ۴-۸۰ — تسویهٔ چک با پول امروز (نقد صندوق / کارت‌خوان / واریز به کارت مدیر) */}
+                            <span className="opacity-40 px-1">|</span>
+                            <button
+                              className="text-brand"
+                              onClick={() => openSettle(r)}
+                              disabled={busy}
+                              title={`تسویه با پول ثبت‌شدهٔ امروز؛ سقف امروز ${money(settleTargetOf(r))} ریال`}
+                            >
+                              تسویه
+                            </button>
+                          </>
+                        )}
+                        {/* دفتر آزمون ۴-۸۰ — بستن چک برگشتیِ باز وقتی بدهی صفر و پول جدا ثبت شده */}
+                        {r.kind === 'CHEQUE' && r.chequeStatus === 'BOUNCED' && view && view.remaining === 0 && (
+                          <>
+                            <span className="opacity-40 px-1">|</span>
+                            <button
+                              className="text-brand"
+                              onClick={() => {
+                                setFlowError(null)
+                                setChequePw('')
+                                setClosing({ row: r, why: '' })
+                              }}
+                              disabled={busy}
+                              title="پول قبلاً جدا ثبت شده؛ بدون پرداخت تازه، همان‌ها به چک وصل و چک بسته می‌شود"
+                            >
+                              بستن چک
+                            </button>
+                          </>
                         )}
                         {r.kind === 'CHEQUE' && r.chequeStatus === 'CLEARED' && (
                           <button
@@ -805,7 +1148,20 @@ export default function InvoicePaymentsModal({
                             مطمئنم، حذف کن
                           </button>
                         ) : (
-                          <button className="text-red-500" onClick={() => setConfirmDelete(r.id)} disabled={busy}>
+                          <button
+                            className="text-red-500"
+                            onClick={() => {
+                              // دفتر آزمون ۴-۷۹ — ابطال چک در جریان/برگشتی: پنجرهٔ رمز + علت
+                              // («عودت به مشتری» یا «اشتباه ثبت شده بود»)؛ نقد/کارت و چک
+                              // پاس‌شده رفتار قبلی خودشان را دارند.
+                              if (r.kind === 'CHEQUE' && r.chequeStatus !== 'CLEARED') {
+                                setFlowError(null)
+                                setChequePw('')
+                                setVoidPending({ row: r, reason: '', note: '' })
+                              } else setConfirmDelete(r.id)
+                            }}
+                            disabled={busy}
+                          >
                             حذف
                           </button>
                         )}
@@ -1121,6 +1477,469 @@ export default function InvoicePaymentsModal({
               warning={clearWarn}
             />
           </Modal>
+
+          {/* ---------- دفتر آزمون ۴-۷۹ — پنجرهٔ «جایگزینی چک» ---------- */}
+          {replacing && (
+            <Modal
+              open
+              title={`جایگزینی چک ${money(replacing.row.amount)} ریال — شماره ${faDigits(replacing.row.chequeNo ?? '—')}`}
+              onClose={() => {
+                setReplacing(null)
+                setFlowError(null)
+              }}
+              width="max-w-2xl"
+              footer={
+                <>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      setReplacing(null)
+                      setFlowError(null)
+                    }}
+                    disabled={busy}
+                  >
+                    انصراف <span className="keycap">Esc</span>
+                  </button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void doReplace()}>
+                    {busy ? 'در حال ثبت…' : 'ثبت جایگزینی'}
+                  </button>
+                </>
+              }
+            >
+              <div className="space-y-3 leading-7">
+                <div className="rounded bg-sky-50 border border-sky-300 px-2 py-1 kbd whitespace-normal">
+                  سقف جایگزینی امروز: <b>{money(replaceMaxOf(replacing.row))}</b> ریال — کمترِ مبلغ همین چک (
+                  {money(replacing.row.amount)}) و بدهی آزاد ({money(freeOf(replacing.row))}). چک قدیمی کامل کنار
+                  می‌رود با برچسب «عودت به مشتری — جایگزین شد با …» و به جایگزینش وصل می‌ماند.
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    className={`btn ${replacing.mode === 'cheque' ? 'btn-primary' : ''}`}
+                    onClick={() => setReplacing({ ...replacing, mode: 'cheque' })}
+                    disabled={busy}
+                  >
+                    با چک تازه
+                  </button>
+                  <button
+                    className={`btn ${replacing.mode === 'cash' ? 'btn-primary' : ''}`}
+                    onClick={() => setReplacing({ ...replacing, mode: 'cash' })}
+                    disabled={busy}
+                  >
+                    با نقد یا کارت
+                  </button>
+                </div>
+                {replacing.mode === 'cheque' ? (
+                  <div className="grid gap-2 md:grid-cols-3">
+                    <label>
+                      <div className="kbd">شماره چک جدید (اجباری)</div>
+                      <input
+                        className="inp"
+                        dir="ltr"
+                        value={replacing.chequeNo}
+                        onChange={(e) => setReplacing({ ...replacing, chequeNo: e.target.value })}
+                        disabled={busy}
+                      />
+                    </label>
+                    <label>
+                      <div className="kbd">بانک</div>
+                      <input
+                        className="inp"
+                        value={replacing.bankName}
+                        onChange={(e) => setReplacing({ ...replacing, bankName: e.target.value })}
+                        disabled={busy}
+                      />
+                    </label>
+                    <label>
+                      <div className="kbd">سررسید (اجباری)</div>
+                      <JalaliDateInput
+                        className="inp"
+                        value={replacing.dueDateJalali}
+                        onChange={(v) => setReplacing({ ...replacing, dueDateJalali: v })}
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <PaymentDestinationBox
+                      value={replacing.destination || null}
+                      onChange={(d) => {
+                        const list = methodsForDestination(d)
+                        setReplacing({ ...replacing, destination: d, methodId: list[0]?.id ?? null })
+                      }}
+                      methodKind={null}
+                      context="PAYMENT"
+                      disabled={busy}
+                      title="پول از کدام راه می‌آید؟ (نقد صندوق / کارت‌خوان / واریز به کارت مدیر)"
+                    />
+                    {methodsForDestination(replacing.destination).length > 0 && (
+                      <label className="block">
+                        <div className="kbd">روش پرداخت</div>
+                        <select
+                          className="inp"
+                          value={replacing.methodId ?? ''}
+                          onChange={(e) => setReplacing({ ...replacing, methodId: Number(e.target.value) || null })}
+                          disabled={busy}
+                        >
+                          {methodsForDestination(replacing.destination).map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+                <label className="block">
+                  <div className="kbd">مبلغ چک/پول جدید (ریال؛ حداکثر سقف بالا)</div>
+                  <input
+                    className="inp"
+                    dir="ltr"
+                    inputMode="numeric"
+                    value={replacing.amount}
+                    onChange={(e) => setReplacing({ ...replacing, amount: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <div className="kbd">دلیل جایگزینی (اجباری)</div>
+                  <input
+                    className="inp"
+                    value={replacing.why}
+                    onChange={(e) => setReplacing({ ...replacing, why: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <div className="kbd">رمز مدیر / دوم / سوم نسیه</div>
+                  <PasswordField
+                    className="inp w-full"
+                    placeholder="رمز"
+                    value={chequePw}
+                    onChange={(e) => setChequePw(e.target.value)}
+                    autoComplete="off"
+                    disabled={busy}
+                  />
+                </label>
+                {flowError ? (
+                  <div className="rounded bg-rose-50 border border-rose-400 px-2 py-1 text-rose-800 font-bold whitespace-normal">
+                    {flowError}
+                  </div>
+                ) : null}
+                <div className="kbd leading-6">
+                  کاغذ چک شمارهٔ {faDigits(replacing.row.chequeNo ?? '—')} را به مشتری پس بدهید.
+                </div>
+              </div>
+            </Modal>
+          )}
+
+          {/* ---------- دفتر آزمون ۴-۸۰ — پنجرهٔ «تسویهٔ چک» ---------- */}
+          {settling && (
+            <Modal
+              open
+              title={`تسویهٔ چک ${money(settling.row.amount)} ریال — شماره ${faDigits(settling.row.chequeNo ?? '—')}`}
+              onClose={() => {
+                setSettling(null)
+                setFlowError(null)
+              }}
+              width="max-w-2xl"
+              footer={
+                <>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      setSettling(null)
+                      setFlowError(null)
+                    }}
+                    disabled={busy}
+                  >
+                    انصراف <span className="keycap">Esc</span>
+                  </button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void doSettle()}>
+                    {busy ? 'در حال ثبت…' : 'ثبت تسویه'}
+                  </button>
+                </>
+              }
+            >
+              <div className="space-y-3 leading-7">
+                <div className="rounded bg-sky-50 border border-sky-300 px-2 py-1 kbd whitespace-normal">
+                  چک {money(settling.row.amount)} روی فاکتوری با بدهی {money(view?.remaining ?? 0)} ⇐ سقف تسویهٔ امروز{' '}
+                  <b>{money(settleTargetOf(settling.row))}</b> ریال (کمترِ چک و بدهی آزاد). پول همان‌جا می‌رود که
+                  «ثبت پرداختی» امروز می‌برد.
+                </div>
+                {settling.row.chequeStatus === 'PENDING' && (
+                  <div className="rounded bg-amber-50 border-2 border-amber-400 p-2 space-y-2">
+                    <b className="text-amber-900">کاغذ چک الان در فروشگاه است؟ (به بانک یا مدیر داده نشده)</b>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        className={`btn ${settling.paperConfirmed ? 'btn-primary' : ''}`}
+                        onClick={() => setSettling({ ...settling, paperConfirmed: true })}
+                        disabled={busy}
+                      >
+                        بله، کاغذ در دست است
+                      </button>
+                      <button
+                        className={`btn ${!settling.paperConfirmed ? 'btn-primary' : ''}`}
+                        onClick={() => setSettling({ ...settling, paperConfirmed: false })}
+                        disabled={busy}
+                      >
+                        نه، هنوز پیش بانک/مدیر است
+                      </button>
+                    </div>
+                    {!settling.paperConfirmed ? (
+                      <div className="kbd text-rose-700 whitespace-normal">
+                        با «نه» هیچ چیزی ثبت نمی‌شود: اول کاغذ چک را از بانک یا مدیر پس بگیرید؛ وگرنه ممکن است پولش
+                        دو بار گرفته شود.
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+                <PaymentDestinationBox
+                  value={settling.destination || null}
+                  onChange={(d) => {
+                    const list = methodsForDestination(d)
+                    setSettling({ ...settling, destination: d, methodId: list[0]?.id ?? null })
+                  }}
+                  methodKind={null}
+                  context="PAYMENT"
+                  disabled={busy}
+                  title="روش تسویه — پول به کجا می‌رود؟"
+                />
+                {methodsForDestination(settling.destination).length > 0 && (
+                  <label className="block">
+                    <div className="kbd">روش پرداخت</div>
+                    <select
+                      className="inp"
+                      value={settling.methodId ?? ''}
+                      onChange={(e) => setSettling({ ...settling, methodId: Number(e.target.value) || null })}
+                      disabled={busy}
+                    >
+                      {methodsForDestination(settling.destination).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="block">
+                  <div className="kbd">مبلغ تسویه (ریال؛ خالی/بیشتر از سقف پذیرفته نمی‌شود)</div>
+                  <input
+                    className="inp"
+                    dir="ltr"
+                    inputMode="numeric"
+                    value={settling.amount}
+                    onChange={(e) => setSettling({ ...settling, amount: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                {settling.row.chequeStatus === 'PENDING' &&
+                Math.round(Number(settling.amount) || settleTargetOf(settling.row)) < settleTargetOf(settling.row) ? (
+                  <div className="rounded border-2 border-sky-300 bg-sky-50 p-2 space-y-2">
+                    <b>پرداخت بخشی — نقد و چک کوچک‌تر فقط با هم (یک قدم)</b>
+                    <div className="grid gap-2 md:grid-cols-3">
+                      <label>
+                        <div className="kbd">شماره چک تازه (اجباری)</div>
+                        <input
+                          className="inp"
+                          dir="ltr"
+                          value={settling.newChequeNo}
+                          onChange={(e) => setSettling({ ...settling, newChequeNo: e.target.value })}
+                          disabled={busy}
+                        />
+                      </label>
+                      <label>
+                        <div className="kbd">بانک</div>
+                        <input
+                          className="inp"
+                          value={settling.newBankName}
+                          onChange={(e) => setSettling({ ...settling, newBankName: e.target.value })}
+                          disabled={busy}
+                        />
+                      </label>
+                      <label>
+                        <div className="kbd">سررسید چک تازه (اجباری)</div>
+                        <JalaliDateInput
+                          className="inp"
+                          value={settling.newDueDateJalali}
+                          onChange={(v) => setSettling({ ...settling, newDueDateJalali: v })}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ) : null}
+                <label className="block">
+                  <div className="kbd">دلیل تسویه (اجباری)</div>
+                  <input
+                    className="inp"
+                    value={settling.why}
+                    onChange={(e) => setSettling({ ...settling, why: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <div className="kbd">رمز مدیر / دوم / سوم نسیه</div>
+                  <PasswordField
+                    className="inp w-full"
+                    placeholder="رمز"
+                    value={chequePw}
+                    onChange={(e) => setChequePw(e.target.value)}
+                    autoComplete="off"
+                    disabled={busy}
+                  />
+                </label>
+                {flowError ? (
+                  <div className="rounded bg-rose-50 border border-rose-400 px-2 py-1 text-rose-800 font-bold whitespace-normal">
+                    {flowError}
+                  </div>
+                ) : null}
+              </div>
+            </Modal>
+          )}
+
+          {/* ---------- دفتر آزمون ۴-۷۹ — ابطال/عودت دستی چک در جریان یا برگشتی ---------- */}
+          {voidPending && (
+            <Modal
+              open
+              title={`ابطال/عودت چک ${money(voidPending.row.amount)} ریال — شماره ${faDigits(voidPending.row.chequeNo ?? '—')}`}
+              onClose={() => {
+                setVoidPending(null)
+                setFlowError(null)
+              }}
+              width="max-w-xl"
+              footer={
+                <>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      setVoidPending(null)
+                      setFlowError(null)
+                    }}
+                    disabled={busy}
+                  >
+                    انصراف <span className="keycap">Esc</span>
+                  </button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void doVoidPending()}>
+                    {busy ? 'در حال ثبت…' : 'ثبت ابطال'}
+                  </button>
+                </>
+              }
+            >
+              <div className="space-y-3 leading-7">
+                <div className="kbd whitespace-normal">
+                  این کار رمز مدیر یا رمز دوم/سوم «نسیه» می‌خواهد (قفل «ابطال چک در جریان یا برگشتی»). عودتِ خودکارِ
+                  برگشتِ ۴-۷۸ رمز جدا نمی‌خواهد.
+                </div>
+                <div>
+                  <div className="kbd mb-1">علت ابطال (انتخاب اجباری)</div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      className={`btn ${voidPending.reason === 'عودت به مشتری' ? 'btn-primary' : ''}`}
+                      onClick={() => setVoidPending({ ...voidPending, reason: 'عودت به مشتری' })}
+                      disabled={busy}
+                    >
+                      عودت به مشتری (کاغذ پس داده شد)
+                    </button>
+                    <button
+                      className={`btn ${voidPending.reason === 'اشتباه ثبت شده بود' ? 'btn-primary' : ''}`}
+                      onClick={() => setVoidPending({ ...voidPending, reason: 'اشتباه ثبت شده بود' })}
+                      disabled={busy}
+                    >
+                      اشتباه ثبت شده بود
+                    </button>
+                  </div>
+                </div>
+                <label className="block">
+                  <div className="kbd">توضیح دلخواه (اختیاری)</div>
+                  <input
+                    className="inp"
+                    value={voidPending.note}
+                    onChange={(e) => setVoidPending({ ...voidPending, note: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <div className="kbd">رمز مدیر / دوم / سوم نسیه</div>
+                  <PasswordField
+                    className="inp w-full"
+                    placeholder="رمز"
+                    value={chequePw}
+                    onChange={(e) => setChequePw(e.target.value)}
+                    autoComplete="off"
+                    disabled={busy}
+                  />
+                </label>
+                {flowError ? (
+                  <div className="rounded bg-rose-50 border border-rose-400 px-2 py-1 text-rose-800 font-bold whitespace-normal">
+                    {flowError}
+                  </div>
+                ) : null}
+              </div>
+            </Modal>
+          )}
+
+          {/* ---------- دفتر آزمون ۴-۸۰ — «بستن چک» (پول قبلاً جدا ثبت شده) ---------- */}
+          {closing && (
+            <Modal
+              open
+              title={`بستن چک ${money(closing.row.amount)} ریال — شماره ${faDigits(closing.row.chequeNo ?? '—')}`}
+              onClose={() => {
+                setClosing(null)
+                setFlowError(null)
+              }}
+              width="max-w-xl"
+              footer={
+                <>
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      setClosing(null)
+                      setFlowError(null)
+                    }}
+                    disabled={busy}
+                  >
+                    انصراف <span className="keycap">Esc</span>
+                  </button>
+                  <button className="btn btn-primary" disabled={busy} onClick={() => void doClose()}>
+                    {busy ? 'در حال ثبت…' : 'ثبت بستن چک'}
+                  </button>
+                </>
+              }
+            >
+              <div className="space-y-3 leading-7">
+                <div className="rounded bg-amber-50 border border-amber-400 px-2 py-1 kbd whitespace-normal">
+                  پول این چک قبلاً جدا دریافت شده و بدهی فاکتور صفر است. بدون پرداخت تازه، پرداخت(های) بدون وصلِ همین
+                  فاکتور (تا سقف مبلغ چک) به این چک وصل و چک با برچسب «تسویه شد با پول جدا ثبت‌شده …» بسته می‌شود؛
+                  کاغذ را به مشتری پس بدهید.
+                </div>
+                <label className="block">
+                  <div className="kbd">دلیل بستن (اجباری)</div>
+                  <input
+                    className="inp"
+                    value={closing.why}
+                    onChange={(e) => setClosing({ ...closing, why: e.target.value })}
+                    disabled={busy}
+                  />
+                </label>
+                <label className="block">
+                  <div className="kbd">رمز مدیر / دوم / سوم نسیه</div>
+                  <PasswordField
+                    className="inp w-full"
+                    placeholder="رمز"
+                    value={chequePw}
+                    onChange={(e) => setChequePw(e.target.value)}
+                    autoComplete="off"
+                    disabled={busy}
+                  />
+                </label>
+                {flowError ? (
+                  <div className="rounded bg-rose-50 border border-rose-400 px-2 py-1 text-rose-800 font-bold whitespace-normal">
+                    {flowError}
+                  </div>
+                ) : null}
+              </div>
+            </Modal>
+          )}
 
           {/* ---------- نشست ۶۲ · بند ۴-۳۵: فلوی چهارمرحله‌ای اضافه‌دریافت (جزء مشترک) ---------- */}
           <OverpayFlowDialogs

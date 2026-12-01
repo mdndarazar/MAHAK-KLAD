@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-05T21:07:36.247Z",
-  "isolatedDatabase": "/tmp/mahak-positive-delta-credit-scope-cy4F74/isolated.db",
+  "generatedAt": "2026-12-01T14:41:41.261Z",
+  "isolatedDatabase": "/tmp/mahak-positive-delta-credit-scope-bygOUb/isolated.db",
   "scenario": "Cash-paid A=100,000 returned; B=120,000 replacement; 50,000 multi-use barcode is tried against ALL, B variant, B category, A-only variant, and C-only category scopes.",
   "expected": "Accept ALL/B-variant/B-category; apply exactly 20,000; keep 30,000 on the same barcode. Reject A-only and C-only scopes with no persistent mutation.",
   "passed": 5,
