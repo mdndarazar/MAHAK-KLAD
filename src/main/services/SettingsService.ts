@@ -197,6 +197,15 @@ async function assertCanonicalShiftSchedule(config: ShiftConfig): Promise<void> 
     const [hour, minute] = time.split(':').map(Number)
     return hour * 60 + minute
   }
+  // ۴-۱۷ — قاعدهٔ شیفت‌ها: هیچ شیفت فعالی از ساعت ۲۴ رد نشود (فقط هنگام
+  // ذخیرهٔ تازه؛ این تابع مسیر ذخیره است). پایان ۰۰:۰۰ و شروع ۰۰:۰۰ مجازند.
+  for (const template of active) {
+    const startMinute = toMinute(template.startTime)
+    const endMinute = toMinute(template.endTime)
+    const duration = ((endMinute - startMinute + 1440) % 1440) || 1440
+    if (startMinute + duration > 1440)
+      throw new BusinessError(`شیفت «${template.name}» از ساعت ۲۴ رد می‌شود؛ پایان باید نیمه‌شب (۰۰:۰۰) یا پیش از آن باشد. شیفتِ بعد از ۲۴ را دو شیفت کنید.`, 'SHIFT_CROSSES_MIDNIGHT')
+  }
   const intervalsOf = (template: ShiftConfig['templates'][number]) => {
     const startMinute = toMinute(template.startTime)
     const endMinute = toMinute(template.endTime)
@@ -260,7 +269,12 @@ export const settingsService = {
   },
 
   async shiftConfig(): Promise<ShiftConfig> {
-    return parseShiftConfig(await readKey(SETTING_KEYS.shiftConfig))
+    const raw = await readKey(SETTING_KEYS.shiftConfig)
+    // ۴-۲۳ — پیش‌فرض ۳۰ فقط هنگام ساختنِ تنظیمات نصب تازه (بدون ردیف
+    // shift.config)؛ ردیفِ بدون کلید و مقدار صریح صفر همان ۰ می‌مانند و
+    // تابع خواندن (`parseShiftConfig`) دست نمی‌خورد.
+    if (raw == null) return { ...parseShiftConfig(null), overtimeMaxMinutes: 30 }
+    return parseShiftConfig(raw)
   },
 
   /**

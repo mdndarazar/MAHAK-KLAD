@@ -74,7 +74,8 @@ import {
   /** جلسه ۱۸ · بند ۳ — «آستانه‌ی درصد تخفیف غیرعادی» داخل همین سیاست حسابداری است */
   DEFAULT_ACCOUNTING_POLICY,
   parseAccountingPolicy,
-  type AccountingPolicy
+  type AccountingPolicy,
+  shiftDayRuleLine
 } from '@shared/receipt'
 
 /** تنظیمات بکاپ خودکار به‌همراه مسیر واقعیِ در حال استفاده (مورد ۶). */
@@ -4100,6 +4101,16 @@ export default function Settings() {
                 </div>
               </div>
 
+              {(() => {
+                const mode = shift.custodyModeConfigured
+                  ? shift.custodyMode
+                  : shift.templates.some((t) => t.staffIds.length > 0) ? 'MULTI_SHIFT' : 'SINGLE_SHIFT'
+                return (
+                  <div className="mb-3 p-2 rounded border border-sky-300 bg-sky-50 text-sm text-slate-700">
+                    📐 {shiftDayRuleLine(shift, mode)}
+                  </div>
+                )
+              })()}
               {/* ---------- فهرست شیفت‌ها ---------- */}
               <div className="tbl-wrap">
                 <table className="tbl">

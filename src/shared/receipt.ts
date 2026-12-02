@@ -1209,6 +1209,94 @@ export function minutesOfTime(t: string): number {
   return h * 60 + m
 }
 
+/* ───────── ۴-۱۷، ۴-۱۸، ۴-۲۳ و ۴-۲۴ — «یک تصمیم»: تابع مرز روز (§16) ─────────
+ * همهٔ خواننده‌های زمان بستن خودکار و مرز روز از همین‌ها می‌خوانند؛ هیچ
+ * خواننده‌ای قاعدهٔ جدا نمی‌نویسد. */
+
+export type ShopKind = 'SINGLE' | 'NIGHT_CLOSING' | '24H'
+
+/** نوع مغازه از خود جدول شیفت‌ها (بی گزینهٔ جدا): تک‌شیفت؛ چندشیفتی که یک
+ * شیفت فعالِ ساعت ۰۰:۰۰ دارد ⇐ «۲۴ساعته»؛ وگرنه «مغازه شب می‌بندد». */
+export function shopKindOf(
+  scheduling: Pick<ShiftConfig, 'templates'>,
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+): ShopKind {
+  if (mode === 'SINGLE_SHIFT') return 'SINGLE'
+  return scheduling.templates.some((row) => row.isActive && minutesOfTime(row.startTime) === 0) ? '24H' : 'NIGHT_CLOSING'
+}
+
+/** پایان قالب در دقیقهٔ نیمه‌شب (۱۴۴۰ = دقیقاً ساعت ۲۴؛ قالب قدیمیِ
+ * عبورکننده از ۲۴ بیشتر از ۱۴۴۰ می‌شود — خواندنِ ذخیره‌شده دست نمی‌خورد). */
+export function templateEndMinute(template: { startTime: string; endTime: string }): number {
+  const start = minutesOfTime(template.startTime)
+  const end = minutesOfTime(template.endTime)
+  return start + (((end - start + 1440) % 1440) || 1440)
+}
+
+/** شیفتِ دیرتر از همهٔ همان روز تمام می‌شود؟ (در همهٔ روزهای فعالش). */
+export function isLastShiftOfDay(
+  template: { startTime: string; endTime: string; daysMask: number; isActive?: boolean },
+  scheduling: Pick<ShiftConfig, 'templates'>
+): boolean {
+  if (template.isActive === false) return false
+  const end = templateEndMinute(template)
+  for (let weekday = 0; weekday < 7; weekday++) {
+    if ((template.daysMask & (1 << weekday)) === 0) continue
+    for (const other of scheduling.templates) {
+      if (!other.isActive || other === template) continue
+      if ((other.daysMask & (1 << weekday)) === 0) continue
+      if (templateEndMinute(other) > end) return false
+    }
+  }
+  return true
+}
+
+/** شروعِ نخستین شیفتِ فعالِ نخستین روزِ دارای شیفت پس از `after`
+ * (شروعِ همان روز هم اگر از `after` بزرگ‌تر باشد)؛ سقف ایمن ۲۴ ساعت. */
+export function nextFirstShiftStartAfter(after: Date, scheduling: Pick<ShiftConfig, 'templates'>): Date {
+  const cap = after.getTime() + 24 * 3600_000
+  for (let offset = 0; offset <= 8; offset++) {
+    const day = new Date(after)
+    day.setDate(day.getDate() + offset)
+    const weekday = day.getDay()
+    const starts = scheduling.templates
+      .filter((row) => row.isActive && (row.daysMask & (1 << weekday)) !== 0)
+      .map((row) => minutesOfTime(row.startTime))
+      .sort((a, b) => a - b)
+    for (const start of starts) {
+      const candidate = new Date(day)
+      candidate.setHours(Math.floor(start / 60), start % 60, 0, 0)
+      if (candidate.getTime() > after.getTime()) return candidate.getTime() > cap ? new Date(cap) : candidate
+    }
+  }
+  return new Date(cap)
+}
+
+/** پایانِ روزِ شیفت آخرِ «شب می‌بندد»: شروعِ شیفت اولِ نخستین روزِ بعدیِ
+ * دارای شیفت، با سقف ۲۴ ساعت (اضافه‌کاری آزاد ۴-۱۷). */
+export function cappedFirstShiftStart(after: Date, scheduling: Pick<ShiftConfig, 'templates'>): Date {
+  return nextFirstShiftStartAfter(after, scheduling)
+}
+
+/** یک خط توضیح بالای تب «شیفت‌ها» (۴-۱۷ با راهنمای ۴-۲۳؛ برای تک‌شیفت متن ۴-۱۸). */
+export function shiftDayRuleLine(
+  scheduling: Pick<ShiftConfig, 'templates' | 'names'>,
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+): string {
+  const kind = shopKindOf(scheduling, mode)
+  const continueGuide = ' راهنمای ادامهٔ کار نفر قبلی: اسم او را در شیفت بعد هم تیک بزنید تا پس از بستن خودکار با شمارش دوباره باز کند.'
+  if (kind === 'SINGLE')
+    return 'تک‌شیفت؛ روز ساعت ۲۴ عوض می‌شود و صندوق ساعت ۲۴ خودکار بسته می‌شود. برای کار بعد از ۲۴، پیش از ۲۴ «بستن نهایی» بزنید و بعد از ۲۴ دوباره با شمارش باز کنید.' + continueGuide
+  const active = scheduling.templates.filter((row) => row.isActive)
+  if (kind === '24H')
+    return 'مغازهٔ ۲۴ساعته؛ روز ساعت ۰۰:۰۰ (سر شمارش نیمه‌شب) عوض می‌شود؛ شیفتِ ساعت ۲۴ خودکار و بدون مهلت بسته می‌شود و تحویل در ۱۵ دقیقهٔ آخر کار می‌کند.' + continueGuide
+  const firstStart = active.length
+    ? Math.min(...active.map((row) => minutesOfTime(row.startTime)))
+    : 0
+  const hh = String(Math.floor(firstStart / 60)).padStart(2, '0') + ':' + String(firstStart % 60).padStart(2, '0')
+  return `مغازه شب می‌بندد؛ روز با شروع شیفت اول (${hh}) عوض می‌شود؛ اضافه‌کاری شیفت آخر تا آن ساعت آزاد است و صندوق در شروع شیفت اول خودکار بسته می‌شود.` + continueGuide
+}
+
 /** IDs are opaque, bounded and portable through JSON/SQLite. */
 function shiftTemplateIdOrNull(value: unknown): string | null {
   const id = String(value ?? '').trim()

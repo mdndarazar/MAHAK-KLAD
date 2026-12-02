@@ -8,7 +8,7 @@
  *
  * همه‌چیز از همان کانال‌های IPC صفحه‌ها می‌رود (همان قفل‌ها، رمزها و حضانت صندوق مثل فروشگاه مالک) و ساعت
  * شبیه‌سازی می‌شود (ساعت دیواری تهران؛ `Date` پیش از بارگذاری برنامه جایگزین می‌شود و هارنس هم زمان ردیف‌ها را از
- * همان می‌گیرد). روزها نسبی‌اند: D0 امروزِ اجرا، D1 فردا و… . شش داستان:
+ * همان می‌گیرد). روزها نسبی‌اند: D0 امروزِ اجرا، D1 فردا و… . ده داستان:
  *   S1  شب «بستن نهایی»، رایانه خاموش، صبح تجمیع خودکار (همان سرویس F11 با کاربر سیستم، شبیه ۴-۱۱۱) و شیفت اول.
  *   S2  شب کسی «بستن نهایی» نزد: بستن خودکار حضانت، تجمیع خودکار، شمارش شاهد صبح، شیفت اول.
  *   S3  تجمیع خودکار ساعت ۲۴ و باز کردن صندوق پس از ۲۴ (فروش، تعویض فاکتور ۲۳:۵۰، صفحهٔ عمدهٔ باز مانده).
@@ -18,6 +18,12 @@
  *       (۴-۱۱۳)، و «قیمت کمتر از قیمت مرجع» (امروز با پنجرهٔ قفل و مجوز یک‌باره درست است). «مجوز راه دور» با همان
  *       «مجوز یک‌باره»ای ساخته می‌شود که تأیید گوشی یا دکمهٔ «✅ تأیید» ربات می‌سازد (`addOneShotTicket` در
  *       `CloudSyncService.ts` ⇐ `addGateTicket(..., 'REMOTE_GRANT')`).
+ *   S7  سه نوع مغازه (۴-۱۷/۴-۱۸/۴-۲۳): «شب می‌بندد» — شیفت آخر تا شروع شیفت اول روز بعد باز می‌ماند و سپس
+ *       خودکار بسته می‌شود؛ «۲۴ساعته» — روز سرِ نیمه‌شب عوض می‌شود؛ تک‌شیفت — مرز روز و بستن ساعت ۲۴ با وجود
+ *       `dayCutoverMinute=300` ذخیره‌شده.
+ *   S8  ارتقا/ویرایش برنامه با صندوق باز: نمودار زنده از snapshot خودش است (پایان و سقف جابه‌جا نمی‌شود).
+ *   S9  بستن دقیق ساعت ۲۴ با سقف ۳۰ ذخیره (بی مهلت) + تحویل در ۱۵ دقیقهٔ آخر.
+ *   S10 تحویل زودتر (میان‌روز، ۴-۲۴): صندوقِ گیرنده تا پایانِ شیفتِ خودش باز می‌ماند.
  *
  * انتظار هر گام همان قاعدهٔ مالک است (بند ۱۲ و ۱۴): باز کردن صندوق، فروش، برگشت، تعویض و دریافت نسیه پس از هر نوع
  * تجمیع ⇐ ثبت؛ ویرایش فاکتور تجمیع‌شده ⇐ رد با پاسخ درست، بی صدا زدن مدیر؛ ویرایش رمزدار ⇐ رد با پنجرهٔ قفل
@@ -82,7 +88,7 @@ const { makeSeeder } = await imp('/test/harness/seed.mjs')
 const { registerIpcHandlers } = await imp('/src/main/ipc/index.ts')
 const { notePanelUnlocked } = await imp('/src/main/services/panelSession.ts')
 const { IPC } = await imp('/src/shared/ipc.ts')
-const { DEFAULT_MANAGER_PASSWORD: PW, DEFAULT_RECEIPT_TEMPLATE, SETTING_KEYS } = await imp('/src/shared/receipt.ts')
+const { DEFAULT_MANAGER_PASSWORD: PW, DEFAULT_RECEIPT_TEMPLATE, SETTING_KEYS, parseShiftConfig } = await imp('/src/shared/receipt.ts')
 const { DEFAULT_CREDIT_SETTINGS } = await imp('/src/shared/credit.ts')
 const { PANEL_KEYS } = await imp('/src/shared/panels.ts')
 const { CHEQUE_METHOD_KEY } = await imp('/src/shared/enums.ts')
@@ -90,6 +96,7 @@ const { toJalaliDate, jalaliAddDays, jalaliStartOfDay } = await imp('/src/shared
 const { findMigrationsDir } = await imp('/src/main/db/migrator.ts')
 const { cashboxService } = await imp('/src/main/services/CashboxService.ts')
 const { custodyService } = await imp('/src/main/services/CustodyService.ts')
+const { settingsService } = await imp('/src/main/services/SettingsService.ts')
 const { periodLockService } = await imp('/src/main/services/PeriodLockService.ts')
 const { addGateTicket, clearGateTickets } = await imp('/src/main/services/locks/tickets.ts')
 
@@ -394,6 +401,177 @@ await debtPay('the same payment after a one-shot remote permission + reason', s3
 clearGateTickets({ owner: sender.id })
 await debtPay('the same payment with the typed manager password + reason', s3, 100_000, 'ok', '4-113', { paidAtJalali: day(0), managerPassword: PW, overrideReason: 'پرداخت دیروز' })
 obs('closedPeriodOverrides', seed.rows(`SELECT entity, note FROM "AuditLog" WHERE action='CLOSED_PERIOD_OVERRIDE' ORDER BY id`).map((r) => [r.entity, String(r.note ?? '')]))
+
+// =================================================================== کمک‌های گروه دوم (۴-۱۷/۴-۱۸/۴-۲۳/۴-۲۴)
+const tpl = (id, name, start, end, staffIds, allowMidDayHandover = false) =>
+  ({ id, name, startTime: start, endTime: end, isActive: true, daysMask: 127, staffIds, reminderRepeatMin: 15, allowMidDayHandover })
+const shiftBase = async () => parseShiftConfig(await settingsService.shiftConfig())
+const saveSchedule = async (label, shift, plan) => {
+  unlock(PANEL_KEYS.custodySettings)
+  return call(label, 'ok', IPC.settingsCustodySchedulingWorkflow, { shift, reason: 'آزمون مرز روز' }, plan)
+}
+const stateIs = (label, st, want, plan) => svc(label, 'ok', () => {
+  const got = st?.ok ? st.data.state : 'ERR:' + String(st?.error ?? '')
+  if (got !== want) throw new Error(`state=${got}`)
+}, plan)
+const stateNotActive = (label, st, plan) => svc(label, 'ok', () => {
+  const got = st?.ok ? st.data.state : 'ERR:' + String(st?.error ?? '')
+  if (got === 'ACTIVE') throw new Error('state=ACTIVE')
+}, plan)
+const unresolvedAtLeast = (label, st, plan) => svc(label, 'ok', () => {
+  const c = st?.ok ? n(st.data.unresolvedCount) : -1
+  if (c < 1) throw new Error(`unresolved=${c}`)
+}, plan)
+const schedEndIs = (label, st, wantMs, plan) => svc(label, 'ok', () => {
+  const got = new Date(st?.data?.schedule?.scheduledEndAt ?? NaN).getTime()
+  if (got !== wantMs) throw new Error(`end=${Number.isFinite(got) ? new Date(got).toISOString() : String(got)} ≠ ${new Date(wantMs).toISOString()}`)
+}, plan)
+/** بستن خودکارِ فراموشی ⇐ شمارش شاهد (الگوی S2). */
+const recoverDrawer = async (label, st, plan) => {
+  const resolutionId = st?.ok ? n(st.data.unresolved?.[0]?.id) : 0
+  if (!resolutionId) return null
+  let r = await call(label, 'either', IPC.custodyUnattendedRecover, { resolutionId, userId: seller, password: SELLER_PIN, countedCash: drawer }, plan)
+  if (!r.ok) r = await call(`${label} (with a note)`, 'ok', IPC.custodyUnattendedRecover, { resolutionId, userId: seller, password: SELLER_PIN, countedCash: drawer, note: 'شمارش صبح' }, plan)
+  return r
+}
+const closeByOwner = (label) => call(label, 'ok', IPC.custodyFinalClose, { password: OWNER_PIN, operationalTotal: drawer }, '۴-۲۳')
+
+// =================================================================== S7
+begin('S7', 'سه نوع مغازه: کِی روز عوض می‌شود و صندوق کِی خودکار بسته می‌شود (۴-۱۷، ۴-۱۸، ۴-۲۳)')
+// وراثت از S6: جعبهٔ D5 فراموش شده؛ نخستین status آن را می‌بندد.
+go(6, '08:00')
+const st70 = await call('program opens: custody status (automatic close of the forgotten D5 drawer)', 'ok', IPC.custodyStatus, {}, '۴-۱۷', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await recoverDrawer('morning witness count of the forgotten drawer', st70, '4-104')
+// — «شب می‌بندد»: شیفت آخر تا شروع شیفت اول روز بعد باز می‌ماند؛ بعد خودکار بسته می‌شود.
+await saveSchedule('schedule saved: night-closing (08–16, 16–22)', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 30,
+  templates: [tpl('aud-morn', 'شیفت صبح', '08:00', '16:00', [seller]), tpl('aud-eve', 'شیفت عصر', '16:00', '22:00', [seller])]
+}, '۴-۱۷')
+go(6, '21:00'); await openDrawer('evening shift opens the drawer', '۴-۱۷')
+go(6, '23:00')
+const st71 = await call('23:00 — past 22:00 + the 30-minute grace: status', 'ok', IPC.custodyStatus, {}, '۴-۱۷', (d) => ({ state: d.state }))
+await stateIs('free overtime keeps the last shift open at 23:00', st71, 'ACTIVE', '۴-۱۷')
+go(7, '07:59')
+const st72 = await call('07:59 — one minute before the first shift', 'ok', IPC.custodyStatus, {}, '۴-۱۷', (d) => ({ state: d.state }))
+await stateIs('still open right before the first shift starts', st72, 'ACTIVE', '۴-۱۷')
+go(7, '08:01')
+const st73 = await call('08:01 — first shift started: automatic close', 'ok', IPC.custodyStatus, {}, '۴-۱۷', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await stateNotActive('automatic close at the first shift start', st73, '۴-۱۷')
+await unresolvedAtLeast('automatic close leaves the unresolved drawer', st73, '۴-۱۷')
+await recoverDrawer('morning witness count after the automatic close', st73, '4-104')
+go(7, '08:05'); await openDrawer('first shift opens the drawer', '۴-۱۷')
+go(7, '08:10'); await finalClose('close before switching the shop kind')
+// — «۲۴ساعته»: روز سرِ نیمه‌شب عوض می‌شود؛ شیفتِ ساعت ۲۴ بدون مهلتِ ۳۰ (۴-۲۳).
+await saveSchedule('schedule saved: 24-hour shop (00–08, 08–00)', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 30,
+  templates: [tpl('aud-mid', 'شیفت نیمه‌شب', '00:00', '08:00', [seller]), tpl('aud-day', 'شیفت روز', '08:00', '00:00', [seller])]
+}, '۴-۲۳')
+go(7, '23:00'); await openDrawer('day shift opens the drawer', '۴-۲۳')
+go(7, '23:59')
+const st74 = await call('23:59 — one minute before midnight', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state }))
+await stateIs('open until 24:00 in the 24-hour shop', st74, 'ACTIVE', '۴-۲۳')
+go(8, '00:01')
+const st75 = await call('00:01 — the day changed at 24:00: automatic close', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await stateNotActive('exact 24:00 close (no 30-minute grace)', st75, '۴-۲۳')
+await recoverDrawer('witness count after the midnight close', st75, '4-104')
+go(8, '00:05'); await openDrawer('midnight shift opens the fresh day', '۴-۲۳')
+go(8, '00:10'); await finalClose('close before the single-shift story')
+// — تک‌شیفت: مرز روز و بستن ساعت ۲۴؛ `dayCutoverMinute=300` ذخیره‌شده نادیده (۴-۱۸).
+await saveSchedule('schedule saved: single shift (08–00), daily custodian', {
+  ...(await shiftBase()), custodyMode: 'SINGLE_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: seller,
+  byTime: false, overtimeMaxMinutes: 30,
+  templates: [tpl('aud-single', 'تک‌شیفت', '08:00', '00:00', [seller])]
+}, '۴-۱۸')
+await svc('stored dayCutoverMinute=300 saved (the day boundary must ignore it)', 'ok',
+  () => custodyService.setConfig({ config: { enabled: true, dayCutoverMinute: 300 }, managerUserId: owner, managerPassword: OWNER_PIN }), '۴-۱۸')
+go(8, '23:00'); await openDrawer('single daily custodian opens at 23:00', '۴-۱۸')
+go(8, '23:59')
+const st76 = await call('23:59 — single shift before 24:00', 'ok', IPC.custodyStatus, {}, '۴-۱۸', (d) => ({ state: d.state }))
+await stateIs('open at 23:59 in the single-shift shop', st76, 'ACTIVE', '۴-۱۸')
+go(9, '00:01')
+const st77 = await call('00:01 — day boundary is 24:00, not the stored 05:00', 'ok', IPC.custodyStatus, {}, '۴-۱۸', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await stateNotActive('single-shift close happens at 24:00 (stored 300 ignored)', st77, '۴-۱۸')
+await recoverDrawer('witness count after the 24:00 close', st77, '4-104')
+go(9, '00:05'); await openDrawer('first opening after 24:00 starts the fresh day', '۴-۱۸')
+go(9, '00:10'); await finalClose('close before S8')
+
+// =================================================================== S8
+begin('S8', 'ویرایش/ارتقای برنامه با صندوق باز: نمودار زنده از snapshot خودش است (۴-۲۳)')
+await saveSchedule('schedule A saved: 08–12 + 12–20, overtime 0', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 0,
+  templates: [tpl('aud-s8a', 'شیفت اول', '08:00', '12:00', [seller]), tpl('aud-s8b', 'شیفت دوم', '12:00', '20:00', [seller])]
+}, '۴-۲۳')
+go(9, '09:00'); await openDrawer('drawer opens inside the first shift', '۴-۲۳')
+const st81 = await call('open: live segment end', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, end: d.schedule?.scheduledEndAt ?? null }))
+await schedEndIs('segment ends at the opened shift end (12:00)', st81, wall(day(9), '12:00'), '۴-۲۳')
+go(9, '10:00')
+await saveSchedule('schedule B saved WHILE the drawer is open: 08–18 + 18–22, overtime 60', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 60,
+  templates: [tpl('aud-s8c', 'شیفت ویرایش‌شده', '08:00', '18:00', [seller]), tpl('aud-s8d', 'شیفت عصر ویرایش‌شده', '18:00', '22:00', [seller])]
+}, '۴-۲۳')
+go(9, '10:01')
+const st82 = await call('status after the mid-shift edit', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, end: d.schedule?.scheduledEndAt ?? null }))
+await schedEndIs('live scheduled end did not move (still 12:00)', st82, wall(day(9), '12:00'), '۴-۲۳')
+go(9, '12:01')
+const st83 = await call('12:01 — closes at the ORIGINAL end with the ORIGINAL overtime 0', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await stateNotActive('the snapshot end wins over the mid-shift edit', st83, '۴-۲۳')
+await recoverDrawer('witness count of the snapshot-timed close', st83, '4-104')
+go(9, '12:30'); await openDrawer('reopens under the NEW schedule', '۴-۲۳')
+const st84 = await call('fresh segment end under the edited schedule', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, end: d.schedule?.scheduledEndAt ?? null }))
+await schedEndIs('a fresh open picks up the edited schedule (18:00)', st84, wall(day(9), '18:00'), '۴-۲۳')
+go(9, '12:35'); await finalClose('close before S9')
+
+// =================================================================== S9
+begin('S9', 'بستن دقیق ساعت ۲۴ با سقف ۳۰ ذخیره + تحویل در ۱۵ دقیقهٔ آخر (۴-۲۳)')
+await saveSchedule('schedule saved: 24-hour (08–00 day, 00–08 night), overtime 30', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 30,
+  templates: [tpl('aud-s9day', 'شیفت روز', '08:00', '00:00', [seller]), tpl('aud-s9night', 'شیفت شب', '00:00', '08:00', [owner])]
+}, '۴-۲۳')
+go(10, '23:00'); await openDrawer('day shift opens the drawer', '۴-۲۳')
+go(10, '23:50')
+const h9 = await call('handover start in the last 15 minutes (23:50 → 24:00)', 'ok', IPC.custodyHandoverStart,
+  { password: SELLER_PIN, operationalTotal: drawer, toUserId: owner, idempotencyKey: 'aud-s9-h' }, '۴-۲۳', (d) => ({ state: d.state }))
+await call('the owner accepts the handover', 'ok', IPC.custodyHandoverAccept,
+  { handoverId: n(h9.data?.id), password: OWNER_PIN, operationalTotal: drawer }, '۴-۲۳')
+const st91 = await call('receiver status after the last-15-minute handover', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, end: d.schedule?.scheduledEndAt ?? null }))
+await stateIs('handover inside the last 15 minutes works', st91, 'ACTIVE', '۴-۲۳')
+await schedEndIs('receiver segment runs to their own shift end (08:00)', st91, wall(day(11), '08:00'), '۴-۲۳')
+go(10, '23:55'); await closeByOwner('receiver closes before 24:00')
+go(10, '23:56'); await openDrawer('seller reopens for the exact-24 check', '۴-۲۳')
+go(10, '23:59')
+const st92 = await call('23:59 — still open', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state }))
+await stateIs('open one minute before the exact-24 close', st92, 'ACTIVE', '۴-۲۳')
+go(11, '00:01')
+const st93 = await call('00:01 — exact 24:00 close although overtime 30 is saved', 'ok', IPC.custodyStatus, {}, '۴-۲۳', (d) => ({ state: d.state, unresolved: n(d.unresolvedCount) }))
+await stateNotActive('no 30-minute grace when the day changes at 24:00', st93, '۴-۲۳')
+await recoverDrawer('witness count after the exact-24 close', st93, '4-104')
+
+// =================================================================== S10
+begin('S10', 'تحویل زودتر (میان‌روز): صندوقِ گیرنده ساعت شیفتِ خودش (۴-۲۴)')
+await saveSchedule('schedule saved: 08–14 giver (midday tick) + 14–20 receiver', {
+  ...(await shiftBase()), custodyMode: 'MULTI_SHIFT', custodyModeConfigured: true, singleShiftCustodianUserId: null,
+  byTime: true, overtimeMaxMinutes: 30,
+  templates: [tpl('aud-s10g', 'شیفت جاری', '08:00', '14:00', [seller], true), tpl('aud-s10r', 'شیفت بعد', '14:00', '20:00', [owner])]
+}, '۴-۲۴')
+go(11, '10:00'); await openDrawer('giver opens inside 08–14', '۴-۲۴')
+go(11, '11:00')
+const h10 = await call('midday handover start (three hours before the giver end)', 'ok', IPC.custodyHandoverStart,
+  { password: SELLER_PIN, operationalTotal: drawer, toUserId: owner, idempotencyKey: 'aud-s10-h' }, '۴-۲۴', (d) => ({ state: d.state }))
+const ev10 = seed.one(`SELECT payloadJson FROM "CustodyEvent" WHERE type='HANDOVER_START' ORDER BY id DESC LIMIT 1`)
+await svc('the early handover is recorded as MIDDAY', 'ok', () => {
+  if (!String(ev10?.payloadJson ?? '').includes('"handoverKind":"MIDDAY"')) throw new Error(String(ev10?.payloadJson ?? '').slice(0, 120))
+}, '۴-۲۴')
+await call('the receiver accepts the early handover', 'ok', IPC.custodyHandoverAccept,
+  { handoverId: n(h10.data?.id), password: OWNER_PIN, operationalTotal: drawer }, '۴-۲۴')
+const st101 = await call('receiver status: live segment end', 'ok', IPC.custodyStatus, {}, '۴-۲۴', (d) => ({ state: d.state, end: d.schedule?.scheduledEndAt ?? null }))
+await stateIs('the receiver holds the drawer', st101, 'ACTIVE', '۴-۲۴')
+await schedEndIs('receiver drawer runs to THEIR shift end (20:00), not the giver end (14:00)', st101, wall(day(11), '20:00'), '۴-۲۴')
+go(11, '11:10'); await closeByOwner('receiver closes the drawer')
 
 // =================================================================== خلاصه، نتیجهٔ فشرده و مقایسه
 const byType = {}, byPlan = {}

@@ -111,25 +111,32 @@ test('۴-۱۵ — دو روزهٔ مالک: مرجع روز تازه از شما
   await closeActive('Giver4151!')
 })
 
-test('۴-۱۵ — روزِ عملیاتی: تک‌شیفت از مرز cutover (۲۴:۰۰ ⇐ ۱۴۳۹/۰)', async () => {
+test('۴-۱۵ — روزِ عملیاتی: تک‌شیفت همیشه مرز ساعت ۲۴ (۴-۱۸؛ مقادیر ذخیره‌شده نادیده)', async () => {
   assert.equal(seed.one('SELECT value FROM "Setting" WHERE key=?', SETTING_KEYS.shiftConfig)?.value ?? null, null, 'تا اینجا shiftConfig ثبت نشده (نصب تازه)')
 
-  // cutover=0 ⇒ مرز روز ۰۰:۰۰ ⇒ همیشه «امروز»
+  // کلید ۰ ⇐ مرز امروز (ساعت ۲۴ با کلید صفر هم همین است)
   await custodyService.setConfig({ config: { enabled: true, dayCutoverMinute: 0 }, managerUserId: manager, managerPassword: 'Manager415!' })
   await custodyService.open({ userId: giver, password: 'Giver4151!', operationalTotal: 1_000_000 })
   await closeActive('Giver4151!')
-  eq('تک‌شیفت با cutover=0: مرزِ روز امروز است', lastBoundary('FINAL_CLOSE')?.operationalDay, toJalaliDate(new Date()))
+  eq('تک‌شیفت با کلید ۰: مرزِ روز امروز است', lastBoundary('FINAL_CLOSE')?.operationalDay, toJalaliDate(new Date()))
 
-  // cutover در آیندهٔ امروز ⇒ هنوز روزِ قبل است (مرز ۲۴:۰۰/ساعتِ بالا)
+  // ۴-۱۸: مقدار ذخیره‌شده (۳۰۰ قدیمی و هر cutover آینده) در تک‌شیفت نادیده
+  // گرفته می‌شود و مرز همیشه ساعت ۲۴ است — با رفتارِ کهنه (مرز در همان ساعت)
+  // همیشه فرق دارد، حتی وقتی محلی بعد از ۰۵:۰۰ است.
   const nowMin = minutesNow()
   const futureCutover = nowMin === 1439 ? null : (nowMin + 1) % 1440
-  if (futureCutover != null) {
-    await custodyService.setConfig({ config: { enabled: true, dayCutoverMinute: futureCutover }, managerUserId: manager, managerPassword: 'Manager415!' })
+  for (const value of [300, futureCutover]) {
+    if (value == null) continue
+    await custodyService.setConfig({ config: { enabled: true, dayCutoverMinute: value }, managerUserId: manager, managerPassword: 'Manager415!' })
     await custodyService.open({ userId: giver, password: 'Giver4151!', operationalTotal: 1_000_000 })
+    const state = await custodyService.status()
+    const meta = seed.one('SELECT rolloverAt FROM "CustodyShiftMeta" WHERE shiftId=?', state.activeShiftId)
+    const expectedRollover = new Date()
+    expectedRollover.setHours(0, 0, 0, 0)
+    if (expectedRollover <= new Date()) expectedRollover.setDate(expectedRollover.getDate() + 1)
+    eq(`تک‌شیفت با dayCutoverMinute=${value}: انقضای نشست ساعت ۲۴ است`, new Date(meta?.rolloverAt).getTime(), expectedRollover.getTime())
     await closeActive('Giver4151!')
-    eq('تک‌شیفت با cutoverِ آینده: مرزِ روز، روزِ قبل است', lastBoundary('FINAL_CLOSE')?.operationalDay, toJalaliDate(new Date(Date.now() - 86_400_000)))
-  } else {
-    console.log('  · پنجرهٔ ۲۳:۵۹ محلی؛ سناریوی cutoverِ آینده رد شد (غیرقطعی در آخرین دقیقهٔ روز)')
+    eq(`تک‌شیفت با dayCutoverMinute=${value}: مرزِ روز امروز است`, lastBoundary('FINAL_CLOSE')?.operationalDay, toJalaliDate(new Date()))
   }
   await custodyService.setConfig({ config: { enabled: true, dayCutoverMinute: 0 }, managerUserId: manager, managerPassword: 'Manager415!' })
 })

@@ -3,7 +3,7 @@ import { prisma } from '../db/client'
 import { BusinessError } from '../errors'
 import { audit, auditOrThrow } from './AuditService'
 import { AuditAction } from '@shared/enums'
-import { DEFAULT_CUSTODY_CONFIG, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
+import { cappedFirstShiftStart, DEFAULT_CUSTODY_CONFIG, isLastShiftOfDay, nextFirstShiftStartAfter, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, shopKindOf, templateEndMinute, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
 import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, toLatinDigits, jalaliDateTimeText } from '@shared/jalali'
 import { shiftService } from './ShiftService'
 import { recordCashMovement } from './CashMovementService'
@@ -110,10 +110,20 @@ function sameHash(a: string, b: string): boolean {
 
 /** Fallback only for unscheduled/legacy sessions. Scheduled canonical work
  * must expire from its own scheduled end, never from a day cutover that can
- * prematurely terminate an overnight allowance. */
-function cutoverRolloverAt(now: Date, config: CustodyConfig): Date {
+ * prematurely terminate an overnight allowance.
+ *
+ * ۴-۱۷/۴-۱۸/۴-۲۳ («یک تصمیم»، §16): the day boundary comes from the one
+ * shared function — single-shift and 24-hour shops roll at exactly 24:00
+ * (the stored `dayCutoverMinute` 300 is ignored, no conversion is written);
+ * a night-closing multi-shift shop rolls at the start of the next day's
+ * first shift (free last-shift overtime, capped at 24h). */
+function cutoverRolloverAt(now: Date, config: CustodyConfig, scheduling?: ShiftConfig): Date {
+  if (scheduling && shopKindOf(scheduling, effectiveCustodyMode(config, scheduling)) === 'NIGHT_CLOSING') {
+    const next = nextFirstShiftStartAfter(now, scheduling)
+    if (next.getTime() > now.getTime()) return next
+  }
   const out = new Date(now)
-  out.setHours(0, config.dayCutoverMinute, 0, 0)
+  out.setHours(0, 0, 0, 0)
   if (out <= now) out.setDate(out.getDate() + 1)
   return out
 }
@@ -219,9 +229,22 @@ function planFromSegmentSnapshot(meta: { templateId?: string | null; planId?: nu
  * and unscheduled sessions retain their cutover fallback. */
 function rolloverAt(now: Date, config: CustodyConfig, scheduling: ShiftConfig, plan: CustodyPlanSnapshot | null): Date {
   const scheduledEnd = plan?.templateId && plan.scheduledEndAt ? new Date(plan.scheduledEndAt) : null
-  if (scheduledEnd && Number.isFinite(scheduledEnd.getTime()))
+  if (scheduledEnd && Number.isFinite(scheduledEnd.getTime())) {
+    const kind = shopKindOf(scheduling, effectiveCustodyMode(config, scheduling))
+    const template = scheduling.templates.find((row) => row.id === plan?.templateId) ?? null
+    if (template) {
+      // ۴-۱۷: in a night-closing shop the last shift's overtime is free until
+      // the next day's first shift starts (capped at 24h) — no grace applies.
+      if (kind === 'NIGHT_CLOSING' && isLastShiftOfDay(template, scheduling))
+        return cappedFirstShiftStart(scheduledEnd, scheduling)
+      // ۴-۱۸/۴-۲۳: wherever the day changes at 24:00 (single-shift, and a
+      // 24-hour shop's shift ending at 24:00) the drawer closes exactly then.
+      if (templateEndMinute(template) === 1440 && kind !== 'NIGHT_CLOSING')
+        return scheduledEnd
+    }
     return new Date(scheduledEnd.getTime() + Math.max(0, Number(scheduling.overtimeMaxMinutes) || 0) * 60_000)
-  return cutoverRolloverAt(now, config)
+  }
+  return cutoverRolloverAt(now, config, scheduling)
 }
 
 /** Reused/continued segments inherit the source snapshot's overtime, rather
@@ -229,8 +252,20 @@ function rolloverAt(now: Date, config: CustodyConfig, scheduling: ShiftConfig, p
 function rolloverAtForSnapshot(now: Date, config: CustodyConfig, scheduling: ShiftConfig, plan: CustodyPlanSnapshot | null, snapshotJson?: string | null): Date {
   const snapshot = scheduleSnapshotOf(snapshotJson == null ? null : { scheduleSnapshotJson: snapshotJson })
   const scheduledEnd = snapshot?.templateId && snapshot.scheduledEndAt ? new Date(snapshot.scheduledEndAt) : null
-  if (snapshot && scheduledEnd && Number.isFinite(scheduledEnd.getTime()))
+  if (snapshot && scheduledEnd && Number.isFinite(scheduledEnd.getTime())) {
+    // Same day-boundary decision as a fresh segment (۴-۱۷/۴-۲۳), but the
+    // snapshot's own overtime cap still wins for ordinary shifts so a later
+    // Settings edit cannot move a continued segment.
+    const kind = shopKindOf(scheduling, effectiveCustodyMode(config, scheduling))
+    const template = scheduling.templates.find((row) => row.id === snapshot.templateId) ?? null
+    if (template) {
+      if (kind === 'NIGHT_CLOSING' && isLastShiftOfDay(template, scheduling))
+        return cappedFirstShiftStart(scheduledEnd, scheduling)
+      if (templateEndMinute(template) === 1440 && kind !== 'NIGHT_CLOSING')
+        return scheduledEnd
+    }
     return new Date(scheduledEnd.getTime() + snapshot.overtimeMaxMinutes * 60_000)
+  }
   return rolloverAt(now, config, scheduling, plan)
 }
 
@@ -308,12 +343,10 @@ function templateStartMinute(template: { startTime: string }): number {
  * ۴-۱۵ — روزِ عملیاتیِ صندوق برای مرزهای تجمیعی («عدد مرجع صندوق (امروز)»):
  * چندشیفت از شروعِ نخستین شیفتِ فعالِ آن روز («تحویل شیفت اول»)؛ اگر آن روز
  * شیفتی فعال نباشد از کوچک‌ترین ساعتِ شروعِ قالب‌های فعال («اولین شمارش بعد
- * از ساعت شروع شیفت اول»). تک‌شیفت از مرز `dayCutoverMinute` (امروز ۳۰۰؛ با
- * ۴-۱۸ همین مرز به ساعت ۲۴ می‌رود بدون کارِ دوباره). خروجی همان قالب
+ * از ساعت شروع شیفت اول»). تک‌شیفت از مرز ساعت ۲۴ (۴-۱۸ اجرا شد؛ `dayCutoverMinute` ذخیره‌شده نادیده). خروجی همان قالب
  * `YYYY/MM/DD` را دارد که شمارش‌های قدیمی ثبت کرده‌اند.
  */
 function custodyOperationalDay(now: Date, cfg: CustodyConfig, scheduling: ShiftConfig): string {
-  const cutover = Math.min(1439, Math.max(0, Math.round(cfg.dayCutoverMinute) || 0))
   let dayStartMinute: number | null = null
   if (effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT') {
     const active = scheduling.templates.filter((template) => template.isActive)
@@ -323,7 +356,9 @@ function custodyOperationalDay(now: Date, cfg: CustodyConfig, scheduling: ShiftC
     if (starts.length) dayStartMinute = starts[0]
   }
   const dayStart = new Date(now)
-  if (dayStartMinute == null) dayStart.setHours(0, cutover, 0, 0)
+  // ۴-۱۸ (اجرا شد): مرز تک‌شیفت/بی‌برنامه ساعت ۲۴ است؛ `dayCutoverMinute`
+  // ذخیره‌شده (۳۰۰) در تک‌شیفت نادیده گرفته می‌شود و هیچ تبدیلی نوشته نمی‌شود.
+  if (dayStartMinute == null) dayStart.setHours(0, 0, 0, 0)
   else dayStart.setHours(Math.floor(dayStartMinute / 60), dayStartMinute % 60, 0, 0)
   if (now < dayStart) {
     const previous = new Date(now)
@@ -393,6 +428,7 @@ function canonicalPlanForOpen(cfg: ShiftConfig, userId: number, now = new Date()
     const [hour, minute] = String(value ?? '00:00').split(':').map(Number)
     return (Number(hour) || 0) * 60 + (Number(minute) || 0)
   }
+  const kind = shopKindOf(cfg, 'MULTI_SHIFT')
   for (const template of cfg.templates) {
     if (!template.isActive || !template.staffIds.includes(userId)) continue
     const startMinute = minutesOf(template.startTime)
@@ -403,8 +439,19 @@ function canonicalPlanForOpen(cfg: ShiftConfig, userId: number, now = new Date()
       start.setDate(start.getDate() + dayOffset)
       start.setHours(Math.floor(startMinute / 60), startMinute % 60, 0, 0)
       if ((template.daysMask & (1 << start.getDay())) === 0) continue
-      const end = new Date(start.getTime() + durationMinutes * 60_000)
-      if (now >= start && now < end) candidates.push({ template, start, end })
+      let end = new Date(start.getTime() + durationMinutes * 60_000)
+      // ۴-۱۷: staff of the last shift of a night-closing shop stay eligible to
+      // (re)open through the free-overtime window until the next first shift.
+      // The extension is a *membership* window only — the segment's stored
+      // scheduledEndAt stays the template's real end, so expiry (rolloverAt)
+      // and the SHIFT_CHANGE/MIDDAY handover cutoff both keep their meaning
+      // (an extended end would push expiry one day too far).
+      let windowEnd = end
+      if (kind === 'NIGHT_CLOSING' && isLastShiftOfDay(template, cfg)) {
+        const freeUntil = cappedFirstShiftStart(end, cfg)
+        if (freeUntil.getTime() > end.getTime()) windowEnd = freeUntil
+      }
+      if (now >= start && now < windowEnd) candidates.push({ template, start, end })
     }
   }
   candidates.sort((a, b) => b.start.getTime() - a.start.getTime() || a.template.id.localeCompare(b.template.id))
@@ -2146,7 +2193,18 @@ export const custodyService = {
       : !!(cfg && scheduling && effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT')
     const nextShiftPlan = fromMeta.templateId && canonicalMultiShift && handoverKind === 'SHIFT_CHANGE' && scheduledEnd && scheduling
       // End is exclusive; +1 ms selects the incoming template at the planned boundary.
-      ? canonicalPlanForOpen(scheduling, toUserId, new Date(scheduledEnd.getTime() + 1))
+      // ۴-۱۷: during the last shift's free overtime the segment's real end has
+      // already passed, so anchoring at end+1 would land back inside the free
+      // window and hand the receiver the *ended* occurrence. Anchor on the
+      // next first shift of the next day instead — that IS the next shift.
+      ? canonicalPlanForOpen(scheduling, toUserId, new Date(
+          scheduledEnd.getTime() > Date.now()
+            ? scheduledEnd.getTime() + 1
+            : nextFirstShiftStartAfter(new Date(scheduledEnd.getTime() + 1), scheduling).getTime()
+        ))
+        ?? (shopKindOf(scheduling, 'MULTI_SHIFT') === 'NIGHT_CLOSING'
+          ? canonicalPlanForOpen(scheduling, toUserId, nextFirstShiftStartAfter(new Date(scheduledEnd.getTime() + 1), scheduling))
+          : null)
       : null
     /**
      * Template roster checkboxes are planning data (expected staff,
@@ -2456,17 +2514,32 @@ export const custodyService = {
         const incomingSnapshot = liveWatermark.handoverKind === 'SHIFT_CHANGE' && liveWatermark.incomingSchedule && typeof liveWatermark.incomingSchedule === 'object'
           ? liveWatermark.incomingSchedule
           : null
+        /** ۴-۲۴ — تحویل زودتر: اگر گیرنده در شیفت بعد تیک خورده و در شیفت
+         * جاری نه، صندوقش ساعت شیفت خودش را می‌گیرد، نه پایانِ شیفت قبلی.
+         * جانشینِ همان شیفت مثل امروز می‌ماند. */
+        const receiverOwnNextPlan = !incomingSnapshot
+          && liveWatermark.handoverKind === 'MIDDAY'
+          && sourceMeta?.scheduledEndAt
+          && scheduling.custodyModeConfigured
+          && effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT'
+          && !canonicalPlanForOpen(scheduling, receiver.userId)
+          ? canonicalPlanForOpen(scheduling, receiver.userId, new Date(new Date(sourceMeta.scheduledEndAt).getTime() + 1))
+          : null
         const plan = incomingSnapshot
           ? { legacyPlanId: null, templateId: String(incomingSnapshot.templateId), title: String(incomingSnapshot.title ?? 'شیفت بعدی برنامه‌ریزی‌شده'), scheduledEndAt: incomingSnapshot.scheduledEndAt ? new Date(String(incomingSnapshot.scheduledEndAt)) : null, reminderRepeatMin: Number(incomingSnapshot.reminderRepeatMin) || 15, allowMidDayHandover: incomingSnapshot.allowMidDayHandover === true }
-          : sourcePlan
-            ?? (scheduling.custodyModeConfigured && effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT'
+          : receiverOwnNextPlan
+            ? { legacyPlanId: null, templateId: receiverOwnNextPlan.templateId, title: receiverOwnNextPlan.title, scheduledEndAt: receiverOwnNextPlan.scheduledEndAt, reminderRepeatMin: receiverOwnNextPlan.reminderRepeatMin, allowMidDayHandover: receiverOwnNextPlan.allowMidDayHandover }
+            : sourcePlan
+              ?? (scheduling.custodyModeConfigured && effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT'
               ? canonicalPlanForOpen(scheduling, receiver.userId)
               : effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT'
                 ? await planForOpen(tx, receiver.userId)
                 : null)
         const immutableScheduleSnapshot = typeof incomingSnapshot?.scheduleSnapshotJson === 'string'
           ? incomingSnapshot.scheduleSnapshotJson
-          : sourceMeta?.scheduleSnapshotJson ?? scheduleSnapshotJson(plan, scheduling, cfg)
+          : receiverOwnNextPlan
+            ? scheduleSnapshotJson(receiverOwnNextPlan, scheduling, cfg)
+            : sourceMeta?.scheduleSnapshotJson ?? scheduleSnapshotJson(plan, scheduling, cfg)
         const next = await shiftService.createSession(tx, { staffId: receiver.userId, staffConfirmed: true, actorId: receiver.userId, mode: 'HANDOVER', openIdempotencyKey: live.idempotencyKey, openIdempotencyFingerprint: `custody-handover:${handoverId}`, note: 'تحویل احرازشده صندوق' })
         /** The single aggregate count must never be injected into the old
          * cash-only OPENING_FLOAT ledger: doing so would falsely treat POS
