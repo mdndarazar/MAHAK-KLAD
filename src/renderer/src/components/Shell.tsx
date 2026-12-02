@@ -8,6 +8,7 @@ import { StocktakeReminderChip } from './StocktakeReminderBadge'
 import { ShiftSessionChip } from './ShiftSessionModal'
 import { CustodyChip } from './CustodyChip'
 import { DebtReminderBanner } from './DebtReminderBanner'
+import { ShiftEndBar } from './ShiftEndBar'
 import PrinterPickerHost from './PrinterPickerModal'
 import GateUnlockDialog from './GateUnlockDialog'
 import { isAnyModalOpen } from './Modal'
@@ -156,6 +157,7 @@ export default function Shell() {
           <span className="text-[11px] opacity-90 whitespace-nowrap hidden 2xl:inline">{toJalaliDateTime(now)}</span>
         </div>
       </header>
+      <ShiftEndBar now={now} />
       {exitError ? <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs">{exitError}</div> : null}
       <DebtReminderBanner />
       <PrinterPickerHost />

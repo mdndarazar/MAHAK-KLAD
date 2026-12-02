@@ -295,8 +295,17 @@ const scheduledEndOf = (shiftId) => new Date(seed.one('SELECT scheduledEndAt FRO
 {
   const settingsSource = readFileSync(new URL('../../src/renderer/src/pages/Settings.tsx', import.meta.url), 'utf8')
   eq('تنظیمات: خط توضیحِ روزِ صندوق بالای فهرست شیفت‌ها هست', settingsSource.includes('shiftDayRuleLine'), true)
+  // ۴-۲۲ — هشدار ۲۳:۵۵ تک‌شیفت از بنر چیپ به نوار قرمز تایمردار زیر نوار بالا منتقل شد.
+  const barSource = readFileSync(new URL('../../src/renderer/src/components/ShiftEndBar.tsx', import.meta.url), 'utf8')
+  eq(
+    'ShiftEndBar: خط تک‌شیفتِ ۲۳:۵۵ با متن ساعت ۲۴ و بستن نهایی هست',
+    barSource.includes('تا ساعت ۲۴ · صندوق بسته می‌شود')
+      && barSource.includes('بستن نهایی')
+      && barSource.includes('bg-rose-600'),
+    true
+  )
   const chipSource = readFileSync(new URL('../../src/renderer/src/components/CustodyChip.tsx', import.meta.url), 'utf8')
-  eq('چیپ: هشدار ۲۳:۵۵ تک‌شیفت با متن ساعت ۲۴ هست', chipSource.includes('nearDayEnd') && chipSource.includes('ساعت ۲۴ صندوق بسته می‌شود'), true)
+  eq('چیپ: بنر قدیمی nearDayEnd حذف شده (به ShiftEndBar منتقل شد)', chipSource.includes('nearDayEnd'), false)
   const lineSingle = shiftDayRuleLine({ names: ['a'], templates: [] }, 'SINGLE_SHIFT')
   eq('خط توضیح تک‌شیفت: ساعت ۲۴ و راهنمای بستن/بازکردن', lineSingle.includes('ساعت ۲۴') && lineSingle.includes('بستن نهایی'), true)
   const line24 = shiftDayRuleLine({ names: ['a'], templates: [{ id: 'x', name: 'x', startTime: '00:00', endTime: '08:00', isActive: true, daysMask: 127, staffIds: [], reminderRepeatMin: 15, allowMidDayHandover: false }] }, 'MULTI_SHIFT')

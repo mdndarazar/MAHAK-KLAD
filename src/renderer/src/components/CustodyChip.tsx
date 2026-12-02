@@ -20,6 +20,16 @@ type Status = {
   schedule: { planId: number; title: string; scheduledEndAt: string } | null
   schedulingPolicy?: { mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'; configured: boolean; singleShiftCustodianUserId: number | null }
   reminder: { due: boolean; bucket: number | null; repeatMinutes: number; scheduledEndAt: string | null }
+  /** ۴-۲۲ — نوار پایان شیفت (فقط نمایش؛ رندر در ShiftEndBar). */
+  shiftEnd?: {
+    phase: 'ENDING_SOON' | 'WAITING' | 'FREE_OVERTIME' | 'SINGLE_DAY_END' | null
+    until: string | null
+    mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+    scheduledEndAt: string | null
+    autoCloseAt: string | null
+    freeOvertime: boolean
+    title: string | null
+  } | null
   unresolvedCount: number
   unresolved: Array<{ id: number; shiftId: number; openedAt: string; nightExpectedCash: number | null; evidence?: string | null }>
   legacyBlock?: null | {
@@ -155,13 +165,8 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
     }
   }
   const showReminder = !!status.reminder?.due && status.reminder.bucket !== dismissedReminderBucket
-  // ۴-۱۸ — هشدار ساعت ۲۳:۵۵ فقط در تک‌شیفت و فقط وقتی صندوق باز است
-  // (به حساب پول دست نمی‌زند؛ شکل نهایی: نوار قرمز تایمردار ۴-۲۲).
-  const _now418 = new Date()
-  const nearDayEnd =
-    status.state === 'ACTIVE' &&
-    status.schedulingPolicy?.mode === 'SINGLE_SHIFT' &&
-    _now418.getHours() * 60 + _now418.getMinutes() >= 23 * 60 + 55
+  // ۴-۲۲ — هشدار ساعت ۲۳:۵۵ تک‌شیفت به نوار قرمز تایمردار `ShiftEndBar`
+  // (زیر نوار بالا، در همهٔ بخش‌ها) منتقل شد؛ اینجا فقط یادآوریِ داخلِ پنجره می‌ماند.
   const emergencyInProgress = status.state === 'HANDOVER_RECOUNT' && status.pendingHandover?.status === 'EMERGENCY_RECOUNT'
   const masterOverrideInProgress = status.state === 'HANDOVER_RECOUNT' && status.pendingHandover?.status === 'MASTER_OVERRIDE_RECOUNT'
   const title =
@@ -195,13 +200,6 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
               <div className="flex-1"><h2 className="font-bold text-lg">حضانت صندوق</h2><p className="text-xs text-slate-500 mt-1">{title} · تغییر مسئول با PIN شخصی و شمارش مستقل انجام می‌شود؛ «تحویل اضطراری صندوق به مدیر» فقط استثنای مدیر با رمز مشترک است.</p></div>
               <button className="text-slate-500 hover:text-slate-900 px-2" onClick={() => !busy && setVisible(false)} aria-label="بستن">×</button>
             </div>
-            {nearDayEnd ? (
-              <div className="mb-3 p-3 rounded border border-red-400 bg-red-50 text-sm text-red-800">
-                <b>ساعت ۲۴ صندوق بسته می‌شود.</b>
-                <br />
-                اگر بعد از ۲۴ کار می‌کنید، قبل از ۲۴ «بستن نهایی» را بزنید و بعد از ۲۴ دوباره باز کنید.
-              </div>
-            ) : null}
             {showReminder ? <div className="mb-3 p-3 rounded border border-amber-300 bg-amber-50 text-sm"><b>یادآوری پایان برنامهٔ شیفت</b><br />برنامهٔ «{status.schedule?.title ?? 'شیفت'}» به پایان رسیده است. فروش متوقف نمی‌شود و همچنان به مسئول فعلی منتسب است؛ در زمان مناسب تحویل یا بستن نهایی را ثبت کنید.<button className="block mt-2 underline" onClick={() => setDismissedReminderBucket(status.reminder.bucket)}>فعلاً بستن این یادآوری</button></div> : null}
             {error ? <div className="mb-3 p-2 rounded bg-red-50 text-red-700 text-sm">{error}</div> : null}
             {view === 'main' ? <>

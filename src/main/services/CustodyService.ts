@@ -3,7 +3,7 @@ import { prisma } from '../db/client'
 import { BusinessError } from '../errors'
 import { audit, auditOrThrow } from './AuditService'
 import { AuditAction } from '@shared/enums'
-import { cappedFirstShiftStart, DEFAULT_CUSTODY_CONFIG, isLastShiftOfDay, nextFirstShiftStartAfter, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, shopKindOf, templateEndMinute, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
+import { cappedFirstShiftStart, DEFAULT_CUSTODY_CONFIG, isLastShiftOfDay, nextFirstShiftStartAfter, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, shiftEndPhase, shopKindOf, templateEndMinute, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
 import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, toLatinDigits, jalaliDateTimeText } from '@shared/jalali'
 import { shiftService } from './ShiftService'
 import { recordCashMovement } from './CashMovementService'
@@ -869,6 +869,29 @@ export const custodyService = {
       shift: shift ? { id: shift.id, openedAt: shift.openedAt, closedAt: shift.closedAt, name: shift.name } : null,
       schedule: meta?.planId || meta?.templateId ? { planId: storedSchedule?.planId ?? meta?.planId ?? null, templateId: storedSchedule?.templateId ?? meta?.templateId ?? null, title: storedSchedule?.title ?? meta?.planTitle, scheduledEndAt: scheduledEndAt, allowMidDayHandover: storedSchedule?.allowMidDayHandover ?? template?.allowMidDayHandover ?? false } : null,
       reminder: { due: reminderDue, bucket: reminderBucket, repeatMinutes, scheduledEndAt: scheduledEndAt?.toISOString() ?? null },
+      /** ۴-۲۲ — نوار پایان شیفت (فقط نمایش): فاز و زمان‌های خام، تا رندرِ
+       * ثانیه‌ای رندرکننده با همان تابع خالص دقیق بماند. بدون پول و بدون قفل. */
+      shiftEnd: meta && state.activeShiftId
+        ? (() => {
+            const autoCloseAt = expiryAt(meta)
+            const shiftEndMode = storedSchedule?.mode ?? scheduleMode
+            const endTemplateId = storedSchedule?.templateId ?? meta?.templateId ?? null
+            const endTemplate = endTemplateId ? scheduling.templates.find((row: ShiftTemplate) => row.id === endTemplateId) ?? null : null
+            // ۴-۱۷ — شیفتِ آخرِ «شب می‌بندد»: بستنِ خودکارِ همان نشست = شروع شیفت اول.
+            const freeOvertime = shopKindOf(scheduling, shiftEndMode) === 'NIGHT_CLOSING'
+              && !!endTemplate && isLastShiftOfDay(endTemplate, scheduling)
+            const phase = shiftEndPhase({ now: new Date(now), mode: shiftEndMode, scheduledEndAt, autoCloseAt, freeOvertime })
+            return {
+              phase: phase?.kind ?? null,
+              until: phase ? phase.until.toISOString() : null,
+              mode: shiftEndMode,
+              scheduledEndAt: scheduledEndAt?.toISOString() ?? null,
+              autoCloseAt: autoCloseAt.toISOString(),
+              freeOvertime,
+              title: storedSchedule?.title ?? meta?.planTitle ?? null
+            }
+          })()
+        : null,
       pendingHandover: pendingRow
         ? { id: pendingRow.id, fromUserId: pendingRow.fromUserId, selectedRecipientUserId: pendingRow.selectedRecipientUserId, startedAt: pendingRow.startedAt, status: pendingRow.status, resolutionKind: pendingRow.resolutionKind, countedAtStart: aggregatePending ? null : pendingRow.countedAtStart, resolutionReason: aggregatePending ? null : pendingRow.resolutionReason, blindCountedCash }
         : null,

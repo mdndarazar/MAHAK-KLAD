@@ -1134,7 +1134,7 @@ export interface ShiftConfig {
   /** بند ۷ — فرمت نمایش ساعت در فرم تنظیمات شیفت (فقط نمایشی) */
   clockFormat: ShiftClockFormat
   /**
-   * نشست ۳۱۰ — سقف اضافه‌کاری شیفت شب به دقیقه؛ ۰ = خاموش (پیش‌فرض).
+   * نشست ۳۱۰ — سقف اضافه‌کاری شیفت‌ها به دقیقه؛ ۰ = خاموش (پیش‌فرض).
    * کارمند همان نشستِ بازِ دیروز می‌تواند تا «پایان بازه + این سقف» اعلام کند؛
    * حداکثر مقدار مجاز ۲۴۰ دقیقه (سقف پیشنهادی ۱۲۰). تغییرش رمز مدیر می‌خواهد.
    */
@@ -1295,6 +1295,60 @@ export function shiftDayRuleLine(
     : 0
   const hh = String(Math.floor(firstStart / 60)).padStart(2, '0') + ':' + String(firstStart % 60).padStart(2, '0')
   return `مغازه شب می‌بندد؛ روز با شروع شیفت اول (${hh}) عوض می‌شود؛ اضافه‌کاری شیفت آخر تا آن ساعت آزاد است و صندوق در شروع شیفت اول خودکار بسته می‌شود.` + continueGuide
+}
+
+/** ۴-۲۲ — فازِ نمایشیِ نوار پایان شیفت (بدون پول، بدون قفل؛ فقط برای نمایش). */
+export type ShiftEndPhaseKind = 'ENDING_SOON' | 'WAITING' | 'FREE_OVERTIME' | 'SINGLE_DAY_END'
+
+export type ShiftEndPhase = {
+  kind: ShiftEndPhaseKind
+  /** لحظهٔ پایانِ این فاز؛ شمارش معکوسِ نوار تا این زمان است. */
+  until: Date
+}
+
+/**
+ * ۴-۲۲ — فازِ نوار پایان شیفت از «حالا + پایان برنامه + زمان بستن خودکار + نوع مغازه»:
+ *   • تک‌شیفت: از ۵ دقیقهٔ آخرِ روز تا ساعت ۲۴ (۴-۱۸) ⇐ `SINGLE_DAY_END`.
+ *   • چندشیفت:۵ دقیقهٔ آخرِ شیفت ⇐ `ENDING_SOON`؛ بعد از پایان تا بستن خودکار
+ *     (مهلت ۴-۲۳) ⇐ `WAITING`؛ شیفتِ آخرِ «شب می‌بندد» بعد از پایان ⇐ `FREE_OVERTIME`
+ *     (بستن خودکارِ همان شیفت = شروع شیفت اول، ۴-۱۷).
+ * فقط نمایش است؛ به فروش، پول و قفل دست نمی‌زند.
+ */
+export function shiftEndPhase(input: {
+  now: Date
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+  scheduledEndAt?: Date | string | null
+  autoCloseAt?: Date | string | null
+  /** شیفتِ آخرِ مغازهٔ شب‌بند (۴-۱۷): بعد از پایان، اضافه‌کاری آزاد تا شروع شیفت اول. */
+  freeOvertime?: boolean
+}): ShiftEndPhase | null {
+  const toMs = (value: Date | string | null | undefined): number | null => {
+    if (value == null) return null
+    const ms = value instanceof Date ? value.getTime() : new Date(value).getTime()
+    return Number.isFinite(ms) ? ms : null
+  }
+  const nowMs = input.now.getTime()
+  const autoMs = toMs(input.autoCloseAt)
+  // بستنِ خودکار گذشته ⇐ نشست دیگر باز نیست؛ نواری برای نمایش نیست.
+  if (autoMs != null && nowMs >= autoMs) return null
+  if (input.mode === 'SINGLE_SHIFT') {
+    // ۴-۱۸: روز ساعت ۲۴ عوض می‌شود؛ نوار از ۲۳:۵۵ تا ۲۴.
+    const midnight = new Date(input.now)
+    midnight.setHours(24, 0, 0, 0)
+    const targetMs = autoMs ?? midnight.getTime()
+    if (targetMs >= midnight.getTime()) {
+      if (nowMs >= midnight.getTime() - 5 * 60_000) return { kind: 'SINGLE_DAY_END', until: midnight }
+      return null
+    }
+    // بستنِ زودتر از نیمه‌شب با خودِ برنامه ⇐ همان منطقِ چندشیفت، پایین.
+  }
+  const endMs = toMs(input.scheduledEndAt)
+  if (endMs == null) return null
+  if (nowMs < endMs - 5 * 60_000) return null
+  if (nowMs < endMs) return { kind: 'ENDING_SOON', until: new Date(endMs) }
+  if (autoMs == null) return null
+  if (input.freeOvertime) return { kind: 'FREE_OVERTIME', until: new Date(autoMs) }
+  return { kind: 'WAITING', until: new Date(autoMs) }
 }
 
 /** IDs are opaque, bounded and portable through JSON/SQLite. */
