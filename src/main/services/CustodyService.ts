@@ -8,7 +8,7 @@ import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, toLa
 import { shiftService } from './ShiftService'
 import { recordCashMovement } from './CashMovementService'
 import { cashboxService } from './CashboxService'
-import { physicalMovementForCustodyShift, previewSegmentBoundary, recordAdoptionBaseline, recordAggregateBoundary, segmentAggregateBaseline } from './CustodyAggregateService'
+import { physicalMovementForCustodyShift, previewAggregateBoundary, previewSegmentBoundary, recordAdoptionBaseline, recordAggregateBoundary, segmentAggregateBaseline } from './CustodyAggregateService'
 import { CashMovementType } from '@shared/enums'
 import { assertManagerSession } from './panelSession'
 import { assertManagerPassword } from './AuthService'
@@ -705,6 +705,29 @@ function custodyAuditExportTime(value: unknown): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : String(value)
 }
 
+/** ۴-۲ — نام فارسی نوع شمارش برای دفتر گزارش (همان برچسب‌های نمایش + بستن تجمیعی). */
+const CUSTODY_COUNT_KIND_FA: Record<string, string> = {
+  OPENING: 'شمارش آغاز',
+  CLOSING: 'شمارش نهایی',
+  FINAL_CLOSE: 'بستن نهایی',
+  HANDOVER_OUT: 'شمارش تحویل‌دهنده',
+  HANDOVER_RECOUNT: 'بازشمارش تحویل',
+  HANDOVER_RECOUNT_DIFFERENCE: 'بازشمارش تحویل با اختلاف',
+  HANDOVER_RECOUNT_DIFFERENCE_PENDING: 'بازشمارشِ اختلافِ فریز‌شده',
+  HANDOVER_AGGREGATE_RECOUNT: 'بازشمارش تجمیعی تحویل',
+  HANDOVER_AGGREGATE_ADOPTION_RECOUNT: 'بازشمارش پذیرش تجمیعی تحویل',
+  HANDOVER_CANCELED: 'شاهد لغو تحویل',
+  EMERGENCY_COVER_COUNT: 'شمارش پوشش اضطراری',
+  EMERGENCY_COVER_AGGREGATE_COUNT: 'شمارش تجمیعی پوشش اضطراری',
+  MASTER_OVERRIDE_COUNT: 'شمارش تحویل اضطراری به مدیر',
+  MASTER_OVERRIDE_AGGREGATE_COUNT: 'شمارش تجمیعی تحویل اضطراری به مدیر',
+  MORNING_WITNESS: 'شمارش شاهد صبح',
+  ARCHIVED_CUSTODIAN_WITNESS: 'شمارش شاهدِ مسئول آرشیوشده'
+}
+function custodyCountKindFa(kind: string) {
+  return CUSTODY_COUNT_KIND_FA[kind] ?? `شمارش ثبت‌شده (${kind})`
+}
+
 function custodyAuditExportRows(report: any): CustodyAuditExportCell[][] {
   const rows: CustodyAuditExportCell[][] = []
   for (const row of report.segments ?? []) rows.push([
@@ -714,15 +737,29 @@ function custodyAuditExportRows(report: any): CustodyAuditExportCell[][] {
   for (const row of report.handovers ?? []) rows.push([
     'تحویل', custodyAuditExportTime(row.startedAt), `نشست ${row.fromShiftId}${row.toShiftId ? ` → ${row.toShiftId}` : ''}`,
     `${row.fromUser ?? '—'} → ${row.finalCustodian ?? row.selectedRecipient ?? '—'}`, custodyAuditExportAmount(row.countedAtStart), custodyAuditExportAmount(row.expectedAtStart), custodyAuditExportAmount(row.differenceCash),
-    row.status ?? null, row.resolutionKind ?? null
+    row.status ?? null,
+    [
+      row.resolutionKind ?? null,
+      row.countedAtStart != null ? `شمارش تحویل‌دهنده: ${custodyAuditExportAmount(row.countedAtStart)}` : null,
+      row.receiverCounted != null ? `شمارش تحویل‌گیرنده: ${custodyAuditExportAmount(row.receiverCounted)}` : null,
+      row.countGap != null ? `فرق دو شمارش: ${custodyAuditExportAmount(row.countGap)}` : null
+    ].filter(Boolean).join(' · ') || null
   ])
   for (const row of report.saleOperators ?? []) rows.push([
     'عملیات POS', custodyAuditExportTime(row.at), `نشست ${row.custodyShiftId}`, `${row.operatorName ?? (row.operatorKind === 'MANAGER_SESSION' ? 'نشست مدیر، بدون انتساب شخصی' : '—')} · مسئول کشو: ${row.custodianName ?? '—'}`, null, null, null,
     row.operatorKind ?? null, `${row.receiptNo == null ? `فاکتور ${row.invoiceId}` : `فیش ${row.receiptNo}`} · ${row.authMethod ?? 'روش ثبت‌شده'}`
   ])
-  for (const row of report.counts ?? []) rows.push([
-    row.kind ?? 'شمارش', custodyAuditExportTime(row.at), `نشست ${row.shiftId}`, row.countedByName ?? '—', custodyAuditExportAmount(row.countedCash), custodyAuditExportAmount(row.expectedCash), custodyAuditExportAmount(row.differenceCash),
-    row.authMethod ?? null, row.note ?? null
+  for (const row of report.countLedger ?? []) rows.push([
+    row.kindFa ?? row.kind ?? 'شمارش', custodyAuditExportTime(row.at), `نشست ${row.shiftId}`, row.countedByName ?? '—', custodyAuditExportAmount(row.counted), custodyAuditExportAmount(row.previousTotal), custodyAuditExportAmount(row.previousDifference),
+    row.notMeasured ? 'سنجیده نشد' : (row.authMethod ?? null),
+    [
+      row.note ?? null,
+      row.notMeasured
+        ? 'عدد مرجع صندوق: سنجیده نشد'
+        : row.referenceTotal != null || row.referenceDifference != null
+          ? `عدد مرجع صندوق: ${custodyAuditExportAmount(row.referenceTotal) ?? '—'} · مغایرت با عدد مرجع: ${custodyAuditExportAmount(row.referenceDifference) ?? '—'}`
+          : null
+    ].filter(Boolean).join(' · ') || null
   ])
   for (const row of report.resolutions ?? []) rows.push([
     row.evidence ?? 'پروندهٔ بازیابی', custodyAuditExportTime(row.openedAt), `نشست ${row.shiftId}`, row.decisionByName ?? row.attributedToName ?? '—', null, custodyAuditExportAmount(row.nightExpectedCash), custodyAuditExportAmount(row.provisionalDifference),
@@ -1014,7 +1051,7 @@ export const custodyService = {
      * returned, does not affect summary totals, and causes no write. */
     const queryTake = take + 1
     const stores: any = prisma as any
-    const [eventRows, countRows, handoverRows, resolutionRows, dispositionRows, shiftRows, operatorRows, legacyRecoveryRows, legacyReviewRows] = await Promise.all([
+    const [eventRows, countRows, handoverRows, resolutionRows, dispositionRows, shiftRows, operatorRows, legacyRecoveryRows, legacyReviewRows, boundaryTerminalRows] = await Promise.all([
       prisma.custodyEvent.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
       prisma.custodyCount.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
       prisma.custodyHandover.findMany({ where: { startedAt: { gte: from, lte: to } }, orderBy: { startedAt: 'desc' }, skip, take: queryTake }),
@@ -1028,7 +1065,9 @@ export const custodyService = {
        * fields, which remain financial drawer attribution. */
       prisma.custodySaleEvidence.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
       stores.legacyShiftRecovery.findMany({ where: { createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, skip, take: queryTake }),
-      stores.legacyShiftRecoveryReview.findMany({ where: { createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, skip, take: queryTake })
+      stores.legacyShiftRecoveryReview.findMany({ where: { createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, skip, take: queryTake }),
+      /** ۴-۲ — بستن نهایی تجمیعی شمارشِ سطر ندارد؛ سطر دفتر از همین مرز ساخته می‌شود. */
+      stores.custodyAggregateBoundary.findMany({ where: { at: { gte: from, lte: to }, boundaryKind: { in: ['FINAL_CLOSE', 'OPENING'] } }, orderBy: { at: 'desc' }, skip, take: queryTake })
     ])
     const truncated = {
       events: eventRows.length > take,
@@ -1039,7 +1078,8 @@ export const custodyService = {
       segments: shiftRows.length > take,
       saleOperators: operatorRows.length > take,
       legacyRecoveries: legacyRecoveryRows.length > take,
-      legacyRecoveryReviews: legacyReviewRows.length > take
+      legacyRecoveryReviews: legacyReviewRows.length > take,
+      countLedger: countRows.length > take || boundaryTerminalRows.length > take
     }
     const events = eventRows.slice(0, take)
     const counts = countRows.slice(0, take)
@@ -1050,6 +1090,8 @@ export const custodyService = {
     const saleOperators = operatorRows.slice(0, take)
     const legacyRecoveries = legacyRecoveryRows.slice(0, take)
     const legacyReviews = legacyReviewRows.slice(0, take)
+    /** ۴-۲ — مرزهای بدون شمارش (افتتاح/بستن تجمیعی) هم ردیف دفتر می‌شوند. */
+    const terminalBoundaries = boundaryTerminalRows.slice(0, take)
     // دفتر آزمون ۴-۷: بازیابی‌های بی‌یادداشت، بی بازهٔ تاریخ، تا با گذشتن بازهٔ گزارش خودبه‌خود از دید نروند (فقط خواندن)
     const reviewedRecoveryIds = new Set((await stores.legacyShiftRecoveryReview.findMany({ select: { recoveryId: true } })).map((row: any) => row.recoveryId))
     const unreviewedRecoveries = (await stores.legacyShiftRecovery.findMany({ orderBy: { createdAt: 'desc' }, take: 500 })).filter((row: any) => !reviewedRecoveryIds.has(row.id)).slice(0, take)
@@ -1097,6 +1139,112 @@ export const custodyService = {
     for (const review of legacyReviews) if (review.actorUserId) ids.add(review.actorUserId)
     const users = ids.size ? await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true } }) : []
     const userName = new Map(users.map((row: any) => [row.id, row.displayName]))
+    /** ۴-۲ — دفتر شمارش‌ها: هر شمارش یک ردیف با هر دو مغایرت + سطرِ مرزهای بی‌شمارش
+     * (بستن نهایی تجمیعی). پیوند شمارش ↔ مرز از payload رویدادهاست؛ بی ستون تازه. */
+    const countIdSet = new Set<number>(counts.map((row: any) => Number(row.id)))
+    const joinPayloadByCountId = new Map<number, any>()
+    const countIdList: number[] = [...countIdSet]
+    for (let i = 0; i < countIdList.length; i += 40) {
+      const part = countIdList.slice(i, i + 40)
+      const or = part.flatMap((id: number) => [
+        { payloadJson: { contains: `"countId":${id}` } },
+        { payloadJson: { contains: `"recountCountId":${id}` } },
+        { payloadJson: { contains: `"outCountId":${id}` } }
+      ])
+      const joinRows = await prisma.custodyEvent.findMany({ where: { at: { gte: from, lte: to }, OR: or }, select: { payloadJson: true } })
+      for (const joinRow of joinRows) {
+        try {
+          const payload = joinRow.payloadJson ? JSON.parse(joinRow.payloadJson) : null
+          if (!payload || typeof payload !== 'object') continue
+          const cid = Number(payload.countId ?? payload.recountCountId ?? payload.outCountId ?? 0)
+          if (cid && countIdSet.has(cid)) joinPayloadByCountId.set(cid, payload)
+        } catch { /* رویداد خراب پیوند نمی‌سازد */ }
+      }
+    }
+    const boundaryIds = [...new Set([...joinPayloadByCountId.values()].map((payload: any) => Number(payload.aggregateBoundaryId ?? 0)).filter((id: number) => id > 0))]
+    const joinedBoundaries = boundaryIds.length ? await prisma.custodyAggregateBoundary.findMany({ where: { id: { in: boundaryIds } } }) : []
+    const boundaryById = new Map<number, any>(joinedBoundaries.map((row: any): [number, any] => [Number(row.id), row]))
+    const emptyPairs = (notMeasured: boolean) => ({ previousTotal: null, previousDifference: null, referenceTotal: null, referenceDifference: null, notMeasured })
+    const pairsFromBoundary = (boundary: any) => !boundary
+      ? emptyPairs(false)
+      : boundary.baselineSource === 'ADOPTION'
+        ? emptyPairs(true)
+        : {
+            previousTotal: Number(boundary.operationalExpectedTotal),
+            previousDifference: Number(boundary.newDifference),
+            referenceTotal: Number(boundary.theoreticalExpectedTotal),
+            referenceDifference: Number(boundary.totalTheoreticalDifference),
+            notMeasured: false
+          }
+    const countLedgerRows: any[] = []
+    for (const row of counts) {
+      const payload = joinPayloadByCountId.get(row.id)
+      const boundary = payload && payload.aggregateBoundaryId ? boundaryById.get(Number(payload.aggregateBoundaryId)) : undefined
+      let pairs: { previousTotal: number | null; previousDifference: number | null; referenceTotal: number | null; referenceDifference: number | null; notMeasured: boolean }
+      if (row.kind === 'HANDOVER_OUT') {
+        // ۴-۱۶ — جفت عملیاتی روی خود شمارش (پرکرده‌شده هنگام شروع)؛ جفت نظری از payload.
+        pairs = row.expectedCash != null
+          ? {
+              previousTotal: Number(row.expectedCash),
+              previousDifference: row.differenceCash != null ? Number(row.differenceCash) : null,
+              referenceTotal: payload?.theoreticalExpectedTotal ?? null,
+              referenceDifference: payload?.totalTheoreticalDifference ?? null,
+              notMeasured: false
+            }
+          : payload?.aggregateAdoptionPending
+            ? emptyPairs(true)
+            : {
+                previousTotal: payload?.operationalExpectedTotal ?? null,
+                previousDifference: payload?.newDifference ?? null,
+                referenceTotal: payload?.theoreticalExpectedTotal ?? null,
+                referenceDifference: payload?.totalTheoreticalDifference ?? null,
+                notMeasured: false
+              }
+      } else if (boundary) {
+        pairs = pairsFromBoundary(boundary)
+      } else {
+        pairs = {
+          previousTotal: row.expectedCash != null ? Number(row.expectedCash) : null,
+          previousDifference: row.differenceCash != null ? Number(row.differenceCash) : null,
+          referenceTotal: null,
+          referenceDifference: null,
+          notMeasured: false
+        }
+      }
+      countLedgerRows.push({
+        key: `c${row.id}`,
+        source: 'COUNT',
+        countId: row.id,
+        boundaryId: boundary ? boundary.id : null,
+        at: row.at,
+        shiftId: row.shiftId,
+        kind: row.kind,
+        kindFa: custodyCountKindFa(row.kind),
+        countedByName: userName.get(row.countedByUserId) ?? null,
+        counted: Number(row.countedCash),
+        ...pairs,
+        authMethod: row.authMethod,
+        note: row.note ?? null
+      })
+    }
+    for (const boundary of terminalBoundaries) {
+      countLedgerRows.push({
+        key: `b${boundary.id}`,
+        source: 'BOUNDARY',
+        countId: null,
+        boundaryId: boundary.id,
+        at: boundary.at,
+        shiftId: boundary.fromShiftId,
+        kind: boundary.boundaryKind,
+        kindFa: custodyCountKindFa(boundary.boundaryKind),
+        countedByName: userName.get(boundary.countedByUserId) ?? null,
+        counted: Number(boundary.observedOperationalTotal),
+        ...pairsFromBoundary(boundary),
+        authMethod: boundary.authMethod ?? null,
+        note: null
+      })
+    }
+    countLedgerRows.sort((a: any, b: any) => Number(new Date(b.at)) - Number(new Date(a.at)) || String(b.key).localeCompare(String(a.key)))
     return {
       from: from.toISOString(),
       to: to.toISOString(),
@@ -1177,7 +1325,16 @@ export const custodyService = {
        * method and free-text note only to the existing manager-only report;
        * neither can contain or reconstruct a credential. */
       counts: counts.map((row: any) => ({ id: row.id, at: row.at, shiftId: row.shiftId, kind: row.kind, countedCash: row.countedCash, expectedCash: row.expectedCash, differenceCash: row.differenceCash, countedByUserId: row.countedByUserId, countedByName: userName.get(row.countedByUserId) ?? null, authMethod: row.authMethod, note: row.note ?? null, operationalDay: row.operationalDay })),
-      handovers: handovers.map((row: any) => ({ id: row.id, status: row.status, startedAt: row.startedAt, finishedAt: row.finishedAt, fromShiftId: row.fromShiftId, toShiftId: row.toShiftId, fromUser: userName.get(row.fromUserId) ?? null, selectedRecipient: userName.get(row.selectedRecipientUserId) ?? null, finalCustodian: row.finalCustodianUserId ? userName.get(row.finalCustodianUserId) ?? null : null, expectedAtStart: row.expectedAtStart, countedAtStart: row.countedAtStart, differenceCash: row.differenceCash, resolutionKind: row.resolutionKind })),
+      /** ۴-۲ — دفتر شمارش‌ها با هر دو مغایرت («شمارش‌های صندوق» در گزارش و F10). */
+      countLedger: countLedgerRows,
+      handovers: handovers.map((row: any) => {
+        let watermark: any = null
+        try { watermark = row.ledgerWatermark ? JSON.parse(String(row.ledgerWatermark)) : null } catch { watermark = null }
+        const giverCounted = row.countedAtStart != null ? Number(row.countedAtStart) : null
+        /** ۴-۱۶ — شمارش گیرنده در همان نوشتنِ تکمیل در watermark می‌نشیند. */
+        const receiverCounted = row.status === 'COMPLETED' && watermark && typeof watermark.countedCash === 'number' ? watermark.countedCash : null
+        return { id: row.id, status: row.status, startedAt: row.startedAt, finishedAt: row.finishedAt, fromShiftId: row.fromShiftId, toShiftId: row.toShiftId, fromUser: userName.get(row.fromUserId) ?? null, selectedRecipient: userName.get(row.selectedRecipientUserId) ?? null, finalCustodian: row.finalCustodianUserId ? userName.get(row.finalCustodianUserId) ?? null : null, expectedAtStart: row.expectedAtStart, countedAtStart: row.countedAtStart, differenceCash: row.differenceCash, resolutionKind: row.resolutionKind, receiverCounted, countGap: giverCounted != null && receiverCounted != null ? giverCounted - receiverCounted : null }
+      }),
       resolutions: resolutions.map((row: any) => ({ id: row.id, shiftId: row.shiftId, status: row.status, evidence: row.evidence, openedAt: row.openedAt, resolvedAt: row.resolvedAt, nightExpectedCash: row.nightExpectedCash, provisionalDifference: row.provisionalDifference, differenceAttribution: row.differenceAttribution, attributedToName: row.attributedToUserId ? userName.get(row.attributedToUserId) ?? null : null, decisionByName: row.decisionByUserId ? userName.get(row.decisionByUserId) ?? null : null, decisionReason: row.decisionReason })),
       /** Recovery count remains a witness record—not a new responsible party.
        * Expected snapshots are only manager-report evidence and no record here
@@ -1644,7 +1801,7 @@ export const custodyService = {
        * fabricated discrepancy against cash-only legacy history. After an
        * unbounded closed night (۴-۵) the same OPENING boundary instead chains
        * to that segment's baseline + its whole movement (`SOURCE_SEGMENT`). */
-      if (operationalTotal != null) await recordAggregateBoundary(tx, {
+      const openBoundary = operationalTotal != null ? await recordAggregateBoundary(tx, {
         boundaryKind: 'OPENING',
         toShiftId: shift.id,
         ...(unboundedPriorClosedShiftId
@@ -1656,7 +1813,7 @@ export const custodyService = {
         idempotencyKey: `aggregate-open:${shift.id}`,
         physicalMovement: unboundedPriorClosedShiftId ? unboundedPriorPhysicalMovement : 0,
         operationalDay: await custodyOperationalDayNow(tx)
-      })
+      }) : null
       let legacyRecoveryId: number | null = null
       if (recovery) {
         if (!count) throw new BusinessError('شمارش افتتاح بازیابی ثبت نشد؛ صندوق باز نشد.', 'CUSTODY_RECOVERY_OPENING_COUNT_REQUIRED')
@@ -1698,7 +1855,22 @@ export const custodyService = {
       }
       const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'NO_SESSION', epoch: beforeEpoch }, data: { state: 'ACTIVE', activeShiftId: shift.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
       if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ دوباره تلاش کنید.', 'CUSTODY_STALE')
-      await writeEvent(tx, { type: 'OPEN', shiftId: shift.id, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: beforeEpoch, epochAfter: nextEpoch, payload: { counted: countedCash != null || operationalTotal != null, aggregateBoundary: operationalTotal != null } })
+      await writeEvent(tx, { type: 'OPEN', shiftId: shift.id, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: beforeEpoch, epochAfter: nextEpoch, payload: {
+        counted: countedCash != null || operationalTotal != null,
+        aggregateBoundary: operationalTotal != null,
+        /** ۴-۲ — پیوند شمارش افتتاح به مرز و مغایرت‌هایش برای گزارش و پیام. */
+        countId: count?.id ?? null,
+        aggregateBoundaryId: openBoundary?.id ?? null,
+        countedTotal: operationalTotal ?? null,
+        operationalExpectedTotal: openBoundary?.operationalExpectedTotal ?? null,
+        newDifference: openBoundary?.newDifference ?? null,
+        theoreticalExpectedTotal: openBoundary?.theoreticalExpectedTotal ?? null,
+        totalTheoreticalDifference: openBoundary?.totalTheoreticalDifference ?? null,
+        aggregateBoundarySource: openBoundary?.baselineSource ?? null,
+        unreconciledSegmentMovement: openBoundary && openBoundary.baselineSource === 'ADOPTION'
+          ? (unboundedPriorClosedShiftId ? unboundedPriorPhysicalMovement : 0)
+          : null
+      } })
       return { shiftId: shift.id, epoch: nextEpoch, countStatus: countedCash == null && operationalTotal == null ? 'COUNT_PENDING' : 'COUNTED' }
     })
   },
@@ -2004,7 +2176,7 @@ export const custodyService = {
           actorUserId: witness.userId,
           actorKind: archivedCustodian ? 'ARCHIVE_RECOVERY_WITNESS' : 'MORNING_WITNESS',
           authMethod: 'CUSTODY_PIN',
-          payload: { cashSessionId: session.id, countId: count.id, expectedCash: session.expectedCash, countedCash, differenceCash: session.cashDifference, archivedCustodian }
+          payload: { cashSessionId: session.id, countId: count.id, expectedCash: session.expectedCash, countedCash, differenceCash: session.cashDifference, archivedCustodian, aggregateBoundaryId: witnessBoundary.id }
         })
       }
     } as any)
@@ -2264,17 +2436,41 @@ export const custodyService = {
      * handover therefore leaves only its immutable HANDOVER_OUT count.
      */
     const needsAdoption = !(await segmentAggregateBaseline(prisma, state.activeShiftId))
-    const movementAtGiverCount = needsAdoption ? await physicalMovementForCustodyShift(state.activeShiftId) : null
+    const movementAtGiverCount = needsAdoption || aggregateMode ? await physicalMovementForCustodyShift(state.activeShiftId) : null
+    /** ۴-۱۶ — در حالت تجمیعی، شمارش تحویل‌دهنده همان لحظه جفت عملیاتی (شمارش
+     * قبلی + فروش نشست) و جفت نظری (عدد مرجع صندوق) می‌گیرد — با همان قاعدهٔ
+     * مرز (پیش‌نمایشِ مشترک، بدون نوشتن). فقط برای نمایش و پیام است؛ پاسخ IPC
+     * به هیچ‌کدام از دو طرف این اعداد را نمی‌دهد (کورِ کارمند). */
+    const giverAggregateRaw = aggregateMode && !needsAdoption && movementAtGiverCount != null
+      ? await previewAggregateBoundary(prisma, { fromShiftId: state.activeShiftId, observedOperationalTotal: countedCash, physicalMovement: movementAtGiverCount, operationalDay: toJalaliDate(new Date()) })
+      : null
+    const giverAggregate = giverAggregateRaw && !giverAggregateRaw.bootstrap ? giverAggregateRaw : null
     const started = await prisma.$transaction(async (tx: Client) => {
       const live = await ensureState(tx)
       if (live.state !== 'ACTIVE' || live.activeShiftId !== state.activeShiftId || live.epoch !== state.epoch)
         throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ دوباره تلاش کنید.', 'CUSTODY_STALE')
       const nextEpoch = Number(live.epoch) + 1
-      const count = await tx.custodyCount.create({ data: { shiftId: state.activeShiftId, kind: 'HANDOVER_OUT', countedCash: BigInt(countedCash), countedByUserId: giver.userId, authMethod: 'CUSTODY_PIN', epochAtCount: nextEpoch, idempotencyKey: idempotencyKey, operationalDay: toJalaliDate(new Date()), note: String(input.note ?? '').trim() || null } })
-      const handover = await tx.custodyHandover.create({ data: { fromShiftId: state.activeShiftId, fromUserId: giver.userId, selectedRecipientUserId: toUserId, status: 'PENDING', outCountId: count.id, expectedAtStart: BigInt(0), countedAtStart: BigInt(countedCash), differenceCash: BigInt(0), ledgerWatermark: JSON.stringify({ ready: aggregateMode, aggregateMode, handoverKind, midDayPolicySource: handoverKind === 'MIDDAY' ? midDayPolicySource : null, receiverScheduled, aggregateAdoptionCandidate: needsAdoption ? { status: 'PENDING_ACCEPTANCE', observedOperationalTotal: countedCash, sourceMovementOffset: movementAtGiverCount, countedByUserId: giver.userId, countIdempotencyKey: idempotencyKey } : null, incomingSchedule: nextShiftPlan ? { templateId: nextShiftPlan.templateId, title: nextShiftPlan.title, scheduledEndAt: nextShiftPlan.scheduledEndAt?.toISOString() ?? null, reminderRepeatMin: nextShiftPlan.reminderRepeatMin, allowMidDayHandover: nextShiftPlan.allowMidDayHandover, scheduleSnapshotJson: scheduleSnapshotJson(nextShiftPlan, scheduling, cfg) } : null }), fenceEpochAtStart: nextEpoch, idempotencyKey, stateKey: MAIN, operationalDay: toJalaliDate(new Date()) } })
+      const count = await tx.custodyCount.create({ data: { shiftId: state.activeShiftId, kind: 'HANDOVER_OUT', countedCash: BigInt(countedCash), ...(giverAggregate ? { expectedCash: BigInt(giverAggregate.operationalExpectedTotal), differenceCash: BigInt(giverAggregate.newDifference) } : {}), countedByUserId: giver.userId, authMethod: 'CUSTODY_PIN', epochAtCount: nextEpoch, idempotencyKey: idempotencyKey, operationalDay: toJalaliDate(new Date()), note: String(input.note ?? '').trim() || null } })
+      const handover = await tx.custodyHandover.create({ data: { fromShiftId: state.activeShiftId, fromUserId: giver.userId, selectedRecipientUserId: toUserId, status: 'PENDING', outCountId: count.id, expectedAtStart: BigInt(0), countedAtStart: BigInt(countedCash), differenceCash: BigInt(0), ledgerWatermark: JSON.stringify({ ready: aggregateMode, aggregateMode, handoverKind, midDayPolicySource: handoverKind === 'MIDDAY' ? midDayPolicySource : null, receiverScheduled, giverAggregate: giverAggregate ? { operationalExpectedTotal: giverAggregate.operationalExpectedTotal, newDifference: giverAggregate.newDifference, theoreticalExpectedTotal: giverAggregate.theoreticalExpectedTotal, totalTheoreticalDifference: giverAggregate.totalTheoreticalDifference } : null, aggregateAdoptionCandidate: needsAdoption ? { status: 'PENDING_ACCEPTANCE', observedOperationalTotal: countedCash, sourceMovementOffset: movementAtGiverCount, countedByUserId: giver.userId, countIdempotencyKey: idempotencyKey } : null, incomingSchedule: nextShiftPlan ? { templateId: nextShiftPlan.templateId, title: nextShiftPlan.title, scheduledEndAt: nextShiftPlan.scheduledEndAt?.toISOString() ?? null, reminderRepeatMin: nextShiftPlan.reminderRepeatMin, allowMidDayHandover: nextShiftPlan.allowMidDayHandover, scheduleSnapshotJson: scheduleSnapshotJson(nextShiftPlan, scheduling, cfg) } : null }), fenceEpochAtStart: nextEpoch, idempotencyKey, stateKey: MAIN, operationalDay: toJalaliDate(new Date()) } })
       const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'ACTIVE', activeShiftId: state.activeShiftId, epoch: state.epoch }, data: { state: 'HANDOVER_PENDING', pendingHandoverId: handover.id, epoch: nextEpoch, updatedAt: new Date() } })
       if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ دوباره تلاش کنید.', 'CUSTODY_STALE')
-      await writeEvent(tx, { type: 'HANDOVER_START', shiftId: state.activeShiftId, handoverId: handover.id, actorUserId: giver.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { selectedRecipientUserId: toUserId, handoverKind, midDayPolicySource: handoverKind === 'MIDDAY' ? midDayPolicySource : null, receiverScheduled, incomingTemplateId: nextShiftPlan?.templateId ?? null, aggregateAdoptionPending: needsAdoption } })
+      await writeEvent(tx, { type: 'HANDOVER_START', shiftId: state.activeShiftId, handoverId: handover.id, actorUserId: giver.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: {
+        selectedRecipientUserId: toUserId,
+        handoverKind,
+        midDayPolicySource: handoverKind === 'MIDDAY' ? midDayPolicySource : null,
+        receiverScheduled,
+        incomingTemplateId: nextShiftPlan?.templateId ?? null,
+        aggregateAdoptionPending: needsAdoption,
+        /** ۴-۱۶ — جفت‌های شمارش تحویل‌دهنده برای پیام شروع تحویل و پیوند گزارش (بی ستون تازه). */
+        aggregateMode,
+        outCountId: count.id,
+        /** ۴-۱۶ — «شمرده» در پیام شروع تحویل (همان شمارش کور تحویل‌دهنده). */
+        countedTotal: countedCash,
+        operationalExpectedTotal: giverAggregate?.operationalExpectedTotal ?? null,
+        newDifference: giverAggregate?.newDifference ?? null,
+        theoreticalExpectedTotal: giverAggregate?.theoreticalExpectedTotal ?? null,
+        totalTheoreticalDifference: giverAggregate?.totalTheoreticalDifference ?? null
+      } })
       if (handoverKind === 'MIDDAY' && midDayPolicySource === 'CURRENT_SETTINGS') {
         await writeEvent(tx, { type: 'MIDDAY_POLICY_LIVE_APPLIED', shiftId: state.activeShiftId, handoverId: handover.id, actorUserId: giver.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: nextEpoch, epochAfter: nextEpoch, payload: { templateId: fromMeta.templateId, snapshotAllowMidDayHandover: canonicalTemplate?.allowMidDayHandover === true, currentAllowMidDayHandover: true, receiverUserId: toUserId, receiverScheduled, segmentScheduledEndAt: scheduledEnd && Number.isFinite(scheduledEnd.getTime()) ? scheduledEnd.toISOString() : null } })
         await auditOrThrow(tx, { action: 'CUSTODY_MIDDAY_POLICY_APPLIED', entity: 'CustodyHandover', entityId: handover.id, userId: giver.userId, after: JSON.stringify({ fromShiftId: state.activeShiftId, templateId: fromMeta.templateId, policySource: 'CURRENT_SETTINGS', snapshotAllowMidDayHandover: canonicalTemplate?.allowMidDayHandover === true, receiverUserId: toUserId, receiverScheduled }), note: 'مجوز تحویل میان‌روزِ ذخیره‌شدهٔ فعلی مدیر برای صندوق فعال اعمال شد؛ snapshot افتتاح بخش دست‌نخورده ماند.' })
@@ -2605,7 +2801,28 @@ export const custodyService = {
         await tx.custodyHandover.update({ where: { id: handoverId }, data: { status: 'COMPLETED', finalCustodianUserId: receiver.userId, acceptedByUserId: receiver.userId, resolutionKind: differenceCash === 0 ? 'RECEIVER_ACCEPTED' : 'RECEIVER_ACCEPTED_WITH_DIFFERENCE', resolutionReason: differenceCash === 0 ? null : differenceReason, expectedAtStart: BigInt(expectedCash), differenceCash: BigInt(differenceCash), ledgerWatermark: JSON.stringify({ ...liveWatermark, ready: true, accepted: true, differencePending: null, expectedCash, countedCash: frozen.countedCash, differenceCash, differenceReason: differenceCash === 0 ? null : differenceReason, differenceAttributedToUserId: differenceCash === 0 ? null : live.fromUserId, recountCountId: recount.id, aggregateBootstrap: aggregateMode ? aggregateBootstrap : null, aggregateAdoptionCandidate: liveWatermark.aggregateAdoptionCandidate ? { ...liveWatermark.aggregateAdoptionCandidate, status: aggregateBootstrap === 'ADOPT_GIVER' ? 'ADOPTED' : 'NOT_USED', adoptionBoundaryId: adoption?.id ?? null } : null, aggregateBoundaryId: aggregateBoundary?.id ?? null, aggregateBaselineSource: aggregateBoundary?.baselineSource ?? null, at: new Date().toISOString() }), toShiftId: next.id, finishedAt: new Date(), version: { increment: 1 } } })
         const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'HANDOVER_RECOUNT', pendingHandoverId: handoverId, epoch: state.epoch }, data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
         if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ تحویل ثبت نشد.', 'CUSTODY_STALE')
-        await writeEvent(tx, { type: differenceCash === 0 ? 'HANDOVER_ACCEPT' : 'HANDOVER_ACCEPT_WITH_DIFFERENCE', shiftId: differenceCash === 0 ? next.id : live.fromShiftId, handoverId, actorUserId: receiver.userId, actorKind: 'RECEIVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: live.fromShiftId, toShiftId: next.id, recountCountId: recount.id, expectedCash, countedCash: frozen.countedCash, differenceCash, differenceReason: differenceCash === 0 ? null : differenceReason, differenceAttributedToUserId: differenceCash === 0 ? null : live.fromUserId, frozenBlindCount: frozen.resumedDifference, aggregateBootstrap: aggregateMode ? aggregateBootstrap : null, aggregateAdoptionBoundaryId: adoption?.id ?? null, aggregateBoundaryId: aggregateBoundary?.id ?? null } })
+        await writeEvent(tx, { type: differenceCash === 0 ? 'HANDOVER_ACCEPT' : 'HANDOVER_ACCEPT_WITH_DIFFERENCE', shiftId: differenceCash === 0 ? next.id : live.fromShiftId, handoverId, actorUserId: receiver.userId, actorKind: 'RECEIVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: {
+          fromShiftId: live.fromShiftId,
+          toShiftId: next.id,
+          recountCountId: recount.id,
+          expectedCash,
+          countedCash: frozen.countedCash,
+          differenceCash,
+          differenceReason: differenceCash === 0 ? null : differenceReason,
+          differenceAttributedToUserId: differenceCash === 0 ? null : live.fromUserId,
+          frozenBlindCount: frozen.resumedDifference,
+          aggregateBootstrap: aggregateMode ? aggregateBootstrap : null,
+          aggregateAdoptionBoundaryId: adoption?.id ?? null,
+          aggregateBoundaryId: aggregateBoundary?.id ?? null,
+          /** ۴-۱۶/۴-۲ — جفت‌های هر دو شمارش برای پیام تکمیل تحویل (کارمند پاسخ را نمی‌بیند). */
+          giverOperationalExpected: liveWatermark.giverAggregate?.operationalExpectedTotal ?? null,
+          giverNewDifference: liveWatermark.giverAggregate?.newDifference ?? null,
+          giverTheoreticalExpectedTotal: liveWatermark.giverAggregate?.theoreticalExpectedTotal ?? null,
+          giverTotalTheoreticalDifference: liveWatermark.giverAggregate?.totalTheoreticalDifference ?? null,
+          theoreticalExpectedTotal: aggregateBoundary?.theoreticalExpectedTotal ?? null,
+          totalTheoreticalDifference: aggregateBoundary?.totalTheoreticalDifference ?? null,
+          aggregateBoundarySource: aggregateBoundary?.baselineSource ?? null
+        } })
         /** Employee-safe acknowledgement. Expected totals and all deltas remain
          * in append-only manager evidence, never in an IPC response to either
          * side of the handover. */
@@ -2809,7 +3026,7 @@ export const custodyService = {
         await tx.custodyHandover.update({ where: { id: emergency.handoverId }, data: { status: 'COMPLETED', finalCustodianUserId: cover.userId, acceptedByUserId: cover.userId, resolutionKind: 'EMERGENCY_COVER_COMPLETED', resolutionReason: reason, expectedAtStart: BigInt(expectedCash), differenceCash: BigInt(differenceCash), ledgerWatermark: JSON.stringify({ aggregateMode: true, emergency: true, ready: true, accepted: true, expectedCash, countedCash, differenceCash, reason, differenceAttributedToUserId: aggregateBootstrap ? null : live.fromUserId, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, aggregateBaselineSource: aggregateBoundary.baselineSource, at: new Date().toISOString() }), toShiftId: next.id, finishedAt: new Date(), version: { increment: 1 } } })
         const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: emergency.fromShiftId, pendingHandoverId: emergency.handoverId, epoch: state.epoch }, data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
         if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ پوشش اضطراری ثبت نشد.', 'CUSTODY_STALE')
-        await writeEvent(tx, { type: 'EMERGENCY_COVER_COMPLETED', shiftId: emergency.fromShiftId, handoverId: emergency.handoverId, actorUserId: cover.userId, actorKind: 'EMERGENCY_COVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: emergency.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null } })
+        await writeEvent(tx, { type: 'EMERGENCY_COVER_COMPLETED', shiftId: emergency.fromShiftId, handoverId: emergency.handoverId, actorUserId: cover.userId, actorKind: 'EMERGENCY_COVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: emergency.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource } })
         return { handoverId: emergency.handoverId, shiftId: next.id, state: 'ACTIVE', resumed: emergency.resumed }
       })
     } catch (error) {
@@ -2999,7 +3216,7 @@ export const custodyService = {
         await tx.custodyHandover.update({ where: { id: override.handoverId }, data: { status: 'COMPLETED', finalCustodianUserId: manager.id, acceptedByUserId: manager.id, resolutionKind: 'MASTER_OVERRIDE_COMPLETED', resolutionReason: reason, expectedAtStart: BigInt(expectedCash), differenceCash: BigInt(differenceCash), ledgerWatermark: JSON.stringify({ aggregateMode: true, masterOverride: true, ready: true, accepted: true, expectedCash, countedCash, differenceCash, reason, differenceAttributedToUserId: aggregateBootstrap ? null : live.fromUserId, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, aggregateBaselineSource: aggregateBoundary.baselineSource, at: new Date().toISOString() }), toShiftId: next.id, finishedAt: new Date(), version: { increment: 1 } } })
         const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: override.fromShiftId, pendingHandoverId: override.handoverId, epoch: state.epoch }, data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
         if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ Master Override ثبت نشد.', 'CUSTODY_STALE')
-        await writeEvent(tx, { type: 'MASTER_OVERRIDE_COMPLETED', shiftId: override.fromShiftId, handoverId: override.handoverId, actorUserId: manager.id, actorKind: 'MASTER_OVERRIDE_MANAGER', authMethod: overrideMethod ?? 'MANAGER_SHARED_PASSWORD', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: override.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null } })
+        await writeEvent(tx, { type: 'MASTER_OVERRIDE_COMPLETED', shiftId: override.fromShiftId, handoverId: override.handoverId, actorUserId: manager.id, actorKind: 'MASTER_OVERRIDE_MANAGER', authMethod: overrideMethod ?? 'MANAGER_SHARED_PASSWORD', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: override.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource } })
         return { handoverId: override.handoverId, shiftId: next.id, state: 'ACTIVE', resumed: override.resumed }
       })
     } catch (error) {
@@ -3155,7 +3372,7 @@ export const custodyService = {
       fileName: 'گزارش-مغایرت-کشو-کارتخوان',
       sheetName: 'مغایرت حضانت',
       title: `گزارش مغایرت کشو و کارت‌خوان · ${report.from} تا ${report.to} · وضعیت ${report.status}`,
-      headers: ['شناسه', 'روز عملیاتی', 'نوع مرز', 'شیفت قبلی', 'شیفت بعدی', 'وضعیت', 'نظری مدیر', 'انتظار عملیاتی', 'شمارش کور', 'اختلاف تازه', 'اختلاف نظری کل', 'نتیجه فعلی', 'سابقه بازبینی'],
+      headers: ['شناسه', 'روز عملیاتی', 'نوع مرز', 'شیفت قبلی', 'شیفت بعدی', 'وضعیت', 'نظری مدیر', 'انتظار عملیاتی', 'شمارش کور', 'مغایرت با شمارش قبلی', 'مغایرت با عدد مرجع', 'نتیجه فعلی', 'سابقه بازبینی'],
       rows
     })
     await audit(prisma, { action: 'CUSTODY_DISCREPANCY_EXPORT', entity: 'CustodyDiscrepancyReport', userId: null, after: JSON.stringify({ outcome: result.canceled ? 'CANCELED' : 'SAVED', from: report.from, to: report.to, status: report.status, rows: result.rows }), note: 'خروجی پرونده‌های مغایرت با نشست مشترک مدیر؛ بدون انتساب هویت فردی مدیر' })

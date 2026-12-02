@@ -127,6 +127,9 @@ type CustodyTimeline = {
     countedAtStart: number | bigint
     differenceCash: number | bigint
     resolutionKind: string | null
+    /** ۴-۱۶ — شمارش گیرنده و فرق دو شمارش از ستون‌های ذخیره‌شده */
+    receiverCounted: number | null
+    countGap: number | null
   }>
   saleOperators: Array<{
     id: number
@@ -149,6 +152,24 @@ type CustodyTimeline = {
     expectedCash: number | bigint | null
     differenceCash: number | bigint | null
     countedByName: string | null
+    authMethod: string | null
+    note: string | null
+  }>
+  /** ۴-۲ — دفتر شمارش‌ها با هر دو مغایرت */
+  countLedger?: Array<{
+    key: string
+    source: 'COUNT' | 'BOUNDARY'
+    at: string
+    shiftId: number | null
+    kind: string
+    kindFa: string
+    countedByName: string | null
+    counted: number | null
+    referenceTotal: number | null
+    referenceDifference: number | null
+    previousTotal: number | null
+    previousDifference: number | null
+    notMeasured: boolean
     authMethod: string | null
     note: string | null
   }>
@@ -188,6 +209,20 @@ function custodyOperatorLabel(row: CustodyTimeline['saleOperators'][number]) {
    * particular named manager operated POS. */
   if (row.operatorKind === 'MANAGER_SESSION') return 'نشست مدیر · بدون انتساب شخصی'
   return 'هویت عملیاتی ثبت‌شده'
+}
+
+/** ۴-۲ — سلول مبلغِ مرجع در F10: «سنجیده نشد» یا «—» یا مبلغ. */
+function ledgerAmountCell(value: number | null, notMeasured: boolean) {
+  if (notMeasured) return <span className="text-slate-500">سنجیده نشد</span>
+  return value == null ? '—' : money(value)
+}
+
+/** ۴-۲ — سلول مغایرت: کسری قرمز، اضافه سبز، صفر «بی‌مغایرت». */
+function ledgerDiffCell(value: number | null, notMeasured: boolean) {
+  if (notMeasured) return <span className="text-slate-500">سنجیده نشد</span>
+  if (value == null) return '—'
+  if (value === 0) return <span className="text-slate-600">بی‌مغایرت</span>
+  return <span className={value < 0 ? 'text-red-700 font-bold' : 'text-emerald-700 font-bold'}>{money(Math.abs(value))} {value < 0 ? 'کسری' : 'اضافه'}</span>
 }
 
 function custodyCountKindLabel(kind: string) {
@@ -592,7 +627,7 @@ export default function CashClose() {
     /** A newly-opened morning segment must not hide the prior night's terminal
      * record. Opening count is intentionally omitted here; the report shows
      * recent terminal/reconciliation evidence across segments. */
-    const all = (custodyTimeline?.counts ?? []).filter((row) => row.kind !== 'OPENING')
+    const all = (custodyTimeline?.countLedger ?? []).filter((row) => row.kind !== 'OPENING')
     return all.slice(0, 12)
   }, [custodyTimeline])
   const custodyResolutions = useMemo(() => (custodyTimeline?.resolutions ?? []).slice(0, 8), [custodyTimeline])
@@ -999,13 +1034,13 @@ export default function CashClose() {
             </div>)}
           </div> : <p className="text-sm text-slate-600">{shift ? 'برای این نشست، دورهٔ حضانت ثبت نشده است.' : 'در بازهٔ اخیر دورهٔ حضانتی ثبت نشده است.'}</p>}
           {custodyHandovers.length ? <div className="border-t border-indigo-200 pt-3"><h3 className="font-bold text-sm mb-2">تحویل‌ها</h3><div className="space-y-1 text-sm">
-            {custodyHandovers.map((handover) => <div key={handover.id} className="rounded bg-white border border-indigo-100 px-2 py-1">تحویل‌دهنده: <b>{handover.fromUser ?? '—'}</b> · گیرندهٔ انتخابی: {handover.selectedRecipient ?? '—'} · دریافت‌کنندهٔ نهایی: <b>{handover.finalCustodian ?? '—'}</b> · {handover.status}</div>)}
+            {custodyHandovers.map((handover) => <div key={handover.id} className="rounded bg-white border border-indigo-100 px-2 py-1">تحویل‌دهنده: <b>{handover.fromUser ?? '—'}</b> · گیرندهٔ انتخابی: {handover.selectedRecipient ?? '—'} · دریافت‌کنندهٔ نهایی: <b>{handover.finalCustodian ?? '—'}</b> · {handover.status} · شمارش تحویل‌دهنده: {handover.countedAtStart == null ? '—' : money(handover.countedAtStart)}{handover.receiverCounted != null ? ` · شمارش تحویل‌گیرنده: ${money(handover.receiverCounted)}` : ''}{handover.countGap != null ? ` · فرق دو شمارش: ${money(handover.countGap)}` : ''}</div>)}
           </div></div> : null}
           {custodySaleOperators.length ? <div className="border-t border-indigo-200 pt-3"><h3 className="font-bold text-sm mb-1">عملیات POS همان مسئولیت کشو نیست</h3><p className="text-xs text-indigo-800 mb-2">هویت عملیاتی هر فروش جداگانه ثبت می‌شود؛ مسئول مالی/فیزیکی کشو همچنان مسئول همان دوره است.</p><div className="space-y-1 text-sm">
             {custodySaleOperators.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.receiptNo == null ? `فاکتور ${faDigits(row.invoiceId)}` : `فیش ${faDigits(row.receiptNo)}`}</b> · {custodyOperatorLabel(row)} · مسئول کشو/مالی: <b>{row.custodianName ?? '—'}</b></div>)}
           </div></div> : null}
           {(custodyTerminalCounts.length || custodyResolutions.length || custodyDispositions.length) ? <div className="border-t border-indigo-200 pt-3 space-y-3"><div><h3 className="font-bold text-sm">شواهد نهایی و تطبیق</h3><p className="text-xs text-indigo-800">آخرین اسناد پایان/recovery در همهٔ segmentها نمایش داده می‌شود؛ این داده‌ها append-only سرورند، مبلغ موردانتظار هرگز در Renderer محاسبه نمی‌شود و این بخش هیچ عملیات مالی انجام نمی‌دهد.</p></div>
-            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · فیزیکی: <b>{money(row.countedCash)}</b>{row.expectedCash != null ? ` · موردانتظار: ${money(row.expectedCash)}` : ''}{row.differenceCash != null ? ` · اختلاف: ${money(row.differenceCash)}` : ''}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}</div>)}</div></div> : null}
+            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.key} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.kindFa ?? custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · شمرده: <b>{row.counted == null ? '—' : money(row.counted)}</b> · عدد مرجع صندوق: {ledgerAmountCell(row.referenceTotal, row.notMeasured)} · مغایرت با عدد مرجع: {ledgerDiffCell(row.referenceDifference, row.notMeasured)} · شمارش قبلی + فروش نشست: {ledgerAmountCell(row.previousTotal, row.notMeasured)} · مغایرت با شمارش قبلی: {ledgerDiffCell(row.previousDifference, row.notMeasured)}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}</div>)}</div></div> : null}
             {custodyResolutions.length ? <div><h4 className="font-semibold text-sm mb-1">پرونده‌های بازیابی و تعیین‌تکلیف</h4><div className="space-y-1 text-sm">{custodyResolutions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyResolutionEvidenceLabel(row.evidence)}</b> · وضعیت: {custodyResolutionStatusLabel(row.status)}{row.nightExpectedCash != null ? ` · انتظار شب: ${money(row.nightExpectedCash)}` : ''}{row.provisionalDifference != null ? ` · اختلاف: ${money(row.provisionalDifference)}` : ''}<div className="text-slate-600">انتساب اختلاف: {custodyAttributionLabel(row.differenceAttribution)}{row.attributedToName ? ` · شخص منتسب: ${row.attributedToName}` : ''}{row.decisionByName ? ` · تصمیم‌گیرنده: ${row.decisionByName}` : ''}</div>{row.decisionReason ? <div className="text-slate-600">دلیل ثبت‌شده: {row.decisionReason}</div> : null}</div>)}</div></div> : null}
             {custodyDispositions.length ? <div><h4 className="font-semibold text-sm mb-1">تعیین‌تکلیف وجه</h4><div className="space-y-1 text-sm">{custodyDispositions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyDispositionKindLabel(row.kind)}</b> · مبلغ: <b>{money(row.amount)}</b> · وضعیت: {custodyDispositionStatusLabel(row.confirmStatus)}{row.recipientName ? ` · گیرنده: ${row.recipientName}` : ''}{row.confirmedByName ? ` · تأییدکننده: ${row.confirmedByName}` : ''}{row.destinationLabel ? ` · مقصد: ${row.destinationLabel}` : ''}{row.trackingNo ? ` · پیگیری: ${row.trackingNo}` : ''}</div>)}</div></div> : null}
           </div> : null}

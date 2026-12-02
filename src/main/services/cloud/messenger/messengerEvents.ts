@@ -876,19 +876,25 @@ function aggregateCloseLines(b: AggregateBoundaryLite | undefined, payload: Reco
   const counted = `شمرده (کشو + کارت‌خوان): ${rialOrMissing(b.observedOperationalTotal)}`
   if (b.baselineSource === 'ADOPTION') {
     const movement = n(payload.unreconciledSegmentMovement)
-    return { lines: [counted, `مغایرت: ${NOT_MEASURED}`, movement !== null ? `گردش نقد و کارت‌خوان این نشست: ${rial(movement)}` : ''], diff: null }
+    return { lines: [counted, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`, movement !== null ? `گردش نقد و کارت‌خوان این نشست: ${rial(movement)}` : ''], diff: null }
   }
   const diff = n(b.newDifference)
-  const lines = [`${counted} · مرجع: ${rialOrMissing(b.operationalExpectedTotal)}`, `مغایرت: ${differenceText(diff)}`]
-  const operational = n(b.operationalExpectedTotal), theoretical = n(b.theoreticalExpectedTotal)
-  if (theoretical !== null && operational !== null && theoretical !== operational)
+  /** ۴-۲ — هر دو مغایرت با نام ثابت؛ خط عدد مرجع صندوق دیگر مشروط به فرقِ دو مرجع نیست. */
+  const lines = [`${counted} · شمارش قبلی + فروش نشست: ${rialOrMissing(b.operationalExpectedTotal)}`, `مغایرت با شمارش قبلی: ${differenceText(diff)}`]
+  const theoretical = n(b.theoreticalExpectedTotal)
+  if (theoretical !== null)
     lines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(b.totalTheoreticalDifference))}`)
   return { lines, diff }
 }
 /** پوشش اضطراری و Master Override: عددهای خود رویداد (در حالت شمارش پایه، مرجعی نیست). */
 function coverLines(payload: Record<string, unknown>): string[] {
-  if (payload.aggregateBootstrap === true) return [`شمرده: ${rialOrMissing(payload.countedCash)}`, `مغایرت: ${NOT_MEASURED}`]
-  return [`شمرده: ${rialOrMissing(payload.countedCash)} · مرجع: ${rialOrMissing(payload.expectedCash)} · مغایرت: ${differenceText(n(payload.differenceCash))}`]
+  if (payload.aggregateBootstrap === true) return [`شمرده: ${rialOrMissing(payload.countedCash)}`, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`]
+  /** ۴-۲ — نام‌های ثابت + خط عدد مرجع صندوق وقتی مرز نظری ثبت شده است. */
+  const lines = [`شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`]
+  const theoretical = n(payload.theoreticalExpectedTotal)
+  if (theoretical !== null)
+    lines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+  return lines
 }
 
 /** رویدادهای حضانت از جدول خودشان (طرح §۲۱ بند ۴). */
@@ -908,19 +914,71 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
   /** دفتر آزمون ۴-۲۷: پایان برنامهٔ ذخیره‌شدهٔ یک بخش */
   const segmentEnd = (shiftId: number | null | undefined): number | null => (shiftId ? ctx.data.segments?.get(shiftId)?.scheduledEndAt ?? null : null)
   switch (ev.type) {
-    case 'OPEN': return make('🔓 افتتاح صندوق (حضانت)', [`مسئول صندوق: ${who(ev.actorUserId)}`, shift ? `شیفت: ${shift}` : ''])
-    case 'HANDOVER_START': return make('⏳ تحویل صندوق شروع شد', [`تحویل‌دهنده: ${who(handover?.fromUserId ?? ev.actorUserId)}`, 'منتظر شمارش تحویل‌گیرنده'])
+    case 'OPEN': {
+      /** ۴-۲ — افتتاح تجمیعی هم هر دو مغایرت را با نام ثابت می‌آورد؛ افتتاحِ بی‌مرجع «سنجیده نشد». */
+      const openLines: string[] = []
+      if (intId(payload.aggregateBoundaryId)) {
+        const counted = `شمرده (کشو + کارت‌خوان): ${rialOrMissing(payload.countedTotal)}`
+        if (payload.aggregateBoundarySource === 'ADOPTION') {
+          const movement = n(payload.unreconciledSegmentMovement)
+          openLines.push(counted, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`, movement !== null ? `گردش نقد و کارت‌خوان این نشست: ${rial(movement)}` : '')
+        } else {
+          openLines.push(
+            `${counted} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.operationalExpectedTotal)}`,
+            `مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`
+          )
+          const theoretical = n(payload.theoreticalExpectedTotal)
+          if (theoretical !== null)
+            openLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+        }
+      }
+      return make('🔓 افتتاح صندوق (حضانت)', [`مسئول صندوق: ${who(ev.actorUserId)}`, shift ? `شیفت: ${shift}` : '', ...openLines])
+    }
+    case 'HANDOVER_START': {
+      /** ۴-۱۶ — خط شمارش تحویل‌دهنده با هر دو مغایرت از payload تازه؛ مسیر نقدی بدون عدد می‌ماند. */
+      const startLines: string[] = [`تحویل‌دهنده: ${who(handover?.fromUserId ?? ev.actorUserId)}`]
+      if (payload.aggregateMode === true) {
+        const giverCounted = rialOrMissing(handover?.countedAtStart)
+        if (payload.aggregateAdoptionPending === true) {
+          startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted}`, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`)
+        } else if (payload.operationalExpectedTotal != null || payload.theoreticalExpectedTotal != null) {
+          startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.operationalExpectedTotal)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`)
+          const theoretical = n(payload.theoreticalExpectedTotal)
+          if (theoretical !== null)
+            startLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+        }
+      }
+      startLines.push('منتظر شمارش تحویل‌گیرنده')
+      return make('⏳ تحویل صندوق شروع شد', startLines)
+    }
     case 'HANDOVER_DIFFERENCE_PENDING':
     case 'HANDOVER_RECOUNT_FREEZE': return make('⏳ تحویل صندوق در انتظار شمارش دوباره', [`تحویل‌دهنده: ${who(handover?.fromUserId ?? ev.actorUserId)}`])
     case 'HANDOVER_ACCEPT':
     case 'HANDOVER_ACCEPT_WITH_DIFFERENCE': {
       const diff = n(handover?.differenceCash)
       const gap = shiftEndGap(at, segmentEnd(handover?.fromShiftId)) // دفتر آزمون ۴-۲۷: نسبت به پایان شیفت تحویل‌دهنده
-      return make('🔁 تحویل صندوق · تکمیل‌شده', [
-        `تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)} · مرجع: ${rialOrMissing(handover?.expectedAtStart)} · مغایرت: ${differenceText(diff)}`,
-        `تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)}`,
-        gap ? `زمان تحویل: ${gap}` : ''
-      ], { important: diff !== null && diff !== 0 })
+      /** ۴-۱۶/۴-۲ — دو شمارش جدا با هر دو مغایرت هر طرف + «فرق دو شمارش»؛ دیگر قاطی نمی‌شود. */
+      const acceptLines: string[] = []
+      const giverCounted = n(handover?.countedAtStart)
+      const giverLine = payload.giverOperationalExpected != null || payload.giverNewDifference != null
+        ? `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.giverOperationalExpected)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.giverNewDifference))}`
+        : `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)}`
+      acceptLines.push(giverLine)
+      const giverTheoretical = n(payload.giverTheoreticalExpectedTotal)
+      if (giverTheoretical !== null)
+        acceptLines.push(`عدد مرجع صندوق (امروز): ${rial(giverTheoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.giverTotalTheoreticalDifference))}`)
+      const receiverLine = payload.expectedCash == null || payload.differenceCash == null
+        ? `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · مغایرت با شمارش قبلی: ${NOT_MEASURED}`
+        : `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`
+      acceptLines.push(receiverLine)
+      const receiverTheoretical = n(payload.theoreticalExpectedTotal)
+      if (receiverTheoretical !== null)
+        acceptLines.push(`عدد مرجع صندوق (امروز): ${rial(receiverTheoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+      const receiverCounted = n(payload.countedCash)
+      if (giverCounted != null && receiverCounted != null)
+        acceptLines.push(`فرق دو شمارش: ${rial(Math.abs(giverCounted - receiverCounted))}`)
+      acceptLines.push(gap ? `زمان تحویل: ${gap}` : '')
+      return make('🔁 تحویل صندوق · تکمیل‌شده', acceptLines, { important: diff !== null && diff !== 0 })
     }
     case 'HANDOVER_CANCEL':
     case 'HANDOVER_DIFFERENCE_FROZEN_CANCELED':

@@ -128,6 +128,70 @@ function replayRecord(replay: any, existingCase: any): AggregateBoundaryRecord {
  * Caller responsibility: have already fenced financial writers and calculated
  * `physicalMovement` from the source segment that is ending.
  */
+/** ۴-۱۵ — «عدد مرجع صندوق (امروز)» روزانه انتخاب می‌شود، نه از روی زنجیرهٔ کل
+ * دوره (که کسری دیروز را به امروز می‌آورد):
+ *   (الف) این شمارش روز تازه را شروع می‌کند، یا
+ *   (ب) شمارشِ قبلیِ زنجیره خودش آغازِ همین روز بوده
+ * ⇒ `priorTheoreticalTotal` از «شمارشِ پایه» (شمارش قبلی) ادامه می‌یابد؛
+ * وگرنه همان زنجیرهٔ نظریِ امروز (که از پایهٔ همین روز آمده و مرزهای
+ * میان‌روزی با همین قاعده ثبت شده‌اند). انتظار عملیاتی و
+ * `custodyReconciliation.ts` دست نمی‌خورند؛ فقط همین یک انتخاب عوض می‌شود.
+ * ۴-۱۶: همین تابع پیش‌نمایشِ شروع تحویل را هم تغذیه می‌کند — فرمول یک جاست. */
+export async function selectPriorTheoreticalTotal(stores: any, prior: any, operationalDay: string, observedOperationalTotal: number): Promise<number> {
+  if (!prior) return observedOperationalTotal
+  let priorTheoreticalTotal = Number(prior.theoreticalExpectedTotal)
+  const priorDay = String(prior.operationalDay ?? '')
+  const startsNewDay = priorDay !== '' && priorDay < operationalDay
+  let priorStartedItsDay = false
+  if (!startsNewDay && priorDay === operationalDay) {
+    if (prior.previousBoundaryId == null) priorStartedItsDay = true
+    else {
+      const previous = await stores.custodyAggregateBoundary.findUnique({ where: { id: Number(prior.previousBoundaryId) }, select: { operationalDay: true } })
+      priorStartedItsDay = !previous || String(previous.operationalDay ?? '') !== operationalDay
+    }
+  }
+  if (startsNewDay || priorStartedItsDay) priorTheoreticalTotal = Number(prior.observedOperationalTotal)
+  return priorTheoreticalTotal
+}
+
+/** ۴-۱۶ — پیش‌نمایش کامل یک مرزِ SOURCE_SEGMENT بدون نوشتن: همان انتظار
+ * عملیاتی و همان مرجع روزی که `recordAggregateBoundary` ثبت می‌کند، برای
+ * پرکردن شمارش تحویل‌دهنده و payload شروع تحویل. بدون پایه ⇒ پذیرش (بدون مرجع). */
+export async function previewAggregateBoundary(db: any, input: { fromShiftId: number; observedOperationalTotal: number; physicalMovement: number; operationalDay?: string }) {
+  const observedOperationalTotal = asWhole(input.observedOperationalTotal, 'شمارش مجموع کشو و کارت‌خوان')
+  const physicalMovement = asWhole(input.physicalMovement, 'حرکت فیزیکی', true)
+  const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
+  const prior = await segmentAggregateBaseline(db, input.fromShiftId)
+  if (!prior) {
+    return {
+      bootstrap: true as const,
+      baselineSource: 'ADOPTION' as const,
+      operationalExpectedTotal: observedOperationalTotal,
+      newDifference: 0,
+      theoreticalExpectedTotal: observedOperationalTotal,
+      totalTheoreticalDifference: 0
+    }
+  }
+  const movement = physicalMovement - Number(prior.sourceMovementOffset ?? 0)
+  const priorTheoreticalTotal = await selectPriorTheoreticalTotal(db, prior, operationalDay, observedOperationalTotal)
+  const reconciliation = reconcileCustodyBoundary({
+    priorAcceptedObservedTotal: Number(prior.observedOperationalTotal),
+    priorTheoreticalTotal,
+    movement: movement >= 0
+      ? { cashReceived: movement }
+      : { cashRefunded: -movement },
+    observedTotal: observedOperationalTotal
+  })
+  return {
+    bootstrap: false as const,
+    baselineSource: 'CHAINED' as const,
+    operationalExpectedTotal: reconciliation.operationalExpectedTotal,
+    newDifference: reconciliation.newDifference,
+    theoreticalExpectedTotal: reconciliation.theoreticalExpectedTotal,
+    totalTheoreticalDifference: reconciliation.totalTheoreticalDifference
+  }
+}
+
 export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryInput): Promise<AggregateBoundaryRecord> {
   const observedOperationalTotal = asWhole(input.observedOperationalTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const physicalMovement = asWhole(input.physicalMovement, 'حرکت فیزیکی', true)
@@ -157,30 +221,8 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
   const baselineSource: AggregateBaselineSource = prior ? 'CHAINED' : 'ADOPTION'
   const priorAcceptedObservedTotal = prior ? Number(prior.observedOperationalTotal) : observedOperationalTotal
   const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
-  /**
-   * ۴-۱۵ — «عدد مرجع صندوق (امروز)» روزانه انتخاب می‌شود، نه از روی زنجیرهٔ کل
-   * دوره (که کسری دیروز را به امروز می‌آورد):
-   *   (الف) این شمارش روز تازه را شروع می‌کند، یا
-   *   (ب) شمارشِ قبلیِ زنجیره خودش آغازِ همین روز بوده
-   * ⇒ `priorTheoreticalTotal` از «شمارشِ پایه» (شمارش قبلی) ادامه می‌یابد؛
-   * وگرنه همان زنجیرهٔ نظریِ امروز (که از پایهٔ همین روز آمده و مرزهای
-   * میان‌روزی با همین قاعده ثبت شده‌اند). انتظار عملیاتی و
-   * `custodyReconciliation.ts` دست نمی‌خورند؛ فقط همین یک انتخاب عوض می‌شود.
-   */
-  let priorTheoreticalTotal = prior ? Number(prior.theoreticalExpectedTotal) : observedOperationalTotal
-  if (prior) {
-    const priorDay = String(prior.operationalDay ?? '')
-    const startsNewDay = priorDay !== '' && priorDay < operationalDay
-    let priorStartedItsDay = false
-    if (!startsNewDay && priorDay === operationalDay) {
-      if (prior.previousBoundaryId == null) priorStartedItsDay = true
-      else {
-        const previous = await stores.custodyAggregateBoundary.findUnique({ where: { id: Number(prior.previousBoundaryId) }, select: { operationalDay: true } })
-        priorStartedItsDay = !previous || String(previous.operationalDay ?? '') !== operationalDay
-      }
-    }
-    if (startsNewDay || priorStartedItsDay) priorTheoreticalTotal = Number(prior.observedOperationalTotal)
-  }
+  /** ۴-۱۵ — انتخاب روزانهٔ مرجع نظری؛ همین یک جا (record و preview هر دو). */
+  const priorTheoreticalTotal = await selectPriorTheoreticalTotal(stores, prior, operationalDay, observedOperationalTotal)
   const reconciliation = reconcileCustodyBoundary({
     priorAcceptedObservedTotal,
     priorTheoreticalTotal,
@@ -309,5 +351,6 @@ export const custodyAggregateService = {
   recordAdoptionBaseline,
   segmentAggregateBaseline,
   previewSegmentBoundary,
+  previewAggregateBoundary,
   aggregateReferenceForShift
 }
