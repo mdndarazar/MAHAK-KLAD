@@ -132,6 +132,8 @@ interface LastInvoice {
   settled?: boolean
 }
 
+/** دفتر آزمون ۴-۵۲ — عبور تخفیف از سقف: همان پنجرهٔ استانداردِ بازِ قفل (پیام + 🔑 مثل قیمت مرجع). */
+const OVERCAP_GATE = 'sales.discount-over-cap'
 /** دفتر آزمون ۴-۱۱۴ — رد «قیمت کمتر از قیمت مرجع» و متن خط زرد تغییر قیمت روز (پنل فروش و فاکتور عمده یکی). */
 const PRICE_GATE = 'sales.price-below-reference'
 const priceChangeNote = (name: string, from: number, to: number, saleStart: boolean) =>
@@ -1313,7 +1315,7 @@ export default function Pos() {
               }
             : requestBasePayload
           try {
-            inv = await call<any>(CH.saleCreate, payload, { quietGates: [PRICE_GATE] })
+            inv = await call<any>(CH.saleCreate, payload, { quietGates: [PRICE_GATE, OVERCAP_GATE] })
             planNote = picked ? planShortLine(picked.plan, (id) => nameOfVariant(id), faDigits) : null
             break
           } catch (e: any) {
@@ -1321,6 +1323,10 @@ export default function Pos() {
               setErr(e.message)
               continue
             }
+            // دفتر آزمون ۴-۵۲ — تخفیف بیش از سقف: پنجرهٔ «تأیید مدیر (رمز)» با همان پیامِ گیت؛
+            // پیامِ خودِ فاکتور هم از catch بیرونی روی صفحهٔ POS می‌ماند.
+            if (e?.code === `GATE_REQUIRED:${OVERCAP_GATE}`)
+              window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: OVERCAP_GATE, message: e.message } }))
             // ۴-۱۱۴ — قیمت درست همین لحظه عوض شده بود: همان یکی‌سازی به‌جای پنجره؛ اگر چیزی عوض نشده بود، پنجرهٔ امروز
             if (e?.code === `GATE_REQUIRED:${PRICE_GATE}`) {
               const notes = await refreshCartPrices()

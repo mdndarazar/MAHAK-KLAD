@@ -147,13 +147,13 @@ const textRows = (rows) => rows.map((row) => row.map((b) => b.text))
 const markOnly = async (actions, usesMax = 3) => lockIpc.setLockDurations({ managerPassword: PW, repeatUsesMax: usesMax, repeatableActions: actions })
 
 // ---------------------------------------------------------------- فهرست کارها
-test('the nine irreversible actions never repeat; the other 44 of the 53 catalog actions can be marked', () => {
+test('the nine irreversible actions never repeat; the other 45 of the 54 catalog actions can be marked', () => {
   assert.deepEqual(GATE_IRREVERSIBLE_ACTIONS.map((id) => gateEntry(id)?.titleFa), [
     'صفر کردن برنامه', 'بازگردانی کامل بکاپ', 'ادغام بکاپ', 'حذف بکاپ از فهرست', 'پاک‌سازی گزارشات فروش',
     'آرشیو و پاک‌سازی داده‌های قدیمی', 'بازسازی دفتر هزینهٔ گزارش مدیریت', 'قطع دائم اتصال موجودی سایت', 'حذف اعتبار'])
   for (const id of GATE_IRREVERSIBLE_ACTIONS) assert.equal(gateEntry(id).category, 3, id)
-  assert.equal(GATE_ACTION_IDS.length, 53)
-  assert.equal(durations.REPEATABLE_ACTION_IDS.length, 44)
+  assert.equal(GATE_ACTION_IDS.length, 54)
+  assert.equal(durations.REPEATABLE_ACTION_IDS.length, 45)
   assert.deepEqual([...durations.REPEATABLE_ACTION_IDS], GATE_ACTION_IDS.filter((id) => !GATE_IRREVERSIBLE_ACTIONS.includes(id)))
 })
 
@@ -181,8 +181,8 @@ test('the settings file: one use and nothing marked by default; the old file is 
   assert.throws(() => durations.writeLockSettings(DUR, { usesMax: 1001, actions: [] }), /Invalid lock durations/)
   assert.deepEqual(JSON.parse(readFileSync(FILE, 'utf8')), good, 'a refused write leaves the file')
   durations.writeLockSettings(DUR, { usesMax: 1000, actions: [...durations.REPEATABLE_ACTION_IDS] })
-  assert.ok(statSync(FILE).size < 4096, 'all 44 fit the 4 KB file limit')
-  assert.equal(durations.readRepeatSettings().actions.length, 44)
+  assert.ok(statSync(FILE).size < 4096, 'all 45 fit the 4 KB file limit')
+  assert.equal(durations.readRepeatSettings().actions.length, 45)
   durations.writeLockSettings(DUR, { usesMax: 1, actions: [] })
   assert.deepEqual(JSON.parse(readFileSync(FILE, 'utf8')), DUR, 'default repeat settings keep the old file shape')
   assert.equal(durations.repeatUsesOf(VOID), null)

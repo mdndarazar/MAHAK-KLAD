@@ -3647,13 +3647,20 @@ interface SalePricingCheck {
   /** گیت requireManagerForPriceOverride در لحظه‌ی سنجش روشن بود */
   gateOn: boolean
   overrides: SalePriceOverride[]
+  /** دفتر آزمون ۴-۵۲ — تخفیف از سقف گذشت و با تأیید مدیر پذیرفته شد (برای Audit و پیام) */
+  overCap?: { total: number; percent: number; cap: number; capPercent: number }
 }
 
 const discountRejectTail = ' این محدودیت را مدیر در «سیاست تخفیف» تعیین کرده و با رمز مدیر هم باز نمی‌شود.'
 
 async function preverifySalePolicy(
   input: CreateSaleInput,
-  ctx: { orderType: string; originalItems?: { variantId: number; unitPrice: number; qty?: number | null }[] | null }
+  ctx: {
+    orderType: string
+    originalItems?: { variantId: number; unitPrice: number; qty?: number | null }[] | null
+    /** دفتر آزمون ۴-۵۲ — ثبت/ویرایش فروش: عبور از سقف با تأیید مدیر مجاز؛ زنجیرهٔ تعویض (خط قرمز) مثل امروز رد. */
+    allowOverCapApproval?: boolean
+  }
 ): Promise<SalePricingCheck> {
   // ---------- ۱) مرجع‌ها ----------
   const invoiceRef = new Map<number, number>()
@@ -3677,6 +3684,7 @@ async function preverifySalePolicy(
     variants.set(Number(v.id), { code: String(v.code ?? ''), salePrice: Math.round(Number(v.salePrice ?? 0)) })
 
   const overrides: SalePriceOverride[] = []
+  let overCap: SalePricingCheck['overCap']
   let reduction = 0
   let base = 0
   let goods = 0
@@ -3762,13 +3770,25 @@ async function preverifySalePolicy(
       )
       const wPolicy = await settingsService.discountPolicy()
       const wCeiling = wholesaleDiscountCeilingFor(wPolicy, wholesaleBase)
-      if (wholesaleDiscount > wCeiling)
-        throw new BusinessError(
-          `جمع تخفیف این فاکتور عمده ${money(wholesaleDiscount)} ریال است و از سقف مجاز ${money(wCeiling)} ریال بیشتر است ` +
-            `(سقف عمده: ${faDigits(wPolicy.wholesaleMaxPercent)}٪ از ${money(wholesaleBase)} ریال` +
-            `${wPolicy.wholesaleMaxAmount > 0 ? ` و حداکثر ${money(wPolicy.wholesaleMaxAmount)} ریال` : ''}).\n` +
-            'این سقف با رمز مدیر هم دور زده نمی‌شود؛ برای تغییرش به «تنظیمات ← سیاست تخفیف ← سقف تخفیف فاکتور عمده» بروید.'
-        )
+      if (wholesaleDiscount > wCeiling) {
+        const wPercent = wholesaleBase > 0 ? Math.round((wholesaleDiscount / wholesaleBase) * 1000) / 10 : 100
+        const detail =
+          `جمع تخفیف این فاکتور عمده ${money(wholesaleDiscount)} ریال (${faDigits(wPercent)}٪) و از سقف مجاز ${money(wCeiling)} ریال بیشتر است ` +
+          `(سقف عمده: ${faDigits(wPolicy.wholesaleMaxPercent)}٪ از ${money(wholesaleBase)} ریال` +
+          `${wPolicy.wholesaleMaxAmount > 0 ? ` و حداکثر ${money(wPolicy.wholesaleMaxAmount)} ریال` : ''})`
+        // دفتر آزمون ۴-۵۲ — ثبت/ویرایش فروش: با تأیید مدیر از همان راه «قیمت کمتر از قیمت مرجع» می‌گذرد؛
+        // زنجیرهٔ تعویض (allowOverCapApproval خاموش) و راه‌های «غیرفعال/فقط تخفیف ثابت» مثل امروز رد کامل.
+        if (!ctx.allowOverCapApproval)
+          throw new BusinessError(
+            detail + '.\n' +
+              'این سقف با رمز مدیر هم دور زده نمی‌شود؛ برای تغییرش به «تنظیمات ← سیاست تخفیف ← سقف تخفیف فاکتور عمده» بروید.'
+          )
+        await gateAction('sales.discount-over-cap', () => assertManagerPassword(
+          (input as any).managerPassword ?? null,
+          `تخفیف بیش از سقف (${detail})`
+        ))
+        overCap = { total: wholesaleDiscount, percent: wPercent, cap: wCeiling, capPercent: wPolicy.wholesaleMaxPercent }
+      }
     }
   }
 
@@ -3802,12 +3822,20 @@ async function preverifySalePolicy(
         throw new BusinessError(`تخفیف کل فاکتور در سیاست تخفیف بسته است؛ تخفیف ${money(inv)} ریال پذیرفته نیست.` + discountRejectTail)
       const total = lineDisc + inv + reduction
       const ceiling = discountCeilingFor(policy, base)
-      if (total > ceiling)
-        throw new BusinessError(
+      if (total > ceiling) {
+        const percent = base > 0 ? Math.round((total / base) * 1000) / 10 : 100
+        const detail =
           `جمع تخفیف این فاکتور ${money(total)} ریال است (${parts}) و از سقف مجاز ${money(ceiling)} ریال بیشتر است ` +
-            `(سقف: ${faDigits(policy.maxPercent)}٪ از ${money(base)} ریال` +
-            `${policy.maxAmount > 0 ? ` و حداکثر ${money(policy.maxAmount)} ریال` : ''}).` + discountRejectTail
-        )
+          `(سقف: ${faDigits(policy.maxPercent)}٪ از ${money(base)} ریال` +
+          `${policy.maxAmount > 0 ? ` و حداکثر ${money(policy.maxAmount)} ریال` : ''})`
+        // دفتر آزمون ۴-۵۲ — همان دروازهٔ تأیید مدیر؛ بدون allowOverCapApproval (مثل زنجیرهٔ تعویض) رد کاملِ امروز.
+        if (!ctx.allowOverCapApproval) throw new BusinessError(detail + '.' + discountRejectTail)
+        await gateAction('sales.discount-over-cap', () => assertManagerPassword(
+          (input as any).managerPassword ?? null,
+          `تخفیف بیش از سقف (${detail})`
+        ))
+        overCap = { total, percent, cap: ceiling, capPercent: policy.maxPercent }
+      }
     }
   }
 
@@ -3826,7 +3854,7 @@ async function preverifySalePolicy(
     ))
     managerApproved = true
   }
-  return { managerApproved, gateOn, overrides }
+  return { managerApproved, gateOn, overrides, ...(overCap ? { overCap } : {}) }
 }
 
 /** Audit SALE_PRICE_OVERRIDE داخل همان تراکنش ثبت/ویرایش فاکتور (قالب EXCHANGE_PRICE_OVERRIDE). */
@@ -4971,6 +4999,66 @@ function resolveRefund(input: {
  * ⚠️ همیشه با `tx` صدا زده می‌شود (قاعده‌ی ۶ README).
  * ===========================================================================
  */
+/**
+ * دفتر آزمون ۴-۷۷ — «یک برگشت یا یک تعویض» برای فاکتور چکی یا نسیه.
+ *
+ * نشانهٔ نسیه: مشخصات بدهکاری که فقط برای فروشِ بدهی‌دار ثبت می‌شود؛ نشانهٔ چک: هر ردیف
+ * پرداخت چک روی همان فاکتور با هر وضعیتی (حتی عودت‌شده یا جایگزین‌شده). برای فاکتور تعویضی،
+ * همین سنجش روی ریشهٔ زنجیرهٔ مبدأ انجام می‌شود؛ فاکتورهای دیگر فقط نقد مثل امروز.
+ * فقط برگشت/تعویضِ ابطال‌نشده (`voidedAt` خالی) شمرده می‌شود؛ پس با «اصلاح/ابطال برگشت»
+ * یک اجازهٔ تازه پیدا می‌شود. خروجی: پیام رد آماده، یا `null` یعنی راه باز است.
+ */
+async function singleReturnBlockMessage(client: Client, invoiceId: number): Promise<string | null> {
+  if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) return null
+  const invoice = await client.saleInvoice.findUnique({
+    where: { id: invoiceId },
+    select: {
+      id: true, receiptNo: true, orderType: true, sourceInvoiceId: true, exchangeReturnId: true,
+      debtorFirstName: true, debtorLastName: true, debtorPhone: true
+    }
+  })
+  if (!invoice) return null
+  const hasDebtSign = !!(invoice.debtorFirstName || invoice.debtorLastName || invoice.debtorPhone)
+  const hasChequeSign = !!(await client.payment.findFirst({
+    where: { invoiceId: invoice.id, kind: PaymentEntryKind.CHEQUE },
+    select: { id: true }
+  }))
+  // ریشهٔ زنجیرهٔ تعویض (sourceInvoiceId مثل ۱۹۷۳ — با سقف امنیتی در برابر حلقه)
+  let root = invoice
+  for (let hop = 0; root.orderType === OrderType.EXCHANGE && root.sourceInvoiceId != null && hop < 10; hop++) {
+    const parent = await client.saleInvoice.findUnique({
+      where: { id: Number(root.sourceInvoiceId) },
+      select: {
+        id: true, receiptNo: true, orderType: true, sourceInvoiceId: true, exchangeReturnId: true,
+        debtorFirstName: true, debtorLastName: true, debtorPhone: true
+      }
+    })
+    if (!parent) break
+    root = parent
+  }
+  if (invoice.orderType === OrderType.EXCHANGE) {
+    // فاکتور تعویضیِ فاکتور چکی/نسیه: اصلاً برگشت یا تعویض ندارد (پیام ۲).
+    const originDebtSign = !!(root.debtorFirstName || root.debtorLastName || root.debtorPhone)
+    const originChequeSign = !!(await client.payment.findFirst({
+      where: { invoiceId: root.id, kind: PaymentEntryKind.CHEQUE },
+      select: { id: true }
+    }))
+    if (originDebtSign || originChequeSign)
+      return `این فاکتور، تعویضِ فاکتور چکی یا نسیهٔ شمارهٔ ${faDigits(root.receiptNo)} است و برگشت یا تعویض ندارد.`
+  }
+  if (!hasDebtSign && !hasChequeSign) return null
+  const prior = await client.saleReturn.findFirst({
+    where: { invoiceId: invoice.id, voidedAt: null },
+    orderBy: { id: 'desc' },
+    select: { id: true, returnedAtJalali: true }
+  })
+  if (!prior) return null
+  return (
+    `این فاکتور چکی یا نسیه است و یک بار برگشت یا تعویض شده (سند شمارهٔ ${faDigits(prior.id)} در تاریخ ${faDigits(prior.returnedAtJalali)}). ` +
+    'برگشت یا تعویض دوباره ممکن نیست. اگر برگشت قبلی اشتباه بوده، اول آن را از «اصلاح/ابطال برگشت» برگردانید و یک برگشت کامل‌تر ثبت کنید.'
+  )
+}
+
 async function runReturn(
   tx: Prisma.TransactionClient,
   input: ReturnSaleInput,
@@ -6168,7 +6256,7 @@ export const salesService = {
      * نشست ۱۵۴ (S151-b) — مرجع قیمت، بازه‌ی تخفیف و رمز مدیرِ قیمت دستی، بیرون از
      * تراکنش و پیش از هر رمز دیگر؛ رمز مدیر همین درخواست فقط یک بار سنجیده می‌شود.
      */
-    const pricing = await preverifySalePolicy(input, { orderType })
+    const pricing = await preverifySalePolicy(input, { orderType, allowOverCapApproval: true })
 
     /**
      * =====================================================================
@@ -6564,6 +6652,8 @@ export const salesService = {
           paidTotal: t.paidTotal,
           deductInventory,
           wholesaleDiscountPercent,
+          // دفتر آزمون ۴-۵۲ — تخفیف بیش از سقف با تأیید مدیر؛ در همین ردیف AuditLog ثبت می‌شود.
+          ...(pricing.overCap ? { discountOverCap: pricing.overCap } : {}),
           custodyOperator: verifiedOperator
             ? { kind: verifiedOperator.operatorKind, userId: verifiedOperator.operatorUserId, authMethod: verifiedOperator.authMethod }
             : null
@@ -6871,7 +6961,8 @@ export const salesService = {
     const pricing = await preverifySalePolicy(input, {
       orderType: orderTypeForUpdate,
       // نشست ۱۸۱: `unitPrice` حالا BigInt است؛ سیاست‌سنج با number کار می‌کند.
-      originalItems: pre.items.map((i) => ({ ...i, unitPrice: toNumberRial(i.unitPrice) }))
+      originalItems: pre.items.map((i) => ({ ...i, unitPrice: toNumberRial(i.unitPrice) })),
+      allowOverCapApproval: true
     })
     /**
      * نرخ تاریخی فقط برای ویرایش واقعاً بی‌تغییر حفظ می‌شود. signature شامل
@@ -8241,6 +8332,8 @@ export const salesService = {
       returnCode: invoice.returnCode ?? null,
       codeState: invoice.returnCode == null ? 'NOT_ISSUED' : 'PRESENT',
       expiryState,
+      // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» پیش از انتخاب کالا.
+      singleReturnBlock: await singleReturnBlockMessage(prisma, Number(invoice.id)),
       issuedAt: issuedAt.toISOString(),
       issuedAtJalali: invoice.issuedAtJalali || toJalaliDate(issuedAt),
       issuedTime: toClock(issuedAt),
@@ -8288,6 +8381,9 @@ export const salesService = {
    */
   async createReturn(input: ReturnSaleInput) {
     validateReturnMutation(input)
+    // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» پیش از هر نوشتن و پیش از هر رمز.
+    const singleBlock477 = await singleReturnBlockMessage(prisma, Number(input?.invoiceId ?? 0))
+    if (singleBlock477) throw new BusinessError(singleBlock477)
     // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری (فقط در یادداشت درخواست کارت‌به‌کارت):
     // خالی مجاز است؛ نادرست (کمتر/بیشتر از ۱۶ رقم یا غلط لوهن) همین اول رد می‌شود.
     const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
@@ -8514,6 +8610,9 @@ export const salesService = {
         })
         if (!invoice) throw new BusinessError('فاکتور اصلی پیدا نشد؛ پیش‌نمایش برگشت ممکن نیست.')
         if (!isReturnableStatus(invoice.status)) throw new BusinessError('فاکتور در وضعیت فعلی قابل برگشت یا تعویض نیست.')
+        // دفتر آزمون ۴-۷۷ — همان پیام در پیش‌نمایش؛ ردیفی نوشته نمی‌شود.
+        const singleBlock477 = await singleReturnBlockMessage(tx, Number(invoice.id))
+        if (singleBlock477) throw new BusinessError(singleBlock477)
         const returnedByItem = new Map<number, number>()
         for (const ret of invoice.returns)
           for (const item of ret.items)
@@ -8740,6 +8839,9 @@ export const salesService = {
         if (!invoice) throw new BusinessError('فاکتور اصلی پیدا نشد؛ پیش‌نمایش تعویض ممکن نیست.')
         if (!isReturnableStatus(invoice.status))
           throw new BusinessError('فاکتور در وضعیت فعلی قابل برگشت یا تعویض نیست.')
+        // دفتر آزمون ۴-۷۷ — همان پیام در پیش‌نمایش تعویض؛ ردیفی نوشته نمی‌شود.
+        const singleBlock477 = await singleReturnBlockMessage(tx, Number(invoice.id))
+        if (singleBlock477) throw new BusinessError(singleBlock477)
         const returnedByItem = new Map<number, number>()
         for (const ret of invoice.returns)
           for (const item of ret.items)
@@ -8983,6 +9085,9 @@ export const salesService = {
       const replay = await replayExchangeRequest(requestKey, requestFingerprint)
       if (replay) return replay as ExchangeSaleResult
     }
+    // دفتر آزمون ۴-۷۷ — همان سدِ «یک برگشت یا تعویض»، پیش از پیش‌نمایش و هر نوشتن.
+    const singleBlock477 = await singleReturnBlockMessage(prisma, Number(input?.invoiceId ?? 0))
+    if (singleBlock477) throw new BusinessError(singleBlock477)
     const transferPreview = await this.previewExchangeFunding({
       invoiceId: input.invoiceId,
       lines: input.lines,

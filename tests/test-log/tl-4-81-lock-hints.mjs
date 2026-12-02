@@ -43,7 +43,7 @@ const actions = Object.values(GATE_CATALOG).filter((e) => e.category === 3)
 const none = () => false
 
 test('every action lock in the catalog says exactly which password opens it, by the main rule', () => {
-  assert.equal(actions.length, 53)
+  assert.equal(actions.length, 54)
   const titled = new Set(LOCKED_PANELS.map((p) => p.key))
   for (const e of actions) {
     const own = (k) => k === e.lockKey

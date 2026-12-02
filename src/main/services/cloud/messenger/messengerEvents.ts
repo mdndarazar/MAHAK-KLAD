@@ -22,8 +22,8 @@ import type { MessengerEvent } from './messengerTypes'
 
 /** فهرست ثابت فیلدهای مجاز برای هر نوع ردیف AuditLog. هر نوعی که اینجا نیست، پیامی نمی‌سازد. */
 export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  SALE_CREATE: ['receiptNo', 'grandTotal', 'paidTotal', 'discountTotal', 'lines', 'customerId', 'shiftId'],
-  WHOLESALE_SALE_CREATE: ['receiptNo', 'grandTotal', 'paidTotal', 'discountTotal', 'lines', 'customerId', 'shiftId'],
+  SALE_CREATE: ['receiptNo', 'grandTotal', 'paidTotal', 'discountTotal', 'lines', 'customerId', 'shiftId', 'discountOverCap'],
+  WHOLESALE_SALE_CREATE: ['receiptNo', 'grandTotal', 'paidTotal', 'discountTotal', 'lines', 'customerId', 'shiftId', 'discountOverCap'],
   SALE_UPDATE: ['receiptNo', 'grandTotal', 'paidTotal'],
   SALE_RETURN: ['receiptNo', 'total', 'fullyReturned'],
   RETURN_REFUND: ['receiptNo', 'returnTotal', 'refundMethod', 'refundAmount'],
@@ -550,6 +550,10 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       const doc = row.entityId ? ctx.data.saleDocs.get(row.entityId) : undefined
       // دفتر آزمون ۴-۳۶: تخفیف غیرعادی ⇐ پیام مهم (نشان ⚠️؛ به گیرندهٔ «فقط موارد مهم» هم می‌رسد)
       const abnormal = doc ? saleDiscount(doc, ctx.data.abnormalDiscountPercent).abnormal : false
+      // دفتر آزمون ۴-۵۲ — «تخفیف بیش از سقف» با تأیید مدیر (فیلد تازهٔ همین ردیف AuditLog).
+      const overCap = f.discountOverCap && typeof f.discountOverCap === 'object'
+        ? f.discountOverCap as { total: number; percent: number; cap: number; capPercent: number }
+        : null
       return [h.event(row, `🧾 فروش${row.action === 'WHOLESALE_SALE_CREATE' ? ' عمده' : ''} · فاکتور ${num(f.receiptNo)}`, [
         `جمع فاکتور: ${rialOrMissing(grand)}${n(f.lines) !== null ? ` · ${num(f.lines)} قلم` : ''}`, // ۴-۳۵: «جمع:» ⇐ «جمع فاکتور:»
         ...(doc ? saleDocLines(doc, ctx.data.abnormalDiscountPercent) : [
@@ -557,9 +561,13 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
           // `paidTotal` هنگام ثبت فقط پرداخت‌های همان لحظه است؛ اعتبار خرید جدا (پیام «اعتبار مصرف شد») می‌آید.
           grand !== null && paid !== null && paid < grand ? `پرداخت هنگام ثبت: ${rial(paid)} از ${rial(grand)} (بقیه با اعتبار خرید یا نسیه)` : ''
         ]),
+        // دفتر آزمون ۴-۵۲ — با خط «تخفیف غیرعادی» ۴-۳۶ در همان یک پیام؛ «مهم».
+        overCap ? `تخفیف بیش از سقف: ${rial(overCap.total)} (${pct(overCap.percent)} از سقف ${faDigits(overCap.capPercent)}٪)` : '',
+        // روش تأیید: کد/مجوز/زمان‌بندی را withMethodNews از خط ثابت note همین ردیف می‌آورد؛ بدون آن، رمز تایپیِ مدیر.
+        overCap && !parseMethodLine(row.note) ? 'روش تأیید: رمز مدیر' : '',
         `فروشنده: ${h.who(row.userId)}${h.shiftLabel(intId(f.shiftId)) ? ` · شیفت ${h.shiftLabel(intId(f.shiftId))}` : ''}`,
         customer ? `مشتری: ${customer}` : ''
-      ], { sale: true, important: abnormal })]
+      ], { sale: true, important: abnormal || !!overCap })]
     }
     case 'SALE_UPDATE': {
       const receipt = h.receiptOf(row, f)

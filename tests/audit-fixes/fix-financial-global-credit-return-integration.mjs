@@ -246,8 +246,8 @@ assert.equal(seed.one('SELECT COUNT(*) AS n FROM "StoreCredit" WHERE returnId=?'
 assert.equal(await physicalMovementForCustodyShift(shiftId) - blueBeforeExpiredExchange, 70_000_000,
   'only the 5M real-money part changes the blue; the expired credit does not')
 
-// A fully unpaid A item is exchanged for B, then B is returned. The return
-// must cancel the transferred debt once, not create a new barcode or overpay.
+// A fully unpaid A item is exchanged for B. دفتر آزمون ۴-۷۷ — the exchange
+// of a nasiyeh/cheque invoice has no return at all: the linked debt stays.
 const unpaidA = await createSale([{ variantId: variant(productA, 1_000_000), value: 1_000_000 }], 0, null)
 const unpaidAItem = saleItems(unpaidA.id)[0]
 const unpaidExchange = await salesService.createExchange({
@@ -260,16 +260,16 @@ assert.equal(unpaidExchange.debtReduction, 200_000)
 assert.equal((await invoiceRemaining(db, unpaidA.id, 1_000_000, 0)).remaining, 800_000,
   'after exchanging unpaid A, only B’s 800K obligation remains')
 const unpaidBItem = saleItems(unpaidExchange.exchangeInvoiceId)[0]
-const returnedUnpaidB = await returnLine(unpaidExchange.exchangeInvoiceId, unpaidBItem.id, 800_000, 800_000)
-assert.equal(returnedUnpaidB.refundMethod, 'NONE', 'unpaid A→B value cannot be paid out as cash')
-assert.equal(Number(returnedUnpaidB.refundAmount), 0)
-assert.equal(Number(returnedUnpaidB.exchangeCreditReversed), 800_000)
-assert.equal(Number(returnedUnpaidB.invoiceRemaining), 0)
-assert.equal(Number(returnedUnpaidB.invoiceOverpaid), 0)
-assert.equal((await invoiceRemaining(db, unpaidA.id, 1_000_000, 0)).remaining, 0,
-  'returning B clears the linked unpaid debt once')
-assert.equal(seed.one('SELECT COUNT(*) n FROM "StoreCredit" WHERE returnId=?', returnedUnpaidB.id).n, 0,
-  'no new barcode is issued for unpaid exchange value')
+const creditsBeforeBlock = Number(seed.one('SELECT COUNT(*) n FROM "StoreCredit"').n)
+await assert.rejects(
+  () => returnLine(unpaidExchange.exchangeInvoiceId, unpaidBItem.id, 800_000, 800_000),
+  (error) => String(error?.message ?? error).includes('تعویضِ فاکتور چکی یا نسیه'),
+  'the 4-77 block refuses the return of B'
+)
+assert.equal((await invoiceRemaining(db, unpaidA.id, 1_000_000, 0)).remaining, 800_000,
+  'without the (now illegal) return the linked unpaid debt stays as-is')
+assert.equal(Number(seed.one('SELECT COUNT(*) n FROM "StoreCredit"').n), creditsBeforeBlock,
+  'the refused return issues no barcode or credit')
 assert.equal(seed.one('SELECT id FROM "SaleInvoice" WHERE id=?', unpaidExchange.exchangeInvoiceId).id,
   unpaidExchange.exchangeInvoiceId, 'B’s invoice remains as an audit record')
 
@@ -335,8 +335,8 @@ assert.equal(seed.one('SELECT id FROM "SaleInvoice" WHERE id=?', barcodeExchange
   barcodeExchange.exchangeInvoiceId, 'both A and B remain available for audit')
 
 // Mixed A source: 300K barcode + 200K cash + 500K invoice debt. Exchanging
-// for an 800K B clears 200K of A debt; returning B then restores 300K as a
-// barcode, reverses the remaining 300K chain debt, and pays only 200K cash.
+// for an 800K B clears 200K of A debt. دفتر آزمون ۴-۷۷ — A still carries
+// debt, so its exchange invoice has no return at all: nothing moves back.
 const mixedRoot = await manualCredit({ amount: 300_000 })
 const mixedA = await createSale(
   [{ variantId: variant(productA, 1_000_000), value: 1_000_000 }], 200_000, mixedRoot
@@ -354,16 +354,18 @@ assert.equal(mixedExchange.debtReduction, 200_000)
 assert.equal(mixedExchange.cashRefunded, 0, 'the debt-backed portion is not paid out as cash')
 assert.equal((await invoiceRemaining(db, mixedA.id, 1_000_000, 500_000)).remaining, 300_000)
 const mixedB = saleItems(mixedExchange.exchangeInvoiceId)[0]
-const returnedMixedB = await returnLine(mixedExchange.exchangeInvoiceId, mixedB.id, 800_000, 200_000)
-assert.equal(Number(returnedMixedB.returnCreditAmount), 300_000)
-assert.equal(Number(returnedMixedB.exchangeCreditReversed), 300_000)
-assert.equal(Number(returnedMixedB.refundAmount), 200_000)
-assert.equal(Number(returnedMixedB.invoiceRemaining), 0)
-assert.equal((await invoiceRemaining(db, mixedA.id, 1_000_000, 500_000)).remaining, 0)
-assert.equal(Number(seed.one('SELECT amount FROM "CashMovement" WHERE refId=? AND type=?',
-  returnedMixedB.id, 'RETURN_REFUND').amount), 200_000,
-  'mixed lineage exposes only its traced 200K cash source after credit and debt')
-assert.equal(Number(seed.one('SELECT amount FROM "CreditReturnAllocation" WHERE returnId=?',
-  returnedMixedB.id).amount), 300_000)
+const mixedCreditsBefore = Number(seed.one('SELECT COUNT(*) n FROM "StoreCredit"').n)
+const mixedCashBefore = Number(seed.one('SELECT COALESCE(SUM(amount), 0) n FROM "CashMovement" WHERE type=?', 'RETURN_REFUND').n)
+await assert.rejects(
+  () => returnLine(mixedExchange.exchangeInvoiceId, mixedB.id, 800_000, 200_000),
+  (error) => String(error?.message ?? error).includes('تعویضِ فاکتور چکی یا نسیه'),
+  'the 4-77 block refuses the mixed-lineage return too'
+)
+assert.equal((await invoiceRemaining(db, mixedA.id, 1_000_000, 500_000)).remaining, 300_000,
+  'without the return the 200K debt cut from the exchange stays as-is')
+assert.equal(Number(seed.one('SELECT COUNT(*) n FROM "StoreCredit"').n), mixedCreditsBefore,
+  'the refused return issues no barcode')
+assert.equal(Number(seed.one('SELECT COALESCE(SUM(amount), 0) n FROM "CashMovement" WHERE type=?', 'RETURN_REFUND').n), mixedCashBefore,
+  'the refused return pays out no cash')
 
 console.log('✓ global returns and exchange: pooled ALL, restricted scope, source credit stays noncash, expired share closes, debt-first child return, and real-money settlement')

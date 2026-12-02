@@ -621,8 +621,10 @@ export default function SalesReturn() {
 
   const items = lookup?.items ?? []
   const deadlineBlocked = !!lookup && (lookup.expiryState === 'EXPIRED' || lookup.expiryState === 'UNPROVEN')
+  // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» روی فاکتور چکی/نسیه: پیام + غیرفعال، پیش از انتخاب کالا.
+  const singleReturnBlocked = !!lookup?.singleReturnBlock
   /** وضعیت فاکتور و مهلت هر دو در main هم دوباره بررسی می‌شوند؛ UI فقط زودتر هشدار می‌دهد. */
-  const lookupLocked = !!lookup && (!isReturnableStatus(lookup.status) || deadlineBlocked)
+  const lookupLocked = !!lookup && (!isReturnableStatus(lookup.status) || deadlineBlocked) || singleReturnBlocked
   const lookupExpiryLabel = !lookup
     ? '—'
     : lookup.expiryState === 'VALID'
@@ -2704,6 +2706,9 @@ export default function SalesReturn() {
                 />
                 رسیدگی دستی: کالای حذف‌شده از انبار هم برگشت بخورد
               </label>
+            )}
+            {lookup && singleReturnBlocked && (
+              <div className="text-rose-700 font-bold">{lookup.singleReturnBlock}</div>
             )}
             {lookup && deadlineBlocked && (
               <div className="text-rose-700 font-bold">

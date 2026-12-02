@@ -4,7 +4,8 @@
  *  - پیش از «پرداخت» پنل فروش قیمت روز همهٔ ردیف‌ها را با همان بارکد دوباره می‌خواند (پنل فروش قیمت دستی ندارد) و فاکتور
  *    عمده فقط ردیف‌های بی قیمت دستی را؛ ردیف عوض‌شده یکی می‌شود و خط زرد می‌آید، و فروشنده دوباره «پرداخت» می‌زند.
  *  - سرور (`SalesService.ts`) دست نخورده: سبد کهنه همان رد امروز را می‌گیرد؛ سبد یکی‌شده بی رمز ثبت می‌شود.
- *  - `call` گزینهٔ `quietGates` دارد تا رد «قیمت کمتر از قیمت مرجع» پنجرهٔ سراسری قفل را باز نکند (پنل فروش همیشه، عمده بی ردیف دستی).
+ * - `call` گزینهٔ `quietGates` دارد تا رد «قیمت کمتر از قیمت مرجع» پنجرهٔ سراسری قفل را باز نکند (پنل فروش همیشه، عمده بی ردیف دستی)؛
+ *   از۴-۵۲ `sales.discount-over-cap` هم همین‌طور quiet است و پنجره را خودِ صفحهٔ POS با همان پیامِ گیت باز می‌کند.
  *  - کد خودِ صفحه‌ها (همان متن پرونده) با esbuild ساخته و روی سرویس‌های واقعی اجرا می‌شود.
  *
  *   node --import ./test/harness/register.mjs tests/test-log/tl-4-114-day-price.mjs
@@ -194,7 +195,7 @@ test('call(): «quietGates» keeps the global lock window shut for the listed ac
 
 test('the pages: refresh before the credit checks and the save, quiet only where the page handles it, the window as today otherwise', () => {
   assert.match(pos, /      try \{\n        \/\/ دفتر آزمون ۴-۱۱۴[^\n]*\n        const repriced = await refreshCartPrices\(\)\n        setPriceNotes\(repriced\)\n        if \(repriced\.length\) return\n        const pendingCreditLookups = \[/)
-  assert.match(pos, /inv = await call<any>\(CH\.saleCreate, payload, \{ quietGates: \[PRICE_GATE\] \}\)/)
+  assert.match(pos, /inv = await call<any>\(CH\.saleCreate, payload, \{ quietGates: \[PRICE_GATE, OVERCAP_GATE\] \}\)/)
   assert.match(pos, /if \(e\?\.code === `GATE_REQUIRED:\$\{PRICE_GATE\}`\) \{\n\s+const notes = await refreshCartPrices\(\)\n\s+if \(notes\.length\) return void setPriceNotes\(notes\)\n\s+window\.dispatchEvent\(new CustomEvent\(GATE_REQUIRED_EVENT, \{ detail: \{ id: PRICE_GATE, message: e\.message \} \}\)\)\n\s+\}\n\s+throw e/)
   assert.match(pos, /\{priceNotes\.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300[^"]*">\{priceNotes\.join\('\\n'\)\}<\/div>\}/)
   assert.match(pos, /settings\.receipt\.autoPrint,\n\s+refreshCartPrices\n\s+\]/)
@@ -204,5 +205,9 @@ test('the pages: refresh before the credit checks and the save, quiet only where
   assert.match(wsale, /if \(needsManagerPassword\(message\)\) setPriceNeedPw\(message\)\n\s+setErr\(message\)/, 'the manual-price box of session 167 stays')
   assert.match(wsale, /\{priceNotes\.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300[^"]*">\{priceNotes\.join\('\\n'\)\}<\/div>\}/)
   assert.match(wsale, /settings\.sale\.wholesaleReturnCodeDaysRemote,\n\s+refreshListPrices\n\s+\]\)/)
-  assert.doesNotMatch(pos + wsale, /managerPassword:[^\n]*priceNotes|quietGates:[^\n]*sales\.(?!price-below-reference)/, 'no other gate is ever quieted and the warning never adds a password')
+  assert.doesNotMatch(pos + wsale, /managerPassword:[^\n]*priceNotes/, 'the warning never adds a password')
+  // ۴-۵۲ (با اجازهٔ مالک،۲۰۲۶-۱۱-۲۹): over-cap هم quiet می‌شود و پنجره را خودِ صفحه با پیامِ گیت باز می‌کند؛
+  // هیچ گیت دیگری نباید هرگز quiet شود.
+  const quieted = [...(pos + wsale).matchAll(/quietGates: \[([^\]]*)\]/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()))
+  assert.deepEqual([...new Set(quieted)].sort(), ['OVERCAP_GATE', 'PRICE_GATE'], 'only the price gate and the over-cap gate are ever quieted')
 })

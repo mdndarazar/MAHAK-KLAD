@@ -128,7 +128,7 @@ test('create: modules and action locks together; never «کلیدسازی» or t
   // همهٔ فهرست صفحه (۴-۳۲ بی نُه کار) پذیرفته می‌شود
   const lists = lockKindLists()
   const all = [...lists.normal, ...lists.sensitive, ...lists.actions.flatMap((g) => g.items)].map((i) => i.id).filter((id) => !GATE_IRREVERSIBLE_ACTIONS.includes(id))
-  assert.equal(all.length, 25 + 19 + 53 - 9)
+  assert.equal(all.length, 25 + 19 + 54 - 9)
   const everything = await create({ panels: all, fromDay: day(5), toDay: day(5), start: '09:00', end: '09:30' })
   assert.equal(everything.panels.length, all.length)
   await sched.cancelScheduledGrant(everything.id)

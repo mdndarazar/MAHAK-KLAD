@@ -5,7 +5,7 @@
  * نوع کلید روشن/خاموش و عنوان فارسی. متن رابط، فهرست گوشی و رفتار دروازه همه از
  * همین‌جا و `panels.ts` ساخته می‌شوند تا هرگز از هم جدا نشوند.
  *
- * مرحلهٔ ۵: ۴۸ شناسهٔ کار (دفتر آزمون دستهٔ ۳: ۵۳)، ۷ قسمت تازه و چهار نشانهٔ «کلیدسازی» برای فهرست‌های چندبخشی. آزمون اسکن جاهای
+ * مرحلهٔ ۵: ۴۸ شناسهٔ کار (دفتر آزمون دستهٔ ۳: ۵۳؛ دفتر آزمون ۴-۵۲: ۵۴)، ۷ قسمت تازه و چهار نشانهٔ «کلیدسازی» برای فهرست‌های چندبخشی. آزمون اسکن جاهای
  * فراخوانی (`tests/audit-fixes/plan1405-gate-callsite-scan.mjs`) هر شناسهٔ پوشانده را با همین می‌سنجد.
  */
 
@@ -42,8 +42,8 @@ type Row = [id: string, lockKey: string, origin: GateOrigin, parentPanel: string
 
 /**
  * دستهٔ ۳: ۵۳ قفل کار — ۴۸ ردیف جدول ۳-۱۰ (به همان ترتیب) و پنج ردیف دفتر آزمون (۴-۲۵، ۴-۴۸، ۴-۷۳، ۴-۷۹ و ۴-۸۰)
- * کنار کارهای هم‌خانواده‌شان. هر پنج یک‌جا در دستهٔ ۳ آمدند تا آزمون‌های شمار یک بار عوض شوند (معماری §۳-۲)؛ هر کدام
- * تا دستهٔ خودش جایی صدا زده نمی‌شود و کاری نمی‌کند.
+ * کنار کارهای هم‌خانواده‌شان، به‌اضافهٔ ردیف ۴-۵۲ «تخفیف بیش از سقف» (۵۴). هر پنج یک‌جا در دستهٔ ۳ آمدند تا آزمون‌های شمار
+ * یک بار عوض شوند (معماری §۳-۲)؛ هر کدام تا دستهٔ خودش جایی صدا زده نمی‌شود و کاری نمی‌کند.
  */
 const ACTIONS: readonly Row[] = [
   ['backup.export-file', 'act-backup-export', 'STRICT', 'settings', 'panel', G.settings, 'فایل بکاپ کامل در مسیر دلخواه'],
@@ -79,6 +79,8 @@ const ACTIONS: readonly Row[] = [
   ['return.after-deadline', 'act-return-after-deadline', 'MANAGER_PASSWORD', null, 'panel', G.returns, 'برگشت و تعویض پس از مهلت'],
   ['sales.charges-below-auto', 'act-charges-below-auto', 'MANAGER_PASSWORD', null, 'panel', G.charges, 'عوارض یا حق سرویس کمتر از مبلغ خودکار'],
   ['sales.price-below-reference', 'act-price-below-reference', 'MANAGER_PASSWORD', null, 'policy', G.sales, 'قیمت کمتر از قیمت مرجع'],
+  // دفتر آزمون (مصرف در دستهٔ ۵): ۴-۵۲ — کار جدا با همان راه‌های تأیید «قیمت کمتر از قیمت مرجع» (قاعدهٔ «ج»)
+  ['sales.discount-over-cap', 'act-discount-over-cap', 'MANAGER_PASSWORD', null, 'policy', G.sales, 'تخفیف بیش از سقف'],
   ['sales.overpay-credit-above-cap', 'act-overpay-credit-above-cap', 'MANAGER_PASSWORD', null, 'policy', G.sales, 'اعتبار اضافه‌دریافت بالاتر از سقف'],
   ['period.closed-entry', 'act-closed-period-entry', 'MANAGER_PASSWORD', null, 'policy', G.settings, 'کار در دورهٔ بسته‌شده'],
   ['shift.close-stale-session', 'act-close-stale-session', 'STRICT', 'cash-close', 'panel', G.cashClose, 'بستن نشست جامانده و باز کردن نشست تازه'],

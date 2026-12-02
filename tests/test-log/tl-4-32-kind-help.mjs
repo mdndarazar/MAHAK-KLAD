@@ -35,7 +35,7 @@ test('every part and every action is in exactly one of the three lists, the one 
   const parts = LOCKED_PANELS.filter((p) => p.kind === 'part')
   assert.deepEqual([...ids(lists.normal), ...ids(lists.sensitive)].sort(), parts.map((p) => p.key).sort(), 'all parts, and only parts (no «act-*» lock keys)')
   assert.deepEqual([...actionIds].sort(), [...GATE_ACTION_IDS].sort(), 'all 53 actions')
-  assert.deepEqual([lists.normal.length, lists.sensitive.length, actionIds.length], [25, 19, 53])
+  assert.deepEqual([lists.normal.length, lists.sensitive.length, actionIds.length], [25, 19, 54])
   for (const key of REMOTE_PANELS) {
     const where = ids(lists.normal).includes(key) ? 'normal' : ids(lists.sensitive).includes(key) ? 'sensitive' : actionIds.includes(key) ? 'action' : null
     assert.equal(where, lockKindOf(key), `${key}: listed where the program classifies it`)

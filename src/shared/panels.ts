@@ -211,7 +211,7 @@ export const PANEL_KEYS = {
 
   // ------------------------------------------------------------------------
   // طرح ۱۴۰۵ (معماری §۳-۳ و §۳-۱۰) — هفت «قسمت» تازه که امروز «فقط نشست مدیر» بودند،
-  // و ۳۶ «قفل کار» (`act-*`). عنوان، گروه و رده از `gateCatalog.ts` می‌آیند.
+  // و ۴۱ «قفل کار» (`act-*`). عنوان، گروه و رده از `gateCatalog.ts` می‌آیند.
   // ------------------------------------------------------------------------
   creditPrint: 'credit-print',
   staff: 'staff',
@@ -244,6 +244,7 @@ export const PANEL_KEYS = {
   actReturnAfterDeadline: 'act-return-after-deadline',
   actChargesBelowAuto: 'act-charges-below-auto',
   actPriceBelowReference: 'act-price-below-reference',
+  actDiscountOverCap: 'act-discount-over-cap',
   actOverpayCreditAboveCap: 'act-overpay-credit-above-cap',
   actClosedPeriodEntry: 'act-closed-period-entry',
   actCloseStaleSession: 'act-close-stale-session',
@@ -494,7 +495,7 @@ const BASE_CLASS: Readonly<Record<string, readonly [string, PanelTier]>> = Objec
   'sms-panel': [PG.sms, 'normal'], 'sms-provider': [PG.sms, 'normal'], 'sms-danger': [PG.sms, 'normal']
 })
 
-/** ۴۷ ردیف تازه (۷ قسمت + ۴۰ قفل کار؛ چهار قفل کار از دفتر آزمون، دستهٔ ۳)، همه «حساس»؛ عنوان و گروه از همان کاتالوگ. */
+/** ۴۸ ردیف تازه (۷ قسمت + ۴۱ قفل کار؛ پنج قفل کار از دفتر آزمون، دستهٔ ۳ و ۴-۵۲)، همه «حساس»؛ عنوان و گروه از همان کاتالوگ. */
 const PLAN1405_ROWS: readonly PanelDef[] = [
   ...GATE_PART_KEYS.map((key): PanelDef => ({
     key: key as PanelKey, title: GATE_CATALOG[key].titleFa, kind: 'part', group: GATE_CATALOG[key].group, tier: 'sensitive',
@@ -512,7 +513,7 @@ const PLAN1405_ROWS: readonly PanelDef[] = [
 ]
 
 /**
- * فهرست کامل کلیدهای قفل (۸۴ کلید)، به ترتیبی که در «تنظیمات رمز» نشان داده می‌شوند.
+ * فهرست کامل کلیدهای قفل (۸۵ کلید)، به ترتیبی که در «تنظیمات رمز» نشان داده می‌شود.
  * هر ردیف `kind`، `group` و `tier` دارد (طرح ۱۴۰۵ §۳-۳).
  */
 export const LOCKED_PANELS: readonly PanelDef[] = Object.freeze([

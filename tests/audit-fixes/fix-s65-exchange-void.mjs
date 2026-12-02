@@ -213,7 +213,7 @@ eq('ردیف «رسیدگی مدیر»', reviewRows(exE?.returnId ?? -1), 1)
 
 // ===========================================================================
 console.log('\n۶) روی خودِ سند تعویض برگشت ثبت شده ⇒ ابطال ناممکن')
-const F = await safe('نسیه‌ی ۱٬۰۰۰', () => twoItems(0))
+const F = await safe('پرداخت‌شده‌ی ۱٬۰۰۰ (۴-۷۷: تعویضِ نقدی برگشت دارد؛ نسیه/چکی ندارد)', () => twoItems(1000))
 const exF = await safe('تعویض ۶۰۰ با ۲۰۰', () => exchange(F.inv.id, F.items[0].id, variant(200), 'CASH'))
 const exItems = itemsOf(exF?.exchangeInvoiceId ?? -1)
 await safe('برگشت کالای جایگزین از سند تعویض', () => salesService.createReturn({ invoiceId: exF.exchangeInvoiceId, full: false, lines: [{ saleItemId: exItems[0].id, qty: 1 }], refundMethod: 'STORE_CREDIT', refundAmount: 200, userId }))

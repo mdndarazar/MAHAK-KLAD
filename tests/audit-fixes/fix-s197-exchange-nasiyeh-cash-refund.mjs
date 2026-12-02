@@ -67,7 +67,7 @@ console.log('\n۰) قرارداد منبع: سقف برگشت از پول واق
   truthy('runReturn سقف را از cashLikeRefundableOf می‌گیرد', /receivedOnInvoice = await cashLikeRefundableOf/.test(SALES))
 }
 
-const exchangeThenReturnCash = async (label, paid) => {
+const exchangeThenReturnCash = async (label, paid, expectBlock = false) => {
   const srcVar = variant(1_000_000)
   const sale = await safe(`${label}: فروش ${paid ? 'نقد' : 'نسیه'} ۱M`, () => salesService.create({
     debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' },
@@ -86,26 +86,44 @@ const exchangeThenReturnCash = async (label, paid) => {
   if (!ex) return null
   eq(`${label}: سند تعویض ساخته شد`, typeof ex.exchangeInvoiceId, 'number')
   const retBefore = refundSum('RETURN_REFUND')
-  const ret = await safe(`${label}: برگشت نقد کالای تعویضی`, () => salesService.createReturn({
-    invoiceId: ex.exchangeInvoiceId,
-    full: false,
-    lines: [{ saleItemId: itemsOf(ex.exchangeInvoiceId)[0].id, qty: 1 }],
-    refundMethod: RefundMethod.CASH,
-    refundAmount: 600_000,
-    userId, shiftId
-  }))
+  let ret = null
+  if (expectBlock) {
+    try {
+      await salesService.createReturn({
+        invoiceId: ex.exchangeInvoiceId,
+        full: false,
+        lines: [{ saleItemId: itemsOf(ex.exchangeInvoiceId)[0].id, qty: 1 }],
+        refundMethod: RefundMethod.CASH,
+        refundAmount: 600_000,
+        userId, shiftId
+      })
+      bad++; console.log(`  ✗ ${label}: برگشت باید رد می‌شد (۴-۷۷)`)
+    } catch (e) {
+      const m = String(e?.message ?? e)
+      if (m.includes('تعویضِ فاکتور چکی یا نسیه')) { ok++; console.log(`  ✓ ${label}: برگشت رد شد (۴-۷۷)`) }
+      else { bad++; console.log(`  ✗ ${label}: پیام نامنتظره ${m.split('\n')[0]}`) }
+    }
+  } else {
+    ret = await safe(`${label}: برگشت نقد کالای تعویضی`, () => salesService.createReturn({
+      invoiceId: ex.exchangeInvoiceId,
+      full: false,
+      lines: [{ saleItemId: itemsOf(ex.exchangeInvoiceId)[0].id, qty: 1 }],
+      refundMethod: RefundMethod.CASH,
+      refundAmount: 600_000,
+      userId, shiftId
+    }))
+  }
   const row = ret ? seed.one('SELECT refundAmount, refundMethod FROM "SaleReturn" WHERE id = ?', ret.id) : null
   const cashOut = refundSum('RETURN_REFUND') - retBefore
   return { sale, ex, ret, row, cashOut }
 }
 
-console.log('\n۱) نسیه ۱M → تعویض ۶۰۰k → برگشت نقد ⇒ خروج صفر، روش NONE')
+console.log('\n۱) نسیه ۱M → تعویض ۶۰۰k → برگشت رد می‌شود (۴-۷۷: تعویضِ نسیه برگشت ندارد)')
 {
-  const r = await exchangeThenReturnCash('نسیه', 0)
+  const r = await exchangeThenReturnCash('نسیه', 0, true)
   if (r) {
     eq('خروج نقد صفر', r.cashOut, 0)
-    eq('روش NONE شد', String(r.row?.refundMethod ?? ''), RefundMethod.NONE)
-    eq('مبلغ بازپرداخت صفر', Number(r.row?.refundAmount ?? -1), 0)
+    eq('برگشت ثبت نشد', r.row, null)
   }
 }
 

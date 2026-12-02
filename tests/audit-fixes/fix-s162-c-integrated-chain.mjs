@@ -183,16 +183,16 @@ eq('بعد از ابطال بدهی ۱٬۰۰۰ همه‌جا', await remainingEv
 await invariants('ج-۲')
 
 // ===========================================================================
-console.log('\nد) برگشت کامل ⇒ برگشت دوباره رد ⇒ ابطال یکی ⇒ بدهی برمی‌گردد')
-const d1 = await safe('برگشت قلم ۶۰۰', () => ret(D.inv.id, D.items[0].id))
-await safe('برگشت قلم ۴۰۰', () => ret(D.inv.id, D.items[1].id))
+console.log('\nد) برگشت کامل در یک سند ⇒ برگشت دوم رد (۴-۷۷) ⇒ ابطال ⇒ بدهی کامل برمی‌گردد')
+const d1 = await safe('برگشت کامل ۶۰۰+۴۰۰ (یک سند)', () => salesService.createReturn({ invoiceId: D.inv.id, full: true, refundMethod: RefundMethod.NONE, userId }))
 eq('بدهی ۰ همه‌جا', await remainingEverywhere(D.inv.id, yday), [0, 0, 0])
+await throwsWith('برگشت دوم روی نسیه رد (۴-۷۷: یک بار)', () => ret(D.inv.id, D.items[1].id), 'یک بار برگشت یا تعویض شده')
 await throwsWith('برگشت دوباره‌ی همان قلم رد', () => ret(D.inv.id, D.items[0].id), 'برگشت')
 await invariants('د-۱')
-await safe('ابطال برگشت ۶۰۰', () => salesService.returnDelete({
+await safe('ابطال برگشت کامل', () => salesService.returnDelete({
   id: d1?.id ?? d1?.returnId, userId, reason: 'برگشت اشتباه', ...GATE
 }))
-eq('بدهی ۶۰۰ همه‌جا', await remainingEverywhere(D.inv.id, yday), [600, 600, 600])
+eq('بدهی ۱٬۰۰۰ همه‌جا (هر دو قلم با ابطال برگشت برگشت)', await remainingEverywhere(D.inv.id, yday), [1000, 1000, 1000])
 await invariants('د-۲')
 
 // ===========================================================================
