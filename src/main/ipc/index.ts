@@ -225,6 +225,8 @@ async function withSessionActor<T extends Record<string, any> | null | undefined
   // This marker exists only for CustodyService's internal unattended-recovery
   // call. Renderer payloads can never bypass Shift ownership with it.
   delete safePayload.internalCustodyRecovery
+  // ۴-۱۰۴ — expected override is likewise server-computed, never renderer-fed.
+  delete safePayload.expectedCashOverride
   const fence = await custodyService.actorForFinancialOperation()
   if (fence) return { ...safePayload, userId: fence.expectedActorUserId, shiftId: fence.expectedShiftId, custodyFence: fence }
   const actorId = await shiftService.currentStaffId()

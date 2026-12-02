@@ -660,6 +660,11 @@ export const cashboxService = {
        * PIN-authenticated morning witness, not by its absent former owner.
        * IPC strips this internal-only marker before reaching this service. */
       internalCustodyRecovery?: boolean
+      /** ۴-۱۰۴ — فقط از مسیر بازیابی داخلی حضانت: «نقد مورد انتظار»ِ شمارش
+       * شاهد صبح همان مرز تجمیعی است (پایه + گردش نشست)، نه فرمول نقدیِ
+       * کهنه. بدون `internalCustodyRecovery` نادیده گرفته می‌شود؛ IPC هم
+       * فیلد را پیش از سرویس پاک می‌کند. */
+      expectedCashOverride?: number
     }
   ) {
     /** Legacy IPC receives this marker only when custody is enabled. */
@@ -851,7 +856,7 @@ export const cashboxService = {
      * و `managerAccountReceived` فقط برای *نمایش* پاس می‌شود؛ در فرمول هیچ نقشی
      * ندارد و نباید داشته باشد (آن پول داخل کشو نیست).
      */
-    const closeResult = calculateCashClose(
+    let closeResult = calculateCashClose(
       {
         openingFloat,
         // فقط نقد فیزیکی — کارت/سایر عمداً بیرون‌اند
@@ -874,6 +879,23 @@ export const cashboxService = {
       },
       threshold
     )
+    /** ۴-۱۰۴ — انتظار تجمیعیِ شمارش شاهد صبح (پایه + گردش همان نشست) جای
+     * فرمول نقدیِ کهنه می‌نشیند تا اختلافِ «شمارش مجموع کشو و کارت‌خوان»
+     * با همان عددِ نقد مورد انتظارِ فهرست پرونده‌ها سنجیده شود. فقط از
+     * مسیر داخلی بازیابی حضانت؛ بقیهٔ فراخوان‌ها عدد فرمول را نگه می‌دارند. */
+    if (input.internalCustodyRecovery && input.expectedCashOverride != null) {
+      const expected = Math.round(Number(input.expectedCashOverride))
+      if (Number.isSafeInteger(expected) && expected >= 0) {
+        const overriddenDifference = (countedCash ?? 0) - expected
+        closeResult = {
+          ...closeResult,
+          expectedCash: expected,
+          cashDifference: overriddenDifference,
+          state: overriddenDifference < 0 ? 'SHORTAGE' : overriddenDifference > 0 ? 'OVERAGE' : 'MATCHED',
+          requiresNote: Math.abs(overriddenDifference) > Math.max(0, threshold)
+        }
+      }
+    }
 
     /**
      * بند ۴ — اگر مغایرت از آستانه گذشت، یادداشت **اجباری** است. بدون این

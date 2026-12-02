@@ -299,6 +299,57 @@ function effectiveCustodyMode(custody: CustodyConfig, scheduling: ShiftConfig): 
   return custody.mode
 }
 
+function templateStartMinute(template: { startTime: string }): number {
+  const [hour, minute] = String(template.startTime ?? '00:00').split(':').map(Number)
+  return (Number(hour) || 0) * 60 + (Number(minute) || 0)
+}
+
+/**
+ * ۴-۱۵ — روزِ عملیاتیِ صندوق برای مرزهای تجمیعی («عدد مرجع صندوق (امروز)»):
+ * چندشیفت از شروعِ نخستین شیفتِ فعالِ آن روز («تحویل شیفت اول»)؛ اگر آن روز
+ * شیفتی فعال نباشد از کوچک‌ترین ساعتِ شروعِ قالب‌های فعال («اولین شمارش بعد
+ * از ساعت شروع شیفت اول»). تک‌شیفت از مرز `dayCutoverMinute` (امروز ۳۰۰؛ با
+ * ۴-۱۸ همین مرز به ساعت ۲۴ می‌رود بدون کارِ دوباره). خروجی همان قالب
+ * `YYYY/MM/DD` را دارد که شمارش‌های قدیمی ثبت کرده‌اند.
+ */
+function custodyOperationalDay(now: Date, cfg: CustodyConfig, scheduling: ShiftConfig): string {
+  const cutover = Math.min(1439, Math.max(0, Math.round(cfg.dayCutoverMinute) || 0))
+  let dayStartMinute: number | null = null
+  if (effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT') {
+    const active = scheduling.templates.filter((template) => template.isActive)
+    const forDay = active.filter((template) => (template.daysMask & (1 << now.getDay())) !== 0)
+    const pool = forDay.length ? forDay : active
+    const starts = pool.map((template) => templateStartMinute(template)).sort((a, b) => a - b)
+    if (starts.length) dayStartMinute = starts[0]
+  }
+  const dayStart = new Date(now)
+  if (dayStartMinute == null) dayStart.setHours(0, cutover, 0, 0)
+  else dayStart.setHours(Math.floor(dayStartMinute / 60), dayStartMinute % 60, 0, 0)
+  if (now < dayStart) {
+    const previous = new Date(now)
+    previous.setDate(previous.getDate() - 1)
+    return toJalaliDate(previous)
+  }
+  return toJalaliDate(now)
+}
+
+async function custodyOperationalDayNow(client: Client = prisma, now = new Date()): Promise<string> {
+  const [cfg, scheduling] = await Promise.all([configOf(client), shiftSchedulingOf(client)])
+  return custodyOperationalDay(now, cfg, scheduling)
+}
+
+/**
+ * ۴-۵/۴-۱۰۴ — انتظار تجمیعیِ یک نشستِ بسته: «شمارشِ پایهٔ همان نشست + گردشِ
+ * همان نشست». نشستِ بدون پایهٔ تجمیعی (باز شدن نقدیِ قدیمی) ⇐ null تا فراخواننده
+ * همان انتظار نقدیِ کهنه را نگه دارد (پرونده‌های نقدیِ ثبت‌شده بازنویسی نمی‌شوند).
+ */
+async function aggregateExpectedForClosedShift(client: Client, shiftId: number): Promise<number | null> {
+  const baseline = await segmentAggregateBaseline(client, shiftId)
+  if (!baseline) return null
+  const movement = await physicalMovementForCustodyShift(shiftId)
+  return previewSegmentBoundary(baseline, movement, 0).operationalExpectedTotal
+}
+
 /** A plan describes expected staffing only. Missing, late, or absent scheduled
  * staff never blocks sales; it merely produces a reminder tied to the actual
  * authenticated custody session. */
@@ -1460,6 +1511,36 @@ export const custodyService = {
      * cash-only field or opening float used by historical cash-close rows. */
     const operationalTotal = input.operationalTotal == null ? null : asCash(input.operationalTotal, 'مجموع کشو و کارت‌خوان')
     const countedCash = input.countedCash == null ? null : asCash(input.countedCash, 'شمارش نقدی')
+    /**
+     * ۴-۵ — افتتاح پس از «شب باز» (راه «ب» از دفتر): اگر آخرین نشستِ بستهٔ
+     * حضانت هیچ مرزِ پایانی نداشته باشد (بستن خودکار با هر سه پایان —
+     * `UNRESOLVED`، `EXPIRED_UNRESOLVED`، `CUSTODIAN_ARCHIVED_UNRESOLVED` — و نیز
+     * شبِ تعیین‌تکلیف‌شدهٔ مدیر `resolveUnresolved` و شبِ آرشیو، که هیچ‌کدام مرز
+     * تجمیعی نمی‌زنند)، مرزِ افتتاح به پایه و گردشِ همان نشست زنجیر می‌شود
+     * (همان الگوی `SOURCE_SEGMENT` که «بستن نهایی» به کار می‌برد) تا انتظارِ
+     * افتتاح = شمارشِ پایهٔ همان نشست + گردشِ کامل همان نشست باشد، نه عددِ
+     * نظریِ کهنهٔ دوره. مسیرهای دیگر (پس از بستن نهایی/تحویل/پوشش/ورود مدیر)
+     * همان `GLOBAL_LATEST` با حرکت صفر را نگه می‌دارند. فقط‌خواندنی، پیش از
+     * تراکنش؛ کلید یکتای مرز، بازپخش را بی‌اثر می‌کند.
+     */
+    let unboundedPriorClosedShiftId: number | null = null
+    let unboundedPriorPhysicalMovement = 0
+    if (operationalTotal != null) {
+      const recentClosed = await prisma.shift.findMany({ where: { closedAt: { not: null } }, orderBy: { id: 'desc' }, take: 25, select: { id: true } })
+      const closedIds = recentClosed.map((row: any) => row.id)
+      if (closedIds.length) {
+        const metas = await prisma.custodyShiftMeta.findMany({ where: { shiftId: { in: closedIds } }, select: { shiftId: true } })
+        const withMeta = new Set(metas.map((row: any) => row.shiftId))
+        const priorClosed = recentClosed.find((row: any) => withMeta.has(row.id)) ?? null
+        if (priorClosed) {
+          const endBoundary = await prisma.custodyAggregateBoundary.findFirst({ where: { fromShiftId: priorClosed.id }, select: { id: true } })
+          if (!endBoundary) {
+            unboundedPriorClosedShiftId = priorClosed.id
+            unboundedPriorPhysicalMovement = await physicalMovementForCustodyShift(priorClosed.id)
+          }
+        }
+      }
+    }
     return prisma.$transaction(async (tx: Client) => {
       const { cfg, scheduling, plan } = await openingPlanForActor(tx, actor)
       const state = await ensureState(tx)
@@ -1490,16 +1571,21 @@ export const custodyService = {
       }
       await tx.custodyShiftMeta.create({ data: { shiftId: shift.id, custodianUserId: actor.userId, openAuth: 'CUSTODY_PIN', openCountId: count?.id ?? null, templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: scheduleSnapshotJson(plan, scheduling, cfg), rolloverAt: rolloverAt(new Date(), cfg, scheduling, plan), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: countedCash == null && operationalTotal == null ? 'COUNT_PENDING' : 'COUNTED', openEpoch: nextEpoch } })
       /** First aggregate adoption establishes an observed baseline, not a
-       * fabricated discrepancy against cash-only legacy history. */
+       * fabricated discrepancy against cash-only legacy history. After an
+       * unbounded closed night (۴-۵) the same OPENING boundary instead chains
+       * to that segment's baseline + its whole movement (`SOURCE_SEGMENT`). */
       if (operationalTotal != null) await recordAggregateBoundary(tx, {
         boundaryKind: 'OPENING',
         toShiftId: shift.id,
+        ...(unboundedPriorClosedShiftId
+          ? { fromShiftId: unboundedPriorClosedShiftId, priorScope: 'SOURCE_SEGMENT' as const, bootstrapWithoutBaseline: true }
+          : {}),
         observedOperationalTotal: operationalTotal,
         countedByUserId: actor.userId,
         authMethod: 'CUSTODY_PIN',
         idempotencyKey: `aggregate-open:${shift.id}`,
-        physicalMovement: 0,
-        operationalDay: toJalaliDate(new Date())
+        physicalMovement: unboundedPriorClosedShiftId ? unboundedPriorPhysicalMovement : 0,
+        operationalDay: await custodyOperationalDayNow(tx)
       })
       let legacyRecoveryId: number | null = null
       if (recovery) {
@@ -1589,10 +1675,18 @@ export const custodyService = {
     })
     if (result) {
       /** The shift is closed, so this read cannot affect morning attribution.
-       * Snapshot completion is retriable; it never changes any money formula. */
+       * Snapshot completion is retriable; it never changes any money formula.
+       * ۴-۱۰۴ — «نقد مورد انتظار» در فهرست پرونده‌ها با قاعدهٔ «شمارشِ پایهٔ
+       * همان نشست + گردشِ همان نشست» (مرز تجمیعی) نوشته می‌شود؛ نشستِ نقدیِ
+       * بدون پایه همان انتظار نقدیِ کهنه را نگه می‌دارد. */
       try {
-        const expected = await cashboxService.expected({ shiftId: result.shiftId })
-        await prisma.custodyResolution.updateMany({ where: { id: result.resolutionId, status: 'OPEN' }, data: { nightExpectedCash: BigInt(Number(expected.expectedCash)) } })
+        const aggregateExpected = await aggregateExpectedForClosedShift(prisma, result.shiftId)
+        if (aggregateExpected != null) {
+          await prisma.custodyResolution.updateMany({ where: { id: result.resolutionId, status: 'OPEN' }, data: { nightExpectedCash: BigInt(aggregateExpected) } })
+        } else {
+          const expected = await cashboxService.expected({ shiftId: result.shiftId })
+          await prisma.custodyResolution.updateMany({ where: { id: result.resolutionId, status: 'OPEN' }, data: { nightExpectedCash: BigInt(Number(expected.expectedCash)) } })
+        }
       } catch {
         // Morning-witness/manager recovery still has the canonical Cashbox
         // calculation; do not turn a reporting read failure into a new sales block.
@@ -1699,7 +1793,10 @@ export const custodyService = {
 
     let expectedCash: number
     try {
-      expectedCash = Number((await cashboxService.expected({ shiftId: frozen.shiftId })).expectedCash)
+      /** ۴-۵/۴-۱۰۴ — همان قاعدهٔ «نقد مورد انتظار»: پایه + گردش همان نشست؛
+       * نشستِ نقدیِ بدون پایه همان انتظار نقدیِ کهنه را نگه می‌دارد. */
+      const aggregateExpected = await aggregateExpectedForClosedShift(prisma, frozen.shiftId)
+      expectedCash = aggregateExpected ?? Number((await cashboxService.expected({ shiftId: frozen.shiftId })).expectedCash)
     } catch (error) {
       await abort('EXPECTED_CALCULATION_FAILED')
       throw error
@@ -1740,18 +1837,31 @@ export const custodyService = {
    * PIN and witnesses the physical count. This closes only the old financial
    * segment; opening a new drawer remains a separate PIN/count operation.
    */
-  async recoverUnattended(input: { resolutionId: unknown; userId: unknown; password: unknown; countedCash: unknown; note?: unknown }) {
+  async recoverUnattended(input: { resolutionId: unknown; userId: unknown; password: unknown; countedCash?: unknown; operationalTotal?: unknown; note?: unknown }) {
     const resolutionId = asSafeId(input.resolutionId, 'شناسه پرونده شب')
     const witness = await this.verifyPin(input.userId, input.password)
     if (witness.role !== 'MANAGER' && witness.role !== 'CASHIER')
       throw new BusinessError('این نقش مجاز به ثبت شمارش شاهد صبح نیست.', 'NO_PERMISSION')
-    const countedCash = asCash(input.countedCash, 'شمارش شاهد صبح')
+    /** ۴-۱۰۴ — شمارش شاهد صبح «مجموع کشو و کارت‌خوان» است (قاعدهٔ «بستن
+     * نهایی»)، نه فقط نقد. فرم تازه `operationalTotal` می‌فرستد؛ قراردادِ
+     * قدیمی `countedCash` همچنان پذیرفته می‌شود و همان مجموع تلقی می‌شود. */
+    const countedCash = input.operationalTotal != null
+      ? asCash(input.operationalTotal, 'مجموع کشو و کارت‌خوان در شمارش شاهد صبح')
+      : asCash(input.countedCash, 'شمارش شاهد صبح')
     const note = String(input.note ?? '').trim() || undefined
     const resolution = await prisma.custodyResolution.findUnique({ where: { id: resolutionId } })
     if (!resolution || resolution.status !== 'OPEN') throw new BusinessError('این پرونده شب قبلاً تعیین تکلیف شده یا پیدا نشد.', 'RECOVERY_NOT_OPEN')
     const shift = await prisma.shift.findUnique({ where: { id: resolution.shiftId } })
     if (!shift?.closedAt) throw new BusinessError('پرونده فقط پس از بسته‌شدن نشست منقضی قابل بازیابی است.', 'CUSTODY_INVARIANT_BROKEN')
     const archivedCustodian = resolution.evidence === 'CUSTODIAN_ARCHIVED'
+    /** ۴-۱۰۴ — انتظار همان «شمارشِ پایهٔ همان نشست + گردشِ همان نشست» است؛
+     * فقط‌خواندنی، پیش از تراکنش (نشست بسته است و گردش‌اش ثابت). نشستِ
+     * نقدیِ بدون پایه، انتظار نقدیِ کهنه را نگه می‌دارد. */
+    const aggregateBaseline = await segmentAggregateBaseline(prisma, shift.id)
+    const aggregatePhysicalMovement = aggregateBaseline ? await physicalMovementForCustodyShift(shift.id) : 0
+    const aggregateExpected = aggregateBaseline
+      ? previewSegmentBoundary(aggregateBaseline, aggregatePhysicalMovement, 0).operationalExpectedTotal
+      : null
 
     return cashboxService.close({
       shiftId: shift.id,
@@ -1764,6 +1874,7 @@ export const custodyService = {
       // The old segment is already closed by rollover and its owner may be
       // absent. This marker is stripped from every IPC payload.
       internalCustodyRecovery: true,
+      ...(aggregateExpected != null ? { expectedCashOverride: aggregateExpected } : {}),
       afterCloseInTx: async (tx: Client, session: any) => {
         const live = await tx.custodyResolution.findUnique({ where: { id: resolutionId } })
         if (!live || live.status !== 'OPEN' || live.shiftId !== shift.id)
@@ -1783,11 +1894,29 @@ export const custodyService = {
             operationalDay: toJalaliDate(new Date())
           }
         })
+        /** ۴-۱۰۴ — مرز تجمیعی شمارش شاهد، با همان الگوی «بستن نهایی»:
+         * پایه و گردشِ همان نشست شب (نقطهٔ «دیدهٔ اختلاف ⇐ ۰» در ابزار K). */
+        const witnessBoundary = await recordAggregateBoundary(tx, {
+          boundaryKind: archivedCustodian ? 'ARCHIVED_CUSTODIAN_WITNESS' : 'MORNING_WITNESS',
+          fromShiftId: shift.id,
+          observedOperationalTotal: countedCash,
+          countedByUserId: witness.userId,
+          authMethod: 'CUSTODY_PIN',
+          idempotencyKey: `aggregate-witness:${resolutionId}:${session.id}`,
+          physicalMovement: aggregatePhysicalMovement,
+          operationalDay: await custodyOperationalDayNow(tx),
+          priorScope: 'SOURCE_SEGMENT',
+          bootstrapWithoutBaseline: true
+        })
         const changed = await tx.custodyResolution.updateMany({
           where: { id: resolutionId, status: 'OPEN', shiftId: shift.id },
           data: {
             status: 'RESOLVED',
-            nightExpectedCash: live.nightExpectedCash ?? session.expectedCash,
+            /** ۴-۱۰۴ — «نقد مورد انتظار» = همان عدد مرز (پایه + گردش نشست)؛
+             * نشستِ نقدیِ بدون پایه همان عددِ ثبت‌شده/نقدیِ کهنه را نگه می‌دارد. */
+            nightExpectedCash: witnessBoundary.baselineSource === 'CHAINED'
+              ? BigInt(witnessBoundary.operationalExpectedTotal)
+              : (live.nightExpectedCash ?? session.expectedCash),
             morningWitnessCountId: count.id,
             provisionalDifference: session.cashDifference,
             evidence: archivedCustodian ? 'CUSTODIAN_ARCHIVED_RECOVERED' : 'MORNING_WITNESS',
@@ -1864,7 +1993,7 @@ export const custodyService = {
             authMethod: 'CUSTODY_PIN',
             idempotencyKey: `aggregate-final-close:${frozen.shiftId}:${frozen.epoch}`,
             physicalMovement,
-            operationalDay: toJalaliDate(new Date()),
+            operationalDay: await custodyOperationalDayNow(tx),
             /** Reconcile against this segment's own accepted baseline. A
              * segment opened cash-only / before rollout closes neutrally
              * (ADOPTION): no guessed expected, no historical delta, no case. */
@@ -2354,7 +2483,7 @@ export const custodyService = {
               countedByUserId: live.fromUserId,
               authMethod: 'CUSTODY_PIN',
               idempotencyKey: `aggregate-adoption:handover:${handoverId}`,
-              operationalDay: toJalaliDate(new Date())
+              operationalDay: await custodyOperationalDayNow(tx)
             })
           : null
         const aggregateBoundary = aggregateMode
@@ -2368,7 +2497,7 @@ export const custodyService = {
               authMethod: 'CUSTODY_PIN',
               idempotencyKey: `aggregate-handover:${handoverId}`,
               physicalMovement: aggregatePhysicalMovement ?? 0,
-              operationalDay: toJalaliDate(new Date()),
+              operationalDay: await custodyOperationalDayNow(tx),
               priorScope: 'SOURCE_SEGMENT',
               bootstrapWithoutBaseline: aggregateBootstrap === 'ADOPT_RECEIVER'
             })
@@ -2573,7 +2702,7 @@ export const custodyService = {
           authMethod: 'CUSTODY_PIN',
           idempotencyKey: `aggregate-emergency:${emergency.handoverId}`,
           physicalMovement: aggregatePhysicalMovement,
-          operationalDay: toJalaliDate(new Date()),
+          operationalDay: await custodyOperationalDayNow(tx),
           priorScope: 'SOURCE_SEGMENT',
           bootstrapWithoutBaseline: true
         })
@@ -2763,7 +2892,7 @@ export const custodyService = {
           authMethod: overrideMethod ?? 'MANAGER_SHARED_PASSWORD',
           idempotencyKey: `aggregate-master-override:${override.handoverId}`,
           physicalMovement: aggregatePhysicalMovement,
-          operationalDay: toJalaliDate(new Date()),
+          operationalDay: await custodyOperationalDayNow(tx),
           priorScope: 'SOURCE_SEGMENT',
           bootstrapWithoutBaseline: true
         })

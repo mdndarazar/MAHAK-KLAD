@@ -36,7 +36,7 @@ export const AGGREGATE_CALCULATION_VERSION = 'aggregate-v2'
 export type AggregateBaselineSource = 'CHAINED' | 'ADOPTION'
 
 export type AggregateBoundaryInput = {
-  /** OPENING | HANDOVER | EMERGENCY_COVER | MASTER_OVERRIDE | FINAL_CLOSE | MORNING_OPENING */
+  /** OPENING | HANDOVER | EMERGENCY_COVER | MASTER_OVERRIDE | FINAL_CLOSE | MORNING_WITNESS | ARCHIVED_CUSTODIAN_WITNESS | MORNING_OPENING */
   boundaryKind: string
   fromShiftId?: number | null
   toShiftId?: number | null
@@ -156,7 +156,31 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
   }
   const baselineSource: AggregateBaselineSource = prior ? 'CHAINED' : 'ADOPTION'
   const priorAcceptedObservedTotal = prior ? Number(prior.observedOperationalTotal) : observedOperationalTotal
-  const priorTheoreticalTotal = prior ? Number(prior.theoreticalExpectedTotal) : observedOperationalTotal
+  const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
+  /**
+   * ۴-۱۵ — «عدد مرجع صندوق (امروز)» روزانه انتخاب می‌شود، نه از روی زنجیرهٔ کل
+   * دوره (که کسری دیروز را به امروز می‌آورد):
+   *   (الف) این شمارش روز تازه را شروع می‌کند، یا
+   *   (ب) شمارشِ قبلیِ زنجیره خودش آغازِ همین روز بوده
+   * ⇒ `priorTheoreticalTotal` از «شمارشِ پایه» (شمارش قبلی) ادامه می‌یابد؛
+   * وگرنه همان زنجیرهٔ نظریِ امروز (که از پایهٔ همین روز آمده و مرزهای
+   * میان‌روزی با همین قاعده ثبت شده‌اند). انتظار عملیاتی و
+   * `custodyReconciliation.ts` دست نمی‌خورند؛ فقط همین یک انتخاب عوض می‌شود.
+   */
+  let priorTheoreticalTotal = prior ? Number(prior.theoreticalExpectedTotal) : observedOperationalTotal
+  if (prior) {
+    const priorDay = String(prior.operationalDay ?? '')
+    const startsNewDay = priorDay !== '' && priorDay < operationalDay
+    let priorStartedItsDay = false
+    if (!startsNewDay && priorDay === operationalDay) {
+      if (prior.previousBoundaryId == null) priorStartedItsDay = true
+      else {
+        const previous = await stores.custodyAggregateBoundary.findUnique({ where: { id: Number(prior.previousBoundaryId) }, select: { operationalDay: true } })
+        priorStartedItsDay = !previous || String(previous.operationalDay ?? '') !== operationalDay
+      }
+    }
+    if (startsNewDay || priorStartedItsDay) priorTheoreticalTotal = Number(prior.observedOperationalTotal)
+  }
   const reconciliation = reconcileCustodyBoundary({
     priorAcceptedObservedTotal,
     priorTheoreticalTotal,
@@ -165,7 +189,6 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
       : { cashRefunded: -movement },
     observedTotal: observedOperationalTotal
   })
-  const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
   const boundary = await stores.custodyAggregateBoundary.create({
     data: {
       boundaryKind: String(input.boundaryKind),

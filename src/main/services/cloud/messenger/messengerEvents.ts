@@ -882,7 +882,7 @@ function aggregateCloseLines(b: AggregateBoundaryLite | undefined, payload: Reco
   const lines = [`${counted} · مرجع: ${rialOrMissing(b.operationalExpectedTotal)}`, `مغایرت: ${differenceText(diff)}`]
   const operational = n(b.operationalExpectedTotal), theoretical = n(b.theoreticalExpectedTotal)
   if (theoretical !== null && operational !== null && theoretical !== operational)
-    lines.push(`مرجع کل دوره (نظری مدیر): ${rial(theoretical)} · اختلاف کل دوره: ${differenceText(n(b.totalTheoreticalDifference))}`)
+    lines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(b.totalTheoreticalDifference))}`)
   return { lines, diff }
 }
 /** پوشش اضطراری و Master Override: عددهای خود رویداد (در حالت شمارش پایه، مرجعی نیست). */
