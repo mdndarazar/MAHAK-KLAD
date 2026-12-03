@@ -19,6 +19,8 @@ import { CHARGE_KINDS, CHARGE_SCOPES, chargeTitle } from '@shared/charges'
 import { invoiceDiscountPercent } from '@shared/accounting'
 import { fmtAt, fmtClock, fmtDuration, itemLine, num, officialDay, rial, rialOrMissing, sectionTitle } from './messengerFormat'
 import type { MessengerEvent } from './messengerTypes'
+// ۴-۱۱۱ — ثابت‌ها از ماژول بدونِ db (زنجیرهٔ prisma نباید به پیام‌رسان برسد).
+import { AUTO_CONSOLIDATE_NOTE, autoFailureText } from '@shared/autoConsolidate'
 
 /** فهرست ثابت فیلدهای مجاز برای هر نوع ردیف AuditLog. هر نوعی که اینجا نیست، پیامی نمی‌سازد. */
 export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -53,14 +55,19 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   EXCHANGE_PRICE_OVERRIDE: [],
   /** دفتر آزمون ۴-۳۶: عوارض و حق سرویس دستی پنل فروش عمده (فقط دو عدد واردشده) */
   SALE_CHARGE_OVERRIDE: ['tax', 'service'],
-  CLOSED_PERIOD_OVERRIDE: ['what', 'dayJalali'],
+  CLOSED_PERIOD_OVERRIDE: ['what', 'dayJalali', 'receiptNo', 'grandTotal'],
+  /** ۴-۱۱۱ الف — شکست/تعطیلی تجمیع خودکار (ساعت عقب یا روزِ ناموفق). */
+  // «reason» در فهرست نام‌های ممنوع است (messenger-units) ⇒ «failReason».
+  CONSOLIDATE_AUTO_FAIL: ['failReason', 'days', 'dayJalali', 'lastInvoiceAt'],
+  /** ۴-۱۱۱ الف — یادآوری اختیاریِ «تجمیع امروز هنوز انجام نشده». */
+  CONSOLIDATE_AUTO_REMIND: ['dayJalali', 'invoiceCount'],
   PRICE_EDIT: [],
   PRICE_BULK_ADJUST: ['itemCount'],
   PRICE_BULK_REVERT: ['itemCount'],
   /** مرحلهٔ ۶: قفل شدن کدهای یک‌بارمصرف (`kind: ONE_TIME_CODES`) */
   AUTH_LOCKOUT: ['kind', 'minutes', 'windowNo'],
   PANEL_LOCKS_UPDATE: [],
-  SETTINGS_UPDATE: [],
+  SETTINGS_UPDATE: ['key'],
   CREDIT_VOID: [],
   CREDIT_DELETE: [],
   /** مرحلهٔ ۴ (مورد ۱۲): فقط برچسب‌های ثابت ردیف‌های فروشنده؛ توضیح آزاد هرگز خوانده نمی‌شود. */
@@ -772,6 +779,25 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
           `کاربر: ${h.who(row.userId)}`
         ], { important: true })]
       }
+      // ۴-۱۱۱ ب — «سند تازه» بی رمز (قاعدهٔ مالک): فاکتور تاریخ‌گذشته ⇐ 🔔؛
+      // سند همین لحظه در روز بسته (فقط ساعت نادرست) ⇐ خط زردِ بررسی ساعت.
+      if ((row.note ?? '').includes('بی رمز، قاعدهٔ مالک')) {
+        const day = typeof f.dayJalali === 'string' && f.dayJalali ? f.dayJalali : null
+        const backdated = day != null && day < officialDay(toMs(row.at), ctx.offsetHours)
+        const amount = n(f.grandTotal)
+        if (backdated && row.entity === 'SaleInvoice') {
+          return [h.event(row, `🔔 فاکتور فروش با تاریخ روز بستهٔ ${faDigits(day!)} ثبت شد`, [
+            amount !== null ? `${rial(amount)} ریال` : '',
+            receipt !== null ? `فاکتور: ${num(receipt)}` : '',
+            `به دست ${h.who(row.userId)}`
+          ], { important: true, system: true })]
+        }
+        return [h.event(row, `🕐 ${what || 'ثبت سند'} در روز بستهٔ ${day ? faDigits(day) : 'نامشخص'} ثبت شد`, [
+          'ساعت رایانه را بررسی کنید',
+          amount !== null ? `${rial(amount)} ریال` : '',
+          `به دست ${h.who(row.userId)}`
+        ], { important: true, system: true })]
+      }
       return [h.event(row, '📕 ثبت در دورهٔ بسته (با تأیید مدیر)', [
         what ? `کار: ${what.slice(0, 120)}` : '',
         typeof f.dayJalali === 'string' ? `روز: ${faDigits(f.dayJalali)}` : '',
@@ -800,6 +826,9 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       const autoTitle = autoChargeMigrationTitle(row)
       if (autoTitle !== null)
         return [h.event(row, `⚙️ تبدیل خودکار تنظیمات «${autoTitle}»`, ['یک بار، کار خود برنامه پس از نصب یا به‌روزرسانی؛ کسی تنظیمی را عوض نکرده.'])]
+      // ۴-۱۳۲ — دکمهٔ «ساعت درست است»: پیام کوتاه؛ نگهبان ساعت نادرست از همان لحظه کنار می‌رود.
+      if (typeof f.key === 'string' && f.key === 'clock.ack')
+        return [h.event(row, '🕐 «ساعت درست است» زده شد', ['نگهبان ساعت نادرست کنار رفت؛ تجمیع خودکار و خط زرد به حالت عادی برمی‌گردند.'], { important: false, system: true })]
       return [h.event(row, '⚙️ تنظیمات برنامه عوض شد', [`کاربر: ${h.who(row.userId)}`], { important: true })]
     }
     case 'CREDIT_VOID':
@@ -835,12 +864,29 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       // برای تجمیعِ روزِ غیرامروز (یا بازهٔ بدون dayJalali) به‌جای «امروز» برچسب همان روز می‌آید.
       const at = toMs(row.at)
       const dayJalali = typeof f.dayJalali === 'string' && f.dayJalali ? f.dayJalali : null
+      // ۴-۱۱۱ الف — تجمیعِ خودکار (برچسب «سیستم (تجمیع خودکار)» روی همان ردیف): پیام 📦.
+      if ((row.note ?? '').includes(AUTO_CONSOLIDATE_NOTE)) {
+        return [h.event(row, `📦 تجمیع خودکار روز ${dayJalali ? faDigits(dayJalali) : 'نامشخص'} انجام شد`, [
+          n(f.invoiceCount) !== null ? `${num(f.invoiceCount)} فاکتور` : '',
+          n(f.finalizedMovements) !== null ? `${num(f.finalizedMovements)} قلم کالا قطعی شد` : ''
+        ], { important: true, system: true })]
+      }
       const dayWord = !dayJalali ? 'بازه' : dayJalali === officialDay(at, ctx.offsetHours) ? 'امروز' : faDigits(dayJalali)
       return [h.event(row, `⚠️ تجمیع و انتقالِ ${dayWord} ساعت ${fmtClock(at, ctx.offsetHours)} به دست ${h.who(row.userId)} انجام شد`, [
         n(f.invoiceCount) !== null ? `فاکتور: ${num(f.invoiceCount)}` : '',
         n(f.finalizedMovements) !== null ? `حرکت انبار قطعی: ${num(f.finalizedMovements)}` : '',
         n(f.grandTotal) !== null ? `جمع: ${rial(f.grandTotal)}` : ''
       ], { important: true })]
+    }
+    case 'CONSOLIDATE_AUTO_FAIL': {
+      // ۴-۱۱۱ الف — شکست فقط هشدار است؛ نوبت بعد دوباره تلاش می‌شود. فروش ادامه دارد.
+      return [h.event(row, `⚠️ ${autoFailureText(f)}`, [], { important: true, system: true })]
+    }
+    case 'CONSOLIDATE_AUTO_REMIND': {
+      // ۴-۱۱۱ الف — یادآوری اختیاری (تیک خاموش): امروز تجمیع نشده؛ با عوض شدن روز خودکار می‌شود.
+      const day = typeof f.dayJalali === 'string' && f.dayJalali ? faDigits(f.dayJalali) : 'امروز'
+      return [h.event(row, `📦 تجمیع ${day} هنوز انجام نشده؛ اگر نزنید، با عوض شدن روز خودکار انجام می‌شود`,
+        n(f.invoiceCount) !== null ? [`${num(f.invoiceCount)} فاکتور تجمیع‌نشده`] : [], { important: false, system: true })]
     }
     case 'ACCESS_EVENT':
       return accessEvent(row, f, h)

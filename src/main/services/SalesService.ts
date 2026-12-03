@@ -6397,13 +6397,11 @@ export const salesService = {
     /** نشست ۱۵۶ (S151-c2، Y8) — عوارض/حق سرویس با تنظیمات main؛ رمز مدیر همین درخواست یک بار */
     const chargeCheck = await preverifySaleCharges(input, { orderType, alreadyVerified: pricing.managerApproved })
     const chargeApproved = pricing.managerApproved || chargeCheck.managerApproved
-    const periodApproved = await periodLockService.preverify({
-      at: issuedAt,
-      what: 'ثبت فاکتور فروش',
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: chargeApproved
-    })
+    /**
+     * ۴-۱۱۱ ب — ثبت فروش هرگز با قفل «دورهٔ بسته» نمی‌ایستد (حتی با ساعت نادرست
+     * یا روز تجمیع‌شده). نشانهٔ «سند تازه» بعد از ساخت فاکتور، داخل تراکنش، فقط
+     * سابقه و خط زرد می‌گذارد (`periodLockService.recordNewDoc`).
+     */
     /**
      * نشست ۲۲۴ — مسیر «صدور اعتبار از اضافه‌دریافت» در فروش بسته شد؛ پس هیچ رمزی
      * برای آن پرسیده نمی‌شود. پرچم برای سازگاری IPC و دادهٔ تاریخی باقی است.
@@ -6411,20 +6409,6 @@ export const salesService = {
     const overpayManagerApproved = false
 
     return prisma.$transaction(async (tx) => {
-      /**
-       * بند ۱۷ — قفل دوره‌ی بسته‌شده. ثبت فاکتور با تاریخ گذشته‌ای که صندوقش
-       * بسته یا روزش تجمیع شده، فقط با رمز مدیر + دلیل، و با AuditLog کامل.
-       */
-      await periodLockService.assertOpen(tx, {
-        at: issuedAt,
-        what: 'ثبت فاکتور فروش',
-        entity: 'SaleInvoice',
-        managerVerified: periodApproved,
-        managerPassword: (input as any).managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { issuedAtJalali: input.issuedAtJalali ?? null, orderType }
-      })
       const t = saleTotals(input)
       const defaults = await saleDefaultsWith(tx)
       /**
@@ -6646,6 +6630,16 @@ export const salesService = {
           payments: { create: await initialPaymentRows(tx, input, issuedAt, { shiftId }) }
         },
         include: { items: true, payments: { include: { method: true } }, customer: true, shift: true }
+      })
+
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: issuedAt,
+        what: orderType === OrderType.WHOLESALE ? 'ثبت فاکتور فروش عمده' : 'ثبت فاکتور فروش',
+        entity: 'SaleInvoice',
+        entityId: invoice.id,
+        userId: input.userId ?? null,
+        after: { issuedAtJalali: invoice.issuedAtJalali, orderType, receiptNo: invoice.receiptNo, grandTotal: invoice.grandTotal }
       })
 
       if (verifiedOperator) {
@@ -8556,13 +8550,10 @@ export const salesService = {
       }
       await gateAction('return.refund-card', () => assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) برگشت'))
     }
-    // نشست ۶۳ (S63-2) — رمز مدیر دوره‌ی بسته قبل از تراکنش
-    const periodApproved = await periodLockService.preverify({
-      at: new Date(),
-      what: 'ثبت برگشت از فروش',
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null
-    })
+    /**
+     * ۴-۱۱۱ ب — برگشت «همین حالا» ثبت می‌شود و هرگز با قفل دوره نمی‌ایستد؛ نشانهٔ
+     * «سند تازه» داخل تراکنش فقط سابقه و خط زرد می‌گذارد.
+     */
     const overpayManagerApproved =
       input.overpayAsCredit === true
         ? await preverifyOverpayManager(
@@ -8571,24 +8562,18 @@ export const salesService = {
           )
         : false
     return prisma.$transaction(async (tx) => {
-      /**
-       * بند ۱۷ — برگشت *همین حالا* ثبت می‌شود، پس تاریخِ بررسی «امروز» است: اگر
-       * صندوق امروز قبلاً بسته شده باشد، این برگشت اعداد آن صندوق را عوض می‌کند
-       * و بدون گیت مدیر نباید ثبت شود.
-       */
-      await periodLockService.assertOpen(tx, {
-        at: new Date(),
-        what: 'ثبت برگشت از فروش',
-        entity: 'SaleReturn',
-        managerVerified: periodApproved,
-        managerPassword: (input as any).managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { invoiceId: input.invoiceId, refundMethod: input.refundMethod ?? null }
-      })
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: new Date(),
+        what: 'ثبت برگشت از فروش',
+        entity: 'SaleReturn',
+        entityId: full.returnRecord?.id ?? null,
+        userId: input.userId ?? null,
+        after: { invoiceId: input.invoiceId, refundMethod: input.refundMethod ?? null }
+      })
       // دادهٔ خام فقط برای ادامهٔ تراکنش است؛ پاسخ استاندارد هیچ credential ندارد.
       const {
         returnRecord: _rec,
@@ -9388,14 +9373,10 @@ export const salesService = {
      * `assertManagerPassword` را وسط تراکنش باز صدا می‌زد (نوشتن AuthLockout با
      * کلاینت سراسری = قفل SQLite؛ رمز اشتباه با rollback شمرده نمی‌شد).
      */
-    const exchangePeriodApproved = await periodLockService.preverify({
-      at: new Date(),
-      what: 'ثبت تعویض کالا',
-      managerPassword: input.managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: exchangeManagerVerified
-    })
-    if (exchangePeriodApproved) exchangeManagerVerified = true
+    /**
+     * ۴-۱۱۱ ب — تعویض «همین حالا» ثبت می‌شود و هرگز با قفل دوره نمی‌ایستد؛ نشانهٔ
+     * «سند تازه» داخل تراکنش فقط سابقه و خط زرد می‌گذارد (پایین‌تر، بعد از runReturn).
+     */
     if (!exchangeManagerVerified && String(input.managerPassword ?? ''))
       exchangeManagerVerified = await preverifyOverpayManager(input, 'تایید مدیر در تعویض کالا (قیمت/دوره)')
     // Credit-limit approval is a separate authorization. A password used for
@@ -9408,18 +9389,6 @@ export const salesService = {
 
     try {
       return await prisma.$transaction(async (tx) => {
-      // بند ۱۷ — تعویض هم یک سند مالی است و در دوره‌ی بسته گیت مدیر می‌خواهد
-      await periodLockService.assertOpen(tx, {
-        at: new Date(),
-        what: 'ثبت تعویض کالا',
-        entity: 'SaleReturn',
-        managerVerified: exchangePeriodApproved,
-        managerPassword: input.managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { invoiceId: input.invoiceId, refundMode: refundMode ?? null }
-      })
-
       /**
        * جلسه ۵۰ · مرحله ۱-ب — همین متن پایه، *بعد از* ساخته شدن سند، با تگ
        * «برداشت از انبار» دوباره نوشته می‌شود (پایین‌تر). یک‌جا نگه داشته شده تا
@@ -9459,6 +9428,15 @@ export const salesService = {
         }
       )
       const source = back.invoice
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: new Date(),
+        what: 'ثبت تعویض کالا',
+        entity: 'SaleReturn',
+        entityId: back.returnRecord?.id ?? null,
+        userId: input.userId ?? null,
+        after: { invoiceId: input.invoiceId, refundMode: refundMode ?? null }
+      })
       const returnTotal = toNumberRial(back.total)
       const now = new Date()
       const sourcePaymentRows = await tx.payment.findMany({

@@ -4661,7 +4661,7 @@ export default function Settings() {
                     setPolicyDirty(true)
                   }}
                 />
-                ثبت/ویرایش در دوره‌ی «تجمیع‌شده» یا «صندوق‌بسته»، رمز مدیر لازم دارد
+                ویرایش، ابطال و پرداخت در دوره‌ی «تجمیع‌شده» یا «صندوق‌بسته»، رمز مدیر لازم دارد؛ فروش، برگشت و تعویض هرگز نمی‌ایستند (۴-۱۱۱)
               </label>
 
               <div className="flex gap-2 items-center flex-wrap">

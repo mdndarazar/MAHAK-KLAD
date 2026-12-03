@@ -23,8 +23,9 @@
  *     Y6  ۱۵۰۲/۱۲/۳۰ (تنها روزی که تقویم سیستم با برنامه فرق دارد) و ۱۵۰۵ (صد سال بعد).
  *     Y7  ساعت نادرست رایانه: عقب رفتن به روز بسته و به روزی بی فروش، ریست ساعت به ۲۰۰۸، جلو رفتن اشتباهی یک‌ساله و برگشت.
  *
- * تجمیع خودکار ۴-۱۱۱ هنوز اجرا نشده؛ این ابزار آن را با همان سرویس F11 شبیه‌سازی می‌کند (همهٔ روزهای پیش از امروز که
- * فاکتور تجمیع‌نشده دارند) و قاعدهٔ ثبت‌شدهٔ «ساعت نادرست» ۴-۱۱۱ را فقط می‌سنجد (نگهبان: ساعت از آخرین فاکتور عقب‌تر).
+ * تجمیع خودکار ۴-۱۱۱ در کد هست (`AutoConsolidateService`)؛ این ابزار هم سرویس F11 را مستقیم صدا می‌زند
+ * (برای روزهای میانی) و هم یک نوبت واقعی `autoConsolidateTick` بعد از «ساعت درست است» را می‌سنجد
+ * (نگهبان: ساعت از آخرین فاکتور عقب‌تر ⇒ تجمیع نه؛ با دکمهٔ ۴-۱۳۲ برداشته می‌شود).
  *
  * انتظار هر گام قاعدهٔ مالک است (بند ۱۲ و ۱۴): فروش جز در «تحویل صندوق» هرگز قفل نمی‌شود؛ گزارش‌ها در مرز سال
  * جمع‌پذیرند؛ شمارهٔ فاکتور ادامه دارد؛ کالا = دفتر کالا. یافته‌ها:
@@ -101,6 +102,7 @@ const B = await imp('/src/shared/jalaliBuckets.ts')
 const { toJalaliDate, jalaliAddDays, jalaliStartOfDay, jalaliMonthStart } = J
 const { findMigrationsDir } = await imp('/src/main/db/migrator.ts')
 const { cashboxService } = await imp('/src/main/services/CashboxService.ts')
+const autoMod = await imp('/src/main/services/AutoConsolidateService.ts')
 const { custodyService } = await imp('/src/main/services/CustodyService.ts')
 const { priceAdjustService } = await imp('/src/main/services/PriceAdjustService.ts')
 
@@ -711,7 +713,20 @@ begin('Y7', 'ساعت نادرست رایانه: عقب رفتن به دیروز
 /** قاعدهٔ ثبت‌شدهٔ ۴-۱۱۱ («ساعت نادرست»): اگر ساعت رایانه از زمان آخرین فاکتور عقب‌تر باشد، تجمیع خودکار نه و خط زرد. */
 const guardState = () => {
   const row = seed.one('SELECT issuedAt x, issuedAtJalali j FROM "SaleInvoice" ORDER BY issuedAt DESC LIMIT 1')
-  return { now: toJalaliDate(new Date()), lastInvoice: row?.j ?? null, autoConsolidationHeld: Date.now() < n(row?.x) }
+  const first = seed.one('SELECT issuedAt x FROM "SaleInvoice" ORDER BY issuedAt ASC LIMIT 1')
+  const ackRaw = seed.one('SELECT value v FROM "Setting" WHERE key=?', 'clock.ack')
+  let ackCeiling = 0
+  try { ackCeiling = ackRaw?.v ? Date.parse(JSON.parse(ackRaw.v).ceilingAt) || 0 : 0 } catch { ackCeiling = 0 }
+  const lastMs = n(row?.x)
+  return {
+    now: toJalaliDate(new Date()),
+    lastInvoice: row?.j ?? null,
+    /** نگهبان تا زدن «ساعت درست است» نگه می‌دارد (۴-۱۳۲ — انتظار، نه یافته). */
+    autoConsolidationHeld: Date.now() < lastMs && lastMs > ackCeiling,
+    /** ساعت از نخستین فاکتور فروشگاه عقب‌تر است (مثل ۲۰۰۸) ⇒ خط زرد بی دکمه. */
+    beforeFirstInvoice: first?.x != null && Date.now() < n(first.x),
+    acked: ackCeiling > 0
+  }
 }
 const saleObs = (r) => (r.ok ? `ثبت شد با تاریخ ${r.data.issuedAtJalali}` : `${r.code ?? ''} ${firstLine(r.error).slice(0, 200)}`.trim())
 go('1505/06/16', '08:55'); await autoConsolidation('program opens on 1505/06/16 (1505/06/15 consolidated)')
@@ -753,9 +768,18 @@ if (!fixed.ok && fixed.code === 'CUSTODY_AUTH_REQUIRED') {
 }
 if (!fixed.ok) finding(fixed.code === 'CUSTODY_AUTH_REQUIRED' ? 'DRAWER_TAKEOVER_STUCK' : 'CLOCK_BEHIND_REFUSAL', `${CLOCK} پس از برگرداندن ساعت فروش رد شد: «${firstLine(fixed.error).slice(0, 110)}»`, '4-111 (ثبت‌شده) / بند ۱۴')
 {
-  const g = guardState()
-  obs('4-111 clock guard after correcting a forward mistake', g)
-  if (g.autoConsolidationHeld) finding('CLOCK_GUARD_STUCK', `پس از برگرداندن ساعت، یک فاکتور با تاریخ ${g.lastInvoice} (آینده) مانده؛ قاعدهٔ ثبت‌شدهٔ ۴-۱۱۱ («ساعت از آخرین فاکتور عقب‌تر ⇒ تجمیع خودکار نه، خط زرد») تا ${g.lastInvoice} تجمیع خودکار و خط زرد را نگه می‌دارد`, '۴-۱۳۲')
+  // ۴-۱۳۲ — پس از برگرداندن ساعت، نگهبان تا زدن «ساعت درست است» نگه می‌دارد (انتظار، نه یافته).
+  const g1 = guardState()
+  obs('4-111 clock guard after correcting a forward mistake (holds until «ساعت درست است»)', g1)
+  // دکمهٔ «ساعت درست است» بی رمز: سقف فاکتورهای تاریخ‌آیندهٔ همان لحظه پذیرفته می‌شود.
+  const ack = await svc('«ساعت درست است» pressed (no password)', 'ok', () => autoMod.pressClockOk(), '۴-۱۳۲')
+  obs('clockAck', ack.ok ? { ok: true, ...ack.data } : { ok: false })
+  // از آن لحظه تجمیع خودکار عادی می‌شود و روزهای جامانده را می‌گیرد.
+  const tick = await svc('auto-consolidation tick after the ack', 'ok', () => autoMod.autoConsolidateTick('clock-ack'), '۴-۱۱۱/۴-۱۳۲')
+  obs('autoConsolidateAfterAck', tick.ok ? { ran: tick.data.ran, consolidated: tick.data.consolidated.map((c) => rel(c.day)), failed: tick.data.failed } : { ok: false })
+  const g2 = guardState()
+  obs('4-111 clock guard after the ack', g2)
+  if (g2.autoConsolidationHeld) finding('CLOCK_GUARD_STUCK', `پس از زدن «ساعت درست است» هم نگهبان می‌ماند؛ فاکتور ${g2.lastInvoice} پذیرفته نشده`, '۴-۱۳۲')
   obs('consolidated days after the year-ahead mistake', seed.rows('SELECT dayJalali d FROM "Consolidation" WHERE dayJalali >= ? OR dayJalali < ? ORDER BY dayJalali', '1505/06/10', '1400/01/01').map((r) => r.d))
 }
 obs('report: today 1505/06/16', await rep('today after the clock troubles', '1505/06/16', '1505/06/16'))

@@ -67,6 +67,7 @@ const imp = (p) => import(pathToFileURL(REPO + p).href)
 const { harnessClient } = await imp('/test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await imp('/test/harness/seed.mjs')
 const { custodyService } = await imp('/src/main/services/CustodyService.ts')
+const autoMod = await imp('/src/main/services/AutoConsolidateService.ts')
 const { backupService } = await imp('/src/main/services/BackupService.ts')
 const { storeCreditService } = await imp('/src/main/services/StoreCreditService.ts')
 const { registerIpcHandlers } = await imp('/src/main/ipc/index.ts')
@@ -763,6 +764,53 @@ await run('G', 'بستن صندوق فراموش شد: صبح فردا، بست�
   const c3 = await close(ctx, g3, { counted: 500_000, explicit: true, label: 'seller counts own session from last night', expect: 'either' })
   obs(ctx, 'sellerCountsOwnSession', c3.ok ? { state: c3.closeObs.state, expected: c3.closeObs.expected } : refusalObs(c3))
   obs(ctx, 'managerPasswordsUsed', { count: [o3, o5, o6, o7].filter((x) => x.ok).length })
+  teardown()
+})
+
+// =================================================================== L. تجمیع خودکار (۴-۱۱۱)
+await run('L', 'تجمیع خودکار: شب بدون F11 و بدون «بستن نهایی» ⇐ صبح خودکار تجمیع؛ فروش/برگشت/تعویض بی‌رمز؛ عمدهٔ دیروز بی‌رمز با سابقه؛ اجرای دوباره بی‌اثر', async (ctx) => {
+  const o = await openSession(ctx, owner, { label: 'open session (evening)' })
+  const v1 = V(ctx, 'کالا ۲۱', 500_000), v2 = V(ctx, 'کالا ۲۲', 300_000), v3 = V(ctx, 'کالا ۲۳', 200_000)
+  const lFloors = floors()
+  const a = await sale(ctx, { items: [[v1]], pays: [['CASH', 500_000]], label: 'evening sale cash 500,000 — nobody presses F11 tonight' })
+  // شب می‌گذرد: نه F11 زده شده، نه «بستن نهایی»؛ فقط تاریخ ردیف‌ها «دیروز» می‌شود.
+  backdateSince(lFloors, 1)
+  teardown()
+  const y = jalaliAddDays(today, -1)
+  // صبح: نوبت واقعی تجمیع خودکار (همان سرویس؛ CashboxService فقط صدا زده می‌شود).
+  const tick1 = await svc(ctx, 'automatic consolidation tick (program opens in the morning)', 'ok', () => autoMod.autoConsolidateTick('app-start'))
+  obs(ctx, 'autoConsolidateMorning', tick1.ok ? { ran: tick1.data.ran, consolidated: tick1.data.consolidated, failed: tick1.data.failed, skipped: tick1.data.skipped } : { ok: false })
+  obs(ctx, 'yesterdayAfterAuto', {
+    consolidations: countOf('Consolidation', 'dayJalali=?', y),
+    autoNote: seed.one('SELECT note n FROM "AuditLog" WHERE action=? ORDER BY id DESC LIMIT 1', 'CONSOLIDATE')?.n ?? null,
+    lastAutoDays: (() => { try { return JSON.parse(seed.one('SELECT value v FROM "Setting" WHERE key=?', 'autoConsolidate.state')?.v ?? '{}').lastAutoDays ?? [] } catch { return [] } })()
+  })
+  // صبح روز تازه: باز کردن صندوق و فروش بی‌رمز (بند ۱۴).
+  const o2 = await openSession(ctx, owner, { label: 'open today session in the morning', expect: 'ok' })
+  const s2 = await sale(ctx, { items: [[v2]], pays: [['CASH', 300_000]], label: 'morning sale after the automatic consolidation (no manager password)', expect: 'ok' })
+  obs(ctx, 'morningSaleAfterAuto', refusalObs(s2))
+  // برگشتِ فاکتور دیروز (تجمیع‌شده) هم بی‌رمز (بند ۱۴).
+  if (a.ok) {
+    const r1 = await ret(ctx, a.invoiceId, { full: true, method: 'CASH', label: 'return of yesterday consolidated sale (no password)', expect: 'ok' })
+    obs(ctx, 'returnAfterAuto', refusalObs(r1))
+  }
+  // فاکتور عمده با تاریخ دیروز (روز بستهٔ تجمیع‌شده): بی رمز، با خط زرد و سابقهٔ «بی رمز، قاعدهٔ مالک».
+  const w = await call(ctx, 'wholesale invoice dated yesterday (closed & consolidated day, no password)', 'ok', IPC.saleCreate,
+    { lines: [lineOf(v3)], payments: [PAY.CASH(200_000)], issuedAtJalali: y, saleRequestIdempotencyKey: `aud-l-${++keySeq}` })
+  obs(ctx, 'wholesaleYesterday', w.ok ? { id: n(w.data.id), date: w.data.issuedAtJalali } : refusalObs(w))
+  const ov = seed.one('SELECT note n, after a FROM "AuditLog" WHERE action=? ORDER BY id DESC LIMIT 1', 'CLOSED_PERIOD_OVERRIDE')
+  obs(ctx, 'backdatedCreateAudit', ov ? { note: ov.n, newDoc: String(ov.a ?? '').includes('"newDoc":true') } : null)
+  // نوبت بعد: عمدهٔ دیروز با سند دوم همان روز تجمیع می‌شود («تجمیع شده»).
+  const tick2 = await svc(ctx, 'tick after the backdated wholesale (second document of yesterday)', 'ok', () => autoMod.autoConsolidateTick('second-doc'))
+  obs(ctx, 'autoConsolidateSecondDoc', tick2.ok ? { ran: tick2.data.ran, consolidated: tick2.data.consolidated, consolidationsYesterday: countOf('Consolidation', 'dayJalali=?', y) } : { ok: false })
+  // اجرای دوباره بدون کار تازه: هیچ (تکرار نمی‌شود).
+  const tick3 = await svc(ctx, 'automatic tick again with nothing left', 'ok', () => autoMod.autoConsolidateTick('again'))
+  obs(ctx, 'autoConsolidateAgain', tick3.ok ? { ran: tick3.data.ran, consolidated: tick3.data.consolidated } : { ok: false })
+  // تعویض فاکتور امروز هم بی‌رمز (بند ۱۴).
+  if (s2.ok) {
+    const e1 = await exch(ctx, s2.invoiceId, { lines: [{ saleItemId: n(itemFor(s2.invoiceId, v2).id), qty: 1 }], repl: [[v3, 1]], label: 'exchange of the morning sale (no password)', expect: 'ok' })
+    obs(ctx, 'exchangeAfterAuto', refusalObs(e1))
+  }
   teardown()
 })
 

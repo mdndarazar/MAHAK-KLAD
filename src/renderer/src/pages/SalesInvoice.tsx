@@ -179,6 +179,8 @@ export default function SalesInvoice() {
   const saveRef = useRef<((overpayReq?: OverpayRequest) => Promise<void>) | null>(null)
 
   const [dateJalali, setDateJalali] = useState(jalaliToday())
+  /** ۴-۱۱۱ ب — تاریخ دستی عوض نشده ⇒ با عوض شدن روز خودش امروز می‌شود (صفحهٔ بازماندهٔ دیشب). */
+  const [dateTouched, setDateTouched] = useState(false)
   const [customer, setCustomer] = useState<Party | null>(null)
   const [lines, setLines] = useState<WLine[]>([])
   const [percent, setPercent] = useState(0)
@@ -659,6 +661,7 @@ export default function SalesInvoice() {
       setDiscountMode('PERCENT')
       setDeductInventory(true)
       setDateJalali(jalaliToday())
+      setDateTouched(false)
       // منوی «کسر از انبار» هم مثل «کسر از موجودی انبار» به پیش‌فرض برمی‌گردد
       setStockSourceKey(STORE_PICK_KEY)
       setPlanSummary(null)
@@ -1174,6 +1177,7 @@ export default function SalesInvoice() {
       setEditId(inv.id)
       setEditNo(inv.receiptNo)
       setDateJalali(inv.issuedAtJalali)
+      setDateTouched(true)
       setCustomer(inv.customer ?? null)
       setPercent(pct)
       setDeductInventory(!!inv.deductInventory)
@@ -1270,11 +1274,54 @@ export default function SalesInvoice() {
     }
   }, [])
 
+  /**
+   * ۴-۱۱۱ ب — تاریخ با روز جلو می‌رود: صفحه‌ای که از دیشب باز مانده هیچ‌وقت
+   * بی‌صدا تاریخ دیروز نمی‌فرستد. فقط وقتی کاربر دستی عوض نکرده و در حال
+   * ویرایش فاکتور موجود نیست.
+   */
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (editId != null || dateTouched) return
+      const today = jalaliToday()
+      setDateJalali((d) => (d === today ? d : today))
+    }, 60_000)
+    return () => window.clearInterval(t)
+  }, [editId, dateTouched])
+
+  /**
+   * ۴-۱۱۱ ب — خط زرد پیش از ثبت برای تاریخ روزِ بستهٔ گذشته: «روز … بسته
+   * (تجمیع‌شده) است؛ فاکتور با همین تاریخ ثبت می‌شود و در تجمیع بعدی حساب می‌شود».
+   * ثبت هرگز نمی‌ایستد؛ فقط آگاهی. (برای امروز، خط «تجمیع شده» بالاتر هست.)
+   */
+  const [closedDateInfo, setClosedDateInfo] = useState<{ enforced: boolean; backdated: boolean; dayJalali: string } | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, { atJalali: dateJalali })
+        if (alive) setClosedDateInfo({ enforced: !!st?.enforced && !!st?.backdated, backdated: !!st?.backdated, dayJalali: st?.dayJalali ?? dateJalali })
+      } catch {
+        if (alive) setClosedDateInfo(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [dateJalali])
+
   return (
     <div className="page">
       {consolidatedToday && (
         <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
           امروز یک بار تجمیع شده؛ این فروش در تجمیع بعدی حساب می‌شود.
+        </div>
+      )}
+      {closedDateInfo?.enforced && closedDateInfo.backdated && (
+        <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+          روز {faDigits(closedDateInfo.dayJalali)} بسته (تجمیع‌شده) است؛ فاکتور با همین تاریخ ثبت می‌شود و در تجمیع بعدی حساب می‌شود.
         </div>
       )}
       <div className="bg-white rounded shadow p-2 flex items-center gap-2 flex-wrap">
@@ -1464,7 +1511,14 @@ export default function SalesInvoice() {
           <div className="bg-white rounded shadow p-2 grid grid-cols-12 gap-2 items-start">
             <div className="col-span-2">
               <div className="mb-1">تاریخ</div>
-              <JalaliDateInput value={dateJalali} onChange={setDateJalali} className="inp" />
+              <JalaliDateInput
+                value={dateJalali}
+                onChange={(v) => {
+                  setDateJalali(v)
+                  setDateTouched(true)
+                }}
+                className="inp"
+              />
             </div>
             <div className="col-span-3">
               <PartyPicker

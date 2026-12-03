@@ -17,6 +17,7 @@ import { debtorStatementService } from '../services/DebtorStatementService'
 import { salesLedger } from '../services/SalesLedger'
 import { reportLimitsService } from '../services/reportLimits'
 import { periodLockService } from '../services/PeriodLockService'
+import { AUTO_SETTING_KEYS } from '../services/AutoConsolidateService'
 import { confirmStoreCreditDelivery, storeCreditService } from '../services/StoreCreditService'
 import { purchaseService } from '../services/PurchaseService'
 import { partyService } from '../services/PartyService'
@@ -400,7 +401,13 @@ const RAW_SETTING_SAFE_KEYS = new Set<string>([
   SETTING_KEYS.receiptTemplate,
   SETTING_KEYS.labelTemplate,
   /** ۴-۸۳ — ساعت تکرار چیپ یادآوری: فقط عددی برای هشدار، بی رمز (پیش‌فرض ۴) */
-  SETTING_KEYS.debtReminderRepeatHours
+  SETTING_KEYS.debtReminderRepeatHours,
+  /** ۴-۱۱۱ الف — تیک «تجمیع خودکار روزهای گذشته» (پیش‌فرض روشن؛ نبود کلید = روشن) */
+  AUTO_SETTING_KEYS.auto,
+  /** ۴-۱۱۱ الف — تیک یادآوری اختیاریِ شیفت آخر (پیش‌فرض خاموش) */
+  AUTO_SETTING_KEYS.remind,
+  /** ۴-۱۳۲ — دکمهٔ «ساعت درست است» (بی رمز؛ سقف فاکتورهای تاریخ‌آیندهٔ همان لحظه) */
+  AUTO_SETTING_KEYS.clockAck
 ])
 
 const RAW_SETTING_MANAGER_KEYS = new Set<string>([
@@ -435,7 +442,9 @@ const RAW_SETTING_READABLE_KEYS = new Set<string>([
   ...RAW_SETTING_SAFE_KEYS,
   ...RAW_SETTING_MANAGER_KEYS,
   SETTING_KEYS.activeStaff,
-  SETTING_KEYS.officialTime
+  SETTING_KEYS.officialTime,
+  /** ۴-۱۱۱/۴-۱۳۲ — وضعیت تجمیع خودکار (فقط main می‌نویسد؛ صفحه‌ها فقط می‌خوانند) */
+  AUTO_SETTING_KEYS.state
 ])
 
 async function setRawSetting(input: any): Promise<{ key: string }> {
@@ -494,6 +503,8 @@ export function registerIpcHandlers(): void {
     .securityConfig()
     .then((c) => applyPanelSessionTtlMinutes(c.idleLockMinutes))
     .catch((e) => console.error('[panelSession] load idle TTL failed', e))
+  // ۴-۱۱۱ الف — زمان‌سنج تجمیع خودکار عمداً اینجا نیست: `registerIpcHandlers` در
+  // آزمون‌ها و ابزارها هم صدا زده می‌شود. شروع فقط از بوت واقعی (`src/main/index.ts`).
 
   // ---- کالا / انبار ----
   // هر فهرست عمومی کالا می‌تواند برای POS/انتخابگرها خوانده شود؛ فی خرید فقط با

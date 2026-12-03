@@ -13,6 +13,7 @@ import { smsService, smsNotificationSender, setSmsReminderSource, setSmsOutcomeH
 import { storeCreditService } from './services/StoreCreditService'
 import { setNotificationSender } from './services/NotificationSender'
 import { startWooSyncScheduler } from './services/WooSyncService'
+import { startAutoConsolidate } from './services/AutoConsolidateService'
 
 let mainWindow: BrowserWindow | null = null
 if (!app.requestSingleInstanceLock()) app.quit() // تک‌نمونه: پیش‌نیاز بازیابی امن قفل‌های کهنهٔ راه دور (CloudSyncService)
@@ -151,6 +152,13 @@ app.whenReady().then(async () => {
   } catch {}
   // زمان‌بندی خودکار تغییر قیمت گروهی (شروع/پایان سر وقت)
   schedulePriceAdjust()
+  /**
+   * ۴-۱۱۱ الف — تجمیع خودکار روزهای تمام‌شده: پس از باز شدن پنجره و در مرز روز،
+   * پشت صحنه؛ بعد از صف دستورهای ربات (۴-۱۱۰) و بستن خودکار (ترتیب همین بند).
+   * فروش هرگز منتظرش نمی‌ماند و `CashboxService.ts` فقط صدا زده می‌شود. فقط بوت
+   * واقعی این‌جا صدا زده می‌شود — آزمون‌ها `registerIpcHandlers` را مستقیم صدا می‌زنند.
+   */
+  startAutoConsolidate()
   /**
    * پنل پیامکی: ساخت قالب‌های سیستمی جاافتاده + آزادکردن قفل‌های یتیم + روشن
    * کردن کارگرِ صف.

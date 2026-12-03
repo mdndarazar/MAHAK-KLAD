@@ -299,6 +299,45 @@ export const periodLockService = {
     return state
   },
 
+  /**
+   * ۴-۱۱۱ ب — «سند تازه» از سه راه ثبت فروش، برگشت و تعویض: هرگز نمی‌ایستد.
+   * قفل دوره فقط یک ردیف سابقه (با برچسب «بی رمز، قاعدهٔ مالک» — در تب ضدتقلب
+   * «تغییر بعد از قفل دوره» هم دیده می‌شود) و نشانهٔ خط زرد می‌گذارد؛ رمز، دلیل
+   * و پیام «با تاریخ امروز ثبت کنید» در کار نیست. ویرایش/ابطال/جابه‌جایی/پرداخت
+   * دست نمی‌خورند (همان `preverify`/`assertOpen` سر جایشان).
+   */
+  async recordNewDoc(
+    client: Client,
+    input: {
+      at: Date
+      what: string
+      entity: string
+      entityId?: number | null
+      userId?: number | null
+      after?: unknown
+    }
+  ): Promise<{ closedDay: boolean; dayJalali: string; backdated: boolean }> {
+    const state = await this.status({ at: input.at })
+    if (!state.enforced) return { closedDay: false, dayJalali: state.dayJalali, backdated: false }
+    await audit(client, {
+      action: AuditAction.CLOSED_PERIOD_OVERRIDE,
+      entity: input.entity,
+      entityId: input.entityId ?? 0,
+      userId: input.userId ?? null,
+      after: JSON.stringify({
+        what: input.what,
+        dayJalali: state.dayJalali,
+        reasons: state.reasons,
+        cashSessionId: state.cashSessionId,
+        consolidationId: state.consolidationId,
+        newDoc: true,
+        ...(input.after == null ? {} : { payload: input.after })
+      }),
+      note: `${input.what} در دورهٔ بستهٔ ${faDigits(state.dayJalali)} · بی رمز، قاعدهٔ مالک`
+    })
+    return { closedDay: true, dayJalali: state.dayJalali, backdated: state.backdated }
+  },
+
   /** بازه‌ی یک روز شمسی (برای گزارش «اسناد دست‌خورده‌ی دوره‌ی بسته»). */
   dayRange(dayJalali: string): { from: Date; to: Date } {
     return { from: jalaliStartOfDay(dayJalali), to: jalaliEndOfDay(dayJalali) }

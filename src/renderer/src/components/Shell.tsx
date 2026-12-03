@@ -1,7 +1,7 @@
 import { Outlet, useNavigate } from 'react-router-dom'
 import { useHotkeys } from '../hooks/useHotkeys'
 import { ROUTE_BY_SHORTCUT } from '../lib/shortcuts'
-import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
+import { faDigits, money, toJalaliDate, toJalaliDateTime } from '@shared/jalali'
 import { call, CH } from '../lib/api'
 import { useManagerSession } from '../hooks/useManagerSession'
 import { useEffect, useMemo, useState } from 'react'
@@ -58,6 +58,72 @@ function StaleUncountedBar() {
     <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs" role="status">
       ⚠️ نشست دیروز ({faDigits(info.dayJalali)}
       {who}) شمرده نشد؛ نقد مورد انتظار {info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+    </div>
+  )
+}
+
+type AutoConsolidateStateShape = {
+  lastAutoIncludesYesterday?: boolean
+  clock?: { active?: boolean; beforeFirstInvoice?: boolean; lastInvoiceAt?: string | null }
+}
+
+/**
+ * ۴-۱۱۱/۴-۱۳۲ — خط زرد «ساعت رایانه عقب است» (+تاریخ همان فاکتور + دکمهٔ
+ * «ساعت درست است» بی‌رمز) و خط کوتاه «تجمیع خودکار دیروز انجام شد».
+ * فقط نمایش؛ فروش در هیچ حالتی منتظر این‌ها نمی‌ماند (بند ۱۴).
+ */
+export function AutoConsolidateBar() {
+  const [state, setState] = useState<AutoConsolidateStateShape | null>(null)
+  const [acking, setAcking] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const raw = await call<string | null>(CH.settingsGet, { key: 'autoConsolidate.state' })
+        if (!alive) return
+        setState(raw ? (JSON.parse(raw) as AutoConsolidateStateShape) : null)
+      } catch {
+        if (alive) setState(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+  const clock = state?.clock
+  const clockActive = !!clock?.active
+  const beforeFirst = !!clock?.beforeFirstInvoice
+  const lastDay = clock?.lastInvoiceAt ? toJalaliDate(new Date(clock.lastInvoiceAt)) : null
+  const pressClockOk = async () => {
+    if (acking || !clock?.lastInvoiceAt) return
+    setAcking(true)
+    try {
+      // سقف فاکتورهای تاریخ‌آیندهٔ همان لحظه (از وضعیتِ خوانده‌شده از main).
+      await call(CH.settingsSet, { key: 'clock.ack', value: JSON.stringify({ at: new Date().toISOString(), ceilingAt: clock.lastInvoiceAt }) })
+      const raw = await call<string | null>(CH.settingsGet, { key: 'autoConsolidate.state' })
+      setState(raw ? (JSON.parse(raw) as AutoConsolidateStateShape) : null)
+    } catch {
+      /* بی‌صدا؛ خط زرد می‌ماند */
+    } finally {
+      setAcking(false)
+    }
+  }
+  if (!clockActive && !state?.lastAutoIncludesYesterday) return null
+  return (
+    <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs flex flex-wrap items-center gap-3" role="status">
+      {clockActive && beforeFirst && <span>⚠️ ساعت رایانه را درست کنید</span>}
+      {clockActive && !beforeFirst && (
+        <span>
+          ⚠️ ساعت رایانه از آخرین فاکتور{lastDay ? ` (${faDigits(lastDay)})` : ''} عقب‌تر است؛ تجمیع خودکار انجام نشد
+          <button className="btn btn-secondary ms-2 py-0 px-2 text-xs" disabled={acking} onClick={() => void pressClockOk()}>
+            ساعت درست است
+          </button>
+        </span>
+      )}
+      {state?.lastAutoIncludesYesterday && <span>📦 تجمیع خودکار دیروز انجام شد</span>}
     </div>
   )
 }
@@ -209,6 +275,7 @@ export default function Shell() {
       </header>
       <ShiftEndBar now={now} />
       <StaleUncountedBar />
+      <AutoConsolidateBar />
       {exitError ? <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs">{exitError}</div> : null}
       <DebtReminderBanner />
       <PrinterPickerHost />

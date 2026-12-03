@@ -4,7 +4,7 @@ import { call, CH } from '../lib/api'
 import { exportTable } from '../lib/exportCsv'
 import JalaliDateInput from '../components/JalaliDateInput'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart } from '@shared/jalali'
+import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart, toJalaliDate } from '@shared/jalali'
 import type { ConsolidationDay, ConsolidationDaysResult, SaleReportResult } from '@shared/types'
 
 /**
@@ -57,6 +57,87 @@ const SALE_HEADERS = [
   'جمع دریافتی',
   'جمع مبلغ برگشت'
 ]
+
+/**
+ * ۴-۱۱۱ الف + ۴-۱۳۲ — تیک «تجمیع خودکار روزهای گذشته» (پیش‌فرض روشن)، تیک
+ * یادآوری اختیاریِ شیفت آخر (پیش‌فرض خاموش)، خط «آخرین تجمیع خودکار» و فهرست
+ * «فاکتورهای با تاریخ آینده» (شماره، تاریخ، مبلغ — برنامه خودش تاریخی را عوض نمی‌کند).
+ */
+function AutoConsolidatePanel() {
+  const [auto, setAuto] = useState(true)
+  const [remind, setRemind] = useState(false)
+  const [state, setState] = useState<any>(null)
+  const load = useCallback(async () => {
+    try {
+      const [a, r, s] = await Promise.all([
+        call<string | null>(CH.settingsGet, { key: 'consolidation.auto' }),
+        call<string | null>(CH.settingsGet, { key: 'consolidation.remind' }),
+        call<string | null>(CH.settingsGet, { key: 'autoConsolidate.state' })
+      ])
+      setAuto(a !== '0')
+      setRemind(r === '1')
+      setState(s ? JSON.parse(s) : null)
+    } catch {
+      /* فقط آگاهی */
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  const toggle = async (key: 'consolidation.auto' | 'consolidation.remind', next: boolean) => {
+    try {
+      await call(CH.settingsSet, { key, value: next ? '1' : '0' })
+      await load()
+    } catch (e: any) {
+      /* خطا در همان صفحه دیده نمی‌شود؛ تیک برمی‌گردد */
+    }
+  }
+  const lastAutoAt = state?.lastAutoAt ? new Date(state.lastAutoAt) : null
+  const future: { id: number; receiptNo: number; dayJalali: string; grandTotal: number }[] = state?.clock?.futureInvoices ?? []
+  return (
+    <div className="bg-white rounded shadow p-2 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 font-bold">
+          <input type="checkbox" className="w-4 h-4" checked={auto} onChange={(e) => void toggle('consolidation.auto', e.target.checked)} />
+          تجمیع خودکار روزهای گذشته
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className="w-4 h-4" checked={remind} onChange={(e) => void toggle('consolidation.remind', e.target.checked)} />
+          یادآوری هنگام بستن صندوق شیفت آخر
+        </label>
+        {lastAutoAt && (
+          <span className="kbd">
+            آخرین تجمیع خودکار: {faDigits(toJalaliDate(lastAutoAt))} ساعت {String(lastAutoAt.getHours()).padStart(2, '0')}:
+            {String(lastAutoAt.getMinutes()).padStart(2, '0')} · {faDigits((state.lastAutoDays ?? []).length)} روز
+          </span>
+        )}
+      </div>
+      {future.length > 0 && (
+        <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs">
+          <b>فاکتورهای با تاریخ آینده (تاریخ را برنامه عوض نمی‌کند):</b>
+          <table className="tbl mt-1">
+            <thead>
+              <tr>
+                <th>شماره</th>
+                <th>تاریخ</th>
+                <th>مبلغ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {future.map((f) => (
+                <tr key={f.id}>
+                  <td>{faDigits(f.receiptNo)}</td>
+                  <td>{faDigits(f.dayJalali)}</td>
+                  <td>{money(f.grandTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function Consolidation() {
   const nav = useNavigate()
@@ -201,6 +282,8 @@ export default function Consolidation() {
           </button>
         </div>
       </div>
+
+      <AutoConsolidatePanel />
 
       <div className="bg-white rounded shadow p-2 flex flex-wrap gap-3 items-end">
         <div>

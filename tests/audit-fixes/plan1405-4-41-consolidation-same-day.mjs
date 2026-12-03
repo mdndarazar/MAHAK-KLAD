@@ -65,7 +65,7 @@ async function sellToday(userId = seller) {
 
 const atHour = (day, hour) => new Date(jalaliStartOfDay(day).getTime() + hour * 3_600_000)
 
-test('۴-۴۱ الف — بعد از لحظهٔ تجمیع آزاد؛ قبل از لحظه رمز می‌خواهد؛ تجمیع دوم همان روز', async () => {
+test('۴-۴۱ الف — بعد از لحظهٔ تجمیع آزاد؛ سند همین لحظه با ساعت نادرست بی‌رمز (۴-۱۱۱)؛ تجمیع دوم همان روز', async () => {
   closeAllOpen()
   await shiftService.ensureCurrent()
   // فروش اولِ امروز و تجمیع
@@ -79,17 +79,15 @@ test('۴-۴۱ الف — بعد از لحظهٔ تجمیع آزاد؛ قبل ا�
   const b = await sellToday()
   assert.ok(b.id, 'فروش بعد از تجمیع بدون رمز مدیر ثبت شد')
 
-  // (۲) سندِ با زمانِ قبل از لحظه — همچنان رمز و دلیل می‌خواهد
+  // (۲) ۴-۱۱۱ (ب) — «سند همین لحظه» با ساعت نادرست (لحظهٔ تجمیع «آینده» ⇒ now قبل از
+  // لحظه است) بی‌رمز ثبت می‌شود؛ فروش هرگز نمی‌ایستد. انتظار قدیمیِ «رد» با پذیرش
+  // ۴-۱۱۱ جایگزین شد (تأیید ۲۰۲۶-۱۲-۰۳). ویرایش/ابطال همچنان رد می‌شوند (آزمون ۴-۱۱۱).
   setFinalizedAt(f1.consolidation.id, Date.now() + 7_200_000) // لحظهٔ تجمیع «آینده» ⇒ now قبل از لحظه است
-  await assert.rejects(
-    () => sellToday(),
-    (e) => {
-      assert.match(String(e.message), /این دوره بسته شده است/, 'پیام قفل')
-      assert.ok(!String(e.message).includes('با تاریخ امروز ثبت کنید'), 'خط آخر برای امروز نمی‌آید (۴-۴۱)')
-      return true
-    },
-    'فروشِ قبل از لحظهٔ تجمیع رد می‌شود'
-  )
+  const b2 = await sellToday()
+  assert.ok(b2.id, 'فروشِ قبل از لحظهٔ تجمیع (ساعت نادرست) بی‌رمز ثبت شد')
+  const ovrBypass = sql.prepare(`SELECT * FROM "AuditLog" WHERE action='CLOSED_PERIOD_OVERRIDE' ORDER BY id DESC LIMIT 1`).get()
+  assert.ok(ovrBypass, 'سابقهٔ عبور ثبت شد')
+  assert.match(String(ovrBypass.note ?? ''), /بی رمز، قاعدهٔ مالک/, 'برچسب «بی رمز، قاعدهٔ مالک»')
   // رمز مدیر + دلیل همچنان راه عبور است (بدون تغییر)
   const c = await salesService.create({
     userId: seller,
@@ -107,8 +105,9 @@ test('۴-۴۱ الف — بعد از لحظهٔ تجمیع آزاد؛ قبل ا�
   // (۳) تجمیع دوم همان روز فقط فاکتورهای تجمیع‌نشده را می‌گیرد
   const f2 = await cashboxService.finalize({ fromJalali: today, toJalali: today, dayJalali: today, userId: manager })
   assert.ok(f2.consolidation.id !== f1.consolidation.id, 'سند دوم همان روز')
-  // فاکتورهای بی‌گره: فروشِ آزادِ بعد از تجمیع + فروشِ عبورِ رمزی (فروشِ اول به سندِ اول گره خورده)
-  assert.equal(f2.invoiceCount, 2, 'فقط تجمیع‌نشده‌ها: فروش آزاد + فروش رمزی')
+  // فاکتورهای بی‌گره: فروشِ آزادِ بعد از تجمیع + فروشِ بی‌رمزِ ساعت نادرست (۴-۱۱۱) +
+  // فروشِ عبورِ رمزی (فروشِ اول به سندِ اول گره خورده)
+  assert.equal(f2.invoiceCount, 3, 'فقط تجمیع‌نشده‌ها: آزاد + بی‌رمز (۴-۱۱۱) + رمزی')
   assert.equal(consRows(today).length, 2, 'دو سند تجمیع برای امروز')
 })
 
