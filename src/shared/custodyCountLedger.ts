@@ -44,6 +44,7 @@ export type CountLedgerRow = CountLedgerPairs & {
 /** نوع به فارسیِ همهٔ انواع شمارش و مرزهای دفتر (برچسب ثابت ۴-۲). */
 export const CUSTODY_COUNT_KIND_FA: Record<string, string> = {
   OPENING: 'شمارش آغاز',
+  MANAGER_EMERGENCY_OPENING: 'باز کردن اضطراری مدیر',
   CLOSING: 'شمارش نهایی',
   FINAL_CLOSE: 'بستن نهایی',
   AUTO_CLOSE: 'بستن خودکار',

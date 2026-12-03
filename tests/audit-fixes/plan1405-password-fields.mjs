@@ -45,7 +45,7 @@ const EXPECTED = {
   },
   rawIdentity: {
     'components/CustodyAdminChip.tsx': ['temporaryPin'],
-    'components/CustodyChip.tsx': ['temporaryPassword', 'newPassword', 'repeatNewPassword', 'password', 'password', 'password', 'managerPassword', 'password', 'password', 'password'],
+    'components/CustodyChip.tsx': ['temporaryPassword', 'newPassword', 'repeatNewPassword', 'password', 'password', 'password', 'password', 'managerPassword', 'password', 'password', 'password'],
     'components/RemoteRequestBox.tsx': ['recoveryPassword', 'recoveryPin'],
     'pages/SalesReports.tsx': ['exVoidApproverPassword', 'exCorrectionApproverPassword'], 'pages/SalesReturn.tsx': ['correctionApproverPassword', 'voidApproverPassword']
   },
@@ -86,7 +86,7 @@ ok('ورودی‌های خام فقط هویتی، کلیدسازی، درواز
   norm(found.raw) === norm(merge(EXPECTED.rawIdentity, EXPECTED.rawKeymaking, EXPECTED.rawGateKept, EXPECTED.outside)), norm(found.raw))
 const total = [found.gate, found.typedOnly, found.raw].reduce((s, m) => s + Object.values(m).reduce((a, v) => a + v.length, 0), 0)
 // §۸-۴: ۹۶ در دستهٔ ۳، ۹۸ در دستهٔ ۴، ۱۰۲ در دستهٔ ۵ (۴ دیالوگ چک ۴-۷۹/۴-۸۰)
-ok(`شمار کل کادرها ${total}`, total === 102)
+ok(`شمار کل کادرها ${total}`, total === 103)  // +۱ کادر رمزِ فرم «باز کردن اضطراری مدیر» (۴-۲۰)
 
 console.log('\n— ۲) «موجودی سایت»: هیچ پنجرهٔ prompt در رابط نیست (§۳-۷)')
 ok('هیچ window.prompt یا prompt() در src/renderer', prompts.length === 0, prompts.join(','))

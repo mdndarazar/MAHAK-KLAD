@@ -36,9 +36,10 @@ await test('display groups digits in threes with Persian digits; helper line in 
   assert.equal(caretAfterDigits('۱۰٬۰۰۰٬۰۰۰', 8), 10)
 })
 
-await test('CustodyChip: all seven amount boxes use the shared box; nothing else changes', () => {
+await test('CustodyChip: all eight amount boxes use the shared box; nothing else changes', () => {
   const chip = read('src/renderer/src/components/CustodyChip.tsx')
-  assert.equal((chip.match(/<AmountInput value=\{amount\} onChange=\{setAmount\}/g) ?? []).length, 7)
+  // ۴-۲۰: +۱ جعبهٔ مشترک در فرم «باز کردن اضطراری مدیر» (۷ → ۸)
+  assert.equal((chip.match(/<AmountInput value=\{amount\} onChange=\{setAmount\}/g) ?? []).length, 8)
   assert.ok(!chip.includes('inputMode="numeric" value={amount}'), 'no raw number box is left')
   assert.match(chip, /const value = Number\(countedCash\)/, 'the same integer reaches the app')
   const box = read('src/renderer/src/components/AmountInput.tsx')

@@ -13,7 +13,8 @@ import { CashMovementType } from '@shared/enums'
 import { readCountLedger } from '@shared/custodyCountLedger'
 import { assertManagerSession } from './panelSession'
 import { assertManagerPassword } from './AuthService'
-import { gateAction, gateSession } from './locks/gate'
+import { gateAction, gateProbe, gateSession } from './locks/gate'
+import { GATE_METHOD_LABELS } from '@shared/gateCatalog'
 import { currentGateCall } from './locks/callContext'
 
 /**
@@ -591,21 +592,21 @@ async function pendingLegacyOpening(client: Client): Promise<any | null> {
 /** One source of truth for ordinary opening eligibility. Recovery verifies this
  * exact policy before it can close historical evidence; it never grants a
  * manager or an unscheduled employee a new drawer bypass. */
-async function openingPlanForActor(client: Client, actor: { userId: number }) {
+async function openingPlanForActor(client: Client, actor: { userId: number }, opts: { allowUnscheduled?: boolean } = {}) {
   const [cfg, scheduling] = await Promise.all([configOf(client), shiftSchedulingOf(client)])
   if (!cfg.enabled) throw new BusinessError('ماژول حضانت صندوق هنوز فعال نشده است.')
   const custodyMode = effectiveCustodyMode(cfg, scheduling)
   const canonicalConfigured = scheduling.custodyModeConfigured
     ? custodyMode === 'MULTI_SHIFT'
     : hasCanonicalAssignments(scheduling)
-  if (scheduling.custodyModeConfigured && custodyMode === 'SINGLE_SHIFT' && scheduling.singleShiftCustodianUserId !== actor.userId)
+  if (!opts.allowUnscheduled && scheduling.custodyModeConfigured && custodyMode === 'SINGLE_SHIFT' && scheduling.singleShiftCustodianUserId !== actor.userId)
     throw new BusinessError('در حالت تک‌شیفت فقط مسئول اصلی روزانهٔ ثبت‌شده می‌تواند با رمز شخصی صندوق را تحویل بگیرد.', 'NOT_DAILY_CUSTODIAN')
   const plan = canonicalConfigured
     ? canonicalPlanForOpen(scheduling, actor.userId)
     : custodyMode === 'MULTI_SHIFT'
       ? await planForOpen(client, actor.userId)
       : null
-  if (canonicalConfigured && !plan)
+  if (!opts.allowUnscheduled && canonicalConfigured && !plan)
     throw new BusinessError('برای باز کردن صندوق، کارمند باید در شیفت فعالِ همین زمان در تنظیمات شیفت ثبت شده باشد.', 'NO_SCHEDULED_SHIFT')
   return { cfg, scheduling, plan }
 }
@@ -1604,6 +1605,24 @@ export const custodyService = {
   async open(input: { userId: unknown; password: unknown; countedCash?: unknown; operationalTotal?: unknown; note?: unknown; boundaryReason?: unknown }) {
     const actor = await this.verifyPin(input.userId, input.password)
     if (actor.role !== 'MANAGER' && actor.role !== 'CASHIER') throw new BusinessError('این نقش مجاز به تحویل‌گیری صندوق نیست.', 'NO_PERMISSION')
+    return this.openSession(actor, input, {})
+  },
+
+  /**
+   * ۴-۲۰ — «باز کردن اضطراری مدیر»: فقط مدیرِ فعال با رمز شخصیِ غیرموقتِ خودش، فقط وقتی صندوق
+   * بسته است (بدون مسئول فعال)، در تک‌شیفت و چندشیفت و هر ساعتی؛ بی دست‌زدن به تنظیمات. مثل هر
+   * افتتاح: شمارش با شمارش قبلی و عدد مرجع صندوق سنجیده می‌شود و مدیر از آن لحظه مسئول صندوق است.
+   * نام و پیامش جدا از «پوشش اضطراری» و «Master Override» است.
+   */
+  async managerEmergencyOpen(input: { userId: unknown; password: unknown; countedCash?: unknown; operationalTotal?: unknown; note?: unknown; reason?: unknown }) {
+    const actor = await this.verifyPin(input.userId, input.password, { requireManager: true })
+    const reason = String(input.reason ?? '').trim()
+    if (reason.length < 10) throw new BusinessError('دلیل «باز کردن اضطراری مدیر» روشن و دست‌کم ۱۰ حرف باشد.', 'REASON_REQUIRED')
+    if (input.operationalTotal == null) throw new BusinessError('شمارش کور مجموع کشو و کارت‌خوان برای باز کردن اضطراری مدیر لازم است.', 'COUNT_REQUIRED')
+    return this.openSession(actor, input, { emergency: true, reason })
+  },
+
+  async openSession(actor: { userId: number; displayName: string; role: string; mustChange: boolean }, input: { countedCash?: unknown; operationalTotal?: unknown; note?: unknown; boundaryReason?: unknown }, opts: { emergency?: boolean; reason?: string }) {
     /** Aggregate mode is additive and deliberately does not reinterpret the
      * cash-only field or opening float used by historical cash-close rows. */
     const operationalTotal = input.operationalTotal == null ? null : asCash(input.operationalTotal, 'مجموع کشو و کارت‌خوان')
@@ -1620,6 +1639,22 @@ export const custodyService = {
      * همان `GLOBAL_LATEST` با حرکت صفر را نگه می‌دارند. فقط‌خواندنی، پیش از
      * تراکنش؛ کلید یکتای مرز، بازپخش را بی‌اثر می‌کند.
      */
+    /** ۴-۲۵ — قفل «باز کردن صندوق بیرون از شیفت»؛ بیرون از IPC رفتار امروز (§۳-۸). */
+    let gateInfo: { id: string; via: string | null } | null = null
+    const resolveOpeningPlan = async (tx: Client) => {
+      try {
+        return await openingPlanForActor(tx, actor, opts.emergency ? { allowUnscheduled: true } : undefined)
+      } catch (err) {
+        const code = (err as { code?: unknown } | null)?.code
+        if (opts.emergency || (code !== 'NOT_DAILY_CUSTODIAN' && code !== 'NO_SCHEDULED_SHIFT')) throw err
+        if (!currentGateCall()) throw err
+        const gateId = 'custody.open-outside-shift'
+        if (!(await gateProbe(gateId))) throw new BusinessError(String((err as { message?: unknown }).message ?? ''), `GATE_REQUIRED:${gateId}`)
+        const method = currentGateCall()?.method ?? null
+        gateInfo = { id: gateId, via: method?.key ? GATE_METHOD_LABELS[method.key] ?? null : null }
+        return openingPlanForActor(tx, actor, { allowUnscheduled: true })
+      }
+    }
     let unboundedPriorClosedShiftId: number | null = null
     let unboundedPriorPhysicalMovement = 0
     if (operationalTotal != null) {
@@ -1639,7 +1674,7 @@ export const custodyService = {
       }
     }
     return prisma.$transaction(async (tx: Client) => {
-      const { cfg, scheduling, plan } = await openingPlanForActor(tx, actor)
+      const { cfg, scheduling, plan } = await resolveOpeningPlan(tx)
       const state = await ensureState(tx)
       if (state.state !== 'NO_SESSION') throw new BusinessError('صندوق هم‌اکنون یک مسئول فعال دارد.', 'SESSION_ALREADY_OPEN')
       const legacy = await legacyOpenShifts(tx)
@@ -1662,9 +1697,12 @@ export const custodyService = {
       const shift = await shiftService.createSession(tx, { staffId: actor.userId, staffConfirmed: true, actorId: actor.userId, mode: 'MANUAL', note: String(input.note ?? '').trim() || null })
       const nextEpoch = beforeEpoch + 1
       let count: any = null
-      if (countedCash != null) {
-        count = await tx.custodyCount.create({ data: { shiftId: shift.id, kind: 'OPENING', countedCash: BigInt(countedCash), countedByUserId: actor.userId, authMethod: 'CUSTODY_PIN', epochAtCount: nextEpoch, idempotencyKey: `open:${shift.id}`, operationalDay: toJalaliDate(new Date()) } })
-        if (countedCash > 0) await recordCashMovement(tx, { amount: countedCash, type: CashMovementType.OPENING_FLOAT, shiftId: shift.id, userId: actor.userId, refType: 'CustodyOpen', refId: count.id, description: 'موجودی اول صندوق حضانت' })
+      /** ۴-۲۰ — باز کردن اضطراری مدیر: شمارش کورِ مجموع همان ردیف شمارش با نوع تازه است؛
+       * حرکت نقد فقط از شمارش نقدیِ صریح می‌آید (باز کردن اضطراری به پول دست نمی‌زند). */
+      const countFor = countedCash ?? (opts.emergency && operationalTotal != null ? operationalTotal : null)
+      if (countFor != null) {
+        count = await tx.custodyCount.create({ data: { shiftId: shift.id, kind: opts.emergency ? 'MANAGER_EMERGENCY_OPENING' : 'OPENING', countedCash: BigInt(countFor), countedByUserId: actor.userId, authMethod: 'CUSTODY_PIN', epochAtCount: nextEpoch, idempotencyKey: `${opts.emergency ? 'manager-emergency-open' : 'open'}:${shift.id}`, operationalDay: toJalaliDate(new Date()) } })
+        if (countedCash != null && countedCash > 0) await recordCashMovement(tx, { amount: countedCash, type: CashMovementType.OPENING_FLOAT, shiftId: shift.id, userId: actor.userId, refType: 'CustodyOpen', refId: count.id, description: 'موجودی اول صندوق حضانت' })
       }
       await tx.custodyShiftMeta.create({ data: { shiftId: shift.id, custodianUserId: actor.userId, openAuth: 'CUSTODY_PIN', openCountId: count?.id ?? null, templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: scheduleSnapshotJson(plan, scheduling, cfg), rolloverAt: rolloverAt(new Date(), cfg, scheduling, plan), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: countedCash == null && operationalTotal == null ? 'COUNT_PENDING' : 'COUNTED', openEpoch: nextEpoch } })
       /** First aggregate adoption establishes an observed baseline, not a
@@ -1725,7 +1763,11 @@ export const custodyService = {
       }
       const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'NO_SESSION', epoch: beforeEpoch }, data: { state: 'ACTIVE', activeShiftId: shift.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
       if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ دوباره تلاش کنید.', 'CUSTODY_STALE')
-      await writeEvent(tx, { type: 'OPEN', shiftId: shift.id, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: beforeEpoch, epochAfter: nextEpoch, payload: {
+      await writeEvent(tx, { type: opts.emergency ? 'MANAGER_EMERGENCY_OPEN' : 'OPEN', shiftId: shift.id, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: beforeEpoch, epochAfter: nextEpoch, payload: {
+        /** ۴-۲۰ — دلیل باز کردن اضطراری مدیر (حداقل ۱۰ حرف، همین‌جا برای پیام و گزارش). */
+        ...(opts.emergency ? { emergencyOpen: true, reason: opts.reason } : {}),
+        /** ۴-۲۵ — باز کردن با قفل «باز کردن صندوق بیرون از شیفت» و راهِ مجوزِ مصرف‌شده. */
+        ...(gateInfo ? { gate: gateInfo.id, gateVia: gateInfo.via } : {}),
         counted: countedCash != null || operationalTotal != null,
         aggregateBoundary: operationalTotal != null,
         /** ۴-۲ — پیوند شمارش افتتاح به مرز و مغایرت‌هایش برای گزارش و پیام. */

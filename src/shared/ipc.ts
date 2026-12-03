@@ -359,6 +359,8 @@ export const IPC = {
   custodyDiscrepancyExport: 'custody:discrepancy:export',
 
   custodyOpen: 'custody:open',
+  /** ۴-۲۰ — باز کردن اضطراری مدیر (فقط مدیر، فقط وقتی صندوق بسته است). */
+  custodyManagerEmergencyOpen: 'custody:manager-emergency-open',
   /** PIN-authenticated recovery of orphan Shift rows created before custody. */
   custodyLegacyRecover: 'custody:legacy:recover',
   /** Manager-only append-only review note for recovery evidence. */

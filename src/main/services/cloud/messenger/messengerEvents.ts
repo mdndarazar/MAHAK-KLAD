@@ -14,7 +14,7 @@ import { CASH_MOVEMENT_LABELS, CHEQUE_STATUS_LABELS, EXCHANGE_SETTLEMENT_LABELS,
 import { CREDIT_SOURCE_LABELS } from '@shared/credit'
 import { faDigits } from '@shared/jalali'
 import { LOCK_KIND_SIGNS, LOCK_KIND_TITLES, type LockKind } from '@shared/panels'
-import { ACCESS_EVENT_KINDS, GATE_METHOD_LABELS, GATE_METHOD_NOTE_PREFIX, type GateMethodKey } from '@shared/gateCatalog'
+import { ACCESS_EVENT_KINDS, GATE_METHOD_LABELS, GATE_METHOD_NOTE_PREFIX, gateEntry, type GateMethodKey } from '@shared/gateCatalog'
 import { CHARGE_KINDS, CHARGE_SCOPES, chargeTitle } from '@shared/charges'
 import { invoiceDiscountPercent } from '@shared/accounting'
 import { fmtAt, fmtClock, fmtDuration, itemLine, num, officialDay, rial, rialOrMissing, sectionTitle } from './messengerFormat'
@@ -932,7 +932,27 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
             openLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
         }
       }
-      return make('🔓 افتتاح صندوق (حضانت)', [`مسئول صندوق: ${who(ev.actorUserId)}`, shift ? `شیفت: ${shift}` : '', ...openLines])
+      /** ۴-۲۵ — باز کردن با قفل «باز کردن صندوق بیرون از شیفت»: نام قفل و راه مجوز در همان پیام افتتاح. */
+      const gateTitle = payload.gate ? gateEntry(String(payload.gate))?.titleFa ?? String(payload.gate) : ''
+      const gateLine = gateTitle ? `راه مجوز: قفل «${gateTitle}»${payload.gateVia ? ` · ${String(payload.gateVia)}` : ''}` : ''
+      return make('🔓 افتتاح صندوق (حضانت)', [`مسئول صندوق: ${who(ev.actorUserId)}`, shift ? `شیفت: ${shift}` : '', ...openLines, gateLine])
+    }
+
+    case 'MANAGER_EMERGENCY_OPEN': {
+      /** ۴-۲۰ — پیام مهم (⚠️) باز کردن اضطراری مدیر: نام، زمان و دلیل؛ شمارش مثل هر افتتاح. */
+      const emLines: string[] = [`مدیر: ${who(ev.actorUserId)}`, `زمان: ${fmtAt(at, ctx.offsetHours)}`]
+      const why = payload.reason == null ? '' : String(payload.reason).slice(0, 200)
+      if (why) emLines.push(`دلیل: ${why}`)
+      if (intId(payload.aggregateBoundaryId)) {
+        emLines.push(`شمرده (کشو + کارت‌خوان): ${rialOrMissing(payload.countedTotal)}`)
+        if (payload.aggregateBoundarySource === 'ADOPTION') emLines.push(`مغایرت با شمارش قبلی: ${NOT_MEASURED}`)
+        else {
+          emLines.push(`مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`)
+          const theoretical = n(payload.theoreticalExpectedTotal)
+          if (theoretical !== null) emLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+        }
+      }
+      return make('⚠️ باز کردن اضطراری مدیر', emLines, { important: true })
     }
     case 'HANDOVER_START': {
       /** ۴-۱۶ — خط شمارش تحویل‌دهنده با هر دو مغایرت از payload تازه؛ مسیر نقدی بدون عدد می‌ماند. */
@@ -1023,7 +1043,7 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
 }
 
 /** شمارش‌هایی که خودشان بخشی از یک بستن صندوق‌اند؛ مغایرتشان در پیام همان بستن می‌آید. */
-const CLOSE_COUNT_KINDS: ReadonlySet<string> = new Set(['CLOSING', 'MORNING_WITNESS', 'ARCHIVED_CUSTODIAN_WITNESS', 'HANDOVER_RECOUNT_DIFFERENCE_PENDING', 'OPENING'])
+const CLOSE_COUNT_KINDS: ReadonlySet<string> = new Set(['CLOSING', 'MORNING_WITNESS', 'ARCHIVED_CUSTODIAN_WITNESS', 'HANDOVER_RECOUNT_DIFFERENCE_PENDING', 'OPENING', 'MANAGER_EMERGENCY_OPENING'])
 
 /** هشدار مغایرت بزرگ حضانت (طرح §۲۵-۴ بند «د»): فقط عدد ثبت‌شده، با همان آستانه. */
 export function custodyCountToEvents(count: CustodyCountLite, ctx: EventContext): MessengerEvent[] {

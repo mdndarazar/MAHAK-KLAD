@@ -87,6 +87,8 @@ test('nothing calls them before their own batch: the ids appear only in the cata
     if (id === 'cheque.void-pending' || id === 'cheque.settle') continue
     // دفتر آزمون ۴-۵۲ اجرا شد (TL-D40): شناسهٔ sales.discount-over-cap حالا از SalesService صدا زده می‌شود.
     if (id === 'sales.discount-over-cap') continue
+    // دفتر آزمون ۴-۲۵ اجرا شد (گروه ۶): شناسهٔ custody.open-outside-shift حالا از CustodyService صدا زده می‌شود.
+    if (id === 'custody.open-outside-shift') continue
     const users = files.filter((f) => readFileSync(f, 'utf8').includes(`'${id}'`) || readFileSync(f, 'utf8').includes(`"${id}"`))
     assert.deepEqual(users, [], `${item} is used only from batch ${batch}`)
   }

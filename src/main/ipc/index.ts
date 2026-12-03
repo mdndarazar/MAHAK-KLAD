@@ -1315,6 +1315,7 @@ export function registerIpcHandlers(): void {
   })
 
   handle(IPC.custodyOpen, (p) => custodyService.open(p ?? {}))
+  handle(IPC.custodyManagerEmergencyOpen, (p) => custodyService.managerEmergencyOpen(p ?? {}))
   /** Renderer may supply only the worker's own PIN/count acknowledgement and
    * optimistic snapshot. Main recomputes eligibility, legacy rows, expected
    * evidence and all state transitions; manager/session fields are ignored. */
