@@ -11,6 +11,7 @@ import { faDigits, jalaliEndOfDay, jalaliStartOfDay } from '@shared/jalali'
 import { extractCustomerCardNumber } from '@shared/customerCard'
 import { custodyBoundaryId, custodyTargetUserId, minutesAfterShiftEnd, type AuditRowLite, type CustodyCountLite, type CustodyEventLite, type DocLineLite, type IdsNeeded, type LookupData } from './messengerEvents'
 import { emptyLookups, type ShiftPlanLite, type ShiftReminderSegment } from './messengerEvents'
+import { readCountLedger, type CountLedgerRow } from '@shared/custodyCountLedger'
 
 type Client = typeof defaultPrisma
 const CHUNK = 400
@@ -351,6 +352,23 @@ export function createMessengerDb(client: Client = defaultPrisma) {
    * نسبت به پایان برنامهٔ ذخیره‌شدهٔ بخش او) و صندوق‌هایی که بسته نشدند و برنامه خودکار بست یا مسئولشان بایگانی شد.
    * `active` = آن روز اصلاً رویداد حضانتی بود (فروشگاه بی حضانت این دو خط را ندارد).
    */
+  /** ۴-۱۱/۴-۱۴ — دفتر شمارش‌های صندوق (ماژول مشترک گزارش مدیر؛ فقط خواندن). */
+  async function custodyCountsLedger(from: Date, to: Date, skip: number, take: number): Promise<{ rows: CountLedgerRow[]; hasMore: boolean; totalCount: number }> {
+    return readCountLedger(db, { from, to, skip, take })
+  }
+  /** ۴-۱۴ — تکلیف‌های مدیری روز: تکلیف‌شده‌ها با نام تصمیم‌گیرنده و نشستش. */
+  async function custodyResolutionsDay(from: Date, to: Date): Promise<Array<{ at: unknown; shiftId: number | null; decisionByName: string | null; decisionReason: string | null }>> {
+    const rows = await db.custodyResolution.findMany({ where: { resolvedAt: { gte: from, lte: to } }, orderBy: { resolvedAt: 'asc' } })
+    const ids = [...new Set(rows.map((r: any) => Number(r.decisionByUserId ?? 0)).filter((id: number) => id > 0))]
+    const users = ids.length ? await db.user.findMany({ where: { id: { in: ids } } , select: { id: true, displayName: true } }) : []
+    const names = new Map(users.map((u: any): [number, string | null] => [Number(u.id), u.displayName ?? null]))
+    return rows.map((r: any) => ({
+      at: r.resolvedAt,
+      shiftId: r.shiftId == null ? null : Number(r.shiftId),
+      decisionByName: r.decisionByUserId ? names.get(Number(r.decisionByUserId)) ?? null : null,
+      decisionReason: r.decisionReason ?? null
+    }))
+  }
   async function custodyFollowUp(from: Date, to: Date): Promise<{ active: boolean; late: Array<{ userId: number | null; minutes: number }>; unclosed: Array<{ userId: number | null }> }> {
     const active = (await db.custodyEvent.count({ where: { at: { gte: from, lt: to } } })) > 0
     if (!active) return { active, late: [], unclosed: [] }
@@ -541,7 +559,7 @@ export function createMessengerDb(client: Client = defaultPrisma) {
   return {
     maxAuditId, auditAnchor, auditPage, maxCustodyEventId, custodyEventPage, maxCustodyCountId, custodyCountPage,
     fetchLookups, officialOffsetHours, cashDifferenceThreshold,
-    auditRowsInRange, cashSessionsClosed, openShiftsAt, chequesDue, custodyFollowUp, userNames,
+    auditRowsInRange, cashSessionsClosed, openShiftsAt, chequesDue, custodyFollowUp, custodyCountsLedger, custodyResolutionsDay, userNames,
     botSaleLines, botDebtorNames, botReturnDocs, botCardTransfers, botCustodyNow, shiftReminderSegment
   }
 }

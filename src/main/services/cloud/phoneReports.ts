@@ -23,7 +23,7 @@ import { trendService } from '../management/TrendService'
 import { LOCK_DURATION_KEYS, LOCK_DURATION_TITLES, readLockDurations } from '../locks/durations'
 import { noteAccessEvent } from '../locks/accessEvents'
 import { createMessengerDb } from './messenger/messengerDb'
-import { fmtAt } from './messenger/messengerFormat'
+import { fmtAt, fmtClock } from './messenger/messengerFormat'
 import type { SummaryDeps } from './messenger/messengerSummary'
 import { createTodaySummary, type TodaySummary } from './todaySummary'
 import {
@@ -138,6 +138,19 @@ function shiftRow(s: any): Row {
     cardTotal: amountText(s.cardTotal), creditTotal: amountText(s.creditTotal)
   }
 }
+/** ۴-۱۱ — ردیف «شمارش‌های صندوق»: ساعت رسمی، نوع فارسی و هر دو مغایرت (متن‌های ثابت دفتر مشترک). */
+function custodyCountRow(c: any, offset: number): Row {
+  return {
+    atText: fmtClock(Number(new Date(c.at)), offset),
+    kind: clipText(c.kindFa, 64),
+    countedByName: nullableText(c.countedByName, 64),
+    counted: nullableAmountText(c.counted),
+    referenceTotal: nullableAmountText(c.referenceTotal),
+    referenceDifferenceText: clipText(c.referenceDifferenceText, 96),
+    previousTotal: nullableAmountText(c.previousTotal),
+    previousDifferenceText: clipText(c.previousDifferenceText, 96)
+  }
+}
 
 /**
  * فهرست ثابت: هر بخش ← دقیقاً یک تابع خواندنی رایانه. افزودن بخش یعنی افزودن به همین فهرست و به
@@ -201,6 +214,15 @@ export const PHONE_REPORT_READERS: Readonly<Record<PhoneSection, (r: PhoneReport
     const rows = await shiftService.list({ fromJalali: r.fromDay, toJalali: r.toDay, take })
     const page = pageOf(rows)
     return list(rows.slice(0, take).map(shiftRow), { count: page.totalCount }, false, page.truncated ? ['فقط ۲۰۰ ردیف اول؛ بازه را کوچک‌تر کنید.'] : [])
+  },
+  custodycounts: async (r) => {
+    const skip = skipOf(r, 'custodycounts'), take = PHONE_REPORTS.custodycounts.pageSize
+    // دفتر مشترک گزارش مدیر، از راه messengerDb (همین‌جا بی هیچ دسترسی مستقیم به پایگاه داده).
+    const { rows: all, hasMore, totalCount } = await messengerDb().custodyCountsLedger(jalaliStartOfDay(r.fromDay!), jalaliEndOfDay(r.toDay!), 0, skip + take + 1)
+    let offset = 0
+    try { offset = await messengerDb().officialOffsetHours() } catch {}
+    const page = all.slice(skip, skip + take)
+    return list(page.map((row) => custodyCountRow(row, offset)), { count: totalCount }, hasMore || all.length > skip + take)
   }
 })
 

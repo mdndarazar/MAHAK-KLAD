@@ -8,7 +8,7 @@
  */
 import { faDigits, fromJalaliDate, jalaliAddDays } from '@shared/jalali'
 import { ACCESS_EVENT_KINDS } from '@shared/gateCatalog'
-import { fmtAt, num, rial } from './messengerFormat'
+import { fmtAt, fmtClock, num, rial } from './messengerFormat'
 import type { MessengerDb } from './messengerDb'
 
 export interface SalesSummaryLike {
@@ -78,6 +78,27 @@ export async function buildDailySummary(day: string, deps: SummaryDeps, ctx: { o
   // دفتر آزمون ۴-۲۷: پیگیری مدیر (تحویل دیر و صندوق بسته‌نشده)؛ مغایرت نیست و عدد پولی ندارد.
   const followUp = await deps.db.custodyFollowUp?.(from, to).catch(() => null) ?? null
 
+  // ۴-۱۴ — دفتر شمارش‌های صندوق (همان ماژول مشترک گوشی و گزارش مدیر) + تکلیف‌های مدیر روز.
+  const countLedger = await deps.db.custodyCountsLedger?.(from, to, 0, 500).catch(() => null) ?? null
+  const resolutionsDay = await deps.db.custodyResolutionsDay?.(from, to).catch(() => null) ?? null
+  const mainCountRows = (countLedger?.rows ?? []).filter((r) => r.kind !== 'MORNING_WITNESS')
+  const witnessCountRows = (countLedger?.rows ?? []).filter((r) => r.kind === 'MORNING_WITNESS')
+  const clockOf = (at: unknown): string => {
+    const t = Number(new Date(at as any))
+    return Number.isFinite(t) ? fmtClock(t, ctx.offsetHours) : '—'
+  }
+  const countLedgerLine = (r: (typeof mainCountRows)[number]): string =>
+    `  • ${clockOf(r.at)} · ${r.kindFa} · ${r.countedByName ?? 'نامشخص'} · شمرده: ${r.counted == null ? 'ثبت نشده' : rial(r.counted)} · عدد مرجع صندوق: ${r.referenceTotal == null ? '—' : rial(r.referenceTotal)} · مغایرت با عدد مرجع: ${r.referenceDifferenceText} · مغایرت با شمارش قبلی: ${r.previousDifferenceText}`
+  const countSectionLines: string[] = [
+    `شمارش‌های صندوق: ${num(mainCountRows.length)}`,
+    ...mainCountRows.map(countLedgerLine),
+    `شمارش شاهد صبح: ${num(witnessCountRows.length)}`,
+    ...witnessCountRows.map(countLedgerLine),
+    `تعیین تکلیف مدیر: ${num((resolutionsDay ?? []).length)}`,
+    ...(resolutionsDay ?? []).map((x) =>
+      `  • ${clockOf(x.at)} · ${x.shiftId == null ? 'بدون نشست' : `نشست ${num(x.shiftId)}`} · ${x.decisionByName ?? 'نامشخص'}${x.decisionReason ? ` · ${String(x.decisionReason).slice(0, 120)}` : ''}`)
+  ]
+
   const perUser = new Map<string, { voids: number; manual: number; reprints: number; abnormal: number }>()
   const slot = (userId: number | null) => {
     const key = String(userId ?? 'none')
@@ -127,6 +148,7 @@ export async function buildDailySummary(day: string, deps: SummaryDeps, ctx: { o
       followUp.late.length ? `تحویل‌های دیر: ${followUp.late.map((x) => `${nameOf(x.userId)} (${num(x.minutes)} دقیقه)`).join('، ')}` : 'تحویل‌های دیر: ندارد',
       followUp.unclosed.length ? `صندوق‌های بسته‌نشده: ${followUp.unclosed.map((x) => nameOf(x.userId)).join('، ')}` : 'صندوق‌های بسته‌نشده: ندارد'
     ] : []),
+    ...countSectionLines,
     `چاپ دوبارهٔ بارکد: ${num(reprints)}`,
     openShifts.length ? `شیفت‌های باز در ساعت ۲۴: ${openShifts.map((s) => `${s.name}${s.userId ? ` (${names.get(s.userId) ?? 'نامشخص'})` : ''}`).join('، ')}` : 'شیفت باز در ساعت ۲۴: ندارد',
     lastBackupAt ? `آخرین بکاپ موفق: ${fmtAt(lastBackupAt, ctx.offsetHours)}` : 'آخرین بکاپ موفق: پیدا نشد',

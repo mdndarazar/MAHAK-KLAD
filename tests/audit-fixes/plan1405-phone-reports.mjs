@@ -61,10 +61,10 @@ const amount = (n) => (typeof n === 'bigint' ? n.toString() : String(Math.round(
 
 // ------------------------------------------------------------------ ۱) آزمون‌های ایستا (بی پایگاه داده)
 test('catalog: three phases, ten fixed sections, pages ≤200, a VIEW panel each, never a credit code field', () => {
-  assert.deepEqual([...PHONE_REPORT_SECTIONS], ['today', 'returns', 'status', 'stock', 'warehouse', 'management', 'credits', 'purchases', 'cashbox', 'shiftlog'])
+  assert.deepEqual([...PHONE_REPORT_SECTIONS], ['today', 'returns', 'status', 'stock', 'warehouse', 'management', 'credits', 'purchases', 'cashbox', 'shiftlog', 'custodycounts'])
   assert.deepEqual(PHONE_REPORT_SECTIONS.filter((s) => PHONE_REPORTS[s].phase === 1), ['today', 'returns', 'status'])
   assert.deepEqual(PHONE_REPORT_SECTIONS.filter((s) => PHONE_REPORTS[s].phase === 2), ['stock', 'warehouse'])
-  assert.deepEqual(PHONE_REPORT_SECTIONS.filter((s) => PHONE_REPORTS[s].phase === 3), ['management', 'credits', 'purchases', 'cashbox', 'shiftlog'])
+  assert.deepEqual(PHONE_REPORT_SECTIONS.filter((s) => PHONE_REPORTS[s].phase === 3), ['management', 'credits', 'purchases', 'cashbox', 'shiftlog', 'custodycounts'])
   assert.deepEqual([...PHONE_REPORT_PANELS], PHONE_REPORT_SECTIONS.map((s) => `view.${s}`))
   for (const s of PHONE_REPORT_SECTIONS) assert.ok(PHONE_REPORTS[s].pageSize <= 200, `${s}: page ≤ 200`)
   const forbidden = /^(code|legacyCode|returnCode|storeCreditReference|storeCredits|note|refundNote|refundReference|holderPhone|holderNationalId|customerPhone|phone)$/

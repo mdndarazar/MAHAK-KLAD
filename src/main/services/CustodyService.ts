@@ -10,6 +10,7 @@ import { recordCashMovement } from './CashMovementService'
 import { cashboxService } from './CashboxService'
 import { physicalMovementForCustodyShift, previewAggregateBoundary, previewSegmentBoundary, recordAdoptionBaseline, recordAggregateBoundary, segmentAggregateBaseline } from './CustodyAggregateService'
 import { CashMovementType } from '@shared/enums'
+import { readCountLedger } from '@shared/custodyCountLedger'
 import { assertManagerSession } from './panelSession'
 import { assertManagerPassword } from './AuthService'
 import { gateAction, gateSession } from './locks/gate'
@@ -705,29 +706,6 @@ function custodyAuditExportTime(value: unknown): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : String(value)
 }
 
-/** ۴-۲ — نام فارسی نوع شمارش برای دفتر گزارش (همان برچسب‌های نمایش + بستن تجمیعی). */
-const CUSTODY_COUNT_KIND_FA: Record<string, string> = {
-  OPENING: 'شمارش آغاز',
-  CLOSING: 'شمارش نهایی',
-  FINAL_CLOSE: 'بستن نهایی',
-  HANDOVER_OUT: 'شمارش تحویل‌دهنده',
-  HANDOVER_RECOUNT: 'بازشمارش تحویل',
-  HANDOVER_RECOUNT_DIFFERENCE: 'بازشمارش تحویل با اختلاف',
-  HANDOVER_RECOUNT_DIFFERENCE_PENDING: 'بازشمارشِ اختلافِ فریز‌شده',
-  HANDOVER_AGGREGATE_RECOUNT: 'بازشمارش تجمیعی تحویل',
-  HANDOVER_AGGREGATE_ADOPTION_RECOUNT: 'بازشمارش پذیرش تجمیعی تحویل',
-  HANDOVER_CANCELED: 'شاهد لغو تحویل',
-  EMERGENCY_COVER_COUNT: 'شمارش پوشش اضطراری',
-  EMERGENCY_COVER_AGGREGATE_COUNT: 'شمارش تجمیعی پوشش اضطراری',
-  MASTER_OVERRIDE_COUNT: 'شمارش تحویل اضطراری به مدیر',
-  MASTER_OVERRIDE_AGGREGATE_COUNT: 'شمارش تجمیعی تحویل اضطراری به مدیر',
-  MORNING_WITNESS: 'شمارش شاهد صبح',
-  ARCHIVED_CUSTODIAN_WITNESS: 'شمارش شاهدِ مسئول آرشیوشده'
-}
-function custodyCountKindFa(kind: string) {
-  return CUSTODY_COUNT_KIND_FA[kind] ?? `شمارش ثبت‌شده (${kind})`
-}
-
 function custodyAuditExportRows(report: any): CustodyAuditExportCell[][] {
   const rows: CustodyAuditExportCell[][] = []
   for (const row of report.segments ?? []) rows.push([
@@ -1051,7 +1029,7 @@ export const custodyService = {
      * returned, does not affect summary totals, and causes no write. */
     const queryTake = take + 1
     const stores: any = prisma as any
-    const [eventRows, countRows, handoverRows, resolutionRows, dispositionRows, shiftRows, operatorRows, legacyRecoveryRows, legacyReviewRows, boundaryTerminalRows] = await Promise.all([
+    const [eventRows, countRows, handoverRows, resolutionRows, dispositionRows, shiftRows, operatorRows, legacyRecoveryRows, legacyReviewRows] = await Promise.all([
       prisma.custodyEvent.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
       prisma.custodyCount.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
       prisma.custodyHandover.findMany({ where: { startedAt: { gte: from, lte: to } }, orderBy: { startedAt: 'desc' }, skip, take: queryTake }),
@@ -1067,7 +1045,6 @@ export const custodyService = {
       stores.legacyShiftRecovery.findMany({ where: { createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, skip, take: queryTake }),
       stores.legacyShiftRecoveryReview.findMany({ where: { createdAt: { gte: from, lte: to } }, orderBy: { createdAt: 'desc' }, skip, take: queryTake }),
       /** ۴-۲ — بستن نهایی تجمیعی شمارشِ سطر ندارد؛ سطر دفتر از همین مرز ساخته می‌شود. */
-      stores.custodyAggregateBoundary.findMany({ where: { at: { gte: from, lte: to }, boundaryKind: { in: ['FINAL_CLOSE', 'OPENING'] } }, orderBy: { at: 'desc' }, skip, take: queryTake })
     ])
     const truncated = {
       events: eventRows.length > take,
@@ -1078,8 +1055,7 @@ export const custodyService = {
       segments: shiftRows.length > take,
       saleOperators: operatorRows.length > take,
       legacyRecoveries: legacyRecoveryRows.length > take,
-      legacyRecoveryReviews: legacyReviewRows.length > take,
-      countLedger: countRows.length > take || boundaryTerminalRows.length > take
+      legacyRecoveryReviews: legacyReviewRows.length > take
     }
     const events = eventRows.slice(0, take)
     const counts = countRows.slice(0, take)
@@ -1090,8 +1066,6 @@ export const custodyService = {
     const saleOperators = operatorRows.slice(0, take)
     const legacyRecoveries = legacyRecoveryRows.slice(0, take)
     const legacyReviews = legacyReviewRows.slice(0, take)
-    /** ۴-۲ — مرزهای بدون شمارش (افتتاح/بستن تجمیعی) هم ردیف دفتر می‌شوند. */
-    const terminalBoundaries = boundaryTerminalRows.slice(0, take)
     // دفتر آزمون ۴-۷: بازیابی‌های بی‌یادداشت، بی بازهٔ تاریخ، تا با گذشتن بازهٔ گزارش خودبه‌خود از دید نروند (فقط خواندن)
     const reviewedRecoveryIds = new Set((await stores.legacyShiftRecoveryReview.findMany({ select: { recoveryId: true } })).map((row: any) => row.recoveryId))
     const unreviewedRecoveries = (await stores.legacyShiftRecovery.findMany({ orderBy: { createdAt: 'desc' }, take: 500 })).filter((row: any) => !reviewedRecoveryIds.has(row.id)).slice(0, take)
@@ -1139,112 +1113,8 @@ export const custodyService = {
     for (const review of legacyReviews) if (review.actorUserId) ids.add(review.actorUserId)
     const users = ids.size ? await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, displayName: true } }) : []
     const userName = new Map(users.map((row: any) => [row.id, row.displayName]))
-    /** ۴-۲ — دفتر شمارش‌ها: هر شمارش یک ردیف با هر دو مغایرت + سطرِ مرزهای بی‌شمارش
-     * (بستن نهایی تجمیعی). پیوند شمارش ↔ مرز از payload رویدادهاست؛ بی ستون تازه. */
-    const countIdSet = new Set<number>(counts.map((row: any) => Number(row.id)))
-    const joinPayloadByCountId = new Map<number, any>()
-    const countIdList: number[] = [...countIdSet]
-    for (let i = 0; i < countIdList.length; i += 40) {
-      const part = countIdList.slice(i, i + 40)
-      const or = part.flatMap((id: number) => [
-        { payloadJson: { contains: `"countId":${id}` } },
-        { payloadJson: { contains: `"recountCountId":${id}` } },
-        { payloadJson: { contains: `"outCountId":${id}` } }
-      ])
-      const joinRows = await prisma.custodyEvent.findMany({ where: { at: { gte: from, lte: to }, OR: or }, select: { payloadJson: true } })
-      for (const joinRow of joinRows) {
-        try {
-          const payload = joinRow.payloadJson ? JSON.parse(joinRow.payloadJson) : null
-          if (!payload || typeof payload !== 'object') continue
-          const cid = Number(payload.countId ?? payload.recountCountId ?? payload.outCountId ?? 0)
-          if (cid && countIdSet.has(cid)) joinPayloadByCountId.set(cid, payload)
-        } catch { /* رویداد خراب پیوند نمی‌سازد */ }
-      }
-    }
-    const boundaryIds = [...new Set([...joinPayloadByCountId.values()].map((payload: any) => Number(payload.aggregateBoundaryId ?? 0)).filter((id: number) => id > 0))]
-    const joinedBoundaries = boundaryIds.length ? await prisma.custodyAggregateBoundary.findMany({ where: { id: { in: boundaryIds } } }) : []
-    const boundaryById = new Map<number, any>(joinedBoundaries.map((row: any): [number, any] => [Number(row.id), row]))
-    const emptyPairs = (notMeasured: boolean) => ({ previousTotal: null, previousDifference: null, referenceTotal: null, referenceDifference: null, notMeasured })
-    const pairsFromBoundary = (boundary: any) => !boundary
-      ? emptyPairs(false)
-      : boundary.baselineSource === 'ADOPTION'
-        ? emptyPairs(true)
-        : {
-            previousTotal: Number(boundary.operationalExpectedTotal),
-            previousDifference: Number(boundary.newDifference),
-            referenceTotal: Number(boundary.theoreticalExpectedTotal),
-            referenceDifference: Number(boundary.totalTheoreticalDifference),
-            notMeasured: false
-          }
-    const countLedgerRows: any[] = []
-    for (const row of counts) {
-      const payload = joinPayloadByCountId.get(row.id)
-      const boundary = payload && payload.aggregateBoundaryId ? boundaryById.get(Number(payload.aggregateBoundaryId)) : undefined
-      let pairs: { previousTotal: number | null; previousDifference: number | null; referenceTotal: number | null; referenceDifference: number | null; notMeasured: boolean }
-      if (row.kind === 'HANDOVER_OUT') {
-        // ۴-۱۶ — جفت عملیاتی روی خود شمارش (پرکرده‌شده هنگام شروع)؛ جفت نظری از payload.
-        pairs = row.expectedCash != null
-          ? {
-              previousTotal: Number(row.expectedCash),
-              previousDifference: row.differenceCash != null ? Number(row.differenceCash) : null,
-              referenceTotal: payload?.theoreticalExpectedTotal ?? null,
-              referenceDifference: payload?.totalTheoreticalDifference ?? null,
-              notMeasured: false
-            }
-          : payload?.aggregateAdoptionPending
-            ? emptyPairs(true)
-            : {
-                previousTotal: payload?.operationalExpectedTotal ?? null,
-                previousDifference: payload?.newDifference ?? null,
-                referenceTotal: payload?.theoreticalExpectedTotal ?? null,
-                referenceDifference: payload?.totalTheoreticalDifference ?? null,
-                notMeasured: false
-              }
-      } else if (boundary) {
-        pairs = pairsFromBoundary(boundary)
-      } else {
-        pairs = {
-          previousTotal: row.expectedCash != null ? Number(row.expectedCash) : null,
-          previousDifference: row.differenceCash != null ? Number(row.differenceCash) : null,
-          referenceTotal: null,
-          referenceDifference: null,
-          notMeasured: false
-        }
-      }
-      countLedgerRows.push({
-        key: `c${row.id}`,
-        source: 'COUNT',
-        countId: row.id,
-        boundaryId: boundary ? boundary.id : null,
-        at: row.at,
-        shiftId: row.shiftId,
-        kind: row.kind,
-        kindFa: custodyCountKindFa(row.kind),
-        countedByName: userName.get(row.countedByUserId) ?? null,
-        counted: Number(row.countedCash),
-        ...pairs,
-        authMethod: row.authMethod,
-        note: row.note ?? null
-      })
-    }
-    for (const boundary of terminalBoundaries) {
-      countLedgerRows.push({
-        key: `b${boundary.id}`,
-        source: 'BOUNDARY',
-        countId: null,
-        boundaryId: boundary.id,
-        at: boundary.at,
-        shiftId: boundary.fromShiftId,
-        kind: boundary.boundaryKind,
-        kindFa: custodyCountKindFa(boundary.boundaryKind),
-        countedByName: userName.get(boundary.countedByUserId) ?? null,
-        counted: Number(boundary.observedOperationalTotal),
-        ...pairsFromBoundary(boundary),
-        authMethod: boundary.authMethod ?? null,
-        note: null
-      })
-    }
-    countLedgerRows.sort((a: any, b: any) => Number(new Date(b.at)) - Number(new Date(a.at)) || String(b.key).localeCompare(String(a.key)))
+    /** ۴-۲/۴-۱۱/۴-۱۴ — دفتر شمارش‌ها با ماژول مشترک `@shared/custodyCountLedger` (همان ردیف‌ها، همه‌جا یک شکل). */
+    const ledger = await readCountLedger(prisma, { from, to, skip, take })
     return {
       from: from.toISOString(),
       to: to.toISOString(),
@@ -1326,7 +1196,7 @@ export const custodyService = {
        * neither can contain or reconstruct a credential. */
       counts: counts.map((row: any) => ({ id: row.id, at: row.at, shiftId: row.shiftId, kind: row.kind, countedCash: row.countedCash, expectedCash: row.expectedCash, differenceCash: row.differenceCash, countedByUserId: row.countedByUserId, countedByName: userName.get(row.countedByUserId) ?? null, authMethod: row.authMethod, note: row.note ?? null, operationalDay: row.operationalDay })),
       /** ۴-۲ — دفتر شمارش‌ها با هر دو مغایرت («شمارش‌های صندوق» در گزارش و F10). */
-      countLedger: countLedgerRows,
+      countLedger: ledger.rows,
       handovers: handovers.map((row: any) => {
         let watermark: any = null
         try { watermark = row.ledgerWatermark ? JSON.parse(String(row.ledgerWatermark)) : null } catch { watermark = null }

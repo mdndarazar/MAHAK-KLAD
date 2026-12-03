@@ -120,6 +120,15 @@ export const PHONE_REPORTS = Object.freeze({
       ['closed', 'بسته شده', 'bool'], ['invoiceCount', 'فاکتور', 'int'], ['grandTotal', 'جمع', 'amount'], ['cashTotal', 'نقد', 'amount'],
       ['cardTotal', 'کارتخوان', 'amount'], ['creditTotal', 'نسیه', 'amount']],
     totals: [['count', 'تعداد در بازه', 'int']]
+  },
+  custodycounts: {
+    title: 'شمارش‌های صندوق', phase: 3, input: 'range', pageSize: 50, paged: true,
+    caption: `همهٔ شمارش‌های ثبت‌شدهٔ صندوق در بازه (آغاز، تحویل، بستن، پوشش اضطراری، شاهد صبح و…) با هر دو مغایرت؛ بستن خودکارِ بدون شمارش هم هست و «ثبت نشده» نشان داده می‌شود، نه صفر. این اعداد تاریخی‌اند و موجودی زندهٔ صندوق نیستند. ${RANGE_NOTE}`,
+    row: [['atText', 'ساعت', 'text'], ['kind', 'نوع', 'text'], ['countedByName', 'شمارنده', 'text?'],
+      ['counted', 'شمرده', 'amount?'], ['referenceTotal', 'عدد مرجع صندوق', 'amount?'],
+      ['referenceDifferenceText', 'مغایرت با عدد مرجع', 'text'], ['previousTotal', 'شمارش قبلی', 'amount?'],
+      ['previousDifferenceText', 'مغایرت با شمارش قبلی', 'text']],
+    totals: [['count', 'تعداد در بازه', 'int']]
   }
 } satisfies Record<string, PhoneReportSpec>)
 
