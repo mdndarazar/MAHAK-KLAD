@@ -43,8 +43,9 @@ function lockedMessage(what: string, state: PeriodLockStatus): string {
     `${what} در تاریخ ${faDigits(state.dayJalali)} ممکن نیست، چون این دوره بسته شده است:\n` +
     state.reasons.map((r) => `• ${r}`).join('\n') +
     '\nبرای ثبت اصلاحی در یک دوره‌ی بسته، «رمز مدیر» و «دلیل» اجباری است و هر دو با جزئیات کامل ' +
-    'در سابقه‌ی تغییرات (AuditLog) ثبت می‌شوند.\n' +
-    'اگر نمی‌خواهید اعداد دوره‌ی بسته دست بخورند، این سند را با تاریخ امروز ثبت کنید.'
+    'در سابقه‌ی تغییرات (AuditLog) ثبت می‌شوند.' +
+    // ۴-۴۱: خط «با تاریخ امروز ثبت کنید» برای ثبتِ امروز بی‌معناست؛ فقط برای گذشته بماند.
+    (state.backdated ? '\nاگر نمی‌خواهید اعداد دوره‌ی بسته دست بخورند، این سند را با تاریخ امروز ثبت کنید.' : '')
   )
 }
 
@@ -105,15 +106,36 @@ export const periodLockService = {
           ').'
       )
 
+    /**
+     * ۴-۴۱ (الف) — سندِ تجمیع فقط تا لحظهٔ قطعی‌شدن (`finalizedAt`) خودش را می‌بندد:
+     * سندِ بعد از آن لحظه (همان روز) آزاد است و در تجمیع بعدی حساب می‌شود.
+     * شاخهٔ صندوقِ بسته دست‌نخورده کل روزِ گذشته را می‌بندد.
+     */
     const consolidation = await prisma.consolidation.findFirst({
       where: {
         finalizedAt: { not: null },
-        OR: [{ dayJalali }, { fromDate: { lte: at }, toDate: { gte: at } }]
+        OR: [
+          { dayJalali, finalizedAt: { gte: at } },
+          { fromDate: { lte: at }, toDate: { gte: at }, finalizedAt: { gte: at } }
+        ]
       },
       orderBy: { id: 'desc' }
     })
     if (consolidation)
       reasons.push(`این روز «تجمیع و انتقال» شده است (سند تجمیع ${faDigits(consolidation.id)}).`)
+
+    /** ۴-۴۱ (ب) — «امروز تجمیع شده؟» مستقل از `locked`، برای خط آگاهیِ صفحهٔ فروش. */
+    const isToday = dayJalali === toJalaliDate(new Date())
+    const todayConsolidation = isToday
+      ? await prisma.consolidation.findFirst({
+          where: {
+            finalizedAt: { not: null },
+            OR: [{ dayJalali }, { fromDate: { lte: jalaliEndOfDay(dayJalali) }, toDate: { gte: jalaliStartOfDay(dayJalali) } }]
+          },
+          orderBy: { id: 'desc' },
+          select: { id: true, finalizedAt: true }
+        })
+      : null
 
     // تاریخِ گذشته خودش قفل نیست، ولی در هشدار می‌آید (`backdated` بالا).
 
@@ -125,7 +147,11 @@ export const periodLockService = {
       backdated,
       reasons,
       cashSessionId: session?.id ?? null,
-      consolidationId: consolidation?.id ?? null
+      consolidationId: consolidation?.id ?? null,
+      /** ۴-۴۱ (ب): سندِ تجمیعِ امروز (اگر هست) — برای خط زردِ صفحهٔ فروش، حتی وقتی `locked=false`. */
+      todayConsolidation: todayConsolidation
+        ? { id: todayConsolidation.id, finalizedAt: todayConsolidation.finalizedAt.toISOString() }
+        : null
     }
   },
 

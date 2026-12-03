@@ -1200,8 +1200,36 @@ export default function SalesInvoice() {
     flash('ویرایش لغو شد؛ فاکتور ثبت‌شده بدون تغییر ماند')
   }, [resetForm])
 
+  /**
+   * ۴-۴۱ (ب) — خط آگاهی «امروز یک بار تجمیع شده»: از `sale:periodLock:status.todayConsolidation`.
+   * فقط نمایش است؛ فروشِ بعد از لحظهٔ تجمیع آزاد است و در تجمیع بعدی حساب می‌شود.
+   */
+  const [consolidatedToday, setConsolidatedToday] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, {})
+        if (alive) setConsolidatedToday(!!st?.todayConsolidation)
+      } catch {
+        /* فقط آگاهی؛ بی‌صدا */
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
   return (
     <div className="page">
+      {consolidatedToday && (
+        <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+          امروز یک بار تجمیع شده؛ این فروش در تجمیع بعدی حساب می‌شود.
+        </div>
+      )}
       <div className="bg-white rounded shadow p-2 flex items-center gap-2 flex-wrap">
         <h1 className="text-lg font-bold">فاکتور فروش (عمده)</h1>
         <span className="kbd">

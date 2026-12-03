@@ -510,6 +510,10 @@ export default function Consolidation() {
               فاکتورهای همان روزها به این تجمیع گره می‌خورند، پس دوباره تجمیع نمی‌شوند و موجودی دو بار کم نخواهد شد.
               بعد از این نقطه، تنها راه بازگشت موجودی «برگشت از فروش» است.
             </p>
+            {/* ۴-۴۱ (ج) — جلوی کار را نمی‌گیرد؛ فقط روشن‌تر می‌کند. */}
+            {confirm?.includes(jalaliToday()) && (
+              <p className="kbd text-amber-700">امروز هنوز تمام نشده؛ بهتر است آخر شب تجمیع کنید. ادامه می‌دهید؟</p>
+            )}
             {confirm && confirm.length > 1 && (
               <p className="kbd">روزها: {confirm.map((d) => faDigits(d)).join('، ')}</p>
             )}

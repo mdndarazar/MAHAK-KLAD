@@ -190,12 +190,13 @@ function brief(r) {
 }
 
 /** یک گام از راه صفحه (کانال IPC با همان قفل و نشست). */
-async function call(ctx, label, expect, channel, payload) {
+async function call(ctx, label, expect, channel, payload, opts = {}) {
   const before = sig(ctx)
   let r
   try { r = await invoke(channel, payload) } catch (e) { r = { ok: false, error: String(e?.message ?? e), code: 'THROWN' } }
   if (!r.ok) {
-    if (sig(ctx) !== before) finding(ctx, 'REFUSAL_NOT_ATOMIC', label, r.error)
+    // allowSideEffects: تغییر وضعیتِ عمدی و خواسته‌شده (۴-۱۰۲ — بستنِ نشست جامانده با نخستین کار روز).
+    if (!opts.allowSideEffects && sig(ctx) !== before) finding(ctx, 'REFUSAL_NOT_ATOMIC', label, r.error)
     ctx.refusals.push({ label, msg: r.error, code: r.code ?? null, expected: expect !== 'ok' })
     if (expect === 'ok') finding(ctx, 'UNEXPECTED_REFUSAL', label, r.error)
     ctx.steps.push({ label, ok: false, expect, code: r.code ?? null, msg: String(r.error).slice(0, 400) })
@@ -253,11 +254,11 @@ async function openSession(ctx, staffId, { label, expect = 'ok', reason, passwor
   if (password !== undefined) payload.managerPassword = password
   return call(ctx, label ?? 'open session', expect, IPC.shiftSessionOpen, payload)
 }
-async function sale(ctx, { items, pays = [], debtor = false, label, expect = 'ok' }) {
+async function sale(ctx, { items, pays = [], debtor = false, label, expect = 'ok', allowSideEffects = false }) {
   const payments = pays.map(([kind, amount]) => PAY[kind](amount))
   const split = payments.length > 1 && payments.every((p) => p.destination === 'CASH' || p.destination === 'CARD')
   const payload = { lines: items.map(([v, qty]) => lineOf(v, qty ?? 1)), payments, ...(split ? { splitPayment: true } : {}), ...(debtor ? { debtor: DEBTOR } : {}), saleRequestIdempotencyKey: `aud-sale-${++keySeq}` }
-  const r = await call(ctx, label ?? 'sale', expect, IPC.saleCreate, payload)
+  const r = await call(ctx, label ?? 'sale', expect, IPC.saleCreate, payload, { allowSideEffects })
   if (r.ok) r.invoiceId = n(r.data.id)
   return r
 }
@@ -480,13 +481,15 @@ await run('H', 'صبح فردا پس از بستن صندوق دیشب: نشست
   backdateSince(aFloors, 1) // روز A با بستن صندوق و تجمیعش «دیروز» شد
   obs(ctx, 'morningStatus', await statusObs())
   const v = V(ctx, 'جوراب', 150_000)
-  const s = await sale(ctx, { items: [[v]], pays: [['CASH', 150_000]], label: 'first sale of the morning', expect: 'either' })
+  // ۴-۱۰۲ — فروش رد می‌شود («کارمند کیست؟») ولی نشست جامانده همان‌جا خودکار بسته می‌شود؛ تغییر وضعیت عمدی است.
+  const s = await sale(ctx, { items: [[v]], pays: [['CASH', 150_000]], label: 'first sale of the morning', expect: 'either', allowSideEffects: true })
   obs(ctx, 'morningFirstSale', refusalObs(s))
   const form = await invoke(IPC.shiftSessionForm, {})
   obs(ctx, 'morningForm', form.ok ? { blockReason: form.data.blockReason, stale: !!form.data.staleOpen } : { ok: false })
-  const o1 = await openSession(ctx, owner, { label: 'open today session without reason/password', expect: 'refuse' })
+  // ۴-۱۰۲ — جامانده با نخستین کارِ روز رفته؛ باز کردن عادیِ امروز بدون رمز/دلیل.
+  const o1 = await openSession(ctx, owner, { label: 'open today session without reason/password', expect: 'ok' })
   obs(ctx, 'openWithoutPassword', refusalObs(o1))
-  const o2 = await openSession(ctx, owner, { label: 'open today session with reason, no password', reason: 'شروع روز', expect: 'refuse' })
+  const o2 = await openSession(ctx, owner, { label: 'open today session with reason, no password', reason: 'شروع روز', expect: 'ok' })
   obs(ctx, 'openReasonNoPassword', refusalObs(o2))
   const o3 = await openSession(ctx, owner, { label: 'open today session with reason + manager password', reason: 'شروع روز', password: PW })
   obs(ctx, 'openWithPassword', { ok: o3.ok, leftoverClosed: leftover ? seed.one('SELECT closedAt FROM "Shift" WHERE id=?', leftover).closedAt != null : null, leftoverCashSessions: leftover ? sessionsFor(leftover) : null })
@@ -682,9 +685,11 @@ await run('F', 'تجمیع (F11) پیش از بستن صندوق، فروش پس
   obs(ctx, 'beforeF11', { saleStockOut: v1.baseline - stockOf(v1), pendingMovements: pendingOf(a.invoiceId) })
   const f1 = await f11(ctx, 'F11 while the session is open (all of today so far)')
   if (f1.ok) obs(ctx, 'f11First', { daysDone: f1.f11Obs.daysDone, ownSalePending: pendingOf(a.invoiceId), ownSaleStockOut: v1.baseline - stockOf(v1) })
-  const b0 = await sale(ctx, { items: [[v2]], pays: [['CASH', 300_000]], label: 'sale cash 300,000 after F11 (POS page)', expect: 'either' })
+  // ۴-۴۱ (الف) — فروشِ بعد از لحظهٔ تجمیع همان روز آزاد است (دفتر: «رد» ⇐ «ثبت»).
+  const b0 = await sale(ctx, { items: [[v2]], pays: [['CASH', 300_000]], label: 'sale cash 300,000 after F11 (POS page)', expect: 'ok' })
   obs(ctx, 'saleAfterF11', refusalObs(b0))
-  const r0 = a.ok ? await ret(ctx, a.invoiceId, { full: true, method: 'CASH', label: 'return of the morning sale after F11 (no password)', expect: 'either' }) : { ok: false }
+  // ۴-۴۱ (الف) — برگشتِ بعد از لحظهٔ تجمیع هم آزاد است (دفتر: «رد» ⇐ «ثبت»).
+  const r0 = a.ok ? await ret(ctx, a.invoiceId, { full: true, method: 'CASH', label: 'return of the morning sale after F11 (no password)', expect: 'ok' }) : { ok: false }
   obs(ctx, 'returnAfterF11', refusalObs(r0))
   unlock(PANEL_KEYS.salesReturn)
   const b = await call(ctx, 'sale cash 300,000 after F11 with manager password + reason in the request (the POS page has no such field)', 'either', IPC.saleCreate,
@@ -698,7 +703,8 @@ await run('F', 'تجمیع (F11) پیش از بستن صندوق، فروش پس
   const warnBefore = warnLog.length
   const f3 = await f11(ctx, 'F11 a third time with nothing new')
   if (f3.ok) obs(ctx, 'f11Third', { daysDone: f3.f11Obs.daysDone, daysSkipped: f3.f11Obs.daysSkipped, consoleWarnings: warnLog.length - warnBefore })
-  const cl = await close(ctx, s1, { counted: 800_000, label: 'F10 close after F11, counted 800,000' })
+  // ۴-۴۱ — با ثبت‌شدن فروش/برگشتِ بعد از تجمیع: ۵۰۰+۳۰۰+۳۰۰−۵۰۰ = ۶۰۰ هزار انتظار.
+  const cl = await close(ctx, s1, { counted: 600_000, label: 'F10 close after F11, counted 600,000' })
   if (cl.ok) obs(ctx, 'closeAfterF11', { state: cl.closeObs.state, expected: cl.closeObs.expected, invoices: cl.closeObs.invoices })
   const pr = await pageReload(ctx, 'page reload after close')
   obs(ctx, 'afterCloseNewSession', { created: pr.created })
@@ -731,9 +737,11 @@ await run('G', 'بستن صندوق فراموش شد: صبح فردا، بست�
   obs(ctx, 'morningF11', refusalObs(f))
   const pv = await expected(ctx, g1, { label: 'F10 page preview of yesterday\'s session (read only)', expect: 'either' })
   obs(ctx, 'morningPreview', pv.ok ? { expectedCash: n(pv.data.expectedCash) } : refusalObs(pv))
-  const o1 = await openSession(ctx, owner, { label: 'open today without password', reason: 'شروع روز', expect: 'refuse' })
+  // ۴-۱۰۲ — جامانده با shift:currentِ صبح رفته؛ باز کردن عادی.
+  const o1 = await openSession(ctx, owner, { label: 'open today without password', reason: 'شروع روز', expect: 'ok' })
   obs(ctx, 'openWithoutPassword', refusalObs(o1))
-  const o2 = await openSession(ctx, owner, { label: 'open today with wrong password', reason: 'شروع روز', password: '9999', expect: 'refuse' })
+  // بدون جامانده هیچ گیتی نیست؛ رمز اصلاً خوانده نمی‌شود (بی‌اثر، نه خطادار).
+  const o2 = await openSession(ctx, owner, { label: 'open today with wrong password', reason: 'شروع روز', password: '9999', expect: 'ok' })
   obs(ctx, 'openWrongPassword', refusalObs(o2))
   const o3 = await openSession(ctx, owner, { label: 'open today with reason + manager password', reason: 'دیشب صندوق بسته نشد', password: PW })
   obs(ctx, 'staleClosedWithoutCount', { ok: o3.ok, yesterdayClosed: seed.one('SELECT closedAt FROM "Shift" WHERE id=?', g1).closedAt != null, yesterdayCashSessions: sessionsFor(g1) })
@@ -866,7 +874,8 @@ await run('K', 'حضانت صندوق: باز کردن با رمز شخصی، ف
   obs(ctx, 'openAfterWitness', refusalObs(op3))
   const f2 = await f11(ctx, 'F11 while the drawer is open', 'either')
   obs(ctx, 'f11WhileOpen', f2.ok ? { ok: true, daysDone: f2.f11Obs.daysDone } : refusalObs(f2))
-  const s5 = await sale(ctx, { items: [[v2]], pays: [['CARD', 300_000]], label: 'a customer after F11 (custody mode, 4-41 not yet done)', expect: 'either' })
+  // ۴-۴۱ (الف) — فروش بعد از F11 در حضانت هم آزاد است (دفتر: «رد» ⇐ «ثبت»).
+  const s5 = await sale(ctx, { items: [[v2]], pays: [['CARD', 300_000]], label: 'a customer after F11 (custody mode)', expect: 'ok' })
   obs(ctx, 'saleAfterF11InCustody', refusalObs(s5))
 })
 

@@ -3692,6 +3692,8 @@ export interface PeriodLockStatus {
   reasons: string[]
   cashSessionId: number | null
   consolidationId: number | null
+  /** ۴-۴۱ (ب): سندِ «تجمیع و انتقالِ» امروز (اگر امروز تجمیع شده باشد) — برای خط آگاهیِ صفحهٔ فروش؛ مستقل از `locked`. */
+  todayConsolidation: { id: number; finalizedAt: string } | null
 }
 
 /**

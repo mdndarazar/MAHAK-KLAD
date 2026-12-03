@@ -1631,9 +1631,37 @@ export default function Pos() {
    */
   const itemCols = useResizableColumns('pos-items', POS_ITEM_HEADERS.length + 1)
 
+  /**
+   * ۴-۴۱ (ب) — خط آگاهی «امروز یک بار تجمیع شده»: از `sale:periodLock:status.todayConsolidation`.
+   * فقط نمایش است؛ فروشِ بعد از لحظهٔ تجمیع آزاد است و در تجمیع بعدی حساب می‌شود.
+   */
+  const [consolidatedToday, setConsolidatedToday] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, {})
+        if (alive) setConsolidatedToday(!!st?.todayConsolidation)
+      } catch {
+        /* فقط آگاهی؛ بی‌صدا */
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
   return (
     <div className="grid grid-cols-12 gap-3 h-full">
       <section className="col-span-9 flex flex-col gap-2">
+        {consolidatedToday && (
+          <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+            امروز یک بار تجمیع شده؛ این فروش در تجمیع بعدی حساب می‌شود.
+          </div>
+        )}
         <div className="bg-white rounded shadow p-2 flex gap-2 items-center flex-wrap">
           <span className="font-bold">پنل فروش</span>
           {shift && (

@@ -42,6 +42,8 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
     'expectedCash', 'countedCash', 'cashDifference', 'state', 'withdrawals', 'deposits'],
   SHIFT_OPEN: ['name', 'number', 'session'],
   SHIFT_CLOSE: ['name', 'number', 'session', 'autoClosedEmpty', 'autoUncounted', 'expectedCash'],
+  /** ۴-۴۱ (ب) — خبرِ «تجمیع و انتقالِ امروز». */
+  CONSOLIDATE: ['dayJalali', 'invoiceCount', 'finalizedMovements', 'grandTotal'],
   SHIFT_OVERTIME: ['name', 'number', 'session'],
   /** دفتر آزمون ۴-۷۰ — مبلغ ردیفِ اصلاح جبرانی در خبرِ ابطالش (شامل `reconciliation`؛ بدون یادداشت/دلیل). */
   VOID: ['reconciliation'],
@@ -813,6 +815,18 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       return [h.event(row, '🏦 کارت‌به‌کارت پرداخت شد', [
         `مبلغ: ${rialOrMissing(f.paidAmount)}${n(f.sourceReceiptNo) !== null ? ` · فاکتور ${num(f.sourceReceiptNo)}` : ''}`, `کاربر: ${h.who(row.userId)}`
       ])]
+    case 'CONSOLIDATE': {
+      // ۴-۴۱ (ب) — متن ثابتِ مالک: «⚠️ تجمیع و انتقالِ امروز ساعت … به دست … انجام شد».
+      // برای تجمیعِ روزِ غیرامروز (یا بازهٔ بدون dayJalali) به‌جای «امروز» برچسب همان روز می‌آید.
+      const at = toMs(row.at)
+      const dayJalali = typeof f.dayJalali === 'string' && f.dayJalali ? f.dayJalali : null
+      const dayWord = !dayJalali ? 'بازه' : dayJalali === officialDay(at, ctx.offsetHours) ? 'امروز' : faDigits(dayJalali)
+      return [h.event(row, `⚠️ تجمیع و انتقالِ ${dayWord} ساعت ${fmtClock(at, ctx.offsetHours)} به دست ${h.who(row.userId)} انجام شد`, [
+        n(f.invoiceCount) !== null ? `فاکتور: ${num(f.invoiceCount)}` : '',
+        n(f.finalizedMovements) !== null ? `حرکت انبار قطعی: ${num(f.finalizedMovements)}` : '',
+        n(f.grandTotal) !== null ? `جمع: ${rial(f.grandTotal)}` : ''
+      ], { important: true })]
+    }
     case 'ACCESS_EVENT':
       return accessEvent(row, f, h)
     default:
