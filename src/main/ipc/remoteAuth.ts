@@ -6,7 +6,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { dirname, join, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { REMOTE_AUTH_CHANNELS, REMOTE_GT_PREFIX, remoteImplementationReady } from '../../shared/remoteAuthChannels'
-import { cancelForWindow, claimRemotePanel, getRequestStatus, remotePanelSecondsLeft, remoteRegistryInitialized, requestCode, requestRejected } from '../services/RemoteGrantRegistry'
+import { appendPendingGateDetail, cancelForWindow, claimRemotePanel, getRequestStatus, remotePanelSecondsLeft, remoteRegistryInitialized, requestCode, requestRejected } from '../services/RemoteGrantRegistry'
 import { remoteRecoveryHooks } from '../services/locks/unlockHooks'
 
 // Match the application's other IPC handlers: only a live BrowserWindow may
@@ -99,11 +99,18 @@ export function registerRemoteAuthHandlers(recover?: (password:string, pin:strin
       return {ok:true as const,data:{ok:true}}
     } catch { return {ok:false as const,error:'بازیابی تأیید نشد.'} }
   })
-  ipcMain.handle(REMOTE_AUTH_CHANNELS.request, async (event, payload: { panel?: string }) => {
+  ipcMain.handle(REMOTE_AUTH_CHANNELS.request, async (event, payload: { panel?: string; reason?: string }) => {
     const panel = String(payload?.panel ?? '').trim()
     if (!panel) return { ok: false as const, error: 'پنل مشخص نشده' }
     const owner = ownerOf(event)
     if (panels && !panels.includes(panel)) return { ok: false as const, error: 'این پنل با تأیید گوشی باز نمی‌شود.' }
+    // ۴-۱۱۳ بند ۵ — دلیلِ پنجره به ریزِ سرویس (۴-۴۸) می‌چسبد و با همان اولین
+    // درخواستِ همین پنل مصرف می‌شود؛ بدون دلیلِ ≥۳ حرف درخواست ساخته نمی‌شود.
+    // ۴-۱۱۳ بند ۵ — دلیلِ پنجره به ریزِ سرویس (۴-۴۸) می‌چسبد؛ اجبارِ ≥۳ حرف برای
+    // `period.closed-entry` در خود پنجره (دکمهٔ درخواست) و دوباره هنگام «ثبت» سنجیده می‌شود.
+    const reason = String(payload?.reason ?? '').trim()
+    if (reason.length > 0 && reason.length < 3) return { ok: false as const, error: 'دلیل درخواست حداقل ۳ حرف باشد.' }
+    if (reason) appendPendingGateDetail(panel, [`دلیل: ${reason}`])
     const { code, gt, requestId } = requestCode(panel, owner)
     return { ok: true as const, data: { code, gt, requestId, panel } }
   })

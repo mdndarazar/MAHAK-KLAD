@@ -23,7 +23,7 @@ import { actionKeyPasswordMatches, assertManagerPassword, authService, readPanel
 import { isGuardedPanelOpen, isManagerSessionUnlocked, isPanelUnlocked } from '../panelSession'
 import { currentGateCall, currentGateFrame, noteGateMethod, runInGateFrame, type GateCall, type GateFrame, type GateMethodRecord, type GateScope } from './callContext'
 import { lockDurationMs } from './durations'
-import { addGateTicket, peekGateTicket, takeGateTicket } from './tickets'
+import { addGateTicket, approverNameOf, peekGateTicket, takeGateTicket } from './tickets'
 import { guardedEntryFor, scheduledActionOpen } from './unlocks'
 
 export type GateIds = string | readonly string[]
@@ -63,7 +63,18 @@ function takeTickets(call: GateCall, entries: GateCatalogEntry[]): GateMethodRec
   let method: GateMethodRecord | null = null
   for (const e of entries) {
     const ticket = scheduledActionOpen(e.id) ? { method: 'SCHEDULED_GRANT' as const, number: undefined } : takeGateTicket(call.owner, e.id)
-    if (!method && ticket?.method) method = { key: ticket.method, ...(ticket.number ? { number: ticket.number } : {}) }
+    if (!method && ticket?.method) {
+      // ۴-۱۱۳ بند ۶ — نام عضوِ تأییدکنندهٔ مجوز راه دور روی خط «روش تأیید»
+      const approver =
+        ('approverName' in ticket && ticket.approverName) ||
+        ('memberId' in ticket ? approverNameOf(ticket.memberId) : null) ||
+        undefined
+      method = {
+        key: ticket.method,
+        ...(ticket.number ? { number: ticket.number } : {}),
+        ...(approver ? { approver } : {})
+      }
+    }
   }
   return method
 }

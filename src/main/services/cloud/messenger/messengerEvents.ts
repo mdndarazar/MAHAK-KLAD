@@ -757,12 +757,27 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
         count !== null ? `${num(count)} قلم با قیمت دستی` : '', `کاربر: ${h.who(row.userId)}`
       ], { important: true })]
     }
-    case 'CLOSED_PERIOD_OVERRIDE':
+    case 'CLOSED_PERIOD_OVERRIDE': {
+      // ۴-۱۱۳ بند ۶ — ویرایش فاکتور با پنجرهٔ سراسری: پیام ✏️ با مبلغ پیش/پس و روز.
+      // خط «روش تأیید … · نام تأییدکننده …» را `withMethodNews` از همان note برمی‌دارد.
+      const receipt = h.receiptOf(row, f)
+      const what = typeof f.what === 'string' ? f.what : ''
+      if (row.entity === 'SaleInvoice' && what.includes('ویرایش')) {
+        const beforeTotal = n(f.beforeTotal)
+        const afterTotal = n(f.afterTotal) ?? n(f.grandTotal)
+        return [h.event(row, `✏️ ویرایش فاکتور${receipt !== null ? ` شماره ${num(receipt)}` : ''}`, [
+          typeof f.dayJalali === 'string' ? `روز: ${faDigits(f.dayJalali)}` : '',
+          beforeTotal !== null ? `پیش: ${rial(beforeTotal)}` : '',
+          afterTotal !== null ? `پس: ${rial(afterTotal)}` : '',
+          `کاربر: ${h.who(row.userId)}`
+        ], { important: true })]
+      }
       return [h.event(row, '📕 ثبت در دورهٔ بسته (با تأیید مدیر)', [
-        typeof f.what === 'string' ? `کار: ${f.what.slice(0, 120)}` : '',
+        what ? `کار: ${what.slice(0, 120)}` : '',
         typeof f.dayJalali === 'string' ? `روز: ${faDigits(f.dayJalali)}` : '',
         `کاربر: ${h.who(row.userId)}`
       ], { important: true })]
+    }
     case 'PRICE_EDIT':
       return [h.event(row, '🏷️ تغییر قیمت یک کالا', [`کاربر: ${h.who(row.userId)}`])]
     case 'PRICE_BULK_ADJUST':

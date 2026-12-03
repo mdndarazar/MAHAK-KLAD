@@ -190,7 +190,8 @@ import type {
   SaleAccountingStatements,
   PagedRows,
   SaleReportPage,
-  ManagerDepositList
+  ManagerDepositList,
+  PeriodLockStatus
 } from '@shared/types'
 import type { Prisma } from '@prisma/client'
 
@@ -4615,7 +4616,85 @@ function assertNotCreditMethodKind(kind: string | null | undefined): void {
  * بیرون از تراکنش (preverify)، و Audit `CLOSED_PERIOD_OVERRIDE` داخل تراکنش.
  * ===========================================================================
  */
-type PaymentPeriodGate = { managerPassword?: string | null; overrideReason?: string | null }
+/**
+ * ۴-۱۱۱/۴-۱۱۲ — پاسخ درستِ ویرایش فاکتورِ تجمیع‌شده/برگشت‌دار (متن یخ‌زدهٔ دفتر):
+ * پیش از هر رمز/پنجره/درخواست، و همان متن داخل تراکنش برای هم‌زمانی.
+ */
+const EDIT_CONSOLIDATED_MSG =
+  'این فاکتور در «تجمیع و انتقال» قطعی شده و ویرایش نمی‌شود، حتی با رمز مدیر. برای اصلاح، برگشت یا تعویض بزنید (رمز نمی‌خواهد) یا فاکتور تازه ثبت کنید.'
+const EDIT_RETURNED_MSG =
+  'این فاکتور برگشت دارد و اقلامش ویرایش نمی‌شود. برای اصلاح، برگشت یا تعویض بزنید یا فاکتور تازه ثبت کنید.'
+
+/**
+ * ۴-۱۱۳ بند ۳ و ۵ — متن پنجرهٔ سراسری (یخ‌زده، بدون خط «با تاریخ امروز ثبت کنید»)
+ * و ریزِ درخواستِ مجوز راه دور؛ فقط هنگامِ ردِ `preverify` ساخته می‌شود و خودش
+ * `setPendingGateDetail` همان پنل را می‌گذارد (الگوی ۴-۴۸).
+ */
+function windowRejectInfo(
+  client: Client,
+  opts: {
+    what: string
+    invoiceId?: number | null
+    receiptNo?: string | number | null
+    issuedAtJalali?: string | null
+    beforeTotal?: number | null
+    afterTotal?: number | null
+    paymentAmount?: number | null
+    sellerId?: number | null
+    cashierId?: number | null
+  }
+): (state: PeriodLockStatus) => Promise<{ message: string; detail: readonly string[] }> {
+  return async (state) => {
+    let receiptNo = opts.receiptNo ?? null
+    let issuedAtJalali = opts.issuedAtJalali ?? null
+    let sellerId = opts.sellerId ?? null
+    try {
+      if ((receiptNo == null || issuedAtJalali == null || sellerId == null) && opts.invoiceId != null) {
+        const inv: any = await (client as any).saleInvoice.findUnique({
+          where: { id: opts.invoiceId },
+          select: { receiptNo: true, issuedAtJalali: true, userId: true }
+        })
+        if (inv) {
+          receiptNo = receiptNo ?? inv.receiptNo
+          issuedAtJalali = issuedAtJalali ?? inv.issuedAtJalali
+          sellerId = sellerId ?? inv.userId ?? null
+        }
+      }
+    } catch {
+      /* ریز حتی با ناقص بودن فاکتور ساخته می‌شود */
+    }
+    const nameOf = async (id: number | null | undefined): Promise<string> => {
+      if (id == null) return '—'
+      try {
+        const u: any = await (client as any).user.findUnique({ where: { id } })
+        return String(u?.displayName || u?.username || '—')
+      } catch {
+        return '—'
+      }
+    }
+    const seller = await nameOf(sellerId)
+    const cashier = await nameOf(opts.cashierId ?? null)
+    const subject = receiptNo != null ? `فاکتور ${faDigits(String(receiptNo))}` : opts.what
+    const message = `${subject} مال روز بستهٔ ${faDigits(state.dayJalali)} است؛ ویرایشش تأیید مدیر می‌خواهد: رمز، کد یک‌بارمصرف یا مجوز راه دور.`
+    const detail = [
+      `نوع کار: ${opts.what}`,
+      `فاکتور: ${receiptNo != null ? faDigits(String(receiptNo)) : '—'} · تاریخ: ${issuedAtJalali != null ? faDigits(String(issuedAtJalali)) : '—'}`,
+      opts.paymentAmount != null
+        ? `مبلغ پرداخت: ${faDigits(String(Math.round(opts.paymentAmount)))} ریال`
+        : `مبلغ پیش: ${faDigits(String(Math.round(opts.beforeTotal ?? 0)))} ریال · پس: ${faDigits(String(Math.round(opts.afterTotal ?? 0)))} ریال`,
+      `فروشنده: ${seller} · مسئول صندوق: ${cashier}`
+    ].slice(0, 14)
+    setPendingGateDetail('period.closed-entry', detail)
+    return { message, detail }
+  }
+}
+
+type PaymentPeriodGate = {
+  managerPassword?: string | null
+  overrideReason?: string | null
+  /** ۴-۱۱۳ — سازندهٔ متن پنجره و ریز درخواست برای ردِ همین لحظه */
+  rejectInfo?: (state: PeriodLockStatus) => Promise<{ message: string; detail?: readonly string[] }>
+}
 
 function paymentPeriodMoments(dates: Array<Date | string | number | null | undefined>): Date[] {
   const seen = new Set<number>()
@@ -4639,7 +4718,10 @@ async function preverifyPaymentPeriods(moments: Date[], what: string, gate: Paym
       what,
       managerPassword: gate.managerPassword ?? null,
       overrideReason: gate.overrideReason ?? null,
-      alreadyVerified: verified
+      alreadyVerified: verified,
+      // ۴-۱۱۳ بند هـ — پرداختِ روزِ بسته همیشه با همان پنجرهٔ سراسری (رمز/کد/راه دور).
+      windowed: true,
+      rejectInfo: gate.rejectInfo
     })
     if (ok) verified = true
   }
@@ -6945,6 +7027,11 @@ export const salesService = {
         taxTotal: true,
         serviceCharge: true,
         discountTotal: true,
+        // ۴-۱۱۲ — قاعدهٔ «تجمیع‌شده/برگشت دارد» پیش از هر رمز/پنجره (همان شرط داخل تراکنش)
+        consolidationId: true,
+        userId: true,
+        grandTotal: true,
+        returns: { where: { voidedAt: null }, select: { id: true } },
         // نشست ۱۶۵ (S165-D2) — qty: مرجع فاکتور اصلی فقط برای همان تعداد
         items: { select: { variantId: true, unitPrice: true, qty: true, discount: true, tax: true } }
       }
@@ -6957,6 +7044,86 @@ export const salesService = {
     if (!pre) throw new BusinessError('این فاکتور پیدا نشد؛ ممکن است حذف شده باشد. لیست فاکتورها را تازه کنید.')
     if (pre.status === SaleStatus.CANCELED || pre.status === SaleStatus.DRAFT || pre.voidedAt != null)
       throw new BusinessError('فاکتور لغوشده یا پیش‌نویس قابل ویرایش نیست؛ هیچ کالا یا پرداختی تغییر نکرد.')
+
+    /**
+     * ۴-۱۱۲ — دو قاعده پیش از هر رمز/پنجره/درخواست (متن یخ‌زده؛ بدون کد و بدون پنجره).
+     * قاعدهٔ داخل تراکنش برای هم‌زمانی همان‌جا می‌ماند.
+     */
+    if (pre.consolidationId != null) throw new BusinessError(EDIT_CONSOLIDATED_MSG)
+    if (pre.returns.length) throw new BusinessError(EDIT_RETURNED_MSG)
+
+    /**
+     * نشست ۲۱۴ · C1 — بازنویسی پرداخت از ویرایش اقلام گیت نشست ۲۱۱/۲۰۲ را دور می‌زد.
+     * UI همیشه keepPayments می‌فرستد؛ IPC با `payments` نقد را به کارت تبدیل یا
+     * باطل می‌کرد و صندوق بی‌کسری بسته می‌شد. تغییر پرداخت فقط از پنجرهٔ پرداختی‌ها.
+     * (پیش از سنجش دوره — مثل پایه — تا خطای «پرداختی‌ها» پشت پنجرهٔ دوره گم نشود.)
+     */
+    if (input.keepPayments !== true && input.payments != null) {
+      const livePays = await prisma.payment.count({ where: { invoiceId: input.id, voidedAt: null } })
+      if (livePays > 0)
+        throw new BusinessError(
+          'تغییر یا ابطال پرداخت‌های این فاکتور از ویرایش اقلام ممکن نیست. از پنجرهٔ «پرداختی‌ها» استفاده کنید ' +
+            '(همان گیت رمز ویرایش/ابطال پرداخت). هیچ تغییری ذخیره نشد.'
+        )
+    }
+
+    const destJalali = input.issuedAtJalali ? String(input.issuedAtJalali).trim() : ''
+    const destAt = destJalali ? jalaliToDateTime(destJalali) : pre.issuedAt
+    /**
+     * ۴-۱۱۳ — پنجرهٔ سراسریِ ویرایش/جابه‌جاییِ روزِ بسته، پیش از قیمت و عوارض تا
+     * «همان پنجره» بیاید؛ پنجرهٔ قیمت/عوارض در روزِ باز عین امروز می‌ماند.
+     */
+    const editAfterTotalEstimate =
+      (input.lines ?? []).reduce(
+        (s, l) =>
+          s +
+          Math.round(Number(l.unitPrice ?? 0)) * Math.round(Number(l.qty ?? 0)) -
+          Math.round(Number(l.discount ?? 0)) +
+          Math.round(Number(l.tax ?? 0)),
+        0
+      ) +
+      Math.round(Number(input.invoiceTax ?? 0)) +
+      Math.round(Number(input.serviceCharge ?? 0)) -
+      Math.round(Number(input.invoiceDiscount ?? 0))
+    const editRejectInfo = windowRejectInfo(prisma, {
+      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
+      invoiceId: pre.id,
+      receiptNo: pre.receiptNo,
+      issuedAtJalali: pre.issuedAtJalali,
+      beforeTotal: toNumberRial(pre.grandTotal),
+      afterTotal: editAfterTotalEstimate,
+      sellerId: pre.userId,
+      cashierId: input.userId ?? null
+    })
+    const periodApproved = await periodLockService.preverify({
+      at: pre.issuedAt,
+      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
+      managerPassword: (input as any).managerPassword ?? null,
+      overrideReason: (input as any).overrideReason ?? null,
+      windowed: true,
+      rejectInfo: editRejectInfo
+    })
+    const destPeriodApproved =
+      destJalali && destJalali !== String(pre.issuedAtJalali ?? '')
+        ? await periodLockService.preverify({
+            at: destAt,
+            what: `انتقال فاکتور ${faDigits(pre.receiptNo)} به تاریخ ${destJalali}`,
+            managerPassword: (input as any).managerPassword ?? null,
+            overrideReason: (input as any).overrideReason ?? null,
+            windowed: true,
+            rejectInfo: windowRejectInfo(prisma, {
+              what: `جابه‌جایی تاریخ فاکتور ${faDigits(pre.receiptNo)} به ${faDigits(destJalali)}`,
+              invoiceId: pre.id,
+              receiptNo: pre.receiptNo,
+              issuedAtJalali: destJalali,
+              beforeTotal: toNumberRial(pre.grandTotal),
+              afterTotal: editAfterTotalEstimate,
+              sellerId: pre.userId,
+              cashierId: input.userId ?? null
+            })
+          })
+        : periodApproved
+
     const orderTypeForUpdate = input.orderType ?? pre.orderType
     const pricing = await preverifySalePolicy(input, {
       orderType: orderTypeForUpdate,
@@ -7000,44 +7167,12 @@ export const salesService = {
       alreadyVerified: pricing.managerApproved
     })
     const chargeApproved = pricing.managerApproved || chargeCheck.managerApproved
-    const periodApproved = await periodLockService.preverify({
-      at: pre.issuedAt,
-      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: chargeApproved
-    })
-    const destJalali = input.issuedAtJalali ? String(input.issuedAtJalali).trim() : ''
-    const destAt = destJalali ? jalaliToDateTime(destJalali) : pre.issuedAt
-    const destPeriodApproved =
-      destJalali && destJalali !== String(pre.issuedAtJalali ?? '')
-        ? await periodLockService.preverify({
-            at: destAt,
-            what: `انتقال فاکتور ${faDigits(pre.receiptNo)} به تاریخ ${destJalali}`,
-            managerPassword: (input as any).managerPassword ?? null,
-            overrideReason: (input as any).overrideReason ?? null
-          })
-        : periodApproved
     const overpayManagerApproved =
       input.overpayAsCredit === true
         ? periodApproved ||
           chargeApproved ||
           (await preverifyOverpayManager(input, 'صدور اعتبار از اضافه‌دریافت ویرایش فاکتور (بالاتر از سقف اعتبار)'))
         : false
-
-    /**
-     * نشست ۲۱۴ · C1 — بازنویسی پرداخت از ویرایش اقلام گیت نشست ۲۱۱/۲۰۲ را دور می‌زد.
-     * UI همیشه keepPayments می‌فرستد؛ IPC با `payments` نقد را به کارت تبدیل یا
-     * باطل می‌کرد و صندوق بی‌کسری بسته می‌شد. تغییر پرداخت فقط از پنجرهٔ پرداختی‌ها.
-     */
-    if (input.keepPayments !== true && input.payments != null) {
-      const livePays = await prisma.payment.count({ where: { invoiceId: input.id, voidedAt: null } })
-      if (livePays > 0)
-        throw new BusinessError(
-          'تغییر یا ابطال پرداخت‌های این فاکتور از ویرایش اقلام ممکن نیست. از پنجرهٔ «پرداختی‌ها» استفاده کنید ' +
-            '(همان گیت رمز ویرایش/ابطال پرداخت). هیچ تغییری ذخیره نشد.'
-        )
-    }
 
     return prisma.$transaction(async (tx) => {
       const current = await tx.saleInvoice.findUnique({
@@ -7082,16 +7217,9 @@ export const salesService = {
       }
 
       // قواعد کسب‌وکار: دو حالتی که ویرایش، سابقه‌ی مالی/انباری را بی‌معنا می‌کند.
-      if (current.returns.length)
-        throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} برگشت از فروش دارد و ویرایش اقلامش موجودی و سابقه‌ی برگشت را ناهم‌خوان می‌کند. ` +
-            'برای اصلاح، یک فاکتور جدید ثبت کنید.'
-        )
-      if (current.consolidationId)
-        throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} در «تجمیع و انتقال» قطعی شده و جمع‌های آن بازه بسته شده است، پس قابل ویرایش نیست. ` +
-            'برای اصلاح، یک فاکتور جدید در بازه‌ی جاری ثبت کنید.'
-        )
+      // ۴-۱۱۲ — همان متن‌های یخ‌زدهٔ پیش از تراکنش (اینجا فقط برای هم‌زمانی).
+      if (current.consolidationId) throw new BusinessError(EDIT_CONSOLIDATED_MSG)
+      if (current.returns.length) throw new BusinessError(EDIT_RETURNED_MSG)
       /**
        * دفتر آزمون ۴-۷۶ — فاکتوری که با بارکدِ مخصوص کالا/دسته پرداخت شده: اقلام تازه باید همان سهم مصرف را با همان قاعدهٔ ثبت
        * (`evaluateEligibility` روی دستهٔ هر کالا از پایگاه داده، ظرفیت تجمعی ردیف‌ها) بپوشانند؛ وگرنه رد، پیش از هر نوشتن.
@@ -7495,6 +7623,9 @@ export const salesService = {
           goodsTotal: t.goodsTotal,
           discountTotal: t.discountTotal,
           grandTotal: t.grandTotal,
+          /** ۴-۱۱۳ بند ۶ — مبلغ پیش/پس برای پیام ✏️ تلگرام/بله (کیس CLOSED_PERIOD_OVERRIDE) */
+          beforeTotal: toNumberRial(pre.grandTotal),
+          afterTotal: t.grandTotal,
           paidTotal: settle.paidTotal,
           remaining: settle.remaining,
           settled: settle.settled,
@@ -7520,6 +7651,8 @@ export const salesService = {
       return {
         ...invoice,
         paidTotal: settle.paidTotal,
+        /** ۴-۱۱۳ — ویرایش با عبور از قفل دورهٔ بسته (برای پیام نتیجهٔ «✏️ … مجوز: …») */
+        closedPeriod: periodApproved === true || destPeriodApproved === true,
         stockWarnings,
         centralWithdrawals: centralEdit.taken,
         centralWithdrawnQty: centralEdit.totalTaken,
@@ -7559,6 +7692,8 @@ export const salesService = {
     if (!invoice) return null
     return {
       ...invoice,
+      /** ۴-۱۱۲ ج — «تجمیع‌شده» برای پاسخ همان لحظهٔ دکمهٔ «ویرایش»، پیش از پرکردن فرم */
+      consolidated: invoice.consolidationId != null,
       payments: (invoice.payments ?? []).map(shapeSaleGetPaymentSafe),
       returns: (invoice.returns ?? []).map(shapeSaleGetReturnSafe)
     }
@@ -7612,7 +7747,9 @@ export const salesService = {
           )} فاکتور؛ جمع کل روی همه‌ی فاکتورهای بازه حساب شده است. برای دیدن بقیه صفحه‌ی بعد/قبل را بگیرید.`
         ]
       : []
-    return Object.assign(rows, {
+    /** ۴-۱۱۲ ج — نشان «تجمیع‌شده» روی ردیف تب «فاکتورهای عمده» */
+    const shaped = rows.map((r: any) => ({ ...r, consolidated: r.consolidationId != null }))
+    return Object.assign(shaped, {
       page,
       warnings,
       totals: { count: totalCount, grandTotal: Math.round(Number((agg as any)._sum?.grandTotal ?? 0)) }
@@ -13344,6 +13481,13 @@ export const salesService = {
       input?.paidAtJalali ? parseJalaliOrThrow(String(input.paidAtJalali), 'تاریخ پرداختی') : null
     ])
     const addWhat = 'ثبت پرداختی با تاریخ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (مبلغ پرداخت) برای ردِ همین لحظه
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: addWhat,
+      invoiceId,
+      paymentAmount: amount,
+      cashierId: (input as any)?.userId ?? null
+    })
     const addPeriodApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
 
     try {
@@ -13674,7 +13818,7 @@ export const salesService = {
      */
     const pre = await prisma.payment.findUnique({
       where: { id },
-      select: { amount: true, methodId: true, destination: true, paidAt: true, paidAtJalali: true, kind: true, chequeStatus: true, clearedAt: true, storeCreditId: true }
+      select: { amount: true, methodId: true, destination: true, paidAt: true, paidAtJalali: true, kind: true, chequeStatus: true, clearedAt: true, storeCreditId: true, invoiceId: true }
     })
     const periodGate: PaymentPeriodGate = {
       managerPassword: (input as any)?.managerPassword ?? null,
@@ -13736,6 +13880,13 @@ export const salesService = {
       )
     }
     const updWhat = 'ویرایش مالی پرداختیِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای ویرایش مالیِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: updWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: input.amount ?? Math.round(Number(pre?.amount ?? 0)),
+      cashierId: (input as any)?.userId ?? null
+    })
     const updPeriodApproved = await preverifyPaymentPeriods(updMoments, updWhat, periodGate)
     if (needsOpenShiftPaymentPassword)
       await assertOpenShiftPaymentMutationPassword(input as any, 'ویرایش مالی پرداخت', { requireReason: true })
@@ -13917,7 +14068,7 @@ export const salesService = {
      */
     const pre = await prisma.payment.findUnique({
       where: { id },
-      select: { paidAt: true, kind: true, chequeStatus: true, clearedAt: true, voidedAt: true }
+      select: { paidAt: true, kind: true, chequeStatus: true, clearedAt: true, voidedAt: true, invoiceId: true, amount: true }
     })
     /**
      * نشست ۲۰۲ — ابطال چکِ پاس‌شده همان اثر «برگشت از پاس» را روی بدهی دارد.
@@ -13962,6 +14113,13 @@ export const salesService = {
         ])
       : []
     const delWhat = 'ابطال پرداختیِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای ابطالِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: delWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: Math.round(Number(pre?.amount ?? 0)),
+      cashierId: input.userId ?? null
+    })
     const delPeriodApproved = await preverifyPaymentPeriods(delMoments, delWhat, periodGate)
     /**
      * نشست ۲۱۱ — ابطال پرداخت نقد/کارت بدون رمز کشو را خالی می‌کند.
@@ -14169,13 +14327,20 @@ export const salesService = {
         : null
     const impliedClearedAt =
       status === ChequeStatus.CLEARED && !manualClearedAt ? new Date() : null
-    const pre = await prisma.payment.findUnique({ where: { id }, select: { chequeStatus: true, clearedAt: true } })
+    const pre = await prisma.payment.findUnique({ where: { id }, select: { chequeStatus: true, clearedAt: true, invoiceId: true, amount: true } })
     const chqMoments = paymentPeriodMoments([
       pre?.chequeStatus === ChequeStatus.CLEARED ? pre.clearedAt : null,
       manualClearedAt ?? impliedClearedAt
     ])
     const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
     const chqWhat = 'تغییر وضعیت چکِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای تغییر وضعیت چکِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: chqWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: Math.round(Number(pre?.amount ?? 0)),
+      cashierId: input?.userId ?? null
+    })
     const chqPeriodApproved = await preverifyPaymentPeriods(chqMoments, chqWhat, periodGate)
 
     return prisma.$transaction(async (tx) => {
@@ -14495,9 +14660,17 @@ export const salesService = {
         await assertPaymentMethodExists(tx, cashMethodId)
         const dest = assertDestination(cashDestination, await methodKindOf(tx, cashMethodId), 'PAYMENT')
         // دورهٔ بسته/تجمیع‌شده: همان قفل «ثبت پرداختی» — رمز+دلیل همان‌ها که درگاه بالا گرفت.
-        const periodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
+        const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
         const addMoments = paymentPeriodMoments([now])
         const addWhat = 'ثبت پرداخت جایگزینی چک با تاریخ دورهٔ بسته'
+        // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (درخواست از داخل تراکنش هم با همان client)
+        periodGate.rejectInfo = windowRejectInfo(tx, {
+          what: addWhat,
+          invoiceId: current.invoiceId,
+          receiptNo: current.invoice.receiptNo,
+          paymentAmount: amount,
+          cashierId: input.userId ?? null
+        })
         const addApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
         await assertPaymentPeriodsOpen(tx, addMoments, {
           ...periodGate,
@@ -14670,6 +14843,14 @@ export const salesService = {
       }
       const addMoments = paymentPeriodMoments([now])
       const addWhat = 'ثبت پرداخت تسویهٔ چک با تاریخ دورهٔ بسته'
+      // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (درخواست از داخل تراکنش هم با همان client)
+      periodGate.rejectInfo = windowRejectInfo(tx, {
+        what: addWhat,
+        invoiceId: current.invoiceId,
+        receiptNo: current.invoice.receiptNo,
+        paymentAmount: Math.round(Number(wantAmount ?? 0)),
+        cashierId: input.userId ?? null
+      })
       const addApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
       await assertPaymentPeriodsOpen(tx, addMoments, {
         ...periodGate,

@@ -65,7 +65,20 @@ export function RemoteGrantBanner({ panel }: { panel: string }) {
 /** Lock-screen remote approval, shown only while this computer's hub runs (owner
  * opt-in on and started). The request button appears only on panels the hub
  * has an approval policy for; Panic recovery is offered on every locked panel. */
-export function RemoteRequestBox({ panel }: { panel: string }) {
+export function RemoteRequestBox({
+  panel,
+  reason,
+  reasonRequired,
+  onClaimed
+}: {
+  panel: string
+  /** ۴-۱۱۳ — دلیلِ نوشته‌شده در پنجره؛ همراه درخواست به مدیر می‌رود. */
+  reason?: string
+  /** ۴-۱۱۳ — برای این قفل بدون دلیلِ ≥۳ حرف درخواست ساخته نمی‌شود. */
+  reasonRequired?: boolean
+  /** پس از ادعای مجوزِ تأییدشده (راهِ چهارمِ پنجرهٔ سراسری). */
+  onClaimed?: () => void
+}) {
   const remotePanel = (REMOTE_PANELS as readonly string[]).includes(panel)
   const [request, setRequest] = useState<RemoteAuthRequestResult | null>(null)
   const [state, setState] = useState<RemoteAuthStatusResult['state']>('PENDING')
@@ -151,11 +164,16 @@ export function RemoteRequestBox({ panel }: { panel: string }) {
   }, [panel, request, state === 'CLAIMED', state === 'UNAVAILABLE'])
 
   const create = async () => {
+    if (reasonRequired && (reason ?? '').trim().length < 3) return
     const current = ++generation.current
     setBusy(true)
     setError(null)
     try {
-      const result = await call<RemoteAuthRequestResult>(REMOTE_AUTH_CHANNELS.request as any, { panel })
+      // ۴-۱۱۳ بند ۵ — دلیلِ پنجره همراه درخواست می‌رود؛ سمت main به ریز می‌چسبد.
+      const result = await call<RemoteAuthRequestResult>(REMOTE_AUTH_CHANNELS.request as any, {
+        panel,
+        reason: reason?.trim() || undefined
+      })
       if (current !== generation.current) return
       if (result?.panel !== panel || !/^[0-9]{6}$/.test(result.code) ||
           !/^gt-[A-Za-z0-9_-]{43}$/.test(result.gt) || !/^[A-Za-z0-9_-]{1,128}$/.test(result.requestId)) {
@@ -180,6 +198,8 @@ export function RemoteRequestBox({ panel }: { panel: string }) {
       if (current !== generation.current) return
       setState('CLAIMED')
       window.dispatchEvent(new Event('mahak-remote-sync'))
+      // ۴-۱۱۳ — مجوز راه دور ادعا شد؛ پنجره دلیل و روش را به صفحه می‌رساند.
+      onClaimed?.()
     } catch {
       if (current === generation.current) setError('فعال‌سازی مجوز تأیید نشد؛ وضعیت دوباره بررسی می‌شود.')
     } finally {
@@ -218,9 +238,18 @@ export function RemoteRequestBox({ panel }: { panel: string }) {
         {recoveryMessage && <div role="status">{recoveryMessage}</div>}
       </div>}
       {!current ? (remotePanel &&
-        <button className="btn btn-ghost w-full" disabled={busy} onClick={() => void create()}>
-          درخواست مجوز از مدیر (راه دور)
-        </button>
+        <>
+          <button
+            className="btn btn-ghost w-full"
+            disabled={busy || (reasonRequired === true && (reason ?? '').trim().length < 3)}
+            onClick={() => void create()}
+          >
+            درخواست مجوز از مدیر (راه دور)
+          </button>
+          {reasonRequired === true && (reason ?? '').trim().length < 3 ? (
+            <div className="text-xs text-slate-500">برای درخواست، اول دلیل را بنویسید (دست‌کم ۳ حرف).</div>
+          ) : null}
+        </>
       ) : (
         <div className="rounded px-3 py-2 bg-sky-50 border border-sky-300 space-y-1">
           {state === 'UNAVAILABLE' ? <div>{rejected ? 'مدیر این درخواست را رد کرد.' : 'درخواست دیگر معتبر نیست؛ آن را لغو و درخواست تازه ثبت کنید.'}</div> : (

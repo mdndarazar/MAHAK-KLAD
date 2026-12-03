@@ -15,7 +15,7 @@ export const REMOTE_AUTH_CHANNELS = {
 
 export type RemoteAuthChannel = (typeof REMOTE_AUTH_CHANNELS)[keyof typeof REMOTE_AUTH_CHANNELS]
 
-export type RemoteAuthRequestPayload = { panel: string }
+export type RemoteAuthRequestPayload = { panel: string; /** ۴-۱۱۳ — دلیل پنجرهٔ «کار در دورهٔ بسته‌شده»؛ به ریز درخواست می‌چسبد */ reason?: string }
 // Renderer call() unwraps the IPC envelope; these types describe its data.
 export type RemoteAuthRequestResult = { code: string; gt: string; requestId: string; panel: string }
 export type RemoteAuthStatusPayload = { panel: string; requestId: string }

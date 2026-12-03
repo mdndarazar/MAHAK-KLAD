@@ -94,7 +94,8 @@ test('the global «باز کردن قفل» window builds its text from the cata
   assert.match(s, /call<PanelAuthState\[\]>\(CH\.managerPanelInfo\)[\s\S]{0,200}p\.enabled \|\| \(p\.shifts \?\? \[\]\)\.some\(\(s\) => s\.enabled\)/)
   assert.match(s, /<b>\{gatePasswordHint\(entry\.id, \(key\) => ownKeys\.has\(key\)\)\}<\/b>/)
   assert.doesNotMatch(s, /ماژول مادرش|رمز دوم\/سوم همین قسمت/)
-  assert.match(s, /<OneTimeCodeBox target=\{entry\.id\}[\s\S]{0,120}<RemoteRequestBox panel=\{entry\.id\} \/>/, 'code and remote stay')
+  // ۴-۱۱۳: RemoteRequestBox حالا reason/reasonRequired/onClaimed دارد؛ ترتیب کد ⇒ درخواست سر جایش.
+  assert.match(s, /<OneTimeCodeBox\s+target=\{entry\.id\}[\s\S]{0,500}<RemoteRequestBox\s+panel=\{entry\.id\}/, 'code and remote stay')
 })
 
 test('the «اصلاح و ابطال برگشت / تعویض» windows get the code and remote paths, continue after them, name the lock, and never show with the lock off', () => {

@@ -18,6 +18,8 @@ export interface GateTicket {
   readonly method: GateMethodKey | null
   readonly number?: number
   readonly memberId?: string
+  /** ۴-۱۱۳ بند ۶ — نام عضوِ تأییدکننده (مسیر راه دور)؛ هنگام مصرف به خط «روش تأیید» می‌چسبد. */
+  readonly approverName?: string
   /** دفتر آزمون ۴-۳۱: شمار کل و باقی‌ماندهٔ بلیت چندباره (نبود ⇒ یک بار) */
   readonly uses?: number
   readonly left?: number
@@ -45,7 +47,7 @@ export function addGateTicket(
   id: string,
   ttlMs: number,
   source: TicketSource,
-  extra: { method?: GateMethodKey | null; number?: number; memberId?: string; uses?: number } = {}
+  extra: { method?: GateMethodKey | null; number?: number; memberId?: string; uses?: number; approverName?: string } = {}
 ): boolean {
   if (!validOwner(owner) || typeof id !== 'string' || !VALID_ID.test(id) || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) return false
   const k = keyOf(owner, id)
@@ -53,10 +55,12 @@ export function addGateTicket(
   if (!tickets.has(k) && tickets.size >= MAX_TICKETS) return false
   const method = extra.method === undefined ? (source === 'PASSWORD' ? null : source) : extra.method
   const uses = Number.isSafeInteger(extra.uses) && (extra.uses as number) > 1 ? Math.min(extra.uses as number, REPEAT_MAX_USES) : 0
+  const approverName = typeof extra.approverName === 'string' && extra.approverName.trim() ? extra.approverName.trim().slice(0, 64) : ''
   tickets.set(k, Object.freeze({
     expiresAt: now() + Math.min(ttlMs, uses ? REPEAT_MAX_TTL_MS : MAX_TTL_MS), source, method,
     ...(Number.isSafeInteger(extra.number) ? { number: extra.number } : {}),
     ...(typeof extra.memberId === 'string' ? { memberId: extra.memberId } : {}),
+    ...(approverName ? { approverName } : {}),
     ...(uses ? { uses, left: uses } : {})
   }))
   return true
@@ -85,6 +89,25 @@ export function takeGateTicket(owner: number, id: string): GateTicket | null {
 /** دفتر آزمون ۴-۳۱: شنوندهٔ هر مصرف بلیت چندباره («بار ۲ از ۳»)؛ میزبان ردیف دسترسی و خبر پیام‌رسان می‌سازد. */
 export function setGateTicketUseListener(listener: UseListener | null): void {
   useListener = listener
+}
+
+/**
+ * ۴-۱۱۳ بند ۶ — نام عضوِ تأییدکنندهٔ مجوز راه دور (mid ‌های `bot:…` را ربات هنگام تأیید ثبت می‌کند).
+ * تزریق‌شده تا `tickets` بی‌ importِ لایهٔ ابری بماند؛ نبودِ نام یعنی خط «روش تأیید» بدون نام می‌ماند.
+ */
+type ApproverResolver = (memberId: string) => string | null
+let approverResolver: ApproverResolver | null = null
+export function setGateApproverResolver(resolver: ApproverResolver | null): void {
+  approverResolver = typeof resolver === 'function' ? resolver : null
+}
+export function approverNameOf(memberId: string | undefined): string | null {
+  if (!memberId || !approverResolver) return null
+  try {
+    const name = approverResolver(memberId)
+    return typeof name === 'string' && name.trim() ? name.trim().slice(0, 64) : null
+  } catch {
+    return null
+  }
 }
 
 /** دفتر آزمون ۴-۳۱: بلیت‌های چندبارهٔ زنده با دفعات باقی (برای «مجوزهای باز» ربات و صفحهٔ رایانه). */

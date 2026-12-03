@@ -263,10 +263,16 @@ export const GATE_METHOD_LABELS = Object.freeze({
 export type GateMethodKey = keyof typeof GATE_METHOD_LABELS
 
 /** ساخت همان خط ثابت؛ نویسنده (مرحلهٔ ۵) و خواننده (پیام‌رسان) هر دو از همین شکل استفاده می‌کنند. */
-export function gateMethodNoteLine(method: GateMethodKey, extra: { number?: number; windowNo?: number } = {}): string {
+export function gateMethodNoteLine(
+  method: GateMethodKey,
+  extra: { number?: number; windowNo?: number; approver?: string | null } = {}
+): string {
   const n = Number.isSafeInteger(extra.number) && (extra.number as number) > 0 ? ` شمارهٔ ${extra.number}` : ''
   const w = Number.isSafeInteger(extra.windowNo) && (extra.windowNo as number) > 0 ? ` · پنجرهٔ ${extra.windowNo}` : ''
-  return `${GATE_METHOD_NOTE_PREFIX}${GATE_METHOD_LABELS[method]}${n}${w}`
+  // ۴-۱۱۳ بند ۶ — نام تأییدکننده فقط وقتی در دسترس است (مجوز راه دور: عضوِ تأییدکننده)؛
+  // opt-in تا برابری‌های دقیق خط «روش تأیید» در آزمون‌های موجود دست نخورند.
+  const a = typeof extra.approver === 'string' && extra.approver.trim() ? ` · نام تأییدکننده: ${extra.approver.trim().slice(0, 64)}` : ''
+  return `${GATE_METHOD_NOTE_PREFIX}${GATE_METHOD_LABELS[method]}${n}${w}${a}`
 }
 
 /**

@@ -41,6 +41,7 @@ import { PHONE_REPORTS, parsePhoneReportRequest, type PhoneField, type PhoneRepo
 import type { BotApi, BotCallbackQuery, BotMessage, BotUpdate, InlineKeyboard } from './messengerAdapters'
 import type { BotCardTransferPage, BotCustodyNow, BotReturnDoc } from './messengerDb'
 import { chainLine, docLineText, type DocLineLite } from './messengerEvents'
+import { setGateApproverResolver } from '../../locks/tickets'
 import { fmtAt, fmtClock, formatMessage, itemLine, num, rial, scrubText, splitText } from './messengerFormat'
 import type { SalesSummaryLike } from './messengerSummary'
 import type { MessengerProvider, MessengerRecipient, MessengerSettings } from './messengerTypes'
@@ -108,6 +109,12 @@ export interface BotReportSources {
 
 const MEMBER_PREFIX = 'bot-'
 export const botMemberId = (recipientId: string): string => `${MEMBER_PREFIX}${recipientId}`
+/**
+ * ۴-۱۱۳ بند ۶ — نام عضوِ تأییدکننده برای خط «روش تأیید … · نام تأییدکننده: …» (پیام سابقه/تلگرام).
+ * هنگام تأیید هر درخواست کنار `memberId` می‌نشیند؛ بلیت هنگام مصرف از همین‌جا نام را برمی‌دارد.
+ */
+const APPROVER_NAMES = new Map<string, string>()
+setGateApproverResolver((memberId) => APPROVER_NAMES.get(memberId) ?? null)
 const TOKEN = /^[A-Za-z0-9_-]{22}$/
 const COMMAND_GAP_MS = 5000
 const CONFIRM_TTL_MS = 2 * 60_000
@@ -712,6 +719,11 @@ export function createBotController(ctx: BotContext) {
     const remote = ctx.remote
     if (!remote) { await lose(); return }
     const { minutes, uses } = choice, member = botMemberId(r.id), panel = state.req.panel
+    // ۴-۱۱۳ بند ۶ — نام تأییدکننده برای خط «روش تأیید» درخواست‌های بعدیِ همین عضو
+    if (typeof r.name === 'string' && r.name.trim()) {
+      if (APPROVER_NAMES.size > 500) APPROVER_NAMES.clear()
+      APPROVER_NAMES.set(member, r.name.trim().slice(0, 64))
+    }
     const outcome = uses !== undefined ? await remote.approve(state.req, member, undefined, uses)
       : minutes !== undefined ? await remote.approve(state.req, member, minutes) : await remote.approve(state.req, member)
     if (outcome === 'OFF') { await say('کنترل از راه دور خاموش است یا توقف اضطراری فعال است؛ تأیید ممکن نیست.'); return }

@@ -22,6 +22,17 @@ let pendingGateDetail: { panel: string; lines: string[] } | null = null
 export function setPendingGateDetail(panel: string, lines: readonly string[]): void {
   pendingGateDetail = { panel: String(panel), lines: [...lines].slice(0, 14) }
 }
+/**
+ * ۴-۱۱۳ — افزودن (یا ساختن، اگر سرویس هنوز نگذاشته) به ریزِ همان پنل پیش از
+ * `requestCode`؛ مصرف را همان تابع قبلی انجام می‌دهد. مثلاً خط «دلیل: …» پنجره.
+ */
+export function appendPendingGateDetail(panel: string, lines: readonly string[]): void {
+  const p = String(panel)
+  pendingGateDetail =
+    pendingGateDetail && pendingGateDetail.panel === p
+      ? { panel: p, lines: [...pendingGateDetail.lines, ...lines].slice(0, 14) }
+      : { panel: p, lines: [...lines].slice(0, 14) }
+}
 type Grant = {
   id: string; panel: string; ownerWindowId: number; tier: GrantTier; mode: GrantMode
   approvedAt: number; claimBy: number; expiresAt: number; lastUsedAt: number

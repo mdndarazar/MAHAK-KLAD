@@ -2,10 +2,11 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../db/client'
 import { audit } from './AuditService'
 import { assertManagerPassword } from './AuthService'
-import { gateAction } from './locks/gate'
+import { gateAction, gateProbe } from './locks/gate'
 import { settingsService } from './SettingsService'
 import { BusinessError } from '../errors'
 import { AuditAction } from '@shared/enums'
+import { GATE_REQUIRED_PREFIX } from '@shared/gateCatalog'
 import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, faDigits, money } from '@shared/jalali'
 import type { PeriodLockStatus } from '@shared/types'
 
@@ -180,15 +181,53 @@ export const periodLockService = {
     overrideReason?: string | null
     /** رمز همین درخواست پیش‌تر (باز هم بیرون از تراکنش) سنجیده شده است */
     alreadyVerified?: boolean
+    /**
+     * ۴-۱۱۳ — ویرایش/پرداختِ روزِ بسته: پنجرهٔ سراسری. بدون رمزِ تایپی هم از
+     * دروازهٔ `period.closed-entry` می‌گذرد تا نشست، بلیت یک‌باره (گوشی/ربات) و
+     * کد یک‌بارمصرف خوانده شوند؛ در نبودشان رد با کد `GATE_REQUIRED:period.closed-entry`
+     * پنجره را باز می‌کند. دلیلِ ≥۳ حرف پیش از دروازه اجباری است (یک بار در همان پنجره).
+     * حالت بدون `windowed` عین رفتار امروز می‌ماند: ثبت فروش/برگشت/تعویض هرگز
+     * این پنجره را نمی‌بینند (۴-۱۱۳ بند ۷).
+     */
+    windowed?: boolean
+    /**
+     * ۴-۱۱۳ بند ۵ — ساخت متن پنجره و ریزِ درخواستِ راه دور فقط هنگامِ رد؛ سازنده
+     * خودش `setPendingGateDetail` را صدا می‌زند (الگوی ۴-۴۸) و همان پنل مصرفش می‌کند.
+     */
+    rejectInfo?: (state: PeriodLockStatus) => Promise<{ message: string; detail?: readonly string[] }>
   }): Promise<boolean> {
     const state = await this.status({ at: input.at })
     if (!state.enforced) return false
     const reason = String(input.overrideReason ?? '').trim()
-    if ((!input.managerPassword && input.alreadyVerified !== true) || reason.length < 3)
-      throw new BusinessError(lockedMessage(input.what, state))
-    if (input.alreadyVerified === true) return true
-    await gateAction('period.closed-entry', () => assertManagerPassword(input.managerPassword, `${input.what} در دوره‌ی بسته‌شده`))
-    return true
+
+    if (input.windowed !== true) {
+      if ((!input.managerPassword && input.alreadyVerified !== true) || reason.length < 3)
+        throw new BusinessError(lockedMessage(input.what, state))
+      if (input.alreadyVerified === true) return true
+      await gateAction('period.closed-entry', () => assertManagerPassword(input.managerPassword, `${input.what} در دوره‌ی بسته‌شده`))
+      return true
+    }
+
+    /** ۴-۱۱۳ — هر رد با متن پنجره و کدِ باز کردنِ پنجرهٔ سراسری. */
+    const gateId = 'period.closed-entry'
+    const reject = async (): Promise<never> => {
+      const info = input.rejectInfo
+        ? await input.rejectInfo(state)
+        : {
+            message: `${input.what} مال روز بستهٔ ${faDigits(state.dayJalali)} است؛ ویرایشش تأیید مدیر می‌خواهد: رمز، کد یک‌بارمصرف یا مجوز راه دور.`
+          }
+      throw new BusinessError(info.message, GATE_REQUIRED_PREFIX + gateId)
+    }
+    // دلیل اجباری؛ بدون آن همان پنجره باز می‌شود و دلیل یک بار همان‌جا نوشته می‌شود.
+    if (reason.length < 3) return await reject()
+    // نشست/بلیتِ همین فراخوانی (یک بلیت = یک فراخوانی) یا قبلاً گذشته — بی‌پرسش.
+    if (await gateProbe(gateId)) return true
+    // رمز تایپی مدیر یا رمز دوم/سومِ همان قفل (۴-۸۱). شناسه تحت‌الفظی تا اسکنر call-site گیت را ببیند.
+    if (input.managerPassword) {
+      await gateAction('period.closed-entry', () => assertManagerPassword(input.managerPassword, `${input.what} در دوره‌ی بسته‌شده`))
+      return true
+    }
+    return await reject()
   },
 
   /**

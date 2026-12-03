@@ -168,6 +168,15 @@ export default function SalesInvoice() {
   const [editId, setEditId] = useState<number | null>(null)
   const [editNo, setEditNo] = useState<number | null>(null)
   const [loadingEdit, setLoadingEdit] = useState(false)
+  /**
+   * ۴-۱۱۳ — دلیل و روشِ باز شدن پنجرهٔ سراسریِ «کار در دورهٔ بسته‌شده» (رویداد
+   * `mahak-gate-reason` از پنجره)، مبلغ پیشِ ویرایش برای پیام «✏️ …»، و آخرین
+   * ذخیره تا پس از تأیید، «ثبت» دوباره همان ویرایش برود.
+   */
+  const gateReasonRef = useRef('')
+  const gateMethodRef = useRef('')
+  const editBeforeTotalRef = useRef(0)
+  const saveRef = useRef<((overpayReq?: OverpayRequest) => Promise<void>) | null>(null)
 
   const [dateJalali, setDateJalali] = useState(jalaliToday())
   const [customer, setCustomer] = useState<Party | null>(null)
@@ -835,7 +844,9 @@ export default function SalesInvoice() {
           // نشست ۶۳ — confirmOverpay / overpayAsCredit / managerPassword فقط از ماشین حالت فلو
           ...overpayReq,
           // نشست ۱۵۶ — رمز عوارض دستی کمتر از خودکار (رمز مدیرِ فلو اضافه‌دریافت اولویت دارد)
-          managerPassword: overpayReq.managerPassword ?? (chargePw.trim() || undefined)
+          managerPassword: overpayReq.managerPassword ?? (chargePw.trim() || undefined),
+          // ۴-۱۱۳ — دلیلِ یک‌بار نوشته‌شده در پنجرهٔ سراسری (ویرایش/جابه‌جاییِ روز بسته)
+          overrideReason: gateReasonRef.current || undefined
         }
         try {
           /**
@@ -848,6 +859,9 @@ export default function SalesInvoice() {
             : await call<any>(CH.saleCreate, payload, lines.some((l) => l.manualPrice != null) ? undefined : { quietGates: [PRICE_GATE] })
           overpayPlanRef.current = null
           setLastSaved({ id: inv.id, receiptNo: inv.receiptNo, paid: Math.max(0, Math.round(paid)) })
+          // ۴-۱۱۳ — دلیل و روش برای همین «ثبت» مصرف شد؛ برای تلاش بعدی پاک می‌شود.
+          gateReasonRef.current = ''
+          gateMethodRef.current = ''
           /**
            * دفتر آزمون ۴-۸۳ — موعد پرداخت: جدا از ثبت فروش، با شمارهٔ فاکتورِ همین
            * لحظه (AuditLog، بی رمز). نوشتنِ نشدن فاکتور را خراب نمی‌کند؛ فقط پیام.
@@ -876,6 +890,14 @@ export default function SalesInvoice() {
               : null
           )
           const creditRow = inv.storeCreditsApplied?.[0]?.credit, creditMiss = inv.storeCreditOutcomes?.[0] // ۴-۷۴
+          // ۴-۱۱۳ بند ۶ — پیام نتیجهٔ ویرایشِ روزِ بسته با روش عبور از قفل
+          if (inv.closedPeriod) {
+            flash(
+              `✏️ فاکتور ${faDigits(inv.receiptNo)} روز بستهٔ ${faDigits(dateJalali)} ویرایش شد · ` +
+                `پیش ${money(editBeforeTotalRef.current)} · پس ${money(Math.round(Number(inv.grandTotal ?? totals.payable)))} · ` +
+                `مجوز: ${gateMethodRef.current || 'نشست مدیر'}`
+            )
+          } else
           flash(
             `فاکتور فروش عمده شماره ${faDigits(inv.receiptNo)} ${editId ? 'ویرایش شد' : 'ثبت شد'} · ` +
               `${faDigits(totals.qty)} عدد · ${money(totals.payable)} ریال · ` +
@@ -1004,6 +1026,23 @@ export default function SalesInvoice() {
   ])
 
   /**
+   * ۴-۱۱۳ — پنجرهٔ سراسریِ «کار در دورهٔ بسته‌شده» با هر راهی باز شد: دلیل و روش
+   * را از همان رویداد برمی‌داریم و «ثبت» دوباره همان ویرایش می‌رود (بند ۱).
+   */
+  useEffect(() => {
+    saveRef.current = save
+    const onReason = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; reason?: unknown; method?: unknown }>).detail
+      if (detail?.id !== 'period.closed-entry') return
+      gateReasonRef.current = typeof detail.reason === 'string' ? detail.reason : ''
+      gateMethodRef.current = typeof detail.method === 'string' ? detail.method : ''
+      if (editId != null) void saveRef.current?.({})
+    }
+    window.addEventListener('mahak-gate-reason', onReason)
+    return () => window.removeEventListener('mahak-gate-reason', onReason)
+  }, [save, editId])
+
+  /**
    * چاپ رسید یک فاکتور ثبت‌شده با مبلغ پرداختی دلخواه.
    * مانده‌حساب سمت main از (جمع کل − پرداختی) حساب می‌شود، پس هیچ محاسبه‌ای
    * اینجا تکرار نمی‌شود.
@@ -1123,6 +1162,14 @@ export default function SalesInvoice() {
     try {
       const inv = await call<any>(CH.saleGet, { id: row.id })
       if (!inv) throw new Error('این فاکتور پیدا نشد؛ لیست را تازه کنید')
+      // ۴-۱۱۲ ج — پاسخ همان لحظه، پیش از پرکردن فرم (متن یخ‌زدهٔ الف؛ بدون پنجره)
+      if (inv.consolidated) {
+        setErr(
+          'این فاکتور در «تجمیع و انتقال» قطعی شده و ویرایش نمی‌شود، حتی با رمز مدیر. برای اصلاح، برگشت یا تعویض بزنید (رمز نمی‌خواهد) یا فاکتور تازه ثبت کنید.'
+        )
+        return
+      }
+      editBeforeTotalRef.current = Math.round(Number(inv.grandTotal ?? 0))
       const pct = inv.wholesaleDiscountPercent ?? 0
       setEditId(inv.id)
       setEditNo(inv.receiptNo)
@@ -2069,6 +2116,11 @@ export default function SalesInvoice() {
                         )}
                       </td>
                       <td className="whitespace-nowrap">
+                        {r.consolidated ? (
+                          <span className="mx-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800" title="در «تجمیع و انتقال» قطعی شده؛ ویرایش نمی‌شود">
+                            تجمیع‌شده
+                          </span>
+                        ) : null}
                         <button className="text-brand" onClick={() => void startEdit(r)} disabled={loadingEdit}>
                           {loadingEdit ? '…' : 'ویرایش'}
                         </button>

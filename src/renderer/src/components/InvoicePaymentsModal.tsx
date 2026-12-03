@@ -231,8 +231,14 @@ export default function InvoicePaymentsModal({
   const [closing, setClosing] = useState<CloseFlow>(null)
   /** پیام خطای داخل همین پنجره‌ها (رمزِ نادرست، مبلغ بیش از سقف، …) */
   const [flowError, setFlowError] = useState<string | null>(null)
+  /** ۴-۱۱۳ — دلیلِ نوشته‌شده در پنجرهٔ سراسری «کار در دورهٔ بسته‌شده» برای ارسال بعدی */
+  const gateReasonRef = useRef('')
   const lockFields = () =>
-    lockNeeded && lockPw ? { managerPassword: lockPw, overrideReason: lockReason.trim() || null } : {}
+    lockNeeded && lockPw
+      ? { managerPassword: lockPw, overrideReason: lockReason.trim() || gateReasonRef.current || null }
+      : gateReasonRef.current
+        ? { overrideReason: gateReasonRef.current }
+        : {}
   const noteLock = (message: string) => {
     if (message.includes('دوره بسته شده است') || message.includes('دوره‌ی بسته')) setLockNeeded(true)
   }
@@ -240,7 +246,24 @@ export default function InvoicePaymentsModal({
     setLockNeeded(false)
     setLockPw('')
     setLockReason('')
+    gateReasonRef.current = ''
   }
+  /**
+   * ۴-۱۱۳ — پنجرهٔ سراسری با هر راهی باز شد (رمز/کد/راه دور): دلیل را برای همین
+   * «ثبت» برمی‌داریم و پنل قفلِ خودِ صفحه (که دیگر لازم نیست) برمی‌گردد.
+   */
+  useEffect(() => {
+    const onReason = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; reason?: unknown }>).detail
+      if (detail?.id !== 'period.closed-entry') return
+      gateReasonRef.current = typeof detail.reason === 'string' ? detail.reason : ''
+      setLockNeeded(false)
+      setLockPw('')
+      setLockReason('')
+    }
+    window.addEventListener('mahak-gate-reason', onReason)
+    return () => window.removeEventListener('mahak-gate-reason', onReason)
+  }, [])
 
   /** دفتر آزمون ۴-۸۳ — موعد پرداخت نسیهٔ همین فاکتور (دیده و عوض می‌شود). */
   const [debtDue, setDebtDue] = useState<string | null>(null)

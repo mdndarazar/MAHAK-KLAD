@@ -61,7 +61,8 @@ test('the lock screen shows the request button only on those panels (structural)
   const ui = readFileSync(new URL('../../src/renderer/src/components/RemoteRequestBox.tsx', import.meta.url), 'utf8')
   assert.match(ui, /import \{ REMOTE_PANELS \} from '@shared\/enums'/)
   assert.match(ui, /const remotePanel = \(REMOTE_PANELS as readonly string\[\]\)\.includes\(panel\)/)
-  assert.match(ui, /\{!current \? \(remotePanel &&\s*<button className="btn btn-ghost w-full" disabled=\{busy\} onClick=\{\(\) => void create\(\)\}>/)
+  // ۴-۱۱۳: دکمه حالا چندخطی و disabled آن دلیلِ پنجره را هم می‌سنجد؛ ترتیب/متن دکمه سر جایش.
+  assert.match(ui, /\{!current \? \(remotePanel &&[\s\S]{0,120}<button\s+className="btn btn-ghost w-full"[\s\S]{0,220}onClick=\{\(\) => void create\(\)\}/)
   // Panic recovery stays available on every locked panel while the hub runs.
   assert.match(ui, /if \(!hostRunning && !current\) return null/)
   assert.ok(ui.indexOf('بازیابی توقف اضطراری راه دور') < ui.indexOf('{!current ? (remotePanel &&'))

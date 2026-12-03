@@ -17,6 +17,8 @@ export interface GateMethodRecord {
   key: GateMethodKey
   number?: number
   windowNo?: number
+  /** ۴-۱۱۳ بند ۶ — نام تأییدکننده (فقط مجوز راه دور که عضوِ تأییدکننده دارد) */
+  approver?: string
 }
 
 export interface GateCall {
@@ -70,7 +72,7 @@ export function withGateMethodNote(action: string, note: string | null | undefin
   const method = store.getStore()?.call?.method
   const base = note ?? null
   if (!method || action === 'ACCESS_EVENT') return base
-  const line = gateMethodNoteLine(method.key, { number: method.number, windowNo: method.windowNo })
+  const line = gateMethodNoteLine(method.key, { number: method.number, windowNo: method.windowNo, approver: method.approver ?? null })
   return base ? `${base}\n${line}` : line
 }
 

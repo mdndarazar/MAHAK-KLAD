@@ -28,6 +28,15 @@ import { faDigits } from '@shared/jalali'
  */
 type GateRequest = { id: string; message: string }
 
+/**
+ * ۴-۱۱۳ — پس از باز شدنِ پنجرهٔ «کار در دورهٔ بسته‌شده» با هر راهی، همین رویداد
+ * دلیلِ یک‌بار نوشته‌شده و روش باز شدن را به صفحهٔ کار می‌رساند تا «ثبت» دوباره
+ * همان ویرایش با همان دلیل برود (نام ثابت در هر سه فایلِ شنونده).
+ */
+const GATE_REASON_EVENT = 'mahak-gate-reason'
+/** قفل‌هایی که کادر دلیل در همین پنجره اجباری است (۴-۱۱۳ بند ۴). */
+const REASON_REQUIRED_GATES = new Set(['period.closed-entry'])
+
 export default function GateUnlockDialog() {
   const { unlockPanel } = useManagerSession()
   const [request, setRequest] = useState<GateRequest | null>(null)
@@ -35,6 +44,8 @@ export default function GateUnlockDialog() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  /** ۴-۱۱۳ — دلیلِ یک‌بار در همین پنجره؛ بین همهٔ راه‌ها مشترک است. */
+  const [reason, setReason] = useState('')
   /** دفتر آزمون ۴-۸۱: کلیدهایی که رمز دوم یا سوم دارند (فقط برای نوشتهٔ پنجره) */
   const [ownKeys, setOwnKeys] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -47,6 +58,7 @@ export default function GateUnlockDialog() {
       setPassword('')
       setError(null)
       setDone(null)
+      setReason('')
     }
     window.addEventListener(GATE_REQUIRED_EVENT, onRequired)
     return () => window.removeEventListener(GATE_REQUIRED_EVENT, onRequired)
@@ -67,9 +79,18 @@ export default function GateUnlockDialog() {
   if (!request || !entry) return null
   const isAction = entry.category === 3
   const close = () => setRequest(null)
+  /** ۴-۱۱۳ — برای این قفل دلیل ≥۳ حرف در همین پنجره اجباری است و با همهٔ راه‌ها می‌رود. */
+  const needReason = REASON_REQUIRED_GATES.has(entry.id)
+  const reasonOk = !needReason || reason.trim().length >= 3
+  const notifyUnlocked = (method: string) => {
+    if (!needReason) return
+    window.dispatchEvent(
+      new CustomEvent(GATE_REASON_EVENT, { detail: { id: entry.id, reason: reason.trim(), method } })
+    )
+  }
 
   const unlock = async () => {
-    if (busy || !password.trim()) return
+    if (busy || !password.trim() || !reasonOk) return
     setBusy(true)
     setError(null)
     try {
@@ -81,6 +102,9 @@ export default function GateUnlockDialog() {
         setDone('این بخش باز شد. دوباره روی دکمهٔ همان کار بزنید.')
       }
       setPassword('')
+      // ۴-۱۱۳ — صفحه با همین رویداد دلیل و روش را برمی‌دارد و «ثبت» دوباره می‌رود.
+      notifyUnlocked('رمز مدیر')
+      if (needReason) close()
     } catch (e: any) {
       setError(e?.message || 'رمز پذیرفته نشد.')
     } finally {
@@ -101,17 +125,46 @@ export default function GateUnlockDialog() {
               {isAction ? 'این یک «قفل کار» است و فقط یک بار باز می‌شود. ' : 'این یک «قسمت» است و برای مدت نشست باز می‌شود. '}
               <b>{gatePasswordHint(entry.id, (key) => ownKeys.has(key))}</b>
             </div>
+            {needReason ? (
+              <label className="block space-y-1">
+                <span>دلیل (اجباری، دست‌کم ۳ حرف — یک بار همین‌جا نوشته می‌شود و با درخواست به مدیر می‌رسد)</span>
+                <textarea
+                  className="input w-full"
+                  rows={2}
+                  value={reason}
+                  disabled={busy}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="مثلاً اصلاح فاکتور دیروز"
+                />
+              </label>
+            ) : null}
             <label className="block space-y-1">
               <span>رمز</span>
               <PasswordField typedOnly autoFocus value={password} disabled={busy}
                 onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void unlock() }} />
             </label>
             {error ? <div role="alert" className="rounded px-3 py-2 bg-rose-50 border border-rose-300">{error}</div> : null}
-            <button className="btn btn-primary w-full" disabled={busy || !password.trim()} onClick={() => void unlock()}>
+            <button className="btn btn-primary w-full" disabled={busy || !password.trim() || !reasonOk} onClick={() => void unlock()}>
               {busy ? 'در حال بررسی…' : isAction ? 'مجاز کردن یک بار' : 'باز کردن این بخش'}
             </button>
-            <OneTimeCodeBox target={entry.id} onDone={(text) => setDone(text)} />
-            <RemoteRequestBox panel={entry.id} />
+            {!reasonOk ? <div className="text-xs text-rose-600">دلیل را بنویسید (دست‌کم ۳ حرف)؛ بدون دلیل هیچ‌کدام از راه‌ها باز نمی‌شود.</div> : null}
+            <OneTimeCodeBox
+              target={entry.id}
+              onDone={(text) => {
+                setDone(text)
+                notifyUnlocked('کد یک‌بارمصرف')
+                if (needReason && reasonOk) close()
+              }}
+            />
+            <RemoteRequestBox
+              panel={entry.id}
+              reason={reason}
+              reasonRequired={needReason}
+              onClaimed={() => {
+                notifyUnlocked('مجوز راه دور')
+                if (needReason && reasonOk) close()
+              }}
+            />
           </>
         )}
       </div>

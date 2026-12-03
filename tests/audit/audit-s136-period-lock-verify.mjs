@@ -27,7 +27,7 @@ const { toJalaliDate, jalaliStartOfDay, jalaliToday } = await import(join(root, 
 const { DEFAULT_MANAGER_PASSWORD: PW } = await import(join(root, 'src/shared/receipt.ts'))
 const db = harnessClient(); const seed = makeSeeder(db); const sql = db.$harness.db
 const safe = async (fn) => { try { return await fn() } catch (e) { return { __error: String(e?.message ?? e).slice(0, 400) } } }
-const LOCK_RE = /دوره|همین حالا عوض شد|تغییر کرد/
+const LOCK_RE = /دوره|مال روز بستهٔ|همین حالا عوض شد|تغییر کرد/
 const H = 3600_000
 const today = jalaliToday()
 const tStart = jalaliStartOfDay(today).getTime()
