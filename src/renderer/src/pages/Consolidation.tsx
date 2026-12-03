@@ -4,7 +4,7 @@ import { call, CH } from '../lib/api'
 import { exportTable } from '../lib/exportCsv'
 import JalaliDateInput from '../components/JalaliDateInput'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart, toJalaliDate } from '@shared/jalali'
+import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart, jalaliAddDays, toJalaliDate } from '@shared/jalali'
 import type { ConsolidationDay, ConsolidationDaysResult, SaleReportResult } from '@shared/types'
 
 /**
@@ -144,6 +144,8 @@ export default function Consolidation() {
   const [from, setFrom] = useState(jalaliMonthStart())
   const [to, setTo] = useState(jalaliToday())
   const [days, setDays] = useState<ConsolidationDaysResult | null>(null)
+  /** ۴-۱۳۳ — روزهای تجمیع‌نشدهٔ پیش از «از تاریخ» (یک سال پیش تا روز پیش از بازه). */
+  const [beforeRange, setBeforeRange] = useState<{ count: number; earliest: string } | null>(null)
   const [report, setReport] = useState<SaleReportResult | null>(null)
   const [history, setHistory] = useState<any[]>([])
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -174,6 +176,21 @@ export default function Consolidation() {
       setHistory(h)
       // پیش‌فرض: همه‌ی روزهای تجمیع‌نشده تیک‌خورده‌اند (کار شیفت آخر ساده شود)
       setPicked(new Set(d.pendingDays))
+      // ۴-۱۳۳ — همان کانال برای یک سال پیش تا روز پیش از «از تاریخ»: اگر روزی
+      // تجمیع‌نشده پیش از بازه مانده باشد، خط زرد بالای جدول می‌گوید و «نمایش»
+      // بازه را تا همان روز عقب می‌برد. فقط خواندن؛ CashboxService دست نمی‌خورد.
+      try {
+        const early = await call<ConsolidationDaysResult>(CH.consolidationDays, {
+          fromJalali: jalaliAddDays(fromJalali, -365),
+          toJalali: jalaliAddDays(fromJalali, -1)
+        })
+        const pend = (early.days ?? [])
+          .filter((x) => x.pendingInvoiceCount > 0)
+          .sort((a, b) => String(a.dayJalali).localeCompare(String(b.dayJalali)))
+        setBeforeRange(pend.length ? { count: pend.length, earliest: pend[0].dayJalali } : null)
+      } catch {
+        setBeforeRange(null)
+      }
     } catch (e: any) {
       setErr(e.message)
     } finally {
@@ -322,6 +339,20 @@ export default function Consolidation() {
           </div>
         )}
       </div>
+
+      {/* ۴-۱۳۳ — خط زرد کم‌رنگ بالای جدول: روز تجمیع‌نشدهٔ پیش از بازه؛ «نمایش» بازه را عقب می‌برد. */}
+      {beforeRange && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-1.5 text-xs" role="status">
+          {faDigits(beforeRange.count)} روز تجمیع‌نشده پیش از این بازه: {faDigits(beforeRange.earliest)} —{' '}
+          <button
+            className="btn btn-secondary py-0 px-2 text-xs"
+            disabled={busy}
+            onClick={() => pickRange(beforeRange.earliest, to)}
+          >
+            نمایش
+          </button>
+        </div>
+      )}
 
       {(msg || err) && (
         <div

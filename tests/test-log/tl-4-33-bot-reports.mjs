@@ -37,7 +37,7 @@ const { createMessengerStore } = await import('../../src/main/services/cloud/mes
 const { parseMessengerSettings } = await import('../../src/main/services/cloud/messenger/messengerTypes.ts')
 const { BOT_COMMANDS, parseBotDates } = await import('../../src/main/services/cloud/messenger/messengerBot.ts')
 const { createBotRemoteBridge } = await import('../../src/main/services/cloud/botRemoteBridge.ts')
-const { faDigits, jalaliAddDays, money, toJalaliDate } = await import('@shared/jalali')
+const { faDigits, jalaliAddDays, jalaliStartOfDay, money, toJalaliDate } = await import('@shared/jalali')
 
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8')
 const db = harnessClient()
@@ -62,7 +62,9 @@ const PHONE = '09120000433'
 const debtor = { firstName: 'مشتری', lastName: 'نسیه‌ای', phone: PHONE }
 const today = toJalaliDate(new Date())
 const yesterday = jalaliAddDays(today, -1)
-const shiftId = seed.insert('Shift', { name: 'صبح', number: 1, dayJalali: today, openedAt: Date.now() - 3_600_000, userId: seller, staffConfirmed: 1 })
+// openedAt هم با ساعت شبیه‌سازی‌شدهٔ موتور (ظهر − ۱ ساعت) هم‌خوان است تا شیفت
+// برای «الان»ِ موتور گذشته و باز باشد، نه آینده.
+const shiftId = seed.insert('Shift', { name: 'صبح', number: 1, dayJalali: today, openedAt: jalaliStartOfDay(today).getTime() + 11 * 3_600_000, userId: seller, staffConfirmed: 1 })
 const L = (v, unitPrice, qty = 1) => ({ variantId: v, qty, unitPrice, discount: 0, tax: 0 })
 const sale = (lines, payments, extra = {}) => salesService.create({ userId: seller, shiftId, lines, payments, ...extra })
 const itemOf = (invoiceId, variantId) => seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ? AND variantId = ? ORDER BY id LIMIT 1', invoiceId, variantId).id
@@ -165,7 +167,13 @@ store.writeSettings({
   recipients: [V, A, B]
 })
 registerPhoneReports()
-let clock = Date.now()
+/**
+ * ساعت شبیه‌سازی‌شدهٔ موتور از ظهرِ همان روز (`today`) شروع می‌شود، نه از «الان»:
+ * افزوده‌های تست (فشارها + پرشِ ۶۱ دقیقه‌ای ≈ ۶۵ دقیقه) با اجرای دیروقتِ واقعی
+ * (بعد از ~۲۲:۴۵) از نیمه‌شب رد می‌شدند و گزارشِ «امروز» روزِ بعد را می‌داد
+ * (رفلک اثبات‌شدهٔ گروه G4؛ g10 ساعت ۲۱:۵۹ سبز، g11 ساعت ۲۳:۴۰ قرمز).
+ */
+let clock = jalaliStartOfDay(today).getTime() + 12 * 3_600_000
 const remote = createBotRemoteBridge({ available: async () => true, closeAll: () => {}, note: () => {} })
 const engine = createMessengerEngine({
   dir, storage, db: createMessengerDb(),

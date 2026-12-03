@@ -2184,7 +2184,7 @@ export const custodyService = {
     if (dispositions.reduce((sum: number, row: any) => sum + row.amount, 0) !== countedCash)
       throw new BusinessError('جمع تعیین تکلیف پول باید دقیقاً با مبلغ شمرده‌شده صندوق برابر باشد.')
     const fence: CustodyFence = { epoch: Number(state.epoch), expectedShiftId: state.activeShiftId, expectedActorUserId: actor.userId }
-    return cashboxService.close({
+    const result = await cashboxService.close({
       shiftId: state.activeShiftId,
       explicitShift: true,
       countedCash,
@@ -2202,6 +2202,17 @@ export const custodyService = {
         await writeEvent(tx, { type: 'FINAL_CLOSE', shiftId: state.activeShiftId, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: live.epoch, epochAfter: nextEpoch, payload: { cashSessionId: session.id, countId: count.id } })
       }
     } as any)
+    // ۴-۱۳۶ — دفتر هزینهٔ گزارش سود پس از «بستن نهایی» شب، پشت صحنه (همان قفل دفتر؛
+    // CostEngine.ts دست نمی‌خورد — فقط از بیرون صدا زده می‌شود). فروش منتظر نمی‌ماند.
+    void (async () => {
+      try {
+        const { costEngine } = await import('./management/CostEngine')
+        await costEngine.run()
+      } catch {
+        /* شکست فقط هشدار — دفعهٔ بعد از همان‌جا ادامه می‌دهد */
+      }
+    })()
+    return result
   },
 
   /** A disposition is a declaration, not an untracked cash movement.  Its

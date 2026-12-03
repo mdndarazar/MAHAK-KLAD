@@ -243,6 +243,13 @@ export async function autoConsolidateTick(reason: string): Promise<AutoConsolida
     }
     await maybeRemind(state, today)
     await writeState(state)
+    // ۴-۱۳۶ — دفتر هزینهٔ گزارش سود هر شب: صبح پس از تجمیع خودکارِ موفق، پشت صحنه؛
+    // قفل خودِ دفتر (acquireLock) دو اجرای هم‌زمان را نمی‌گذارد و فروش منتظر نمی‌ماند.
+    if (res.done.length) {
+      void import('./management/CostEngine')
+        .then((m) => m.costEngine.run())
+        .catch(() => {})
+    }
     return {
       ...base,
       ran: res.done.length > 0,
