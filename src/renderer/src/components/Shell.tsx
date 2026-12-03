@@ -1,7 +1,8 @@
 import { Outlet, useNavigate } from 'react-router-dom'
 import { useHotkeys } from '../hooks/useHotkeys'
 import { ROUTE_BY_SHORTCUT } from '../lib/shortcuts'
-import { faDigits, toJalaliDateTime } from '@shared/jalali'
+import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
+import { call, CH } from '../lib/api'
 import { useManagerSession } from '../hooks/useManagerSession'
 import { useEffect, useMemo, useState } from 'react'
 import { StocktakeReminderChip } from './StocktakeReminderBadge'
@@ -11,6 +12,55 @@ import { DebtReminderBanner } from './DebtReminderBanner'
 import { ShiftEndBar } from './ShiftEndBar'
 import PrinterPickerHost from './PrinterPickerModal'
 import GateUnlockDialog from './GateUnlockDialog'
+
+type UncountedInfo = { id: number; sessionLabel: string; dayJalali: string; userName: string | null; expected: number | null }
+
+/**
+ * ۴-۱۰۲ — خط زرد نوار بالا: نشست دیروز «شمرده نشد» تا وقتی با F10 شمارش ثبت
+ * شود. فقط نمایش؛ هیچ فروش یا کاری را متوقف نمی‌کند. نقد مورد انتظار از همان
+ * پیش‌نمایش `cashbox:expected` می‌آید (همان عددی که F10 ثبت می‌کند).
+ */
+function StaleUncountedBar() {
+  const [info, setInfo] = useState<UncountedInfo | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.shiftStatus, {})
+        const u = st?.uncounted ?? null
+        if (!alive) return
+        if (!u) {
+          setInfo(null)
+          return
+        }
+        let expected: number | null = null
+        try {
+          const exp = await call<any>(CH.cashboxExpected, { shiftId: u.id })
+          expected = exp?.expectedCash ?? null
+        } catch {
+          expected = null
+        }
+        if (alive) setInfo({ id: u.id, sessionLabel: u.sessionLabel, dayJalali: u.dayJalali, userName: u.userName ?? null, expected })
+      } catch {
+        if (alive) setInfo(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+  if (!info) return null
+  const who = info.userName ? ` · ${info.userName}` : ''
+  return (
+    <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs" role="status">
+      ⚠️ نشست دیروز ({faDigits(info.dayJalali)}
+      {who}) شمرده نشد؛ نقد مورد انتظار {info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+    </div>
+  )
+}
 import { isAnyModalOpen } from './Modal'
 
 /** پنل‌های پرکاربرد در نوار بالا (همان ترتیب کار روزانه‌ی فروشگاه). */
@@ -158,6 +208,7 @@ export default function Shell() {
         </div>
       </header>
       <ShiftEndBar now={now} />
+      <StaleUncountedBar />
       {exitError ? <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs">{exitError}</div> : null}
       <DebtReminderBanner />
       <PrinterPickerHost />

@@ -41,7 +41,7 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   CASH_CLOSE: ['shiftId', 'count', 'grandTotal', 'cashTotal', 'cardTotal', 'managerAccountTotal', 'creditTotal', 'openingFloat',
     'expectedCash', 'countedCash', 'cashDifference', 'state', 'withdrawals', 'deposits'],
   SHIFT_OPEN: ['name', 'number', 'session'],
-  SHIFT_CLOSE: ['name', 'number', 'session'],
+  SHIFT_CLOSE: ['name', 'number', 'session', 'autoClosedEmpty', 'autoUncounted', 'expectedCash'],
   SHIFT_OVERTIME: ['name', 'number', 'session'],
   /** دفتر آزمون ۴-۷۰ — مبلغ ردیفِ اصلاح جبرانی در خبرِ ابطالش (شامل `reconciliation`؛ بدون یادداشت/دلیل). */
   VOID: ['reconciliation'],
@@ -682,9 +682,28 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
     }
     case 'SHIFT_OPEN':
       return [h.event(row, `▶️ نشست باز شد · ${typeof f.session === 'string' ? f.session : h.shiftLabel(row.entityId) ?? 'نشست'}`, [`فروشنده: ${h.who(row.userId)}`], { handover: true })]
-    case 'SHIFT_CLOSE':
+    case 'SHIFT_CLOSE': {
       if (row.entityId && state.closeShiftIds.includes(row.entityId)) return []
-      return [h.event(row, `⏹️ نشست بسته شد · ${typeof f.session === 'string' ? f.session : h.shiftLabel(row.entityId) ?? 'نشست'}`, [`کاربر: ${h.who(row.userId)}`], { handover: true })]
+      const sessionLabel = typeof f.session === 'string' ? f.session : h.shiftLabel(row.entityId) ?? 'نشست'
+      // ۴-۱۰۲ — نشست خالیِ روز قبل خودکار بسته شد: بی پیام (فقط سابقه).
+      if (f.autoClosedEmpty) return []
+      // ۴-۱۰۲ — نشست دارای سند «شمرده نشد»: خط زردِ پیام با نام کارمند و نقد مورد انتظار.
+      if (f.autoUncounted)
+        return [
+          h.event(
+            row,
+            '⚠️ نشست دیروز شمرده نشد',
+            [
+              `نشست: ${sessionLabel}`,
+              `کارمند: ${h.who(row.userId)}`,
+              `نقد مورد انتظار: ${f.expectedCash == null ? 'ثبت نشده' : rial(Number(f.expectedCash))}`,
+              'پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.'
+            ],
+            { important: true }
+          )
+        ]
+      return [h.event(row, `⏹️ نشست بسته شد · ${sessionLabel}`, [`کاربر: ${h.who(row.userId)}`], { handover: true })]
+    }
     case 'SHIFT_OVERTIME':
       return [h.event(row, `⏱️ اضافه‌کاری نشست · ${typeof f.session === 'string' ? f.session : h.shiftLabel(row.entityId) ?? 'نشست'}`, [`کاربر: ${h.who(row.userId)}`], { handover: true })]
     case 'VOID': {

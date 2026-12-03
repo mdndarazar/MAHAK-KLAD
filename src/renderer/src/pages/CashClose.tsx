@@ -330,6 +330,40 @@ export default function CashClose() {
   const [printBusy, setPrintBusy] = useState(false)
   const printBusyRef = useRef(false)
   const [err, setErr] = useState<string | null>(null)
+  /**
+   * ۴-۱۰۲ — خط زرد «نشست دیروز شمرده نشد»: از `shift:status.uncounted` می‌آید و
+   * با ثبت F10 (شمارش همان نشست) خودبه‌خود می‌افتد. فقط نمایش.
+   */
+  const [uncounted, setUncounted] = useState<{ id: number; dayJalali: string; userName: string | null; expected: number | null } | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.shiftStatus, {})
+        const u = st?.uncounted ?? null
+        if (!alive) return
+        if (!u) {
+          setUncounted(null)
+          return
+        }
+        let expected: number | null = null
+        try {
+          expected = (await call<any>(CH.cashboxExpected, { shiftId: u.id }))?.expectedCash ?? null
+        } catch {
+          expected = null
+        }
+        if (alive) setUncounted({ id: u.id, dayJalali: u.dayJalali, userName: u.userName ?? null, expected })
+      } catch {
+        if (alive) setUncounted(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   /**
@@ -1052,6 +1086,13 @@ export default function CashClose() {
           {expectedWarnings.map((warning, index) => (
             <div key={`${index}-${warning}`}>⚠ {warning}</div>
           ))}
+        </div>
+      )}
+
+      {uncounted && (
+        <div className="rounded border-2 border-amber-500 bg-amber-50 px-3 py-2 text-amber-900" role="status">
+          ⚠️ نشست دیروز ({faDigits(uncounted.dayJalali)}
+          {uncounted.userName ? ` · ${uncounted.userName}` : ''}) شمرده نشد؛ نقد مورد انتظار {uncounted.expected == null ? 'ثبت نشده' : money(uncounted.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
         </div>
       )}
 

@@ -695,7 +695,7 @@ export const cashboxService = {
     // CashSession یا بستن اختیاری Shift، باید روشن باشد که این نشست مال همان actor
     // است. این guard برای حالت `closeShift: false` هم لازم است، چون آن حالت فقط
     // snapshot صندوق می‌سازد و به `closeInTx` نمی‌رسد.
-    if (shift && !input.internalCustodyRecovery) shiftService.assertClosingActor(shift, input.userId, 'بستن صندوق')
+    if (shift && !input.internalCustodyRecovery) await shiftService.assertClosingActor(shift, input.userId, 'بستن صندوق')
 
     // بازه: اگر شیفت مشخص است، بازه‌ی خود شیفت؛ وگرنه بازه‌ی انتخابی کاربر.
     // ممیزی A114-02 — بی‌نشست، '' یا نامعتبر یا معکوس ⇒ خطای فارسی (نه کل تاریخچه با jalaliStartOfDay(''))
@@ -789,10 +789,23 @@ export const cashboxService = {
     }
     const acc = report.accounting ?? null
 
-    if (!s.count && !input.note)
+    /**
+     * ۴-۱۰۳ — «خالی» یعنی هیچ فاکتور، دریافت، برگشت یا گردش صندوقی در این
+     * نشست/بازه نباشد؛ شیفتِ فقط‌وصول (یا فقط گردش) بی‌یادداشت بسته می‌شود.
+     * عدد انتظار و اختلاف از همین‌جا به بعد دست نمی‌خورند.
+     */
+    const winFrom = shift ? shift.openedAt : range.from
+    const winTo = shift ? (shift.closedAt ?? new Date()) : range.to
+    const [paymentCount, returnCount, movementCount] = await Promise.all([
+      prisma.payment.count({ where: { createdAt: { gte: winFrom, lte: winTo } } }),
+      prisma.saleReturn.count({ where: { returnedAt: { gte: winFrom, lte: winTo } } }),
+      shift
+        ? prisma.cashMovement.count({ where: { shiftId: shift.id } })
+        : prisma.cashMovement.count({ where: { occurredAt: { gte: winFrom, lte: winTo } } })
+    ])
+    if (!s.count && !paymentCount && !returnCount && !movementCount && !input.note)
       throw new BusinessError(
-        'در این بازه هیچ فاکتور فروشی ثبت نشده است، پس صندوقی برای بستن وجود ندارد. ' +
-          'اگر آگاهانه می‌خواهید یک بستن صندوق خالی ثبت شود، در فیلد یادداشت دلیلش را بنویسید.'
+        'این نشست هیچ فاکتور، دریافت، برگشت یا گردش صندوقی ندارد؛ اگر آگاهانه بستن خالی ثبت می‌کنید، یادداشت بنویسید.'
       )
 
     // ---- گردش نقدی خارج از فروش: موجودی اول، برداشت، واریز (بند ۱۶) ----

@@ -229,7 +229,20 @@ async function withSessionActor<T extends Record<string, any> | null | undefined
   delete safePayload.expectedCashOverride
   const fence = await custodyService.actorForFinancialOperation()
   if (fence) return { ...safePayload, userId: fence.expectedActorUserId, shiftId: fence.expectedShiftId, custodyFence: fence }
-  const actorId = await shiftService.currentStaffId()
+  let actorId = await shiftService.currentStaffId()
+  if (actorId == null) {
+    /**
+     * ۴-۱۰۲ — نخستین کار روز تازه: نشست جامانده خودکار بسته می‌شود (خالی ⇐ سکوت؛
+     * دارای سند ⇐ «شمرده‌نشده») و نشست امروز مثل همیشه ساخته می‌شود؛ فروش و
+     * پرداخت دیگر قفل یا رمز مدیر نمی‌خواهند — فقط «کارمند کیست؟».
+     * در حضانت resolve بی‌اثر است و رفتار امروز دست‌نخورده می‌ماند.
+     */
+    const resolved = await shiftService.resolveStaleSession()
+    if (resolved) {
+      await shiftService.ensureCurrent()
+      actorId = await shiftService.currentStaffId()
+    }
+  }
   if (actorId != null) return { ...safePayload, userId: actorId }
   /**
    * پیام وضعیت‌محور + کد SESSION_REQUIRED (برای بنر قابل‌اقدام در رندرر):
@@ -325,7 +338,13 @@ async function cardTransferActor<T extends Record<string, any> | null | undefine
   payload: T,
   operation: string
 ): Promise<any> {
-  const p = await withSessionActor(payload ?? {}, operation)
+  /**
+   * ۴-۱۰۲ (ج) — پرداخت/لغو/اصلاح کارت‌به‌کارت به «کارمند نشست» یا باز بودن
+   * صندوق وابسته نیست: قفل و رمزِ خودشان (`assertPanelPassword` با
+   * `managerPassword`) همیشه لازم‌اند؛ بازیگر فقط از نشستِ دارای کارمند می‌آید
+   * وگرنه null می‌ماند (کننده در سابقه همان تأییدی است که زده شده).
+   */
+  const p = await withCustodyFenceOrOptionalActor(payload ?? {}, operation)
   return {
     ...p,
     userName: null,
@@ -1407,12 +1426,14 @@ export function registerIpcHandlers(): void {
    */
   handle(IPC.consolidationFinalize, async (p) => {
     await assertPanelUnlocked(PANEL_KEYS.consolidation, 'نهایی کردن تجمیع')
-    return cashboxService.finalize(await withSessionActor(p ?? {}, 'نهایی کردن تجمیع'))
+    // ۴-۱۰۲ (ج) — بازیگر اختیاری: نشستِ دارای کارمند اگر هست؛ وگرنه همین تأیید پنل.
+    return cashboxService.finalize(await withCustodyFenceOrOptionalActor(p ?? {}, 'نهایی کردن تجمیع'))
   })
   handle(IPC.consolidationDays, (p) => cashboxService.days(p ?? {}))
   handle(IPC.consolidationFinalizeDays, async (p) => {
     await assertPanelUnlocked(PANEL_KEYS.consolidation, 'نهایی کردن تجمیع چند روز')
-    return cashboxService.finalizeDays(await withSessionActor(p ?? { days: [] }, 'نهایی کردن تجمیع چند روز'))
+    // ۴-۱۰۲ (ج) — بازیگر اختیاری؛ پس از F10 یا «بستن نهایی» هم انجام می‌شود.
+    return cashboxService.finalizeDays(await withCustodyFenceOrOptionalActor(p ?? { days: [] }, 'نهایی کردن تجمیع چند روز'))
   })
   handle(IPC.consolidationList, (p) => cashboxService.list(p ?? {}))
 
