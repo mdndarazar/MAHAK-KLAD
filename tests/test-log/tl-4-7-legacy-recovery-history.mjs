@@ -108,7 +108,7 @@ test('the page: yellow box, table and form only from the unreviewed list; a clos
   assert.equal(yellowBlock.includes('legacyRecoveries?.map'), false)
   const historyAt = src.indexOf('سوابق بازیابی‌ها (')
   assert.ok(historyAt > 0)
-  const history = src.slice(src.lastIndexOf('{(report?.legacyRecoveries?.length ?? 0) > 0 ?', historyAt), src.indexOf('آخرین شمارش‌ها', historyAt))
+  const history = src.slice(src.lastIndexOf('{(report?.legacyRecoveries?.length ?? 0) > 0 ?', historyAt), src.indexOf('شمارش‌های صندوق', historyAt))
   assert.match(history, /useState|showRecoveryHistory \?/, 'closed until the manager opens it')
   assert.match(history, /<LegacyRecoveryTable rows=\{report\?\.legacyRecoveries \?\? \[\]\} \/>/)
   assert.match(history, /row\.actorName \?\? 'نشست مدیر'/)
