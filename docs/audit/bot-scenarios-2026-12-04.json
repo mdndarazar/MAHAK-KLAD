@@ -1,7 +1,7 @@
 {
  "meta": {
   "tool": "docs/audit/bot-scenarios.mjs",
-  "programCommit": "df89c3003177e90bb52f151ff80e581cea3e521b",
+  "programCommit": "a0cef52eaae4331b13eb338176d553479b813698",
   "summary": {
    "stories": 16,
    "steps": 25,
