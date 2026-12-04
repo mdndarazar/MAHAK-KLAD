@@ -97,7 +97,20 @@ const ALLOWED_EXISTING = new Map(Object.entries({
   // همان روز مالک خط‌های ۱۸ تا ۲۱ و خط فهرست پنل‌ها (۴۱) در remote-panels-desktop را هم اجازه داد؛ بودجهٔ بالا کافی است.
   'src/renderer/src/pages/SmsPanel.tsx': 2,
   // همان روز (Plan1405-D9): آزمون وابسته به ساعت؛ فقط خط‌های ۷۷، ۸۰ و ۱۳۸ (`Math.round` ← `Math.floor`)
-  'tests/audit-fixes/fix-s223-item8-return-code-null-expiry.mjs': 6
+  'tests/audit-fixes/fix-s223-item8-return-code-null-expiry.mjs': 6,
+  // «برنامهٔ بستن» بند ۲ (مالک ۱۴۰۵/۱۰/۰۵ «approve — همین فهرست»؛ یک تغییر جدا و دیدنی):
+  // فهرست فقط برای پرونده‌هایی که بندهای ثبت‌شده لازم دارند باز می‌شود. بودجه null
+  // یعنی تغییرِ هر اندازه مجاز است؛ نگهبان بقیهٔ فایل‌ها همچنان بسته است.
+  [`${S}cloud/messenger/messengerEvents.ts`]: null, // ۴-۱۳۵ (ثبت‌شده) + ۴-۱۴۱/۱۴۲/۱۴۴
+  [`${S}PurchaseService.ts`]: null, [`${S}ProductService.ts`]: null, [`${S}StockCountService.ts`]: null,
+  [`${PG}Stocktake.tsx`]: null, [`${S}management/StockInsightService.ts`]: null, [`${S}management/TrendService.ts`]: null,
+  [`${S}PriceAdjustService.ts`]: null, [`${PG}PriceAdjust.tsx`]: null, // تغییر قیمت
+  'src/main/print/testPage.ts': null, [`${C}CreditForms.tsx`]: null,
+  [`${PG}Consolidation.tsx`]: null, [`${S}management/CostEngine.ts`]: null,
+  // پیامک
+  [`${S}sms/SmsService.ts`]: null, [`${S}sms/SmsTemplates.ts`]: null, 'src/shared/sms.ts': null,
+  // خودِ این نگهبان (بند ۲ همین فهرست را باز می‌کند)
+  'tools/redline-plan-1405.mjs': null
 }))
 
 // §۶ — پرونده‌های تازهٔ مجاز (الگو).
