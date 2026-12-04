@@ -797,9 +797,9 @@ export const productService = {
      */
     const currentQty = await inventoryService.getStock(variantId)
     if (newQty > currentQty)
+      // دفتر آزمون ۴-۱۱۶ — حالا راهِ «ثبت مازاد» واقعاً در انبارگردانی هست (همین پیام).
       throw new BusinessError(
-        `افزایش دستی موجودی مجاز نیست (موجودی فعلی ${faDigits(String(currentQty))}، عدد واردشده ${faDigits(String(newQty))}). ` +
-          'مازاد فقط از مسیر «انبارگردانی» با مجوز مدیر، دلیل و بهای صریح ثبت می‌شود؛ ورود کالا هم از فاکتور خرید واقعی.'
+        'افزایش موجودی از این‌جا ممکن نیست. مازاد شمارش را از «انبارگردانی ← مغایرت ← ثبت مازاد» ثبت کنید؛ کالای تازه با فاکتور خرید.'
       )
     await prisma.$transaction(
       async (tx) => {

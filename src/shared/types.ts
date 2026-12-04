@@ -242,8 +242,20 @@ export interface CreatePurchaseInput {
   paidTotal?: number
   note?: string
   userId?: number | null
-  /** تاریخ شمسی دلخواه (yyyy/MM/dd). خالی = امروز. */
+  /**
+   * تاریخ شمسی دلخواه (yyyy/MM/dd). خالی = امروز.
+   */
   issuedAtJalali?: string
+  /**
+   * دفتر آزمون ۴-۱۱۷ — تأیید پرسش «تاریخ فاکتور از امروز جلوتر است؛ با همین تاریخ ثبت شود؟»
+   * (بی‌آن، ثبت/ویرایش با تاریخ آینده رد می‌شود).
+   */
+  confirmFutureDate?: boolean
+  /**
+   * دفتر آزمون ۴-۱۱۷ — تأیید پرسش «منفی شدن موجودی در ویرایش فاکتور» با فهرست کالاها
+   * (بی‌آن، ویرایشی که موجودی کالایی را منفی می‌کند رد می‌شود).
+   */
+  confirmNegativeStock?: boolean
   lines: { variantId: number; warehouseId?: number | null; qty: number; unitPrice: number }[]
 }
 

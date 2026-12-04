@@ -585,14 +585,21 @@ await call('purchase 6: K-40×3@13,000,000', 'ok', IPC.purchaseCreate, { panelPa
 await sync('sync now')
 const sysK = stockOf(V['K-40'])
 obs('K-40 on the shelf when counting starts', sysK)
+// ۴-۱۲۸ — زمان آغاز شمارش پیش از رسیدن سفارش سایت ثبت می‌شود تا پنجرهٔ «فاصلهٔ شمارش» آن را ببیند.
+const countStart = new Date()
 site.order('p:101', 1, '5008', '9008')
 await sync('sync now (site order #5008 arrives while the clerk is counting; the pair is still on the shelf)')
-const sc = await call(`submit count: K-40 = ${sysK} (what is on the shelf)`, 'ok', IPC.stockCountSubmit, { items: [{ variantId: V['K-40'], countedQty: sysK }], note: 'انبارگردانی هم‌زمان با سفارش سایت' })
+const sc = await call(`submit count: K-40 = ${sysK} (what is on the shelf)`, 'ok', IPC.stockCountSubmit, { openedAt: countStart.toISOString(), items: [{ variantId: V['K-40'], countedQty: sysK }], note: 'انبارگردانی هم‌زمان با سفارش سایت' })
 const scId = n(sc.data?.id ?? sc.data?.sessionId)
 const sg = scId ? await call('count detail', 'ok', IPC.stockCountGet, { id: scId }) : null
 const scItem = (sg?.data?.items ?? []).find((i) => n(i.variantId) === V['K-40'])
 obs('count: system / counted / difference', scItem ? [n(scItem.systemQty), n(scItem.countedQty), n(scItem.diffQty)] : sc.data)
-if (scItem && n(scItem.diffQty) > 0) finding('STOCKTAKE_SITE_ORDER', `سفارش سایتی که وسط شمارش رسید و جنسش هنوز روی قفسه بود، در انبارگردانی «${n(scItem.diffQty)} عدد مازاد» نشان داده شد؛ صفحهٔ شمارش نمی‌گوید که در همین فاصله سایت از این کالا فروخته است`)
+// ۴-۱۲۸ — اختلاف عمداً +۱ می‌ماند؛ سنجش تازه: آیا خط آگاهی «در فاصلهٔ شمارش» هست؟
+const winK = (sc.data?.countWindow ?? []).find((w) => n(w.variantId) === V['K-40'])
+const awareLine = (winK?.lines ?? []).find((l) => String(l).includes('در فاصلهٔ شمارش'))
+obs('count window: K-40 awareness line', awareLine ?? null)
+if (scItem && n(scItem.diffQty) > 0 && !awareLine)
+  finding('STOCKTAKE_SITE_ORDER', `سفارش سایتی که وسط شمارش رسید و جنسش هنوز روی قفسه بود، در انبارگردانی «${n(scItem.diffQty)} عدد مازاد» نشان داده شد؛ خط آگاهی «در فاصلهٔ شمارش…» (۴-۱۲۸) در پاسخ ثبت نیست`)
 await checkpoint('W17 پایان', { siteOnly: true })
 
 // ============================================================ W16 disable

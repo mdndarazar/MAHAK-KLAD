@@ -48,6 +48,14 @@ type DiscountMode = 'AMOUNT' | 'PERCENT'
 
 const monthStart = () => `${jalaliToday().slice(0, 8)}01`
 
+/** دفتر آزمون ۴-۱۱۷ — قالب یکنواخت yyyy/MM/dd برای مقایسهٔ تاریخ شمسی با «امروز» */
+const normJalali = (s: string) =>
+  s
+    .trim()
+    .split('/')
+    .map((x, i) => (i === 0 ? String(Number(x)) : String(Number(x)).padStart(2, '0')))
+    .join('/')
+
 export default function PurchaseInvoice() {
   const [tab, setTab] = useState<Tab>('form')
 
@@ -75,6 +83,13 @@ export default function PurchaseInvoice() {
   const [confirmClear, setConfirmClear] = useState(false)
   /** هشدار قابل‌تایید (نه مانع) قبل از ذخیره؛ با تایید، ثبت با force انجام می‌شود. */
   const [confirmForce, setConfirmForce] = useState<string | null>(null)
+  // دفتر آزمون ۴-۱۱۷ — پرسش‌های تأییدِ پیش از ذخیره؛ هیچ‌کدام رمز نمی‌خواهند.
+  const [confirmFuture, setConfirmFuture] = useState(false)
+  const [confirmNeg, setConfirmNeg] = useState<string | null>(null)
+  /** تأییدهای جمع‌شدهٔ کاربر تا ذخیرهٔ بعدی (هر reset پاک می‌کند) */
+  const confirmFlags = useRef<{ future?: boolean; neg?: boolean }>({})
+  /** ردیف‌های اصلی فاکتور در لحظهٔ شروع ویرایش — برای پیش‌بینی منفی شدن موجودی */
+  const origRows = useRef<{ variantId: number; qty: number; name: string; stock: number }[]>([])
   /** مودال «نمایش همه کالاها» باز است؟ (تا میان‌برها و بارکدخوان تداخل نکنند) */
   const [allProductsOpen, setAllProductsOpen] = useState(false)
   const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 })
@@ -158,7 +173,7 @@ export default function PurchaseInvoice() {
     [addVariant]
   )
 
-  const modalOpen = confirmClear || !!confirmForce || allProductsOpen
+  const modalOpen = confirmClear || !!confirmForce || confirmFuture || !!confirmNeg || allProductsOpen
   useBarcodeScanner(addByBarcode, { enabled: tab === 'form' && !modalOpen })
 
   const loadSupplierDir = useCallback(() => {
@@ -203,6 +218,11 @@ export default function PurchaseInvoice() {
       setPaidTotal(0)
       setErr(null)
       setEditId(null)
+      // دفتر آزمون ۴-۱۱۷ — تأییدهای جمع‌شده و ردیف‌های اصلی فقط برای همین فرم.
+      confirmFlags.current = {}
+      origRows.current = []
+      setConfirmFuture(false)
+      setConfirmNeg(null)
       searchRef.current?.clear()
       if (!keepDate) setDateJalali(jalaliToday())
       loadNextNo()
@@ -229,6 +249,9 @@ export default function PurchaseInvoice() {
           issuedAtJalali: dateJalali,
           // تایید آگاهانه‌ی کاربر: قواعد نرم سمت main رد می‌شوند
           force: force || undefined,
+          // دفتر آزمون ۴-۱۱۷ — تأییدهای پرسش‌های «تاریخ آینده» و «منفی شدن موجودی»
+          confirmFutureDate: confirmFlags.current.future || undefined,
+          confirmNegativeStock: confirmFlags.current.neg || undefined,
           lines: lines.map((l) => ({ variantId: l.variantId, qty: Math.round(l.qty), unitPrice: Math.round(l.unitPrice) })),
           // نشست ۱۵۵ (S151-c1): سرور رمز پنل خرید را می‌سنجد (قفل خاموش ⇒ بی‌رمز)
           panelPassword: purchasePw || undefined
@@ -249,6 +272,12 @@ export default function PurchaseInvoice() {
         loadSupplierDir()
         if (editing) void loadList()
       } catch (e: any) {
+        // دفتر آزمون ۴-۱۱۷ — اگر پیش‌بینی صفحه جا ماند (موجودی تازه‌تر از بارگذاری فرم)
+        // و سرور ویرایشِ منفی‌کننده را رد کرد، همان پرسشِ فهرست‌دار نشان داده می‌شود.
+        if (!confirmFlags.current.neg && /می‌رسد/.test(String(e.message ?? ''))) {
+          setConfirmNeg(String(e.message))
+          return
+        }
         setErr(e.message)
       } finally {
         setBusy(false)
@@ -262,6 +291,20 @@ export default function PurchaseInvoice() {
    * ذخیره. قواعد «نرم» (مثل قیمت منفی) جلوی کار را نمی‌گیرند: هشدار فارسی با
    * دکمه‌ی تایید نشان داده می‌شود و با تایید، عملیات بی‌قید‌و‌شرط انجام می‌شود.
    */
+  /** دفتر آزمون ۴-۱۱۷ — پیش‌بینی «منفی شدن موجودی» با نسخهٔ اصلی ردیف‌ها و بار فعلی فرم. */
+  const predictNegativeStock = useCallback((): string | null => {
+    const cur = new Map(lines.map((l) => [l.variantId, l]))
+    const problems: string[] = []
+    for (const r of origRows.current) {
+      const l = cur.get(r.variantId)
+      const delta = (l?.qty ?? 0) - r.qty
+      if (delta >= 0) continue
+      const after = Math.round(l ? l.stock : r.stock) + delta
+      if (after < 0) problems.push(`موجودی «${l?.name ?? r.name}» به ${faDigits(String(Math.abs(after)))}- می‌رسد`)
+    }
+    return problems.length ? `${problems.join('؛ ')}. قبل از ذخیره، «بله، ذخیره کن» را بزنید.` : null
+  }, [lines])
+
   const save = useCallback(() => {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خرید خالی است؛ حداقل یک قلم اضافه کنید')
@@ -275,8 +318,24 @@ export default function PurchaseInvoice() {
       )
       return
     }
+    // دفتر آزمون ۴-۱۱۷ — پرداختِ بیش از جمع: پیش از ثبت با پیامِ عدد رد می‌شود.
+    if (paidTotal > totals.payable)
+      return setErr(`مبلغ پرداخت‌شده (${money(paidTotal)}) از جمع فاکتور (${money(totals.payable)}) بیشتر است.`)
+    // دفتر آزمون ۴-۱۱۷ — تاریخ آینده: پرسش با دو دکمه، بی رمز.
+    if (!confirmFlags.current.future && normJalali(dateJalali) > jalaliToday()) {
+      setConfirmFuture(true)
+      return
+    }
+    // دفتر آزمون ۴-۱۱۷ — ویرایشِ منفی‌کننده: خط زرد با فهرست کالاها و «بله، ذخیره کن».
+    if (editId && !confirmFlags.current.neg) {
+      const problem = predictNegativeStock()
+      if (problem) {
+        setConfirmNeg(problem)
+        return
+      }
+    }
     void doSave(false)
-  }, [busy, lines, dateJalali, doSave])
+  }, [busy, lines, dateJalali, totals, paidTotal, editId, doSave, predictNegativeStock])
 
   useHotkeys(
     useMemo(
@@ -351,6 +410,16 @@ export default function PurchaseInvoice() {
         )
         setPaidTouched(true)
         setPaidTotal(inv.paidTotal ?? 0)
+        // دفتر آزمون ۴-۱۱۷ — نسخهٔ اصلی ردیف‌ها برای پیش‌بینی «منفی شدن موجودی» ذخیره می‌شود.
+        confirmFlags.current = {}
+        origRows.current = (inv.items ?? []).map((it: any) => ({
+          variantId: it.variantId,
+          qty: it.qty,
+          name: `${it.variant?.product?.name ?? 'کالا'}${it.variant?.size ? ' سایز ' + it.variant.size : ''}${
+            it.variant?.color ? ' - ' + it.variant.color : ''
+          }`,
+          stock: it.variant?.stock ?? 0
+        }))
         setTab('form')
       } catch (e: any) {
         setErr(e.message)
@@ -691,7 +760,14 @@ export default function PurchaseInvoice() {
                 }}
               />
               <div className="kbd">
-                {paidTotal >= totals.payable ? 'تسویه کامل' : `مانده: ${money(totals.payable - paidTotal)}`}
+                {/* دفتر آزمون ۴-۱۱۷ — پرداختِ بیش از جمع قرمز و با همان نام نشان داده می‌شود. */}
+                {paidTotal > totals.payable ? (
+                  <span className="font-bold text-red-700">بیشتر از جمع</span>
+                ) : paidTotal >= totals.payable ? (
+                  'تسویه کامل'
+                ) : (
+                  `مانده: ${money(totals.payable - paidTotal)}`
+                )}
               </div>
             </label>
             <label className="col-span-3">
@@ -914,6 +990,42 @@ export default function PurchaseInvoice() {
         busy={busy}
         onConfirm={() => void doSave(true)}
         onCancel={() => setConfirmForce(null)}
+      />
+
+      {/* دفتر آزمون ۴-۱۱۷ — تاریخ آینده: پرسش با دو دکمه، بی رمز. */}
+      <ConfirmDialog
+        open={confirmFuture}
+        title="تاریخ فاکتور در آینده"
+        message="تاریخ فاکتور از امروز جلوتر است؛ با همین تاریخ ثبت شود؟"
+        confirmLabel="بله، با همین تاریخ ثبت شود"
+        cancelLabel="انصراف"
+        busy={busy}
+        onConfirm={() => {
+          confirmFlags.current = { ...confirmFlags.current, future: true }
+          setConfirmFuture(false)
+          void doSave(false)
+        }}
+        onCancel={() => setConfirmFuture(false)}
+      />
+
+      {/* دفتر آزمون ۴-۱۱۷ — ویرایشِ منفی‌کننده: خط زرد با فهرست کالاها. */}
+      <ConfirmDialog
+        open={!!confirmNeg}
+        title="ذخیره با موجودی منفی"
+        message={
+          <div className="bg-amber-100 border border-amber-300 rounded px-3 py-2 font-bold text-amber-900">
+            {confirmNeg}
+          </div>
+        }
+        confirmLabel="بله، ذخیره کن"
+        cancelLabel="انصراف"
+        busy={busy}
+        onConfirm={() => {
+          confirmFlags.current = { ...confirmFlags.current, neg: true }
+          setConfirmNeg(null)
+          void doSave(false)
+        }}
+        onCancel={() => setConfirmNeg(null)}
       />
     </div>
   )

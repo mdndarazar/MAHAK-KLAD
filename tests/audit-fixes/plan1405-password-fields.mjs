@@ -34,7 +34,7 @@ const EXPECTED = {
     'pages/SalesReturn.tsx': ['lockPw', 'creditLimitPw', 'managerPw', 'fullRefundPw', 'correctionUnlockPassword', 'correctionAuthPassword', 'voidAuthPassword'],
     'pages/SecondaryStock.tsx': ['toStorePw'],
     'pages/Settings.tsx': ['bundlePw', 'discountPw', 'discountTransferPw', 'byTimePw', 'custDelPw', 'policyPw', 'timePw', 'backupGatePw', 'panelManagerPw', 'slimManagerPw', 'applyPassword'],
-    'pages/SmsPanel.tsx': ['pw'], 'pages/Stocktake.tsx': ['schedulePw']
+    'pages/SmsPanel.tsx': ['pw'], 'pages/Stocktake.tsx': ['bulkPw', 'schedulePw', 'surplusPw']
   },
   typedOnly: {
     'components/GateUnlockDialog.tsx': ['password'], 'components/ManagerGate.tsx': ['password'],
@@ -86,7 +86,7 @@ ok('ورودی‌های خام فقط هویتی، کلیدسازی، درواز
   norm(found.raw) === norm(merge(EXPECTED.rawIdentity, EXPECTED.rawKeymaking, EXPECTED.rawGateKept, EXPECTED.outside)), norm(found.raw))
 const total = [found.gate, found.typedOnly, found.raw].reduce((s, m) => s + Object.values(m).reduce((a, v) => a + v.length, 0), 0)
 // §۸-۴: ۹۶ در دستهٔ ۳، ۹۸ در دستهٔ ۴، ۱۰۲ در دستهٔ ۵ (۴ دیالوگ چک ۴-۷۹/۴-۸۰)
-ok(`شمار کل کادرها ${total}`, total === 103)  // +۱ کادر رمزِ فرم «باز کردن اضطراری مدیر» (۴-۲۰)
+ok(`شمار کل کادرها ${total}`, total === 105)  // +۱ کادر رمزِ فرم «باز کردن اضطراری مدیر» (۴-۲۰)؛ +۲ کادر پنجره‌های «ثبت مازاد» و «اعمال کسری‌های تیک‌خورده» انبارگردانی (۴-۱۱۶/۴-۱۲۴)
 
 console.log('\n— ۲) «موجودی سایت»: هیچ پنجرهٔ prompt در رابط نیست (§۳-۷)')
 ok('هیچ window.prompt یا prompt() در src/renderer', prompts.length === 0, prompts.join(','))

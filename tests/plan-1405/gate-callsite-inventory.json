@@ -77,6 +77,11 @@
       "known": 1
     }
   },
+  "src/main/services/StockCountService.ts": {
+    "assertPanelPassword": {
+      "known": 1
+    }
+  },
   "src/main/services/StocktakeReminderService.ts": {
     "assertPanelPassword": {
       "known": 2

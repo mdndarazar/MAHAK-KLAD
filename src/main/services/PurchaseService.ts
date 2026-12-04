@@ -7,7 +7,7 @@ import { TX_OPTIONS } from '../db/tx'
 import { AuditAction } from '@shared/enums'
 import { assertPanelPassword } from './AuthService'
 import { PANEL_KEYS } from '@shared/panels'
-import { toJalaliDate, jalaliToDateTime, isValidJalaliDate, faDigits } from '@shared/jalali'
+import { toJalaliDate, jalaliToDateTime, isValidJalaliDate, jalaliToday, faDigits } from '@shared/jalali'
 import type { CreatePurchaseInput, UpdatePurchaseInput } from '@shared/types'
 import { partyService } from './PartyService'
 import { custodyService } from './CustodyService'
@@ -78,7 +78,49 @@ async function nextInvoiceNo(client: Prisma.TransactionClient = prisma): Promise
     orderBy: { invoiceNo: 'desc' },
     select: { invoiceNo: true }
   })
-  return (last?.invoiceNo ?? 364) + 1
+  // دفتر آزمون ۴-۱۱۷ — نصب تازه از شمارهٔ ۱ شروع می‌شود (قبلاً `?? 364` ⇒ نخستین فاکتور ۳۶۵).
+  // پایگاه موجود دست نمی‌خورد: بیشترین شمارهٔ ثبت‌شده همچنان +۱ می‌شود.
+  return (last?.invoiceNo ?? 0) + 1
+}
+
+/** دفتر آزمون ۴-۱۱۷ — تاریخ شمسیِ بعد از امروز؟ (قالب توسط cleanLines قبلاً سنجیده شده) */
+function isFutureJalali(dateJalali: string): boolean {
+  const norm = (s: string) =>
+    s
+      .split('/')
+      .map((x, i) => (i === 0 ? String(Number(x)) : String(Number(x)).padStart(2, '0')))
+      .join('/')
+  return norm(String(dateJalali).trim()) > jalaliToday()
+}
+
+/**
+ * دفتر آزمون ۴-۱۱۵ — «قیمت خرید» کارت کالا فقط از تازه‌ترین فاکتور خرید خوانده
+ * می‌شود: قیمت واحد همان کالا در تازه‌ترین فاکتور (به تاریخ فاکتور؛ در یک روز،
+ * شمارهٔ بزرگ‌تر). ثبت/ویرایش فاکتورِ *غیرتازه* کارت را عوض نمی‌کند؛ برداشتن ردیف
+ * از تازه‌ترین فاکتور، کارت را از فاکتور بعدی می‌خواند. اگر کالا هیچ فاکتوری
+ * نداشته باشد (قیمت دستی مدیر) قیمت دست‌نخورده می‌ماند.
+ */
+async function writeCardPurchasePrice(tx: Prisma.TransactionClient, variantIds: Iterable<number>) {
+  const ids = [...new Set([...variantIds].map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
+  for (const variantId of ids) {
+    const items = await tx.purchaseInvoiceItem.findMany({
+      where: { variantId },
+      select: { unitPrice: true, invoice: { select: { issuedAtJalali: true, invoiceNo: true, status: true } } }
+    })
+    let best: { unitPrice: number; day: string; invoiceNo: number } | null = null
+    for (const it of items) {
+      const inv = it.invoice
+      // فاکتور باطل (۴-۱۱۸) در تازه‌ترین‌ها حساب نمی‌شود؛ هنوز فاکتور باطلی ساخته نمی‌شود.
+      if (!inv || String(inv.status ?? '').toUpperCase() === 'VOIDED') continue
+      // «تازه‌ترین» = تاریخ فاکتور (issuedAtJalali)؛ در یک روز، شمارهٔ بزرگ‌تر.
+      // ساعت `issuedAt` با هر ویرایش عوض می‌شود، پس معیار تاریخ، نه زمان است.
+      const day = String(inv.issuedAtJalali ?? '')
+      const invoiceNo = Number(inv.invoiceNo) || 0
+      if (!best || day > best.day || (day === best.day && invoiceNo > best.invoiceNo))
+        best = { unitPrice: Math.round(Number(it.unitPrice)), day, invoiceNo }
+    }
+    if (best) await tx.productVariant.update({ where: { id: variantId }, data: { purchasePrice: best.unitPrice } })
+  }
 }
 
 /** نشست ۱۱۵ — سقف و پیش‌فرض هر صفحه‌ی فهرست خرید (بند ۴-۴۶: تا حدود ۵٬۰۰۰ ردیف یک‌جا) */
@@ -97,6 +139,16 @@ export const purchaseService = {
     // PUR-002: مبلغ‌های ورودی پیش از رمز و تراکنش به‌طور سخت‌گیرانه بررسی می‌شوند.
     const requestedDiscount = safeNonNegativeRial(input.discountTotal, 'تخفیف فاکتور خرید')
     const paidTotal = safeNonNegativeRial(input.paidTotal, 'مبلغ پرداخت‌شده‌ی فاکتور خرید')
+    // دفتر آزمون ۴-۱۱۷ — سنجش «پرداخت‌شده ≤ جمع» پیش از رمز (ورودی خراب تلاش رمز مصرف نکند).
+    const preGoods = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)
+    const preGrand = preGoods - Math.min(requestedDiscount, preGoods)
+    if (paidTotal > preGrand)
+      throw new BusinessError(
+        `مبلغ پرداخت‌شده (${faDigits(String(paidTotal))} ریال) از جمع فاکتور (${faDigits(String(preGrand))} ریال) بیشتر است.`
+      )
+    // دفتر آزمون ۴-۱۱۷ — تاریخ آینده فقط با تأیید صریح پرسش «با همین تاریخ ثبت شود؟»؛ پیش از رمز.
+    if (input.issuedAtJalali && !input.confirmFutureDate && isFutureJalali(input.issuedAtJalali))
+      throw new BusinessError('تاریخ فاکتور از امروز جلوتر است؛ با همین تاریخ ثبت شود؟')
     /**
      * نشست ۱۵۵ (S151-c1، بند ۴-۳۹ «ثبت خرید» و بند ۵ «هر گیت در main») — قفل پنل خرید فقط در
      * UI بود؛ هر تماس IPC موجودی را بی‌رمز بالا می‌برد و قیمت خرید را عوض می‌کرد. حالا بعد از
@@ -152,10 +204,9 @@ export const purchaseService = {
         tx
       )
 
-      // قیمت خرید آخرین فاکتور روی واریانت به‌روز می‌شود
-      for (const l of lines) {
-        await tx.productVariant.update({ where: { id: l.variantId }, data: { purchasePrice: l.unitPrice } })
-      }
+      // دفتر آزمون ۴-۱۱۵ — کارت از تازه‌ترین فاکتور هر کالا خوانده می‌شود؛ ثبتِ
+      // غیرتازه (مثلاً تاریخ‌گذشته) کارت را عوض نمی‌کند.
+      await writeCardPurchasePrice(tx, lines.map((l) => l.variantId))
 
       // ⚠️ tx و نه prisma سراسری (منبع باگ «Transaction already closed»)
       await audit(tx, {
@@ -199,7 +250,17 @@ export const purchaseService = {
     // PUR-002: همان قرارداد سخت‌گیرانه‌ی create، پیش از رمز و transaction.
     const requestedDiscount = safeNonNegativeRial(input.discountTotal, 'تخفیف فاکتور خرید')
     const paidTotal = safeNonNegativeRial(input.paidTotal, 'مبلغ پرداخت‌شده‌ی فاکتور خرید')
+    // دفتر آزمون ۴-۱۱۷ — سنجش «پرداخت‌شده ≤ جمع» در ویرایش، پیش از رمز.
+    const preGoods = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0)
+    const preGrand = preGoods - Math.min(requestedDiscount, preGoods)
+    if (paidTotal > preGrand)
+      throw new BusinessError(
+        `مبلغ پرداخت‌شده (${faDigits(String(paidTotal))} ریال) از جمع فاکتور (${faDigits(String(preGrand))} ریال) بیشتر است.`
+      )
     if (!input.id) throw new BusinessError('فاکتوری برای ویرایش مشخص نشده است')
+    // دفتر آزمون ۴-۱۱۷ — تاریخ آینده در ویرایش هم با همان پرسش و تأیید صریح؛ پیش از رمز.
+    if (input.issuedAtJalali && !input.confirmFutureDate && isFutureJalali(input.issuedAtJalali))
+      throw new BusinessError('تاریخ فاکتور از امروز جلوتر است؛ با همین تاریخ ثبت شود؟')
     // نشست ۱۵۵ (S151-c1) — همان گیت ثبت خرید، پیش از تراکنش
     await assertPanelPassword(PANEL_KEYS.purchase, input?.panelPassword ?? null, 'ویرایش فاکتور خرید (اصلاح موجودی و قیمت خرید)')
     const supplierId = await resolveSupplierId(input)
@@ -229,6 +290,28 @@ export const purchaseService = {
         const delta = (next.get(variantId) ?? 0) - (old.get(variantId) ?? 0)
         if (delta > 0) increase.push({ variantId, qty: delta })
         else if (delta < 0) decrease.push({ variantId, qty: -delta })
+      }
+
+      // دفتر آزمون ۴-۱۱۷ — ویرایشی که موجودی کالایی را منفی می‌کند فقط با تأیید
+      // صریح «بله، ذخیره کن» ثبت می‌شود؛ بی‌آن، رد می‌شود و پیام، فهرست کالاها را می‌آورد.
+      if (decrease.length && !input.confirmNegativeStock) {
+        const vs: any[] = await tx.productVariant.findMany({
+          where: { id: { in: decrease.map((d) => d.variantId) } },
+          select: { id: true, stock: true, product: { select: { name: true } }, size: true, color: true }
+        })
+        const vm = new Map<number, any>(vs.map((v: any) => [v.id, v]))
+        const negatives: string[] = []
+        for (const d of decrease) {
+          const v = vm.get(d.variantId)
+          const after = Math.round(Number(v?.stock ?? 0)) - d.qty
+          if (after >= 0) continue
+          const name = v
+            ? `${v.product?.name ?? 'کالا'}${v.size ? ' سایز ' + v.size : ''}${v.color ? ' - ' + v.color : ''}`
+            : 'کالای حذف‌شده از سیستم'
+          negatives.push(`موجودی «${name}» به ${faDigits(String(Math.abs(after)))}- می‌رسد`)
+        }
+        if (negatives.length)
+          throw new BusinessError(`${negatives.join('؛ ')}. قبل از ذخیره، «بله، ذخیره کن» را بزنید.`)
       }
 
       const before = {
@@ -279,10 +362,10 @@ export const purchaseService = {
       if (increase.length) await inventoryService.increase(increase, { ...ctx, reason: 'PURCHASE_EDIT' }, tx)
       if (decrease.length) await inventoryService.decrease(decrease, { ...ctx, reason: 'PURCHASE_EDIT' }, tx)
 
-      // قیمت خرید واریانت با آخرین مقدار همین فاکتور به‌روز می‌شود (مثل create)
-      for (const l of lines) {
-        await tx.productVariant.update({ where: { id: l.variantId }, data: { purchasePrice: Math.round(l.unitPrice) } })
-      }
+      // دفتر آزمون ۴-۱۱۵ — کارت از تازه‌ترین فاکتور هر کالا خوانده می‌شود؛ هر کالای
+      // درگیر (اضافه/حذف/تغییر ردیف) بازخوانی می‌شود تا برداشتن ردیف از تازه‌ترین،
+      // کارت را از فاکتور بعدی بخواند. ویرایشِ غیرتازه کارت را عوض نمی‌کند.
+      await writeCardPurchasePrice(tx, [...new Set([...old.keys(), ...next.keys()])])
 
       await audit(tx, {
         action: AuditAction.PURCHASE_UPDATE,

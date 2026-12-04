@@ -116,7 +116,7 @@ const normStr = (s) => String(s ?? '')
 const PLAN = {
   STALE_CART_MANAGER_PROMPT: '۴-۱۱۴', STALE_CART_OVERCHARGE: '۴-۱۱۴',
   STALE_LAST_PURCHASE_PRICE: '۴-۱۱۵', PAYMENT_EDIT_REWRITES_COST: '۴-۱۱۵',
-  DEAD_END_MESSAGE: '۴-۱۱۶',
+  DEAD_END_MESSAGE: '۴-۱۱۶', SURPLUS_NOT_APPLIED: '۴-۱۱۶', SURPLUS_NOT_STOCKTAKE: '۴-۱۱۶',
   ODD_DEFAULT: '۴-۱۱۷', SILENT_NEGATIVE_STOCK: '۴-۱۱۷', OVERPAID_ACCEPTED: '۴-۱۱۷', FUTURE_DATE_ACCEPTED: '۴-۱۱۷',
   NO_VOID_PATH: '۴-۱۱۸',
   LATIN_DIGITS_IRRELEVANT_NOTE: '۴-۱۱۹',
@@ -217,10 +217,13 @@ await call('edit OLDER purchase A: J-32 price 600k→610k (typo fix)', 'ok', IPC
   if (pp !== 650_000) finding('STALE_LAST_PURCHASE_PRICE', `ویرایش فاکتور خرید قدیمی‌تر، «قیمت خرید» کارت کالا را از ${pp === 610_000 ? '۶۵۰٬۰۰۰ (فاکتور تازه‌تر)' : '؟'} به ${pp} برگرداند`)
 }
 const s1 = await posSale('POS sale J-32×3 cash', 'ok', [L(V['J-32'], 3, 1_000_000)], 3_000_000)
-const r1 = await call('edit purchase A: remove J-32 line (stock 4, line 5)', 'ok', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu1.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'ACCOUNT', discountTotal: 200_000, paidTotal: 3_000_000, lines: linesA(610_000, false) })
+// ۴-۱۱۷ — نخست بی تأیید (باید رد شود)، سپس با تأیید «بله، ذخیره کن» تکرار می‌شود.
+const r0 = await call('edit purchase A: remove J-32 line (stock 4, line 5) — no confirmation', 'refuse', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu1.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'ACCOUNT', discountTotal: 200_000, paidTotal: 3_000_000, lines: linesA(610_000, false) })
+obs('negative edit refused without confirmation', msgOf(r0.error).slice(0, 160))
+if (r0.ok) finding('SILENT_NEGATIVE_STOCK', `ویرایش فاکتور خرید بدون هشدار موجودی J-32 را ${stockOf(V['J-32'])} کرد`)
+const r1 = await call('edit purchase A: remove J-32 line — with confirmNegativeStock', 'ok', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu1.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'ACCOUNT', discountTotal: 200_000, paidTotal: 3_000_000, confirmNegativeStock: true, lines: linesA(610_000, false) })
 obs('J-32 stock after removing the line', stockOf(V['J-32']))
-obs('edit result has a warning about negative stock', JSON.stringify(r1.data ?? {}).includes('منفی'))
-if (stockOf(V['J-32']) < 0 && !JSON.stringify(r1.data ?? {}).includes('منفی')) finding('SILENT_NEGATIVE_STOCK', `ویرایش فاکتور خرید موجودی J-32 را بی هیچ هشداری ${stockOf(V['J-32'])} کرد`)
+obs('refusal message lists the goods (first attempt)', /می‌رسد/.test(msgOf(r0.error)))
 await call('restore J-32 line in A (undo)', 'ok', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu1.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'ACCOUNT', discountTotal: 200_000, paidTotal: 3_000_000, lines: linesA(610_000) })
 const pu3 = await call('purchase C (newest): J-32×1@660k CASH', 'ok', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 660_000,
   lines: [{ variantId: V['J-32'], qty: 1, unitPrice: 660_000 }] })
@@ -231,20 +234,26 @@ await call('pay the supplier later: edit OLDER A, only «paid» 3,000,000 → 5,
   obs('J-32 card after a payment-only edit of A', pp)
   if (pp !== 660_000) finding('PAYMENT_EDIT_REWRITES_COST', `ثبت پرداخت بعدی روی فاکتور خرید قدیمی، «قیمت خرید» کارت کالا را از ۶۶۰٬۰۰۰ (تازه‌ترین خرید) به ${pp} برگرداند`)
 }
-const over = await call('purchase paid more than its total: 1 × 500,000, paid 5,000,000', 'either', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 5_000_000,
+// ۴-۱۱۷ — نخست بی تأیید (باید رد شود؛ پیام با عدد)، سپس با پرداختِ درست تکرار می‌شود.
+const over = await call('purchase paid more than its total: 1 × 500,000, paid 5,000,000', 'refuse', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 5_000_000,
   lines: [{ variantId: V['S-L'], qty: 1, unitPrice: 500_000 }] })
-obs('overpaid purchase accepted', over.ok)
+obs('overpaid purchase refused', msgOf(over.error))
 if (over.ok) finding('OVERPAID_ACCEPTED', 'فاکتور خرید ۵۰۰٬۰۰۰ ریالی با «پرداخت‌شده» ۵٬۰۰۰٬۰۰۰ بی هشدار ثبت شد؛ صفحه فقط «تسویه کامل» نشان می‌دهد')
+await call('the same purchase with a correct payment (paid = total)', 'ok', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 500_000,
+  lines: [{ variantId: V['S-L'], qty: 1, unitPrice: 500_000 }] })
 const vB = await call('void purchase B entirely (all lines 0) — wrong invoice entered', 'either', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu2.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 0, lines: [{ variantId: V['J-32'], qty: 0, unitPrice: 650_000 }] })
 if (!vB.ok) finding('NO_VOID_PATH', `فاکتور خرید اشتباه را نمی‌شود باطل کرد: «${msgOf(vB.error)}»؛ کانال حذف/ابطال هم نیست`)
 const pl = await call('purchase list', 'ok', IPC.purchaseList, {})
 obs('purchase list', [...(Array.isArray(pl.data) ? pl.data : Object.values(pl.data ?? {}).filter((x) => x && typeof x === 'object' && 'invoiceNo' in x))].map((r) => [r.invoiceNo, n(r.grandTotal), n(r.paidTotal), r.settlementType]))
 obs('purchase list totals', pl.data?.totals ?? null)
 const future = jalaliAddDays(today, 3)
-const pf = await call('purchase dated 3 days in the future', 'either', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 0, issuedAtJalali: future,
+// ۴-۱۱۷ — نخست بی تأیید (باید رد شود؛ پرسش «با همین تاریخ ثبت شود؟»)، سپس با پرچم تأیید.
+const pf = await call('purchase dated 3 days in the future — no confirmation', 'refuse', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 0, issuedAtJalali: future,
   lines: [{ variantId: V['S-L'], qty: 1, unitPrice: 500_000 }] })
-obs('future-dated purchase accepted', pf.ok)
+obs('future-dated purchase refused', msgOf(pf.error))
 if (pf.ok) finding('FUTURE_DATE_ACCEPTED', 'فاکتور خرید با تاریخ سه روز بعد بی هشدار ثبت شد (شمارش انبار تاریخ آینده را رد می‌کند)')
+await call('the same future-dated purchase with confirmFutureDate', 'ok', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 0, issuedAtJalali: future, confirmFutureDate: true,
+  lines: [{ variantId: V['S-L'], qty: 1, unitPrice: 500_000 }] })
 ledgerCheck(V, 'after purchases')
 
 // ============================================================ M3 stocktake & stock adjust
@@ -267,6 +276,24 @@ obs('surplus message', msgOf(sur.error).replace(/[۰-۹]+/g, '#'))
   obs('stocktake channels', chans)
   if (!sur.ok && /انبارگردانی/.test(String(sur.error)) && !hasSurplusPath)
     finding('DEAD_END_MESSAGE', 'افزایش دستی رد می‌شود و پیام به «مسیر انبارگردانی» می‌فرستد، ولی انبارگردانی چنین راهی ندارد (صفحهٔ انبارگردانی هم می‌گوید اصلاح از پنل کالاها)')
+}
+// ۴-۱۱۶ — «ثبت مازاد» با کانال تازهٔ stockCount:surplus (همان رمز «اصلاح دستی موجودی»)
+{
+  const scId = n(sc.data?.id)
+  const surBase = { sessionId: scId, variantId: V['S-L'], qty: 1 }
+  await call('surplus: without password', 'refuse', IPC.stockCountSurplus, { ...surBase, reason: 'شمارش اشتباه' })
+  await call('surplus: without a reason (<3 chars)', 'refuse', IPC.stockCountSurplus, { ...surBase, reason: 'ع', managerPassword: PW })
+  await call('surplus: more than the counted difference', 'refuse', IPC.stockCountSurplus, { ...surBase, qty: 99, reason: 'شمارش اشتباه', managerPassword: PW })
+  await call('surplus: password + reason + qty within the difference', 'ok', IPC.stockCountSurplus, { ...surBase, reason: 'شمارش اشتباه', managerPassword: PW })
+  obs('surplus: stock S-L = counted sys+1', [stockOf(V['S-L']), sysS + 1])
+  if (stockOf(V['S-L']) !== sysS + 1)
+    finding('SURPLUS_NOT_APPLIED', `ثبت مازاد موجودی S-L را ${sysS + 1} نکرد (${stockOf(V['S-L'])})`)
+  const m = seed.one('SELECT reason, refType, refId FROM "StockMovement" WHERE variantId=? ORDER BY id DESC LIMIT 1', V['S-L'])
+  obs('surplus: last movement', [m?.reason, m?.refType, n(m?.refId)])
+  if (String(m?.reason) !== 'STOCKTAKE' || String(m?.refType) !== 'StockCountSession' || n(m?.refId) !== scId)
+    finding('SURPLUS_NOT_STOCKTAKE', `حرکت «ثبت مازاد» درست نیست: ${JSON.stringify(m)}`)
+  const lot = seed.one('SELECT COALESCE(SUM(qtyLeft),0) q FROM "PurchaseLot" WHERE variantId=?', V['S-L'])
+  obs('surplus: S-L lot qtyLeft (بهای همان لات، خواندنی)', n(lot?.q))
 }
 const sch = await call('reminder: every 30 days', 'either', IPC.stocktakeScheduleSet, { schedule: { enabled: true, intervalDays: 30, dates: [] }, panelPassword: PW })
 const due = await call('reminder due', 'ok', IPC.stocktakeDue, {})

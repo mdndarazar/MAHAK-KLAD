@@ -1897,6 +1897,10 @@ export function registerIpcHandlers(): void {
   handle(IPC.stockCountList, (p) => stockCountService.list(p ?? {}))
   handle(IPC.stockCountGet, (p) => stockCountService.get(p ?? {}))
   handle(IPC.stockCountDiscrepancy, (p) => stockCountService.discrepancy(p ?? {}))
+  // دفتر آزمون ۴-۱۱۶ — «ثبت مازاد» با همان حصار حضانت و رمز «اصلاح دستی موجودی»
+  handle(IPC.stockCountSurplus, async (p) =>
+    stockCountService.recordSurplus(await withCustodyFenceOrOptionalActor(p ?? {}, 'ثبت مازاد از انبارگردانی'))
+  )
 
   // بند ۵ — یادآوری انبارگردانی فیزیکی
   handle(IPC.stocktakeScheduleGet, () => stocktakeReminderService.get())

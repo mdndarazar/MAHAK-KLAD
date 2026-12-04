@@ -384,7 +384,7 @@ CashSession (3) cols=id,shiftId,dayJalali,cashTotal,cardTotal,creditTotal,otherT
   2|1|1405/07/22|17225000|3000000|0|0|28525000|38|13725000|0|17225000|3000000|0|400000|0|3550000|700000|650000|2450000|900000|400000|0|0|700000|13725000|0|400000|0|session14|1
   3|1|1405/07/22|17225000|3000000|0|0|28525000|38|13725000|0|17225000|3000000|0|400000|0|4550000|700000|650000|2450000|900000|400000|0|0|700000|12725000|1000000|400000|0|session14|1
 PurchaseInvoice (1) cols=id,invoiceNo,supplierId,issuedAtJalali,goodsTotal,discountTotal,grandTotal,paidTotal,settlementType,status
-  1|365||1405/07/22|750000|0|750000|0|CASH|CONFIRMED
+  1|1||1405/07/22|750000|0|750000|0|CASH|CONFIRMED
 PurchaseInvoiceItem (1) cols=id,invoiceId,variantId,variantName,variantCode,warehouseId,qty,unitPrice,lineTotal
   1|1|4||||5|150000|750000
 SecondaryStockItem (1) cols=id,name,qty,warehouseId,minQty

@@ -679,6 +679,8 @@ export const IPC = {
   stockCountGet: 'stockCount:get',
   /** بند ۴-ب — گزارش «مغایرت نیازمند بررسی» */
   stockCountDiscrepancy: 'stockCount:discrepancy',
+  /** دفتر آزمون ۴-۱۱۶ — «ثبت مازاد» کنار ردیف مغایرت (رمز «اصلاح دستی موجودی») */
+  stockCountSurplus: 'stockCount:surplus',
 
   /** بند ۵ — خواندن/نوشتن تنظیمات یادآوری انبارگردانی + وضعیت «امروز موعد است؟» */
   stocktakeScheduleGet: 'stocktake:schedule:get',
