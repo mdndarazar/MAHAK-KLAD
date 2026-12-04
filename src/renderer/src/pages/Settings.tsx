@@ -111,6 +111,7 @@ import { STAFF_ROLES, STAFF_ROLE_LABELS } from '@shared/enums'
 import { broadcastPanelLocksChanged } from '../hooks/usePanelLocks'
 import OneTimeCodesSettings from '../components/OneTimeCodesSettings'
 import FactoryResetSection from '../components/FactoryResetSection'
+import { backupDisplayName } from '../components/backupDisplayName'
 import { broadcastSettingsChanged } from '../hooks/useSettings'
 import { DEFAULT_DISCOUNT_TRANSFER_SETTINGS, type DiscountTransferSettings } from '@shared/discountTransfer'
 import {
@@ -1678,7 +1679,7 @@ export default function Settings() {
       else {
         await loadBackups()
         flash(
-          `فایل «${res.entry?.fileName}» به فهرست اضافه شد` +
+          `فایل «${backupDisplayName(res.entry?.fileName ?? '')}» به فهرست اضافه شد` +
             (res.entry?.summary
               ? ` · ${faDigits(res.entry.summary.invoiceCount)} فاکتور` +
                 (res.entry.summary.firstJalali
@@ -1715,7 +1716,7 @@ export default function Settings() {
         setMergeReport(res.report)
         const r = res.report
         flash(
-          `ادغام «${entry.fileName}» انجام شد · ` +
+          `ادغام «${backupDisplayName(entry.fileName)}» انجام شد · ` +
             `${faDigits(r.inserted.saleInvoice ?? 0)} فاکتور فروش، ` +
             `${faDigits(r.inserted.saleInvoiceItem ?? 0)} قلم و ` +
             `${faDigits(r.inserted.productVariant ?? 0)} کالای جدید اضافه شد. ` +
@@ -1723,7 +1724,7 @@ export default function Settings() {
         )
       } else {
         flash(
-          `داده‌ی فعلی با بکاپ «${entry.fileName}» جایگزین شد و برنامه همین حالا دوباره باز می‌شود.\n` +
+          `داده‌ی فعلی با بکاپ «${backupDisplayName(entry.fileName)}» جایگزین شد و برنامه همین حالا دوباره باز می‌شود.\n` +
             `یک بکاپ ایمنی از وضعیت قبلی گرفته شد: ${res.safetyBackup ?? '—'}`
         )
       }
@@ -1735,12 +1736,16 @@ export default function Settings() {
     }
   }
 
+  /** دفتر آزمون ۴-۱۵۰ (الف) — نخست پنجرهٔ پرسش؛ تأیید، همان درخواست امروز با همان رمز. */
+  const [forgetTarget, setForgetTarget] = useState<BackupEntry | null>(null)
+
   const forgetBackup = async (entry: BackupEntry) => {
     setBackupBusy(true)
     try {
       await call(CH.backupForget, { id: entry.id, managerPassword: backupGatePw.trim() || undefined })
+      setForgetTarget(null)
       await loadBackups()
-      flash(`«${entry.fileName}» از فهرست حذف شد.`)
+      flash(`فایل «${backupDisplayName(entry.fileName)}» پاک شد.`)
     } catch (e: any) {
       setErr(e.message)
     } finally {
@@ -2270,8 +2275,15 @@ export default function Settings() {
         </div>
         <div className="ms-auto flex gap-1">
           <UnsavedBadge show={unsaved} sections={unsavedNames} />
-          <button className="btn" onClick={() => void load()} disabled={busy}>
-            بازگردانی از دیتابیس
+          {/* دفتر آزمون ۴-۱۵۰ (ج) — نام روشن، همان کار، با یک پیام کوتاه */}
+          <button
+            className="btn"
+            onClick={() => {
+              void load().then(() => flash('تنظیمات ذخیره‌شده دوباره خوانده شد.'))
+            }}
+            disabled={busy}
+          >
+            لغو تغییرات ذخیره‌نشده
           </button>
           {/* نشست ۱۵۵ (S151-c1): فقط وقتی بخش فروش/شیفت/ساعت رسمی تغییر کرده لازم است؛ سرور می‌سنجد */}
           <div className="w-44" title="رمز مدیر — فقط اگر تنظیمات فروش، شیفت یا ساعت رسمی را تغییر داده‌اید">
@@ -4683,8 +4695,14 @@ export default function Settings() {
                 >
                   {savingAll ? 'در حال ذخیره…' : 'ذخیره‌ی سیاست حسابداری'}
                 </button>
-                <button className="btn" onClick={() => void loadPolicy()} disabled={policyBusy}>
-                  بازگردانی از دیتابیس
+                <button
+                  className="btn"
+                  onClick={() => {
+                    void loadPolicy().then(() => flash('تنظیمات ذخیره‌شده دوباره خوانده شد.'))
+                  }}
+                  disabled={policyBusy}
+                >
+                  لغو تغییرات ذخیره‌نشده
                 </button>
                 <button
                   className="btn"
@@ -5066,6 +5084,12 @@ export default function Settings() {
                     </button>
                   </div>
                 </div>
+                {/* دفتر آزمون ۴-۱۰۷ — یادآوری جای بکاپ: تا وقتی مسیر داخلی برنامه است (یا فلش جدا شده و به پوشهٔ داخلی برگشتهایم)، فقط آگاهی، بی توقف و بی رمز تازه */}
+                {!backupCfg?.autoDir || backupCfg?.fallback ? (
+                  <div className="md:col-span-12 rounded border-2 border-amber-500 bg-amber-100 px-3 py-1 leading-7 text-sm">
+                    ⚠️ بکاپ روی همان دیسکِ برنامه است؛ برای امنیت، پوشه‌ای روی فلش یا دیسک دیگر انتخاب کنید.
+                  </div>
+                ) : null}
                 <div className="md:col-span-12 flex gap-2 flex-wrap items-center">
                   <button className="btn" onClick={() => void backupNow()} disabled={backupBusy}>
                     بکاپ فوری در همین مسیر
@@ -5122,8 +5146,14 @@ export default function Settings() {
                   <tbody>
                     {backups.map((b) => (
                       <tr key={b.id} className={b.missing ? 'text-slate-400' : ''}>
-                        <td className="font-bold">{b.fileName}</td>
-                        <td>{b.source === 'auto' ? 'خودکار روزانه' : 'واردشده توسط شما'}</td>
+                        <td className="font-bold">{backupDisplayName(b.fileName)}</td>
+                        <td>
+                          {b.source === 'auto'
+                            ? 'خودکار روزانه'
+                            : b.source === 'safety'
+                              ? 'بکاپ ایمنی پیش از بازگردانی'
+                              : 'واردشده توسط شما'}
+                        </td>
                         <td>{faDigits(b.atJalali)}</td>
                         <td>{fileSize(b.size)}</td>
                         <td>
@@ -5144,8 +5174,9 @@ export default function Settings() {
                             بازگردانی
                           </button>
                           <span className="opacity-40 px-1">|</span>
-                          <button className="text-red-500" onClick={() => void forgetBackup(b)} disabled={backupBusy}>
-                            حذف از فهرست
+                          {/* دفتر آزمون ۴-۱۵۰ (الف) — نخست پنجرهٔ پرسش، بعد پاک کردن */}
+                          <button className="text-red-500" onClick={() => setForgetTarget(b)} disabled={backupBusy}>
+                            حذف فایل
                           </button>
                         </td>
                       </tr>
@@ -5164,7 +5195,7 @@ export default function Settings() {
               {mergeReport && (
                 <details className="border rounded" open>
                   <summary className="px-3 py-2 cursor-pointer font-bold">
-                    گزارش آخرین ادغام — {mergeReport.fileName}
+                    گزارش آخرین ادغام — {backupDisplayName(mergeReport.fileName)}
                   </summary>
                   <div className="p-3 space-y-2">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -5676,7 +5707,8 @@ export default function Settings() {
       >
         <p className="font-bold text-base">این بکاپ چگونه اعمال شود؟</p>
         <p>
-          فایل: <b>{applyTarget?.fileName}</b> · {fileSize(applyTarget?.size ?? 0)} · {faDigits(applyTarget?.atJalali ?? '')}
+          فایل: <b>{backupDisplayName(applyTarget?.fileName ?? '')}</b> · {fileSize(applyTarget?.size ?? 0)} ·{' '}
+          {faDigits(applyTarget?.atJalali ?? '')}
         </p>
         <div className="space-y-2">
           <div className="border rounded p-2">
@@ -5692,6 +5724,10 @@ export default function Settings() {
               اطلاعات این بکاپ به داده‌ی فعلی <b>اضافه</b> می‌شود، بدون پاک کردن چیزی؛ هم داده‌ی الان و هم داده‌ی بکاپ
               با هم در گزارش‌ها دیده می‌شوند. کالاها و دسته‌بندی‌های هم‌نام یکی در نظر گرفته می‌شوند (بارکد و مسیر نام
               دسته مبنا است) و شماره‌ی فیش‌های تکراری دوباره شماره‌گذاری می‌شوند. موجودی انبار فعلی تغییر نمی‌کند.
+            </div>
+            {/* دفتر آزمون ۴-۱۰۵ — یک خط زیر «ادغام» */}
+            <div className="mt-1 text-xs text-slate-600">
+              برای برگرداندن داده، «جایگزینی کامل»؛ ادغام فقط برای بایگانی قدیمی است.
             </div>
           </div>
         </div>
@@ -5713,6 +5749,32 @@ export default function Settings() {
         <p className="kbd">
           هر دو حالت در AuditLog ثبت می‌شوند (همراه با اینکه تأیید با رمز مدیر بوده یا رمز دوم پنل). ادغام روی یک
           تراکنش انجام می‌شود: اگر وسط کار خطایی رخ دهد، هیچ‌چیز اضافه نمی‌شود و داده‌ی فعلی مو‌به‌مو مثل قبل می‌ماند.
+        </p>
+      </Modal>
+
+      {/* ---------------- دفتر آزمون ۴-۱۵۰ (الف) — پرسش پیش از «حذف فایل» ---------------- */}
+      <Modal
+        open={!!forgetTarget}
+        title="حذف فایل بکاپ"
+        onClose={() => setForgetTarget(null)}
+        width="max-w-md"
+        footer={
+          <>
+            <button className="btn" onClick={() => setForgetTarget(null)} disabled={backupBusy}>
+              انصراف
+            </button>
+            <button
+              className="btn btn-danger"
+              onClick={() => forgetTarget && void forgetBackup(forgetTarget)}
+              disabled={backupBusy}
+            >
+              بله، پاک شود
+            </button>
+          </>
+        }
+      >
+        <p className="kbd leading-7">
+          فایل «{backupDisplayName(forgetTarget?.fileName ?? '')}» از دیسک پاک می‌شود و برنمی‌گردد. پاک شود؟
         </p>
       </Modal>
 

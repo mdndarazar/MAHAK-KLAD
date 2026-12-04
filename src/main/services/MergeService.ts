@@ -9,7 +9,7 @@ import { bumpReceiptSeq } from './receiptNo'
 import { BusinessError } from '../errors'
 import { withDesktopBackupCoordination } from './cloud/desktopBackupCoordination'
 import { AuditAction } from '@shared/enums'
-import { toJalaliDate, money } from '@shared/jalali'
+import { toJalaliDate, money, faDigits } from '@shared/jalali'
 import type { BackupSummary, MergeReport } from '@shared/types'
 
 /**
@@ -323,6 +323,60 @@ export async function summarizeBackup(file: string): Promise<BackupSummary> {
   } finally {
     await client.$disconnect().catch(() => {})
   }
+}
+
+/**
+ * دفتر آزمون ۴-۱۰۵ — سنجش فقط‌خواندنی پیش از ادغام: چند فاکتور این بکاپ
+ * همین حالا در برنامه هست (همان زمان صدور تا ثانیه و همان مبلغ)؟
+ * خودِ ادغام (MergeService.mergeBackup) دست نمی‌خورد؛ فقط شمارش، بی هیچ نوشتنی.
+ */
+export async function countInvoicesAlreadyInProgram(file: string): Promise<number> {
+  await assertSqliteHeader(file)
+  const src = clientFor(file)
+  try {
+    if (!(await tableExists(src, 'SaleInvoice'))) return 0
+
+    // کلیدهای فاکتورهای برنامهٔ فعلی: زمان صدور (تا ثانیه) + همان مبلغ.
+    const present = new Set<string>()
+    const keyOf = (issuedAt: unknown, grandTotal: unknown): string =>
+      `${String(issuedAt ?? '').slice(0, 19)}|${String(grandTotal ?? '')}`
+    let lastId = 0
+    for (;;) {
+      const rows: Row[] = await prisma
+        .$queryRawUnsafe(
+          `SELECT "id", "issuedAt", "grandTotal" FROM "SaleInvoice" WHERE "id" > ? ORDER BY "id" ASC LIMIT 5000`,
+          lastId
+        )
+        .catch(() => [] as Row[])
+      if (!rows.length) break
+      for (const r of rows) present.add(keyOf(r.issuedAt, r.grandTotal))
+      lastId = num(rows[rows.length - 1].id, 0)
+      if (rows.length < 5000) break
+    }
+
+    let dup = 0
+    let srcLastId = 0
+    for (;;) {
+      const rows: Row[] = await src
+        .$queryRawUnsafe(
+          `SELECT "id", "issuedAt", "grandTotal" FROM "SaleInvoice" WHERE "id" > ? ORDER BY "id" ASC LIMIT 5000`,
+          srcLastId
+        )
+        .catch(() => [] as Row[])
+      if (!rows.length) break
+      for (const r of rows) if (present.has(keyOf(r.issuedAt, r.grandTotal))) dup++
+      srcLastId = num(rows[rows.length - 1].id, 0)
+      if (rows.length < 5000) break
+    }
+    return dup
+  } finally {
+    await src.$disconnect().catch(() => {})
+  }
+}
+
+/** پیام رد ادغام ۴-۱۰۵ (با شمار فاکتورهای تکراری). */
+export function mergeAlreadyPresentMessage(count: number): string {
+  return `این بکاپ ${faDigits(count)} فاکتور دارد که همین حالا در برنامه هست؛ ادغامش فروش را دوباره می‌شمارد. برای برگرداندن داده «جایگزینی کامل» را بزنید.`
 }
 
 /**

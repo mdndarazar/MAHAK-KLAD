@@ -1,11 +1,11 @@
 {
  "meta": {
   "tool": "docs/audit/cash-close-scenarios.mjs",
-  "programCommit": "a0cef52eaae4331b13eb338176d553479b813698",
+  "programCommit": "a682cc5dffe3ab5247b245a7d150b09667ba35d6",
   "summary": {
    "scenarios": 13,
    "steps": 175,
-   "refusals": 26,
+   "refusals": 28,
    "observations": 118,
    "scenariosWithFindings": 0,
    "findingTypes": {}
@@ -2460,25 +2460,9 @@
     ],
     [
      "merge the same-day backup into current data",
-     "OK",
+     "REFUSED",
      "either",
-     {
-      "mode": "merge",
-      "inserted": {
-       "Consolidation": 7,
-       "CashSession": 17,
-       "saleInvoice": 30,
-       "saleInvoiceItem": 33,
-       "payment": 32,
-       "paymentChequeStatusHistory": 1,
-       "saleReturn": 8,
-       "saleReturnItem": 8,
-       "CardTransferRequest": 5,
-       "stockMovement": 41,
-       "cashMovement": 16,
-       "auditLog": 165
-      }
-     }
+     "این بکاپ # فاکتور دارد که همین حالا در برنامه هست؛ ادغامش فروش را دوباره می‌شمارد. برای برگرداندن داده «جایگزینی کامل» را بزنید."
     ],
     [
      "preview after merge",
@@ -2490,25 +2474,9 @@
     ],
     [
      "merge the same backup a second time",
-     "OK",
+     "REFUSED",
      "either",
-     {
-      "mode": "merge",
-      "inserted": {
-       "Consolidation": 7,
-       "CashSession": 17,
-       "saleInvoice": 30,
-       "saleInvoiceItem": 33,
-       "payment": 32,
-       "paymentChequeStatusHistory": 1,
-       "saleReturn": 8,
-       "saleReturnItem": 8,
-       "CardTransferRequest": 5,
-       "stockMovement": 41,
-       "cashMovement": 16,
-       "auditLog": 165
-      }
-     }
+     "این بکاپ # فاکتور دارد که همین حالا در برنامه هست؛ ادغامش فروش را دوباره می‌شمارد. برای برگرداندن داده «جایگزینی کامل» را بزنید."
     ],
     [
      "F0 close after the merges, real count 0",
@@ -2517,13 +2485,13 @@
      {
       "shiftClosed": true,
       "cash": {
-       "state": "SHORTAGE",
-       "expected": 4700000,
+       "state": "MATCHED",
+       "expected": 1700000,
        "counted": 1700000,
-       "diff": -3000000,
-       "requiresNote": true
+       "diff": 0,
+       "requiresNote": false
       },
-      "invoices": 4
+      "invoices": 2
      }
     ],
     [
@@ -2545,7 +2513,7 @@
      "merge a backup that has a store credit",
      "REFUSED",
      "refuse",
-     "ادغام این بکاپ انجام نشد چون سند اعتبار خرید دارد و ورود ناقص‌شان عدد مالی را خراب می‌کند:"
+     "این بکاپ # فاکتور دارد که همین حالا در برنامه هست؛ ادغامش فروش را دوباره می‌شمارد. برای برگرداندن داده «جایگزینی کامل» را بزنید."
     ],
     [
      "add a backup file from disk",
@@ -2584,7 +2552,7 @@
     {
      "k": "mergeSameDay",
      "v": {
-      "ok": true,
+      "ok": false,
       "before": {
        "invoices": 31,
        "todayTotal": 14850000,
@@ -2593,22 +2561,15 @@
        "cashSessions": 17
       },
       "after": {
-       "invoices": 61,
-       "todayTotal": 29500000,
-       "expected": 3200000,
-       "openingFloats": 2,
-       "cashSessions": 34
+       "invoices": 31,
+       "todayTotal": 14850000,
+       "expected": 1700000,
+       "openingFloats": 1,
+       "cashSessions": 17
       },
-      "inserted": {
-       "SaleInvoice": 30,
-       "Payment": 32,
-       "CashSession": 17,
-       "CashMovement": 16,
-       "Consolidation": 7,
-       "StockMovement": 41
-      },
-      "matchedShifts": 32,
-      "warnings": 0
+      "inserted": null,
+      "matchedShifts": null,
+      "warnings": null
      }
     },
     {
@@ -2623,24 +2584,24 @@
     {
      "k": "mergeAgain",
      "v": {
-      "ok": true,
-      "invoices": 91,
-      "todayTotal": 44150000
+      "ok": false,
+      "invoices": 31,
+      "todayTotal": 14850000
      }
     },
     {
      "k": "stockVsLedgerAfterMerges",
      "v": {
       "stock": 19,
-      "ledgerSum": 17
+      "ledgerSum": 19
      }
     },
     {
      "k": "closeAfterMerges",
      "v": {
-      "state": "SHORTAGE",
-      "expected": 4700000,
-      "diff": -3000000
+      "state": "MATCHED",
+      "expected": 1700000,
+      "diff": 0
      }
     },
     {
@@ -2648,7 +2609,7 @@
      "v": {
       "ok": false,
       "code": null,
-      "msg": "ادغام این بکاپ انجام نشد چون سند اعتبار خرید دارد و ورود ناقص‌شان عدد مالی را خراب می‌کند:"
+      "msg": "این بکاپ # فاکتور دارد که همین حالا در برنامه هست؛ ادغامش فروش را دوباره می‌شمارد. برای برگرداندن داده «جایگزینی کامل» را بزنید."
      }
     },
     {
@@ -2835,9 +2796,9 @@
      "OK",
      "either",
      {
-      "grandTotal": 7900000,
-      "invoiceCount": 16,
-      "finalizedMovements": 16,
+      "grandTotal": 3900000,
+      "invoiceCount": 8,
+      "finalizedMovements": 8,
       "daysDone": 1,
       "daysSkipped": 0
      }
@@ -3009,9 +2970,10 @@
       "safetyBackupMade": true,
       "safetyHasEverything": true,
       "lastRestoreNote": true,
-      "safetyInRestoreList": false,
+      "safetyInRestoreList": true,
       "restoreListSources": [
-       "auto"
+       "auto",
+       "safety"
       ]
      }
     }

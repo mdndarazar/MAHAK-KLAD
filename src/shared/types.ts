@@ -3268,8 +3268,8 @@ export interface BackupEntry {
   /** تاریخ شمسی + ساعت ساخت/ورود فایل */
   atJalali: string
   at: string
-  /** auto = بکاپ خودکار روزانه · imported = فایلی که کاربر آپلود کرده */
-  source: 'auto' | 'imported'
+  /** auto = بکاپ خودکار روزانه · imported = فایلی که کاربر آپلود کرده · safety = بکاپ ایمنی پیش از بازگردانی (۴-۱۰۶) */
+  source: 'auto' | 'imported' | 'safety'
   /** آخرین باری که همین فایل روی داده‌ی فعلی اعمال شد */
   appliedAt?: string | null
   appliedMode?: 'replace' | 'merge' | null

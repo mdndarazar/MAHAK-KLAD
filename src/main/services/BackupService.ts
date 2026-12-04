@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { prisma, databaseFile } from '../db/client'
 import { audit } from './AuditService'
 import { BusinessError } from '../errors'
-import { mergeBackup, summarizeBackup } from './MergeService'
+import { mergeBackup, summarizeBackup, countInvoicesAlreadyInProgram, mergeAlreadyPresentMessage } from './MergeService'
 import { AuditAction } from '@shared/enums'
 import { SETTING_KEYS, parseBackupConfig, type BackupConfig } from '@shared/receipt'
 import { toJalaliDate, toClock } from '@shared/jalali'
@@ -348,6 +348,11 @@ function isAutoBackupId(id: string): boolean {
   return /^shop-[A-Za-z0-9._-]+\.db$/i.test(id)
 }
 
+/** دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از «جایگزینی کامل»: فقط در پوشهٔ بکاپ برنامه. */
+function isSafetyBackupId(id: string): boolean {
+  return /^before-restore-[A-Za-z0-9._-]+\.db$/i.test(id)
+}
+
 function isImportedBackupId(id: string): boolean {
   // forget باید بتواند یک فایل imported باقی‌مانده از ledger قدیمی/خراب را هم
   // پاک کند، اما فقط زیر پوشه‌ی خصوصی imported و هرگز با یک path دلخواه.
@@ -373,6 +378,14 @@ async function resolveListedBackup(idInput: unknown): Promise<string> {
     throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
   }
 
+  // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از بازگردانی: فقط زیر پوشهٔ بکاپ برنامه،
+  // با همان سنجش نام امنِ بکاپ‌های خودکار؛ هرگز یک path دلخواه از رندرر.
+  if (isSafetyBackupId(id)) {
+    const safety = backupChild(backupsDir(), id)
+    if (existsSync(safety)) return safety
+    throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
+  }
+
   if (!isAutoBackupId(id))
     throw new BusinessError('این شناسه در فهرست بکاپ‌های قابل‌اعتماد وجود ندارد.')
 
@@ -383,7 +396,7 @@ async function resolveListedBackup(idInput: unknown): Promise<string> {
   throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
 }
 
-function toEntry(row: LedgerRow, path: string, source: 'auto' | 'imported'): BackupEntry {
+function toEntry(row: LedgerRow, path: string, source: 'auto' | 'imported' | 'safety'): BackupEntry {
   const at = new Date(row.at)
   return {
     id: row.id,
@@ -531,6 +544,25 @@ export const backupService = {
       } catch {
         /* این پوشه هنوز ساخته نشده یا در دسترس نیست */
       }
+    }
+
+    // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از «جایگزینی کامل» در فهرست بازگردانی:
+    // فقط پوشهٔ بکاپ برنامه (نه مسیر دلخواه)؛ در چرخش نسخه‌ها نیست و پاک نمی‌شود.
+    try {
+      const safetyFiles = (await readdir(backupsDir()))
+        .filter((f) => f.endsWith('.db') && isSafetyBackupId(f))
+        .sort()
+        .reverse()
+      for (const f of safetyFiles) {
+        const path = join(backupsDir(), f)
+        const info = await stat(path).catch(() => null)
+        if (!info) continue
+        out.push(
+          toEntry({ id: f, fileName: f, size: info.size, at: info.mtime.toISOString() }, path, 'safety'),
+        )
+      }
+    } catch {
+      /* پوشهٔ بکاپ هنوز ساخته نشده */
     }
     out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     return out
@@ -693,6 +725,9 @@ export const backupService = {
       // نام auto معتبر است، اما حتی برای آن هم فقط در پوشه‌های پیکربندی‌شده پاک
       // می‌کنیم؛ هرگز یک path رسیده از renderer را به unlink نمی‌دهیم.
       for (const dir of await autoBackupDirs()) await unlink(backupChild(dir, id)).catch(() => {})
+    } else if (isSafetyBackupId(id)) {
+      // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی فقط از پوشهٔ بکاپ برنامه پاک می‌شود.
+      await unlink(backupChild(backupsDir(), id)).catch(() => {})
     } else {
       throw new BusinessError('این شناسه در فهرست بکاپ‌های قابل‌اعتماد وجود ندارد.')
     }
@@ -761,6 +796,11 @@ export const backupService = {
     const fileName = (await readLedger()).find((r) => r.id === input.id)?.fileName ?? basename(path)
 
     if (input?.mode === 'merge') {
+      // دفتر آزمون ۴-۱۰۵ — سنجش فقط‌خواندنی پیش از ادغام: اگر حتی یک فاکتور
+      // بکاپ همین حالا در برنامه باشد، ادغام فروش را دوباره می‌شمارد؛ رد می‌شویم
+      // و هیچ چیز عوض نمی‌شود (خودِ mergeBackup دست نمی‌خورد).
+      const alreadyPresent = await countInvoicesAlreadyInProgram(path)
+      if (alreadyPresent > 0) throw new BusinessError(mergeAlreadyPresentMessage(alreadyPresent))
       const report = await mergeBackup({ file: path, fileName, userId: input.userId ?? null })
       await this.markApplied(input.id, 'merge')
       // نشست ۱۸۱: تا امروز ادغام هیچ ردیف Audit مستقلی نداشت و فقط داخل

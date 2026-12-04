@@ -13,7 +13,10 @@ export const app = {
   isPackaged: false,
   on: () => {},
   whenReady: async () => {},
-  quit: () => {}
+  quit: () => {},
+  // مسیر «جایگزینی کامل» بکاپ (۴-۱۰۶) بعد از کپی، ری‌استارت را صدا می‌زند.
+  relaunch: () => {},
+  exit: () => {}
 }
 export const safeStorage = {
   isEncryptionAvailable: () => false,

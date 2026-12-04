@@ -1,7 +1,7 @@
 {
  "meta": {
   "tool": "docs/audit/store-credit-scenarios.mjs",
-  "programCommit": "a0cef52eaae4331b13eb338176d553479b813698",
+  "programCommit": "a682cc5dffe3ab5247b245a7d150b09667ba35d6",
   "summary": {
    "scenarios": 48,
    "steps": 184,

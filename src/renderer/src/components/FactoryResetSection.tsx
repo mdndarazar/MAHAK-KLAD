@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { call, CH } from '../lib/api'
 import Modal from './Modal'
 import { faDigits } from '@shared/jalali'
+import { backupDisplayName } from './backupDisplayName'
 import { resetConfirmMatches } from '@shared/gateCatalog'
 
 /**
@@ -286,7 +287,7 @@ export default function FactoryResetSection() {
               تاریخ: <b>{faDigits(receipt.atJalali)}</b> · حالت «{MODE_TEXT[receipt.mode].title}»
             </p>
             <p>
-              بکاپ پیش از صفر کردن: <b>{receipt.backup.fileName}</b> ({fileSize(receipt.backup.size)})
+              بکاپ پیش از صفر کردن: <b>{backupDisplayName(receipt.backup.fileName)}</b> ({fileSize(receipt.backup.size)})
             </p>
             <p>
               پروندهٔ قبلی داده پاک نشد و با این نام کنار پوشهٔ داده ماند: <b dir="ltr">{receipt.previousDatabaseFile}</b>
@@ -297,7 +298,8 @@ export default function FactoryResetSection() {
               شمارهٔ فیش بعدی: <b>{faDigits(receipt.nextReceiptNo)}</b>
             </p>
             <p>
-              برای برگرداندن: «تنظیمات ← بکاپ و بازگردانی ← {receipt.backup.fileName} ← جایگزینی کامل».
+              برای برگرداندن: «تنظیمات ← بکاپ و بازگردانی ← {backupDisplayName(receipt.backup.fileName)} ← جایگزینی
+              کامل».
             </p>
             <p className="font-bold">برنامه تا یک دقیقهٔ دیگر خودش دوباره باز می‌شود.</p>
           </div>
