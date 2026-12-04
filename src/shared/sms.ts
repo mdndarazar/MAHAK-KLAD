@@ -318,6 +318,104 @@ export function validateSmsBody(body: string): { ok: boolean; reason: string } {
 }
 
 // ---------------------------------------------------------------------------
+// ۵-ب) متغیرهای پیام دستی و انبوه (دفتر آزمون ۴-۱۲۹)
+// ---------------------------------------------------------------------------
+
+/**
+ * دانستنی‌هایی که در ارسال دستی و پیامک انبوه **پیش از صف** پر می‌شوند:
+ * نام مشتری (برای هر گیرنده)، نام/تلفن فروشگاه و جملهٔ لغو.
+ */
+export const SMS_MANUAL_KNOWN_PLACEHOLDERS = [
+  'customer_name',
+  'customer_phone',
+  'store_name',
+  'store_phone',
+  'opt_out_note'
+] as const
+
+/**
+ * متغیرهایی که در پیام دستی و انبوه **مقداری ندارند** (دادهٔ فاکتور/اعتبار
+ * این‌جا نیست) و نباید عیناً به گوشی مشتری بروند: پیش از صف با پیام روشن
+ * برگردانده می‌شوند — بی رمز و بی پاک‌شدنِ بقیهٔ متن.
+ */
+export const SMS_MANUAL_UNFILLABLE_PLACEHOLDERS = [
+  'invoice_no',
+  'invoice_date',
+  'invoice_total',
+  'paid_amount',
+  'remaining_amount',
+  'due_date',
+  'credit_code',
+  'credit_amount',
+  'credit_remaining',
+  'credit_expiry',
+  'campaign_text'
+] as const
+
+/** متغیرهای بی‌مقدارِ پیام دستی/انبوه در همین متن (به ترتیب ظاهرشدن). */
+export function smsManualUnfillableOf(body: unknown): string[] {
+  const unfillable = new Set<string>(SMS_MANUAL_UNFILLABLE_PLACEHOLDERS as readonly string[])
+  return smsPlaceholdersOf(String(body ?? '')).filter((k) => unfillable.has(k))
+}
+
+/** پیام روشن برای متغیر بی‌مقدار — دقیقاً همان چیزی که دفتر خواسته (۴-۱۲۹). */
+export function smsManualUnfillableMessage(keys: readonly string[]): string {
+  return keys
+    .map((k) => `{${k}} در پیامک دستی و انبوه مقدار ندارد؛ آن را بردارید یا عددش را خودتان بنویسید.`)
+    .join(' ')
+}
+
+/**
+ * پر کردن متغیرهای دانستنیِ پیام دستی/انبوه. متغیرِ بی‌مقدار (مثلاً نام
+ * فروشگاهِ خالی) جای‌خالی می‌ماند و در `missing` گزارش می‌شود؛ متغیر بی‌مقدار
+ *ِ غیردانستنی را پیش از این صدا، `smsManualUnfillableOf` رد کرده است.
+ */
+export function fillSmsManualBody(
+  body: unknown,
+  vars: Record<string, string | number | null | undefined>
+): { text: string; missing: string[] } {
+  const known = new Set<string>(SMS_MANUAL_KNOWN_PLACEHOLDERS as readonly string[])
+  const provided: Record<string, string> = {}
+  for (const k of known) {
+    const v = vars[k]
+    if (v != null && String(v).trim() !== '') provided[k] = String(v)
+  }
+  const r = renderSmsTemplate(String(body ?? ''), provided)
+  return { text: r.text, missing: r.missing.filter((k) => known.has(k)) }
+}
+
+/**
+ * نمونهٔ «بلند» هر متغیر — برای برآورد بخش‌ها و هزینه. برآوردِ روی متنِ خام
+ * همیشه کمتر از واقعیت درمی‌آید (۴-۱۲۹)؛ با بلندترین نام حساب می‌شود.
+ */
+const SMS_ESTIMATE_SAMPLES: Record<string, string> = {
+  customer_name: 'محمدحسین میرزایی کرمانشاهی',
+  customer_phone: '09121234567',
+  store_name: 'فروشگاه مرکزی ارکاجین',
+  store_phone: '02112345678',
+  invoice_no: '102455',
+  invoice_date: '1405/09/06',
+  invoice_total: '125,000,000',
+  paid_amount: '125,000,000',
+  remaining_amount: '125,000,000',
+  due_date: '1405/10/15',
+  credit_code: 'AR7K2M9QX',
+  credit_amount: '50,000,000',
+  credit_remaining: '35,000,000',
+  credit_expiry: '1406/09/06',
+  campaign_text: 'تخفیف ویژهٔ پایان فصل روی همهٔ کالاهای زمستانه',
+  opt_out_note: 'لغو ۱۱'
+}
+
+/** بدنهٔ پیام با جای‌گذاری نمونه‌های بلند — فقط برای شمردن بخش‌ها/هزینه. */
+export function smsWorstCaseBody(body: unknown): string {
+  return String(body ?? '').replace(PLACEHOLDER_RE, (whole, key: string) => {
+    const k = String(key).toLowerCase()
+    return SMS_ESTIMATE_SAMPLES[k] ?? whole
+  })
+}
+
+// ---------------------------------------------------------------------------
 // ۶) شمردن بخش‌های پیام (و در نتیجه هزینه)
 // ---------------------------------------------------------------------------
 

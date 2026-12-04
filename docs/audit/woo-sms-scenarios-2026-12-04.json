@@ -1,15 +1,15 @@
 {
  "meta": {
   "tool": "docs/audit/woo-sms-scenarios.mjs",
-  "programCommit": "a682cc5dffe3ab5247b245a7d150b09667ba35d6",
+  "programCommit": "361d89ea0096ca4f9a62040b3549096b081abcbe",
   "summary": {
    "scenarios": 26,
    "steps": 112,
    "refused": 7,
-   "findings": 10,
+   "findings": 7,
    "logicFindings": 0,
    "byPlan": {
-    "پیشنهاد": 10
+    "پیشنهاد": 7
    },
    "byType": {
     "ACCUMULATION_INCLUDES_SITE": 1,
@@ -17,9 +17,7 @@
     "SITE_ALIGN_DECREASE_SILENT": 1,
     "STOCKTAKE_SITE_ORDER": 1,
     "REORDER_IGNORES_SITE": 1,
-    "PLACEHOLDER_LITERAL": 2,
-    "TEMPLATE_UNUSED": 2,
-    "TEST_PROVIDER_SENT_LABEL": 1
+    "TEMPLATE_UNUSED": 2
    }
   }
  },
@@ -1939,17 +1937,14 @@
      null
     ]
    ],
-   "findings": [
-    "PLACEHOLDER_LITERAL | پیشنهاد | ارسال دستی با «{store_name}» در متن پذیرفته شد و «{store_name}» عیناً رفت",
-    "PLACEHOLDER_LITERAL | پیشنهاد | پیامک انبوه با «{customer_name}» در متن پذیرفته شد و همان «{customer_name}» عیناً برای مشتری رفت (نام جای‌گذاری نمی‌شود و خطا هم نمی‌دهد)"
-   ],
+   "findings": [],
    "obs": [
     {
      "k": "preview",
      "v": {
       "sendable": 2,
       "optOutSkipped": 1,
-      "finalBody": "{customer_name} عزیز، حراج پاییزه از فردا شروع می‌شود.\nلغو ۱۱",
+      "finalBody": "مشتری عزیز، حراج پاییزه از فردا شروع می‌شود.\nلغو ۱۱",
       "segments": 1
      }
     },
@@ -1967,7 +1962,7 @@
        [
         "09124444444"
        ],
-       "{customer_name} عزیز، حراج پاییزه از فردا شروع می‌شود.\nلغو ۱۱"
+       "مشتری عزیز، حراج پاییزه از فردا شروع می‌شود.\nلغو ۱۱"
       ]
      ]
     },
@@ -1987,7 +1982,7 @@
     {
      "k": "provider received (manual with {store_name})",
      "v": [
-      "از خرید شما در {store_name} ممنونیم."
+      "از خرید شما در ارکاجین ممنونیم."
      ]
     }
    ]
@@ -2232,9 +2227,7 @@
      null
     ]
    ],
-   "findings": [
-    "TEST_PROVIDER_SENT_LABEL | پیشنهاد | با سرویس‌دهندهٔ «آزمایشی» پیامی به هیچ گوشی نمی‌رود ولی در فهرست پیام‌ها «ارسال شد» می‌خورد (توضیح فقط در ریز پیام است)"
-   ],
+   "findings": [],
    "obs": [
     {
      "k": "active line",
@@ -2246,7 +2239,7 @@
     {
      "k": "test line message: status label / provider note / reached the provider",
      "v": [
-      "ارسال شد",
+      "ثبت شد — آزمایشی، به گوشی نرفت",
       "پیام در صف ثبت و پردازش شد، ولی ارسال واقعی انجام نشد (سرویس‌دهنده روی حالت آزمایشی است).",
       false
      ]

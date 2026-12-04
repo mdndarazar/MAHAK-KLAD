@@ -226,6 +226,14 @@ export default function SmsPanel() {
         </div>
       )}
 
+      {/* دفتر آزمون ۴-۱۳۱ — خطِ فعالِ آزمایشی: ثبت می‌شود ولی نمی‌رود */}
+      {dash?.provider != null && dash?.testMode && tab !== 'provider' && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded p-2 text-sm">
+          سرویس‌دهندهٔ فعال «آزمایشی» است: پیام‌ها ثبت می‌شوند ولی به گوشی مشتری نمی‌رسند. برای ارسال واقعی،
+          در تب «سرویس‌دهنده» یک سرویس‌دهندهٔ واقعی فعال کنید.
+        </div>
+      )}
+
       {dash?.provider != null && (!dash?.providerService || !dash?.providerAds) && tab !== 'provider' && (
         <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded p-2 text-sm">
           {!dash?.providerService && (
@@ -336,7 +344,14 @@ function DashboardTab({ dash, onChanged }: { dash: any; settings: any; onChanged
       setScheduledTime('')
       onChanged()
       setLocalErr('')
-      alert(res?.scheduledAtJalali ? 'پیام برای زمان تعیین‌شده ثبت شد.' : 'پیام در صف ثبت شد.')
+      /**
+       * دفتر آزمون ۴-۱۲۰/۴-۱۳۱ — پاسخِ روشنِ همین ثبت (بدون سرویس‌دهنده یا
+       * سرویس‌دهندهٔ آزمایشی) بر پیام عمومی مقدم است.
+       */
+      alert(
+        res?.notice ??
+          (res?.scheduledAtJalali ? 'پیام برای زمان تعیین‌شده ثبت شد.' : 'پیام در صف ثبت شد.')
+      )
     } catch (e: any) {
       setLocalErr(e.message)
     } finally {
@@ -447,9 +462,11 @@ function DashboardTab({ dash, onChanged }: { dash: any; settings: any; onChanged
           <span className="kbd">متن پیام</span>
           <textarea className="inp h-24" value={body} onChange={(e) => setBody(e.target.value)} />
         </label>
+        {/* دفتر آزمون ۴-۱۲۹ — زیر کادر ارسال دستی */}
+        <div className="kbd">نام مشتری و نام و تلفن فروشگاه خودکار پر می‌شوند.</div>
         <div className="flex items-center gap-3 flex-wrap kbd">
           <span>
-            طول: {faDigits(body.length)} نویسه · {faDigits(segments)} بخش
+            طول: {faDigits(body.length)} نویسه · {faDigits(est?.segments ?? segments)} بخش
           </span>
           {est && (
             <span>
@@ -1016,6 +1033,25 @@ function ListTab({
 // قالب‌ها
 // ---------------------------------------------------------------------------
 
+/**
+ * دفتر آزمون ۴-۱۳۰ — فقط قالب‌هایی ویرایش‌پذیرند که واقعاً پیامی با آن‌ها
+ * می‌رود: دو «تشکر از خرید» و دو قالب بدهی ۴-۸۹. چهار قالب دیگر فقط‌خواندنی‌اند
+ * با خطی که متن واقعی کجاست — ویرایششان هیچ اثری نداشت و فقط گمراه می‌کرد.
+ */
+const EDITABLE_TEMPLATE_CODES = new Set([
+  'SALE_THANK_YOU',
+  'SALE_THANK_YOU_WHOLESALE',
+  'DEBT_REMINDER',
+  'DEBT_PAYMENT_RECEIPT'
+])
+
+const TEMPLATE_READ_ONLY_HINTS: Record<string, string> = {
+  CAMPAIGN: 'پیامک انبوه همان متنی را می‌فرستد که در تب «پیامک انبوه» می‌نویسید؛ نام مشتری و فروشگاه خودکار پر می‌شود.',
+  CREDIT_REMINDER: 'متن یادآوری را در «مدیریت اعتبار خرید ← تنظیمات ← یادآوری» بنویسید.',
+  CREDIT_REMINDER_NO_EXPIRY: 'متن یادآوری را در «مدیریت اعتبار خرید ← تنظیمات ← یادآوری» بنویسید.',
+  TEST: 'تست اتصال فقط اعتبار حساب را می‌پرسد و پیامی نمی‌فرستد.'
+}
+
 function TemplatesTab({
   templates,
   act,
@@ -1056,19 +1092,22 @@ function TemplatesTab({
       {templates.map((t) => {
         const text = draftOf(t)
         const rendered = renderSmsTemplate(text, sampleVars)
+        const editable = EDITABLE_TEMPLATE_CODES.has(String(t.code))
+        const readOnlyHint = editable ? null : (TEMPLATE_READ_ONLY_HINTS[String(t.code)] ?? null)
         return (
           <div key={t.code} className="bg-white rounded shadow p-3 space-y-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold">{t.title}</span>
               <span className="kbd">{t.code}</span>
               {t.isSystem && <span className="kbd">قالب سیستمی</span>}
+              {!editable && <span className="kbd">فقط‌خواندنی</span>}
               <span className="kbd">نسخه {faDigits(t.version)}</span>
               <span className="grow" />
               <span className="kbd">{faDigits(smsSegments(text))} بخش</span>
               <button className="btn py-1" onClick={() => setPreview((p) => ({ ...p, [t.code]: !p[t.code] }))}>
                 پیش‌نمایش
               </button>
-              {t.isSystem && (
+              {editable && t.isSystem && (
                 <button
                   className="btn py-1"
                   disabled={busy}
@@ -1077,22 +1116,26 @@ function TemplatesTab({
                   بازگرداندن به پیش‌فرض
                 </button>
               )}
-              <button
-                className="btn btn-primary py-1"
-                disabled={busy || text === t.body}
-                onClick={() =>
-                  void act(
-                    () => call(CH.smsTemplateSave, { code: t.code, body: text }),
-                    'قالب ذخیره شد. پیام‌های قبلی دست‌نخورده ماندند.'
-                  )
-                }
-              >
-                ذخیره
-              </button>
+              {editable && (
+                <button
+                  className="btn btn-primary py-1"
+                  disabled={busy || text === t.body}
+                  onClick={() =>
+                    void act(
+                      () => call(CH.smsTemplateSave, { code: t.code, body: text }),
+                      'قالب ذخیره شد. پیام‌های قبلی دست‌نخورده ماندند.'
+                    )
+                  }
+                >
+                  ذخیره
+                </button>
+              )}
             </div>
+            {readOnlyHint && <div className="kbd bg-slate-50 border border-slate-200 rounded p-2">{readOnlyHint}</div>}
             <textarea
               className="inp h-24"
               value={text}
+              disabled={!editable}
               onChange={(e) => setDrafts((d) => ({ ...d, [t.code]: e.target.value }))}
             />
             {rendered.unknown.length > 0 && (

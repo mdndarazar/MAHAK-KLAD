@@ -471,7 +471,10 @@ export function SettingsForm({
       {/* نشست ۳۱۷ — کارت چاپ سند اعتبار (فونت/حاشیه/پیش‌نمایش/چاپ آزمایشی) */}
       <CreditPrintCard settings={settings} set={set} />
 
-      <Section title="یادآوری" hint="هیچ ارسال واقعی‌ای انجام نمی‌شود؛ پیام آماده و در لاگ ثبت می‌شود.">
+      <Section
+        title="یادآوری پیامکی"
+        hint="یادآوری از راه پنل پیامکی فرستاده می‌شود (اگر سرویس‌دهنده‌ای فعال باشد) و متن و نتیجه‌اش در «لاگ یادآوری» هم می‌ماند."
+      >
         <CheckField label="یادآوری فعال باشد" checked={settings.reminder.enabled} onChange={(v) => setReminder({ enabled: v })} />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
           <NumberField label="حداقل روز از صدور" value={settings.reminder.minDaysSinceIssue} onChange={(v) => setReminder({ minDaysSinceIssue: v })} />

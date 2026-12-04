@@ -944,7 +944,7 @@ export default function CreditManagement() {
                           onClick={async () => {
                             try {
                               await call(CH.creditReminderQueue, { id: c.credit.id })
-                              flash('یادآوری آماده و در لاگ ثبت شد. متنش را در نمای «لاگ یادآوری» ببینید.')
+                              flash('یادآوری در صف پیامک گذاشته و در «لاگ یادآوری» ثبت شد.')
                               void load()
                             } catch (e: any) {
                               setErr(e.message)

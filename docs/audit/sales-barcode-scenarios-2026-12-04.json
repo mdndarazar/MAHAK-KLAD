@@ -1,7 +1,7 @@
 {
  "meta": {
   "tool": "docs/audit/sales-barcode-scenarios.mjs",
-  "programCommit": "a682cc5dffe3ab5247b245a7d150b09667ba35d6",
+  "programCommit": "361d89ea0096ca4f9a62040b3549096b081abcbe",
   "summary": {
    "scenarios": 158,
    "steps": 708,
