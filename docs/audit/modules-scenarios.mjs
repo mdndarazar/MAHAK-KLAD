@@ -241,10 +241,23 @@ obs('overpaid purchase refused', msgOf(over.error))
 if (over.ok) finding('OVERPAID_ACCEPTED', 'فاکتور خرید ۵۰۰٬۰۰۰ ریالی با «پرداخت‌شده» ۵٬۰۰۰٬۰۰۰ بی هشدار ثبت شد؛ صفحه فقط «تسویه کامل» نشان می‌دهد')
 await call('the same purchase with a correct payment (paid = total)', 'ok', IPC.purchaseCreate, { panelPassword: PW, supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 500_000,
   lines: [{ variantId: V['S-L'], qty: 1, unitPrice: 500_000 }] })
-const vB = await call('void purchase B entirely (all lines 0) — wrong invoice entered', 'either', IPC.purchaseUpdate, { panelPassword: PW, id: n(pu2.data?.id), supplierName: 'تولیدی نمونه', settlementType: 'CASH', paidTotal: 0, lines: [{ variantId: V['J-32'], qty: 0, unitPrice: 650_000 }] })
-if (!vB.ok) finding('NO_VOID_PATH', `فاکتور خرید اشتباه را نمی‌شود باطل کرد: «${msgOf(vB.error)}»؛ کانال حذف/ابطال هم نیست`)
+// ۴-۱۱۸ — ابطال فاکتور اشتباه B با کانال تازهٔ purchase:void: بدون دلیل و بدون رمز رد؛
+// با هر دو، موجودی برمی‌گردد، فاکتور مهر «باطل» می‌گیرد و از جمع پولی بیرون می‌رود.
+const voidId = n(pu2.data?.id)
+const vB0 = await call('void purchase B — refused without a reason', 'refuse', IPC.purchaseVoid, { id: voidId, panelPassword: PW })
+obs('void without reason refused', msgOf(vB0.error))
+const vB1 = await call('void purchase B — refused without password', 'refuse', IPC.purchaseVoid, { id: voidId, reason: 'ثبت اشتباه' })
+obs('void without password refused', msgOf(vB1.error))
+const vB = await call('void purchase B — password + reason', 'ok', IPC.purchaseVoid, { id: voidId, reason: 'ثبت اشتباه', panelPassword: PW })
+if (!vB.ok) finding('NO_VOID_PATH', `ابطال فاکتور خرید در دسترس نیست: «${msgOf(vB.error)}»`)
+{
+  const st = seed.one('SELECT status FROM "PurchaseInvoice" WHERE id=?', voidId)
+  obs('purchase B status after void', String(st?.status ?? ''))
+  const mv = seed.one('SELECT COALESCE(SUM(delta),0) s FROM "StockMovement" WHERE variantId=? AND reason=\'PURCHASE_EDIT\' AND "refType"=\'PurchaseInvoice\' AND "refId"=?', V['J-32'], voidId)
+  obs('J-32 PURCHASE_EDIT movements of B (برگشت منفی)', n(mv?.s))
+}
 const pl = await call('purchase list', 'ok', IPC.purchaseList, {})
-obs('purchase list', [...(Array.isArray(pl.data) ? pl.data : Object.values(pl.data ?? {}).filter((x) => x && typeof x === 'object' && 'invoiceNo' in x))].map((r) => [r.invoiceNo, n(r.grandTotal), n(r.paidTotal), r.settlementType]))
+obs('purchase list', [...(Array.isArray(pl.data) ? pl.data : Object.values(pl.data ?? {}).filter((x) => x && typeof x === 'object' && 'invoiceNo' in x))].map((r) => [r.invoiceNo, n(r.grandTotal), n(r.paidTotal), r.settlementType, r.status ?? 'CONFIRMED']))
 obs('purchase list totals', pl.data?.totals ?? null)
 const future = jalaliAddDays(today, 3)
 // ۴-۱۱۷ — نخست بی تأیید (باید رد شود؛ پرسش «با همین تاریخ ثبت شود؟»)، سپس با پرچم تأیید.

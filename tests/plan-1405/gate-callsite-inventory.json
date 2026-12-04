@@ -51,7 +51,7 @@
   },
   "src/main/services/PurchaseService.ts": {
     "assertPanelPassword": {
-      "known": 2
+      "known": 3
     }
   },
   "src/main/services/SalesService.ts": {

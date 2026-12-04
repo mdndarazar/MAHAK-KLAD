@@ -63,6 +63,8 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   CONSOLIDATE_AUTO_REMIND: ['dayJalali', 'invoiceCount'],
   /** ۴-۱۳۵ — بکاپ پس از دو تلاش سالم نشد؛ متن ثابت مالک، بدون فیلد. */
   BACKUP_VERIFY_FAIL: [],
+  /** دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید: مبلغ، دلیل و نام تأییدکننده در پیام «مهم». */
+  PURCHASE_VOID: ['invoiceNo', 'grandTotal', 'voidCause', 'confirmedBy'],
   /** ۴-۱۳۵ — جای دیسک کم است؛ بکاپ گرفته نشد؛ متن ثابت مالک، بدون فیلد. */
   DISK_SPACE_LOW: [],
   PRICE_EDIT: [],
@@ -350,7 +352,8 @@ const ACTION_LABELS: Readonly<Record<string, string>> = Object.freeze({
   VOID: 'ابطال', DELETE: 'حذف', SALE_PRICE_OVERRIDE: 'قیمت دستی', EXCHANGE_PRICE_OVERRIDE: 'قیمت دستی در تعویض',
   CLOSED_PERIOD_OVERRIDE: 'ثبت در دورهٔ بسته', PRICE_EDIT: 'تغییر قیمت', PRICE_BULK_ADJUST: 'تغییر گروهی قیمت',
   CREDIT_VOID: 'ابطال اعتبار', CREDIT_REPRINT: 'چاپ دوبارهٔ اعتبار', CARD_TRANSFER_PAID: 'پرداخت کارت‌به‌کارت',
-  CONSOLIDATE: 'تجمیع', STOCK_ADJUST: 'اصلاح موجودی', PURCHASE_CREATE: 'فاکتور خرید'
+  CONSOLIDATE: 'تجمیع', STOCK_ADJUST: 'اصلاح موجودی', PURCHASE_CREATE: 'فاکتور خرید',
+  PURCHASE_VOID: 'ابطال فاکتور خرید'
 })
 const AMOUNT_FIELDS = ['grandTotal', 'amount', 'total', 'refundAmount', 'applied', 'paidAmount', 'totalAmount'] as const
 
@@ -891,6 +894,21 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       const day = typeof f.dayJalali === 'string' && f.dayJalali ? faDigits(f.dayJalali) : 'امروز'
       return [h.event(row, `📦 تجمیع ${day} هنوز انجام نشده؛ اگر نزنید، با عوض شدن روز خودکار انجام می‌شود`,
         n(f.invoiceCount) !== null ? [`${num(f.invoiceCount)} فاکتور تجمیع‌نشده`] : [], { important: false, system: true })]
+    }
+    case 'PURCHASE_VOID': {
+      // دفتر آزمون ۴-۱۱۸ — پیام «مهم» ابطال فاکتور خرید (تلگرام و بله؛ به
+      // گیرندهٔ «فقط موارد مهم» هم می‌رسد): شماره، مبلغ، دلیل و نام تأییدکننده.
+      const grand = n(f.grandTotal)
+      const cause = typeof f.voidCause === 'string' && f.voidCause.trim() ? f.voidCause.trim() : 'دلیل ثبت نشده'
+      const by = typeof f.confirmedBy === 'string' && f.confirmedBy.trim() ? f.confirmedBy.trim() : 'نامشخص'
+      return [
+        h.event(
+          row,
+          `🧾 فاکتور خرید ${num(f.invoiceNo)} باطل شد`,
+          [`مبلغ ${grand !== null ? rial(grand) : '—'} · دلیل: ${cause} · تأیید: ${by}`],
+          { important: true }
+        )
+      ]
     }
     case 'BACKUP_VERIFY_FAIL':
       // ۴-۱۳۵ — دو تلاش شد و باز خراب؛ فایل پاک شد، بکاپ‌های سالم قبلی می‌مانند.

@@ -1225,6 +1225,8 @@ export function registerIpcHandlers(): void {
   // نشست ۱۵۵ (S151-c1، بند ۴-۳۹ «ثبت خرید»): actor از نشست؛ گیت رمز پنل خرید در خود سرویس
   handle(IPC.purchaseCreate, async (p) => purchaseService.create(await withCustodyFenceOrOptionalActor(p ?? {}, 'ثبت خرید')))
   handle(IPC.purchaseUpdate, async (p) => purchaseService.update(await withCustodyFenceOrOptionalActor(p ?? {}, 'ویرایش خرید')))
+  /** دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید (رمز ثبت خرید + دلیل اجباری). */
+  handle(IPC.purchaseVoid, async (p) => purchaseService.void(await withCustodyFenceOrOptionalActor(p ?? {}, 'ابطال خرید')))
   handle(IPC.purchaseList, async (p) => {
     await assertPanelUnlocked(PANEL_KEYS.purchase, 'دیدن فاکتورهای خرید')
     return purchaseService.list(p ?? {})

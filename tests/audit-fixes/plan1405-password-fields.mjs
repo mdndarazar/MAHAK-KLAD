@@ -29,7 +29,7 @@ const EXPECTED = {
     'components/StocktakeReminderBadge.tsx': ['pw'], 'components/returns/CardPosOverrideDialog.tsx': ['password'],
     'components/returns/ReturnChequeStage.tsx': ['pw', 'pw'], 'pages/CategoryCharges.tsx': ['chargePw'],
     'pages/ManagementReports.tsx': ['mgrPass'], 'pages/Pos.tsx': ['printPw'], 'pages/PriceAdjust.tsx': ['adjustPw'], 'pages/Products.tsx': ['purgePw'],
-    'pages/PurchaseInvoice.tsx': ['purchasePw'], 'pages/SalesInvoice.tsx': ['chargePw'],
+    'pages/PurchaseInvoice.tsx': ['purchasePw', 'voidPw'], 'pages/SalesInvoice.tsx': ['chargePw'],
     'pages/SalesReports.tsx': ['exCorrectionUnlockPassword', 'exVoidAuthPassword', 'exCorrectionAuthPassword'],
     'pages/SalesReturn.tsx': ['lockPw', 'creditLimitPw', 'managerPw', 'fullRefundPw', 'correctionUnlockPassword', 'correctionAuthPassword', 'voidAuthPassword'],
     'pages/SecondaryStock.tsx': ['toStorePw'],
@@ -86,7 +86,7 @@ ok('ورودی‌های خام فقط هویتی، کلیدسازی، درواز
   norm(found.raw) === norm(merge(EXPECTED.rawIdentity, EXPECTED.rawKeymaking, EXPECTED.rawGateKept, EXPECTED.outside)), norm(found.raw))
 const total = [found.gate, found.typedOnly, found.raw].reduce((s, m) => s + Object.values(m).reduce((a, v) => a + v.length, 0), 0)
 // §۸-۴: ۹۶ در دستهٔ ۳، ۹۸ در دستهٔ ۴، ۱۰۲ در دستهٔ ۵ (۴ دیالوگ چک ۴-۷۹/۴-۸۰)
-ok(`شمار کل کادرها ${total}`, total === 105)  // +۱ کادر رمزِ فرم «باز کردن اضطراری مدیر» (۴-۲۰)؛ +۲ کادر پنجره‌های «ثبت مازاد» و «اعمال کسری‌های تیک‌خورده» انبارگردانی (۴-۱۱۶/۴-۱۲۴)
+ok(`شمار کل کادرها ${total}`, total === 106)  // +۱ کادر رمزِ فرم «باز کردن اضطراری مدیر» (۴-۲۰)؛ +۲ کادر پنجره‌های «ثبت مازاد» و «اعمال کسری‌های تیک‌خورده» انبارگردانی (۴-۱۱۶/۴-۱۲۴)؛ +۱ کادر رمزِ پنجرهٔ «ابطال فاکتور خرید» (۴-۱۱۸)
 
 console.log('\n— ۲) «موجودی سایت»: هیچ پنجرهٔ prompt در رابط نیست (§۳-۷)')
 ok('هیچ window.prompt یا prompt() در src/renderer', prompts.length === 0, prompts.join(','))

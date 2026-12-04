@@ -110,6 +110,13 @@ export default function PurchaseInvoice() {
   const [openRow, setOpenRow] = useState<number | null>(null)
   const [loadingList, setLoadingList] = useState(false)
 
+  // دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید: ردیفِ در حال ابطال؛ `negList` بدون null
+  // ⇒ پرسش خط زرد (موجودی منفی) با «بله، ذخیره کن».
+  const [voidTarget, setVoidTarget] = useState<{ row: any; negList: string | null } | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+  const [voidPw, setVoidPw] = useState('')
+  const [voidBusy, setVoidBusy] = useState(false)
+
   const flash = (m: string) => {
     setMsg(m)
     setErr(null)
@@ -434,6 +441,79 @@ export default function PurchaseInvoice() {
     resetForm(false)
     flash('ویرایش لغو شد؛ فاکتور ثبت‌شده بدون تغییر ماند')
   }, [resetForm])
+
+  // ---------------- دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید ----------------
+  /** پیش‌بینی «منفی شدن موجودی» برگشتِ ردیف‌های همین فاکتور (نسخهٔ بارِ لیست). */
+  const predictVoidNegative = (row: any): string | null => {
+    const problems: string[] = []
+    for (const it of row?.items ?? []) {
+      const qty = Number(it.qty)
+      if (!(qty > 0)) continue
+      const after = Math.round(Number(it.variant?.stock ?? 0)) - qty
+      if (after >= 0) continue
+      const name = `${it.variant?.product?.name ?? 'کالا'}${it.variant?.size ? ' سایز ' + it.variant.size : ''}${
+        it.variant?.color ? ' - ' + it.variant.color : ''
+      }`
+      problems.push(`موجودی «${name}» به ${faDigits(String(Math.abs(after)))}- می‌رسد`)
+    }
+    return problems.length ? `${problems.join('؛ ')}. قبل از ذخیره، «بله، ذخیره کن» را بزنید.` : null
+  }
+
+  const doVoid = useCallback(
+    async (confirmedNegative: boolean) => {
+      if (!voidTarget || voidBusy) return
+      const t = voidTarget
+      // پیش‌بینی سمت صفحه؛ اگر جا ماند (موجودی تازه‌تر از بار لیست)، سرور همان
+      // پرسش خط زرد را برمی‌گرداند و همان‌جا نشان داده می‌شود.
+      if (!confirmedNegative && !t.negList) {
+        const problem = predictVoidNegative(t.row)
+        if (problem) {
+          setVoidTarget({ ...t, negList: problem })
+          return
+        }
+      }
+      setVoidBusy(true)
+      try {
+        const inv = await call<any>(CH.purchaseVoid, {
+          id: t.row.id,
+          reason: voidReason.trim(),
+          panelPassword: voidPw || undefined,
+          confirmNegativeStock: confirmedNegative || undefined
+        })
+        flash(
+          `فاکتور خرید شماره ${faDigits(inv.invoiceNo)} باطل شد؛ موجودی ردیف‌ها برگشت و فاکتور از جمع‌ها بیرون رفت`
+        )
+        setVoidTarget(null)
+        setVoidReason('')
+        setVoidPw('')
+        await loadList()
+      } catch (e: any) {
+        const m = String(e.message ?? '')
+        if (/می‌رسد/.test(m) && !confirmedNegative) {
+          setVoidTarget({ ...t, negList: m })
+          return
+        }
+        setErr(m)
+        setVoidTarget(null)
+        setVoidReason('')
+        setVoidPw('')
+      } finally {
+        setVoidBusy(false)
+      }
+    },
+    [voidTarget, voidBusy, voidReason, voidPw, loadList]
+  )
+
+  /** دکمهٔ «ابطال فاکتور» در پنجره: دلیل اجباری، بعد پیش‌بینی/ارسال. */
+  const submitVoid = useCallback(() => {
+    if (!voidTarget || voidBusy) return
+    if (voidReason.trim().length < 3) {
+      setErr('دلیل ابطال فاکتور خرید الزامی است (دست‌کم ۳ نویسه).')
+      return
+    }
+    setErr(null)
+    void doVoid(false)
+  }, [voidTarget, voidBusy, voidReason, doVoid])
 
   /**
    * نشست ۱۱۵ · بند ۴-۴۶ — جمع پایین جدول از `totals` کل بازه (main) می‌آید، نه از
@@ -866,7 +946,15 @@ export default function PurchaseInvoice() {
                 {rows.map((r) => (
                   <Fragment key={r.id}>
                     <tr className={openRow === r.id ? 'sel' : ''}>
-                      <td className="font-bold">{faDigits(r.invoiceNo)}</td>
+                      <td className="font-bold">
+                        {faDigits(r.invoiceNo)}
+                        {/* دفتر آزمون ۴-۱۱۸ — مهر «باطل» روی فاکتور باطل‌شده */}
+                        {String(r.status ?? '').toUpperCase() === 'VOIDED' && (
+                          <span className="ms-2 inline-block rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
+                            باطل
+                          </span>
+                        )}
+                      </td>
                       <td>{faDigits(r.issuedAtJalali)}</td>
                       <td>{r.supplier?.name ?? '—'}</td>
                       <td className="text-center">{faDigits(r.items.length)}</td>
@@ -879,14 +967,43 @@ export default function PurchaseInvoice() {
                         <button className="text-brand" onClick={() => setOpenRow(openRow === r.id ? null : r.id)}>
                           {openRow === r.id ? 'بستن' : 'جزئیات'}
                         </button>
-                        <button className="text-brand ms-2" onClick={() => void startEdit(r)} disabled={loadingEdit}>
-                          {loadingEdit ? '…' : 'ویرایش'}
-                        </button>
+                        {/* دفتر آزمون ۴-۱۱۸ — فاکتور باطل نه ویرایش می‌شود نه دوباره باطل؛ فقط «جزئیات». */}
+                        {String(r.status ?? '').toUpperCase() === 'VOIDED' ? (
+                          <span className="ms-2 text-xs text-slate-500">بایگانی‌شده</span>
+                        ) : (
+                          <>
+                            <button
+                              className="text-brand ms-2"
+                              onClick={() => void startEdit(r)}
+                              disabled={loadingEdit}
+                            >
+                              {loadingEdit ? '…' : 'ویرایش'}
+                            </button>
+                            <button
+                              className="ms-2 text-rose-600"
+                              onClick={() => {
+                                setErr(null)
+                                setVoidReason('')
+                                setVoidPw('')
+                                setVoidTarget({ row: r, negList: null })
+                              }}
+                            >
+                              ابطال
+                            </button>
+                          </>
+                        )}
                       </td>
                     </tr>
                     {openRow === r.id && (
                       <tr>
                         <td colSpan={10} className="bg-slate-50">
+                          {/* دفتر آزمون ۴-۱۱۸ — مهر «باطل» با دلیل و نام تأییدکننده */}
+                          {String(r.status ?? '').toUpperCase() === 'VOIDED' && (
+                            <div className="mb-2 rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-sm font-bold text-rose-700">
+                              باطل{r.voidInfo?.reason ? ` — دلیل: ${r.voidInfo.reason}` : ''}
+                              {r.voidInfo?.confirmedBy ? ` · تأیید: ${r.voidInfo.confirmedBy}` : ''}
+                            </div>
+                          )}
                           <table className="tbl">
                             <thead>
                               <tr>
@@ -1026,6 +1143,53 @@ export default function PurchaseInvoice() {
           void doSave(false)
         }}
         onCancel={() => setConfirmNeg(null)}
+      />
+
+      {/* دفتر آزمون ۴-۱۱۸ — پنجرهٔ «ابطال فاکتور خرید»: دلیل اجباری + رمز ثبت خرید.
+          برگشتِ منفی‌کننده ⇐ همان خط زرد و «بله، ذخیره کن» ۴-۱۱۷. */}
+      <ConfirmDialog
+        open={!!voidTarget}
+        title={
+          voidTarget?.negList
+            ? 'ابطال با موجودی منفی'
+            : `ابطال فاکتور خرید شماره ${faDigits(voidTarget?.row?.invoiceNo ?? 0)}`
+        }
+        message={
+          voidTarget?.negList ? (
+            <div className="bg-amber-100 border border-amber-300 rounded px-3 py-2 font-bold text-amber-900">
+              {voidTarget.negList}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div>
+                موجودی همهٔ ردیف‌ها مثل «برداشتن ردیف» برمی‌گردد؛ فاکتور با مهر «باطل» می‌ماند و از جمع‌ها،
+                گزارش‌ها و «آخرین قیمت خرید» بیرون می‌رود. این کار بازگشتی ندارد.
+              </div>
+              <div className="bg-amber-100 border border-amber-300 rounded px-3 py-2 font-bold text-amber-900">
+                {faDigits(voidTarget?.row?.items?.length ?? 0)} قلمِ این فاکتور از انبار برداشته می‌شود.
+              </div>
+              <label className="block text-xs text-slate-600">دلیل ابطال (اجباری)</label>
+              <input
+                className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="دلیل ابطال فاکتور خرید"
+                autoFocus
+              />
+              <label className="block text-xs text-slate-600">رمز ثبت فاکتور خرید</label>
+              <PasswordField value={voidPw} placeholder="رمز ثبت خرید" onChange={(e) => setVoidPw(e.target.value)} />
+            </div>
+          )
+        }
+        confirmLabel={voidTarget?.negList ? 'بله، ذخیره کن' : 'ابطال فاکتور'}
+        cancelLabel="انصراف"
+        busy={voidBusy}
+        onConfirm={() => (voidTarget?.negList ? void doVoid(true) : submitVoid())}
+        onCancel={() => {
+          setVoidTarget(null)
+          setVoidReason('')
+          setVoidPw('')
+        }}
       />
     </div>
   )

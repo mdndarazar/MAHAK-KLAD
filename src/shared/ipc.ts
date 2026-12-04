@@ -277,6 +277,8 @@ export const IPC = {
   // خرید
   purchaseCreate: 'purchase:create',
   purchaseUpdate: 'purchase:update',
+  /** دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید (رمز «ثبت فاکتور خرید» + دلیل اجباری) */
+  purchaseVoid: 'purchase:void',
   purchaseList: 'purchase:list',
   purchaseGet: 'purchase:get',
   purchaseNextNo: 'purchase:nextNo',
