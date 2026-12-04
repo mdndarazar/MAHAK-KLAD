@@ -625,6 +625,10 @@ export const AuditAction = {
   BACKUP_RESTORE: 'BACKUP_RESTORE',
   /** ادغام یک فایل بکاپ با داده‌ی فعلی */
   BACKUP_MERGE: 'BACKUP_MERGE',
+  /** ۴-۱۳۵ — بکاپ پس از دو تلاش سالم ساخته نشد (فایل پاک شد؛ چرخش نشد) */
+  BACKUP_VERIFY_FAIL: 'BACKUP_VERIFY_FAIL',
+  /** ۴-۱۳۵ — جای دیسک کم است؛ بکاپ گرفته نشد (هشدار روزی یک بار) */
+  DISK_SPACE_LOW: 'DISK_SPACE_LOW',
   /** آرشیو و پاک‌سازی داده‌ی قدیمی (سبک‌سازی) */
   DATA_ARCHIVE_PURGE: 'DATA_ARCHIVE_PURGE',
   CASH_CLOSE: 'CASH_CLOSE',

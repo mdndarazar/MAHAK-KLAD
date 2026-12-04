@@ -1657,6 +1657,8 @@ export function registerIpcHandlers(): void {
   handle(IPC.backupConfig, () => backupService.config())
   handle(IPC.backupConfigSave, async (p) => backupService.saveConfig(await withOptionalSessionActor(p ?? {})))
   handle(IPC.backupPickDir, async (p) => backupService.pickAutoDir(await withOptionalSessionActor(p ?? {})))
+  // ۴-۱۳۵ — حجم پایگاه/بکاپ‌ها/جای خالی دیسک + هشدار فعال برای خط زرد تنظیمات
+  handle(IPC.backupStats, () => backupService.stats())
 
   // ---- سبک‌سازی و نگهداری دیتابیس ----
   handle(IPC.dbStats, () => maintenanceService.stats())

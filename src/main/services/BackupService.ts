@@ -1,7 +1,7 @@
 import { app, dialog, BrowserWindow } from 'electron'
-import { copyFile, mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, join, resolve as resolvePath, sep } from 'node:path'
+import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { prisma, databaseFile } from '../db/client'
 import { audit } from './AuditService'
 import { BusinessError } from '../errors'
@@ -45,6 +45,92 @@ const importedDir = () => join(backupsDir(), 'imported')
 
 function stamp(d = new Date()): string {
   return `${toJalaliDate(d).replace(/\//g, '-')}_${toClock(d).replace(/:/g, '-')}`
+}
+
+// ---------------------------------------------------------------------------
+// ۴-۱۳۵ — سلامت بکاپ و جای دیسک (فروش هرگز منتظر بکاپ نمی‌ماند)
+// ---------------------------------------------------------------------------
+
+/** کمینهٔ جای خالی پس از بکاپ: بیشینهٔ ۲ گیگابایت و دو برابر حجم پایگاه. */
+const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
+/** تأخیر میان دو تلاش سنجش بکاپ («چند ثانیه بعد دوباره»). */
+const VERIFY_RETRY_MS = 3000
+
+/** هشدار فعال بکاپ برای خط زرد تنظیمات؛ با بکاپ سالم بعدی پاک می‌شود. */
+let lastBackupWarning: 'DISK' | 'VERIFY' | null = null
+/** آخرین روز (UTC) که هشدار جای دیسک رفت — پیام روزی یک بار. */
+let lastDiskWarnDay = ''
+/** seam آزمون: سنجش جای دیسک مصنوعی (پاک کردن = statfs واقعی). */
+let diskFreeProbe: (() => Promise<number>) | null = null
+
+export function setDiskFreeForTests(fn: (() => Promise<number>) | null): void {
+  diskFreeProbe = fn
+}
+
+export function getBackupWarningForTests(): 'DISK' | 'VERIFY' | null {
+  return lastBackupWarning
+}
+
+async function dirFreeBytes(dir: string): Promise<number> {
+  if (diskFreeProbe) return diskFreeProbe()
+  try {
+    const s = await statfs(dir)
+    return Number(s.bavail) * Number(s.bsize)
+  } catch {
+    return Number.MAX_SAFE_INTEGER // سنجش ناموفق ⇐ بکاپ متوقف نمی‌شود
+  }
+}
+
+/** آیا پس از بکاپ جای کافی می‌ماند؟ نیاز = بیشینهٔ ۲GB و ۲×حجم پایگاه. */
+async function diskSpaceOk(dir: string): Promise<{ ok: boolean; free: number }> {
+  const dbSize = await stat(databaseFile()).then((s) => s.size).catch(() => 0)
+  const need = Math.max(MIN_FREE_BYTES, dbSize * 2)
+  const free = await dirFreeBytes(dir)
+  return { ok: free >= need, free }
+}
+
+/** خط زرد + پیام تلگرام/بلهٔ جای دیسک (audit ⇒ messengerEvents؛ روزی یک بار). */
+async function warnDiskLow(free: number): Promise<void> {
+  lastBackupWarning = 'DISK'
+  const day = new Date().toISOString().slice(0, 10)
+  if (lastDiskWarnDay === day) return
+  lastDiskWarnDay = day
+  await audit(prisma, {
+    action: AuditAction.DISK_SPACE_LOW,
+    entity: 'Backup',
+    userId: null,
+    after: JSON.stringify({ freeBytes: free }),
+    note: 'جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید'
+  }).catch(() => null)
+}
+
+/** خط زرد + پیامِ شکست سنجش بکاپ (فایلِ خراب داخل copyVerified پاک شده). */
+async function warnVerifyFail(): Promise<void> {
+  lastBackupWarning = 'VERIFY'
+  await audit(prisma, {
+    action: AuditAction.BACKUP_VERIFY_FAIL,
+    entity: 'Backup',
+    userId: null,
+    after: JSON.stringify({}),
+    note: 'بکاپ امروز سالم ساخته نشد؛ دوباره تلاش می‌شود'
+  }).catch(() => null)
+}
+
+/** کپی + سنجش با یک تلاش دیگر؛ فایلِ خراب پاک می‌شود (سالم‌های قبلی می‌مانند). */
+async function copyVerified(source: string, target: string): Promise<void> {
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, VERIFY_RETRY_MS))
+    try {
+      await copyFile(source, target)
+      await summarizeBackup(target)
+      return
+    } catch (e) {
+      lastError = e
+      await unlink(target).catch(() => {})
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
 
 // ---------------------------------------------------------------------------
@@ -109,12 +195,30 @@ export async function runBackup(opts: { scheduled?: boolean } = {}): Promise<str
   }
 
   const { dir } = await resolveAutoDir(config)
+  // ۴-۱۳۵ — جای دیسک کم ⇐ بکاپ گرفته نمی‌شود (خط زرد + پیام روزی؛ فروش ادامه دارد)
+  const space = await diskSpaceOk(dir)
+  if (!space.ok) {
+    await warnDiskLow(space.free)
+    if (!opts.scheduled) {
+      throw new BusinessError('جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید.')
+    }
+    return null
+  }
+
   const target = join(dir, `shop-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`)
   // WAL را داخل فایل اصلی بنویس تا کپی، یک دیتابیس کامل باشد
   await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => null)
-  await copyFile(databaseFile(), target)
+  try {
+    await copyVerified(databaseFile(), target)
+  } catch {
+    // ۴-۱۳۵ — دو تلاش شد و باز خراب: فایل پاک شد؛ سالم‌های قبلی می‌مانند و چرخش نمی‌شود
+    await warnVerifyFail()
+    if (!opts.scheduled) throw new BusinessError('بکاپ سالم ساخته نشد؛ دوباره تلاش کنید.')
+    return null // lastAutoAt عقب نمی‌افتد ⇒ نوبت بعدی دوباره تلاش
+  }
+  lastBackupWarning = null
 
-  // نگه‌داشتن فقط n نسخه‌ی آخر (در همان پوشه‌ای که بکاپ آنجا ساخته شد)
+  // نگه‌داشتن فقط n نسخه‌ی آخر (در همان پوشه‌ای که بکاپ آنجا ساخته شد) — فقط پس از بکاپ سالم
   const keep = Math.max(1, config.keep || KEEP_DAYS)
   const files = (await readdir(dir).catch(() => [] as string[]))
     .filter((f) => f.endsWith('.db') && f.startsWith('shop-'))
@@ -159,10 +263,23 @@ export async function createProtectedBackup(label: string): Promise<{ id: string
 
 /** بررسی هر ۶ ساعت + یک بار در استارت برنامه (بازه‌ی واقعی از تنظیمات است). */
 export function scheduleBackup(): void {
-  const tick = () =>
+  const tick = () => {
+    // ۴-۱۳۵ — سنجش جای دیسک روزی یک بار، حتی وقتی بکاپی گرفته نمی‌شود
+    // (پر شدن دیسک ثبت فروش را هم نگه می‌دارد؛ فقط هشدار است).
+    void (async () => {
+      try {
+        const config = await readBackupConfig()
+        const { dir } = await resolveAutoDir(config)
+        const { ok, free } = await diskSpaceOk(dir)
+        if (!ok) await warnDiskLow(free)
+      } catch {
+        /* سنجش هشداری است؛ خطا هرگز بکاپ یا برنامه را نمی‌گیرد */
+      }
+    })()
     runBackup({ scheduled: true })
       .then((p) => (p ? console.log('[backup] auto backup:', p) : undefined))
       .catch((e) => console.error('[backup] failed', e))
+  }
   tick()
   setInterval(tick, CHECK_MS)
 }
@@ -312,7 +429,19 @@ export const backupService = {
     // چک‌پوینت: اگر WAL فعال باشد، هر چیزی که در ژورنال مانده اول داخل فایل اصلی
     // نوشته شود تا کپی، یک دیتابیس *کامل* باشد.
     await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => null)
-    await copyFile(databaseFile(), target)
+    // ۴-۱۳۵ — جای دیسک + سنجش پس از کپی (مثل بکاپ خودکار؛ مسیر دلخواه شما)
+    const space = await diskSpaceOk(dirname(target))
+    if (!space.ok) {
+      await warnDiskLow(space.free)
+      throw new BusinessError('جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید.')
+    }
+    try {
+      await copyVerified(databaseFile(), target)
+    } catch {
+      await warnVerifyFail()
+      throw new BusinessError('بکاپ سالم ساخته نشد؛ دوباره تلاش کنید.')
+    }
+    lastBackupWarning = null
     const info = await stat(target)
 
     await audit(prisma, {
@@ -412,6 +541,21 @@ export const backupService = {
     const config = await readBackupConfig()
     const { dir, fallback } = await resolveAutoDir(config).catch(() => ({ dir: backupsDir(), fallback: true }))
     return { ...config, effectiveDir: dir, defaultDir: backupsDir(), fallback }
+  },
+
+  /** ۴-۱۳۵ — حجم پایگاه، حجم بکاپ‌ها و جای خالی دیسک (خط تنظیمات + خط زرد هشدار). */
+  async stats(): Promise<{ dbBytes: number; backupsBytes: number; freeBytes: number; warning: 'DISK' | 'VERIFY' | null }> {
+    const dbBytes = await stat(databaseFile()).then((s) => s.size).catch(() => 0)
+    let backupsBytes = 0
+    for (const d of [backupsDir(), importedDir()]) {
+      const names = await readdir(d).catch(() => [] as string[])
+      for (const name of names) {
+        const st = await stat(join(d, name)).catch(() => null)
+        if (st?.isFile()) backupsBytes += st.size
+      }
+    }
+    const freeBytes = await dirFreeBytes(backupsDir())
+    return { dbBytes, backupsBytes, freeBytes, warning: lastBackupWarning }
   },
 
   /** ذخیره‌ی تنظیمات بکاپ خودکار (مسیر و بازه‌ی زمانی) — مورد ۶. */

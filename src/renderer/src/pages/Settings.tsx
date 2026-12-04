@@ -214,7 +214,8 @@ function fileSize(bytes: number): string {
   const n = Math.max(0, Number(bytes) || 0)
   if (n < 1024) return `${faDigits(n)} بایت`
   if (n < 1024 * 1024) return `${faDigits((n / 1024).toFixed(1))} کیلوبایت`
-  return `${faDigits((n / 1024 / 1024).toFixed(1))} مگابایت`
+  if (n < 1024 * 1024 * 1024) return `${faDigits((n / 1024 / 1024).toFixed(1))} مگابایت`
+  return `${faDigits((n / 1024 / 1024 / 1024).toFixed(1))} گیگابایت`
 }
 
 /** کلیدهای بولی (چک‌باکس‌های «نمایش/عدم نمایش») و متنی (برچسب‌ها) قالب رسید. */
@@ -467,6 +468,8 @@ export default function Settings() {
   const [selPurge, setSelPurge] = useState<SalesPurgePreview | null>(null)
   // ---- بکاپ خودکار: مسیر و بازه‌ی زمانی (مورد ۶) ----
   const [backupCfg, setBackupCfg] = useState<BackupConfigView | null>(null)
+  /** ۴-۱۳۵ — حجم پایگاه/بکاپ‌ها/جای خالی دیسک و هشدار فعال (خط زرد). */
+  const [backupStats, setBackupStats] = useState<{ dbBytes: number; backupsBytes: number; freeBytes: number; warning: string | null } | null>(null)
   const [backupEvery, setBackupEvery] = useState('1')
   const [backupKeep, setBackupKeep] = useState('30')
   // ---- بانک شماره مشتریان (مورد ۶) ----
@@ -1570,6 +1573,10 @@ export default function Settings() {
       setBackupCfg(c)
       setBackupEvery(String(c.everyDays))
       setBackupKeep(String(c.keep))
+      // ۴-۱۳۵ — خط حجم‌ها و خط زرد هشدار (بکاپ خراب / جای دیسک کم)
+      setBackupStats(
+        await call<{ dbBytes: number; backupsBytes: number; freeBytes: number; warning: string | null }>(CH.backupStats)
+      )
     } catch (e: any) {
       setErr(e.message)
     }
@@ -5074,6 +5081,26 @@ export default function Settings() {
                       : ''}
                     {backupCfg?.fallback
                       ? ' ⚠️ مسیر انتخابی در دسترس نیست (مثلاً فلش جدا شده)، پس موقتاً پوشه‌ی داخلی برنامه استفاده می‌شود.'
+                      : ''}
+                  </span>
+                </div>
+                {/* ۴-۱۳۵ — خط زرد هشدار (بکاپ ناسالم / جای دیسک کم) و خط حجم‌ها */}
+                <div className="md:col-span-12 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {backupStats?.warning === 'DISK' ? (
+                    <span className="rounded px-3 py-1 border-2 bg-amber-100 border-amber-500 leading-7">
+                      ⚠️ جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید.
+                    </span>
+                  ) : null}
+                  {backupStats?.warning === 'VERIFY' ? (
+                    <span className="rounded px-3 py-1 border-2 bg-amber-100 border-amber-500 leading-7">
+                      ⚠️ بکاپ امروز سالم ساخته نشد؛ دوباره تلاش می‌شود.
+                    </span>
+                  ) : null}
+                  <span className="kbd leading-6">
+                    {backupStats
+                      ? `حجم پایگاه: ${fileSize(backupStats.dbBytes)} · حجم بکاپ‌ها: ${fileSize(
+                          backupStats.backupsBytes
+                        )} · جای خالی دیسک: ${fileSize(backupStats.freeBytes)}`
                       : ''}
                   </span>
                 </div>

@@ -554,10 +554,20 @@ begin('V5', 'بکاپ هم‌زمان با نوشتن سند: کپی فایل پ
     let done = false, writes = 0
     const before = new Set(existsSync(bdir) ? readdirSync(bdir) : [])
     const p = invoke(IPC.backupNow, { managerPassword: PW }).finally(() => { done = true })
+    // نوشتن‌ها دسته‌ای و با فاصله‌اند، مثل فروش واقعی (روزی ۱۵۰ فاکتور یعنی ثانیه‌ها تا دقیقه‌ها
+    // خالی میان فروش‌ها)، نه بی‌وقفه روی هر event-loop: کپیِ خامِ فایل بزرگ ~۰٫۴ ثانیه است و
+    // فقط گپِ بلندتر از آن است که «سالم یا تکرار سالم» (۴-۱۳۵) را ممکن می‌کند. اولین دسته با
+    // تأخیر کوتاه می‌افتد تا در اجرای بزرگ، اولین کپی وسطِ نوشتن پاره شود و مسیر تکرار واقعاً آزموده شود.
+    await new Promise((r) => setTimeout(r, 150))
     while (!done) {
-      sql.exec(`UPDATE "AuditLog" SET note = COALESCE(note,'') || 'x' WHERE id % 61 = ${writes % 61}`)
-      writes++
-      await new Promise((r) => setImmediate(r))
+      const burstEnd = Date.now() + 30
+      while (!done && Date.now() < burstEnd) {
+        sql.exec(`UPDATE "AuditLog" SET note = COALESCE(note,'') || 'x' WHERE id % 61 = ${writes % 61}`)
+        writes++
+        await new Promise((r) => setImmediate(r))
+      }
+      const gapEnd = Date.now() + 6000
+      while (!done && Date.now() < gapEnd) await new Promise((r) => setTimeout(r, 50))
     }
     const r = await p
     const fresh = (existsSync(bdir) ? readdirSync(bdir) : []).filter((f) => f.startsWith('shop-') && f.endsWith('.db') && !before.has(f))
@@ -574,7 +584,7 @@ begin('V5', 'بکاپ هم‌زمان با نوشتن سند: کپی فایل پ
   }
   timing('backups taken while documents were being written', results.map((x) => [x.ok ? 'OK' : 'REFUSED', x.writesDuringCopy, x.check.replace(/[0-9]+/g, '#')]))
   const broken = results.filter((x) => x.check !== 'ok').length
-  if (broken) finding('BACKUP_TORN', `${broken} بکاپ از ۵ بکاپی که هم‌زمان با نوشتن سند گرفته شد سالم نیست (بکاپ خودکار پس از کپی سنجیده نمی‌شود)`, '۴-۱۳۵')
+  if (broken) finding('BACKUP_TORN', `${broken} بکاپ از ۵ بکاپی که هم‌زمان با نوشتن سند گرفته شد سالم نیست (کپی وسطِ نوشتن پاره شد و پس از تکرارِ چندثانیه‌ای هم سالم نشد)`, '۴-۱۳۵')
 }
 
 // =================================================================== خلاصه، نتیجهٔ فشرده و مقایسه

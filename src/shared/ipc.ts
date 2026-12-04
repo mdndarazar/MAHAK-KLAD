@@ -595,6 +595,8 @@ export const IPC = {
   backupConfigSave: 'system:backup:config:save',
   /** انتخاب پوشه‌ی بکاپ خودکار با پنجره‌ی ویندوز (مورد ۶) */
   backupPickDir: 'system:backup:pickDir',
+  /** ۴-۱۳۵ — حجم پایگاه، حجم بکاپ‌ها و جای خالی دیسک (خط تنظیمات) */
+  backupStats: 'system:backup:stats',
 
   // سبک‌سازی و نگهداری دیتابیس
   dbStats: 'system:db:stats',

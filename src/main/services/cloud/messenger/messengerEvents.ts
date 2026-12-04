@@ -61,6 +61,10 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   CONSOLIDATE_AUTO_FAIL: ['failReason', 'days', 'dayJalali', 'lastInvoiceAt'],
   /** ۴-۱۱۱ الف — یادآوری اختیاریِ «تجمیع امروز هنوز انجام نشده». */
   CONSOLIDATE_AUTO_REMIND: ['dayJalali', 'invoiceCount'],
+  /** ۴-۱۳۵ — بکاپ پس از دو تلاش سالم نشد؛ متن ثابت مالک، بدون فیلد. */
+  BACKUP_VERIFY_FAIL: [],
+  /** ۴-۱۳۵ — جای دیسک کم است؛ بکاپ گرفته نشد؛ متن ثابت مالک، بدون فیلد. */
+  DISK_SPACE_LOW: [],
   PRICE_EDIT: [],
   PRICE_BULK_ADJUST: ['itemCount'],
   PRICE_BULK_REVERT: ['itemCount'],
@@ -888,6 +892,12 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       return [h.event(row, `📦 تجمیع ${day} هنوز انجام نشده؛ اگر نزنید، با عوض شدن روز خودکار انجام می‌شود`,
         n(f.invoiceCount) !== null ? [`${num(f.invoiceCount)} فاکتور تجمیع‌نشده`] : [], { important: false, system: true })]
     }
+    case 'BACKUP_VERIFY_FAIL':
+      // ۴-۱۳۵ — دو تلاش شد و باز خراب؛ فایل پاک شد، بکاپ‌های سالم قبلی می‌مانند.
+      return [h.event(row, '⚠️ بکاپ امروز سالم ساخته نشد؛ دوباره تلاش می‌شود', [], { important: true, system: true })]
+    case 'DISK_SPACE_LOW':
+      // ۴-۱۳۵ — سنجش روزی جای دیسک؛ بکاپ گرفته نشد، فروش ادامه دارد.
+      return [h.event(row, '⚠️ جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید', [], { important: true, system: true })]
     case 'ACCESS_EVENT':
       return accessEvent(row, f, h)
     default:
