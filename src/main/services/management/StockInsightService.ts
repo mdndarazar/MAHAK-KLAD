@@ -55,6 +55,129 @@ async function soldQtyByVariant(fromJalali: string, toJalali: string): Promise<M
   return map
 }
 
+/**
+ * دفتر آزمون ۴-۱۲۵/۴-۱۲۶ — حرکت‌های سایت در یک بازه، فقط‌خواندنی.
+ *
+ * تفکیک از روی **یادداشت حرکت** انجام می‌شود (همان قراردادی که خود
+ * `WooSyncService` می‌نویسد): حرکتِ دارای «· سفارش» یا «اعمال سفارش سایت»
+ * سفارش/لغوی سایت است؛ بقیه (ویرایش پنل سایت و «سایت مرجع») تغییر دستی.
+ * بهای هر حرکت از دفتر `CostConsumption` (لات‌های همان حرکت) می‌آید.
+ *
+ *   · `saleQty`  = خروج سفارش‌ها منهای لغو/برگشتشان (فروش خالص سایت)
+ *   · `saleCost` = بهای همان لات‌ها که از قفسه رفته (لغو کم می‌کند)
+ *   · `manualQty`/`manualCost` = تغییر دستی با علامت +/−
+ */
+type SiteVariantAct = {
+  saleQty: number
+  manualQty: number
+  saleCost: number
+  manualCost: number
+  lastSaleAt: Date | null
+}
+
+function isSiteOrderNote(note: unknown): boolean {
+  const s = String(note ?? '')
+  if (s.includes('بدون سفارش')) return false // ویرایش پنل که هنگام وصل دوباره اعمال شد
+  return s.includes(' · سفارش ') || s.startsWith('اعمال سفارش سایت')
+}
+
+async function siteActivity(from: Date, to: Date): Promise<Map<number, SiteVariantAct>> {
+  const out = new Map<number, SiteVariantAct>()
+  const moves = await prisma.stockMovement.findMany({
+    where: {
+      state: 'FINAL',
+      reason: { in: ['WOO_SYNC_OUT', 'WOO_SYNC_IN', 'WOO_SYNC_ADJUST'] },
+      createdAt: { gte: from, lte: to }
+    },
+    select: { id: true, variantId: true, delta: true, note: true, createdAt: true }
+  })
+  if (!moves.length) return out
+  const ids = moves.map((m: { id: number }) => Number(m.id))
+  const costOf = new Map<number, number>()
+  for (let i = 0; i < ids.length; i += 800) {
+    const part = ids.slice(i, i + 800)
+    const rows = await prisma.costConsumption.findMany({
+      where: { movementId: { in: part }, kind: 'EXTERNAL_SYNC' },
+      select: { movementId: true, qty: true, unitCost: true }
+    })
+    for (const r of rows) {
+      const key = Number(r.movementId)
+      costOf.set(key, (costOf.get(key) ?? 0) + Number(r.qty) * Number(r.unitCost))
+    }
+  }
+  /**
+   * ورودِ دستی روی لات‌های پر، بدون ردیف `CostConsumption` ساخته می‌شود (مسیر
+   * `NO_INVOICE` موتور بها)؛ بهای همان حرکت = تعداد × بهای آخرین خرید همان روز —
+   * همان عددی که خودِ موتور برای لات تازه نوشت. خروجِ بی‌ردیف صفر می‌ماند.
+   */
+  for (const m of moves) {
+    if (costOf.has(Number(m.id)) || Number(m.delta) <= 0) continue
+    try {
+      const lu = await lastPurchaseUnit(Number(m.variantId), m.createdAt)
+      if (lu && Number(lu.unit) > 0) costOf.set(Number(m.id), Math.round(Number(lu.unit)) * Number(m.delta))
+    } catch {
+      /* بی فاکتور خرید — صفر */
+    }
+  }
+  for (const m of moves) {
+    const act: SiteVariantAct = out.get(Number(m.variantId)) ?? {
+      saleQty: 0,
+      manualQty: 0,
+      saleCost: 0,
+      manualCost: 0,
+      lastSaleAt: null
+    }
+    const delta = Number(m.delta)
+    const cost = costOf.get(Number(m.id)) ?? 0
+    if (isSiteOrderNote(m.note)) {
+      act.saleQty -= delta
+      // سفارش: بها از قفسه رفته (+)؛ لغو/برگشت: به قفسه بازگشته (−).
+      act.saleCost += delta < 0 ? cost : -cost
+      const at = m.createdAt instanceof Date ? m.createdAt : new Date(m.createdAt)
+      if (delta < 0 && (!act.lastSaleAt || at > act.lastSaleAt)) act.lastSaleAt = at
+    } else {
+      act.manualQty += delta
+      // تغییر دستی: ورود (+) بها اضافه کرده، خروج (−) کم کرده.
+      act.manualCost += delta > 0 ? cost : -cost
+    }
+    out.set(Number(m.variantId), act)
+  }
+  return out
+}
+
+/** آخرین فروش سایتِ هر واریانت تا یک لحظه (برای «خواب» قفسه — دفتر آزمون ۴-۱۲۶). */
+async function siteLastSaleMap(asOf: Date): Promise<Map<number, Date>> {
+  const rows = await prisma.stockMovement.findMany({
+    where: {
+      state: 'FINAL',
+      reason: 'WOO_SYNC_OUT',
+      createdAt: { lte: asOf },
+      OR: [{ note: { contains: ' · سفارش ' } }, { note: { startsWith: 'اعمال سفارش سایت' } }],
+      NOT: { note: { contains: 'بدون سفارش' } }
+    },
+    select: { variantId: true, createdAt: true },
+    orderBy: { id: 'desc' }
+  })
+  const out = new Map<number, Date>()
+  for (const r of rows) {
+    const vid = Number(r.variantId)
+    if (out.has(vid)) continue // idها نزولی‌اند؛ نخستین دیده = آخرین
+    out.set(vid, r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt))
+  }
+  return out
+}
+
+/** آیا اصلاً اتصال/حرکت سایتی در کار است؟ (ستون تازه فقط با اتصال — دفتر آزمون ۴-۱۲۶) */
+async function siteConnectedNow(): Promise<boolean> {
+  const [links, moves] = await Promise.all([
+    prisma.wooProductLink.count().catch(() => 0),
+    prisma.stockMovement
+      .findFirst({ where: { reason: { startsWith: 'WOO_SYNC' } }, select: { id: true } })
+      .catch(() => null)
+  ])
+  return Number(links) > 0 || !!moves
+}
+
 async function returnedQtyByVariant(fromJalali: string, toJalali: string): Promise<Map<number, number>> {
   const start = fromJalali
   const end = toJalali
@@ -191,19 +314,32 @@ export const stockInsightService = {
       }
       return out
     })()
-    const [lastSaleOf, lastPurchase, sold30, sold90, ret30, ret90, pending] = await Promise.all([
-      lastSalePromise,
-      prisma.stockMovement.groupBy({
-        by: ['variantId'],
-        where: { reason: 'PURCHASE', createdAt: { lte: asOf } },
-        _max: { createdAt: true }
-      }),
-      soldQtyByVariant(from30, to),
-      soldQtyByVariant(from90, to),
-      returnedQtyByVariant(from30, to),
-      returnedQtyByVariant(from90, to),
-      pendingRestockService.summary().catch(() => null)
-    ])
+    /**
+     * دفتر آزمون ۴-۱۲۶ — فروش سایت فقط وقتی خوانده می‌شود که اتصالی در کار
+     * باشد؛ بی اتصال، گزارش عین امروز است و ستون تازه نمی‌آید.
+     */
+    const siteConnected = await siteConnectedNow()
+    const [lastSaleOf, lastPurchase, sold30, sold90, ret30, ret90, pending, site30, site90, siteLast] =
+      await Promise.all([
+        lastSalePromise,
+        prisma.stockMovement.groupBy({
+          by: ['variantId'],
+          where: { reason: 'PURCHASE', createdAt: { lte: asOf } },
+          _max: { createdAt: true }
+        }),
+        soldQtyByVariant(from30, to),
+        soldQtyByVariant(from90, to),
+        returnedQtyByVariant(from30, to),
+        returnedQtyByVariant(from90, to),
+        pendingRestockService.summary().catch(() => null),
+        siteConnected
+          ? siteActivity(jalaliStartOfDay(from30), jalaliEndOfDay(to))
+          : Promise.resolve(new Map<number, SiteVariantAct>()),
+        siteConnected
+          ? siteActivity(jalaliStartOfDay(from90), jalaliEndOfDay(to))
+          : Promise.resolve(new Map<number, SiteVariantAct>()),
+        siteConnected ? siteLastSaleMap(asOf) : Promise.resolve(new Map<number, Date>())
+      ])
     const lastBuyOf = new Map(lastPurchase.map((r) => [r.variantId, r._max.createdAt]))
     const idleSince = normalizeJalaliYmd(filter.idleSinceJalali) || null
 
@@ -219,7 +355,19 @@ export const stockInsightService = {
       if (v.stock < minStock && Number(v.stock) >= 0) continue
       const net30 = (sold30.get(v.id) ?? 0) - (ret30.get(v.id) ?? 0)
       const net90 = (sold90.get(v.id) ?? 0) - (ret90.get(v.id) ?? 0)
-      const lastS = lastSaleOf.get(v.id) ?? null
+      /**
+       * دفتر آزمون ۴-۱۲۶ — «قفسه یکی است»: ستون‌های قفسه (پوشش، خواب، نرخ،
+       * حراج، پیشنهاد سفارش، سرمایهٔ خوابیده) با فروش مغازه + سایت حساب
+       * می‌شوند؛ ستون‌های «فروش ۳۰/۹۰ روز» خودشان فقط مغازه می‌مانند.
+       */
+      const siteAct30 = siteConnected ? site30.get(v.id) : undefined
+      const siteSold30 = siteAct30?.saleQty ?? 0
+      const siteSold90 = siteConnected ? (site90.get(v.id)?.saleQty ?? 0) : 0
+      const shelfNet30 = net30 + siteSold30
+      const shelfNet90 = net90 + siteSold90
+      const shopLastS = lastSaleOf.get(v.id) ?? null
+      const webLastS = siteConnected ? (siteLast.get(v.id) ?? null) : null
+      const lastS = webLastS && (!shopLastS || webLastS > shopLastS) ? webLastS : shopLastS
       const lastB = lastBuyOf.get(v.id) ?? null
       const sleepDays = daysBetween(lastS, asOf)
       const neverSold = !lastS
@@ -228,7 +376,7 @@ export const stockInsightService = {
       if (idleSince && !lastS) {
         /* never sold — keep */
       }
-      const daily = net30 > 0 ? net30 / 30 : 0
+      const daily = shelfNet30 > 0 ? shelfNet30 / 30 : 0
       // B3 — برای ماندهٔ منفی «پوشش روز» منفی معنی ندارد؛ صفر یعنی «همین حالا تمام شده».
       const coverDays = daily > 0 ? Math.max(0, Math.round(v.stock / daily)) : null
       /**
@@ -247,7 +395,7 @@ export const stockInsightService = {
        * رفته. هیچ عدد تازه‌ای از فروش نمی‌آید و هیچ فرمول موازی‌ای نیست.
        * «پیشنهاد حراج» هم فقط تفسیرِ همان دو عدد + روزهای خواب است، نه قیمت‌گذاری.
        */
-      const sold90Pos = Math.max(0, net90)
+      const sold90Pos = Math.max(0, shelfNet90)
       const stockPos = Math.max(0, onHand)
       const sellThrough =
         sold90Pos + stockPos > 0 ? Math.round((sold90Pos / (sold90Pos + stockPos)) * 100) : null
@@ -270,6 +418,8 @@ export const stockInsightService = {
         minStock: v.minStock,
         netSold30: net30,
         netSold90: net90,
+        /** دفتر آزمون ۴-۱۲۶ — ستون تازه (فقط وقتی اتصال سایت در کار است). */
+        ...(siteConnected ? { siteSold30 } : {}),
         sleepDays: sleepFrom,
         neverSold,
         coverDays,
@@ -311,6 +461,8 @@ export const stockInsightService = {
       asOfDate: to,
       reorder,
       pendingRestock: pending,
+      /** دفتر آزمون ۴-۱۲۶ — ستون «فروش سایت ۳۰روز» فقط وقتی اتصالی هست. */
+      siteConnected,
       valueLabel: withCost
         ? 'مانده به ریال با فی جایگزینی امروز (آخرین فاکتور خریدِ همان کالا؛ اگر فاکتور نبود فی کارت با برچسب تقریبی). ' +
           // B9 (بازبینی یازدهم) — متنِ قبلی می‌گفت «جمع از لات‌های همهٔ واریانت‌هاست» ولی
@@ -708,6 +860,36 @@ export const stockInsightService = {
       const moves = mv.reduce((s: number, r: any) => s + Number(r._count?._all ?? 0), 0)
       return { moves, qty, variants: mv.length }
     })()
+    /**
+     * دفتر آزمون ۴-۱۲۵ — راه «الف»: یک خط خواندنی زیر کارت «انباشت در کالا»؛
+     * هیچ عددی از خودِ کارت (انباشت، خرید، بهای فروخته، سود) عوض نمی‌شود.
+     * «فروش سایت» و «تغییر دستی» دو عدد جدا می‌مانند تا قاطی نشوند.
+     */
+    const site = withCost && !engineBusy ? await siteActivity(jalaliStartOfDay(from), jalaliEndOfDay(to)) : null
+    let siteSaleQty = 0
+    let siteSaleCost = 0
+    let siteManualQty = 0
+    let siteManualCost = 0
+    if (site) {
+      for (const a of site.values()) {
+        siteSaleQty += a.saleQty
+        siteSaleCost += a.saleCost
+        siteManualQty += a.manualQty
+        siteManualCost += a.manualCost
+      }
+    }
+    const fa = (x: number) => Math.round(x).toLocaleString('fa-IR')
+    const siteNote =
+      site && (siteSaleQty !== 0 || siteManualQty !== 0)
+        ? 'از راه سایت در این بازه: ' +
+          (siteSaleQty !== 0
+            ? `فروش سایت ${fa(siteSaleQty)} عدد (بهای خرید ${fa(siteSaleCost)} ریال)`
+            : '') +
+          (siteManualQty !== 0
+            ? `${siteSaleQty !== 0 ? '؛ ' : ''}تغییر دستی از راه سایت ${siteManualQty > 0 ? '+' : '-'}${fa(Math.abs(siteManualQty))} عدد (${fa(Math.abs(siteManualCost))} ریال)`
+            : '') +
+          '. این‌ها در سود و زیان مغازه نیستند و «انباشت» آن‌ها را نمی‌بیند.'
+        : null
     return {
       fromJalali: from,
       toJalali: to,
@@ -718,7 +900,8 @@ export const stockInsightService = {
       ...(withCost
         ? {
             ...(engineBusy ? {} : { fifoSoldCost: fifoSoldNet, accumulation: purchaseTotal - (fifoSoldNet ?? 0) }),
-            centralIn
+            centralIn,
+            siteNote
           }
         : {}),
       label: withCost

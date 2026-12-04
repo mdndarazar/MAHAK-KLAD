@@ -322,22 +322,18 @@ export default function ManagementReports() {
           fileName: 'گزارش-مدیریت-مانده',
           sheetName: 'مانده',
           title: `مانده — ${rangeMeta}`,
-          headers:
-            data?.totalReplacement != null
-              ? ['کالا', 'سایز', 'رنگ', 'مانده', 'فروش ۳۰روز', 'فروش ۹۰روز', 'خواب', 'پوشش روز', 'نرخ فروش ۹۰روز٪', 'ارزش جایگزینی']
-              : ['کالا', 'سایز', 'رنگ', 'مانده', 'فروش ۳۰روز', 'فروش ۹۰روز', 'خواب', 'پوشش روز', 'نرخ فروش ۹۰روز٪'],
+          headers: (() => {
+            // دفتر آزمون ۴-۱۲۶ — ستون تازه فقط وقتی اتصال سایت هست (بی اتصال، خروجی عین امروز)
+            const head = ['کالا', 'سایز', 'رنگ', 'مانده', 'فروش ۳۰روز']
+            if (data?.siteConnected) head.push('فروش سایت ۳۰روز')
+            head.push('فروش ۹۰روز', 'خواب', 'پوشش روز', 'نرخ فروش ۹۰روز٪')
+            if (data?.totalReplacement != null) head.push('ارزش جایگزینی')
+            return head
+          })(),
           rows: (data?.rows ?? []).map((r: any) => {
-            const base = [
-              r.productName,
-              r.size,
-              r.color,
-              r.stock,
-              r.netSold30,
-              r.netSold90,
-              r.sleepDays ?? '',
-              r.coverDays ?? '',
-              r.sellThrough ?? ''
-            ]
+            const base: (string | number | null)[] = [r.productName, r.size, r.color, r.stock, r.netSold30]
+            if (data?.siteConnected) base.push(r.siteSold30 ?? 0)
+            base.push(r.netSold90, r.sleepDays ?? '', r.coverDays ?? '', r.sellThrough ?? '')
             return data?.totalReplacement != null ? [...base, r.replacementValue] : base
           })
         })
@@ -913,6 +909,8 @@ export default function ManagementReports() {
                     <th>رنگ</th>
                     <th>مانده</th>
                     <th>فروش ۳۰روز</th>
+                    {/* دفتر آزمون ۴-۱۲۶ — فقط با اتصال سایت */}
+                    {data?.siteConnected ? <th>فروش سایت ۳۰روز</th> : null}
                     <th>فروش ۹۰روز</th>
                     <th>خواب (روز)</th>
                     <th>پوشش روز</th>
@@ -933,6 +931,7 @@ export default function ManagementReports() {
                       <td>{r.color}</td>
                       <td className={r.stockNegative || r.stock < 0 ? 'text-rose-700' : ''}>{r.stock}</td>
                       <td>{r.netSold30}</td>
+                      {data?.siteConnected ? <td>{r.siteSold30 ?? 0}</td> : null}
                       <td>{r.netSold90}</td>
                       <td>{r.neverSold ? `${r.sleepDays ?? '—'} (هرگز فروش)` : r.sleepDays ?? '—'}</td>
                       <td>{r.coverDays ?? '—'}</td>
@@ -1080,6 +1079,8 @@ export default function ManagementReports() {
               ) : null}
               <Stat title="فروش خالص تعهدی (گزارش فروش)" value={money(data.netAccrualSales)} />
             </div>
+            {/* دفتر آزمون ۴-۱۲۵ — یک خط زیر کارت؛ بی عددِ عوض‌شده */}
+            {data.siteNote ? <p className="text-[11px] text-slate-600">{data.siteNote}</p> : null}
             <Warn notes={data.warnings} />
           </div>
         )}

@@ -287,8 +287,9 @@ async function shopReport() {
     sales: { count: n(sum.count), goods: n(sum.goodsTotal), grand: n(sum.grandTotal), cash: n(sum.cashTotal) },
     profit: { revenue: n(prof.revenue), fifoCost: n(prof.fifoCost), realProfit: n(prof.realProfit), lossCost: n(prof.losses?.cost), damageCost: n(prof.losses?.damageCost), profitAfterLoss: n(prof.profitAfterLoss) },
     stockValue: { qty: n(prof.stock?.qty), fifoValue: n(prof.stock?.fifoValue) },
-    purchaseVsSale: { purchaseTotal: n(pvs.purchaseTotal), fifoSoldCost: n(pvs.fifoSoldCost), accumulation: n(pvs.accumulation) },
-    insight: Object.fromEntries(Object.entries(V).map(([code, vid]) => [code, { stock: n(row(vid).stock), netSold30: n(row(vid).netSold30), reorder: (stk.reorder ?? []).some((r) => n(r.variantId) === vid) }])),
+    purchaseVsSale: { purchaseTotal: n(pvs.purchaseTotal), fifoSoldCost: n(pvs.fifoSoldCost), accumulation: n(pvs.accumulation), siteNote: pvs.siteNote ?? null },
+    siteConnected: !!stk.siteConnected,
+    insight: Object.fromEntries(Object.entries(V).map(([code, vid]) => [code, { stock: n(row(vid).stock), netSold30: n(row(vid).netSold30), siteSold30: n(row(vid).siteSold30), reorder: (stk.reorder ?? []).some((r) => n(r.variantId) === vid) }])),
     rows: { invoices: countOf('SaleInvoice'), payments: countOf('Payment'), cashMovements: countOf('CashMovement') }
   }
 }
@@ -296,7 +297,7 @@ const shopKey = (r) => JSON.stringify({ sales: r.sales, profit: r.profit, rows: 
 let lastShop = null
 async function checkpoint(label, { siteOnly = false } = {}) {
   const r = await shopReport()
-  obs(`${label} · گزارش مغازه`, { sales: r.sales, profit: r.profit, stockValue: r.stockValue, purchaseVsSale: r.purchaseVsSale })
+  obs(`${label} · گزارش مغازه`, { sales: r.sales, profit: r.profit, stockValue: r.stockValue, purchaseVsSale: r.purchaseVsSale, siteConnected: r.siteConnected })
   if (siteOnly && lastShop && shopKey(lastShop) !== shopKey(r))
     finding('SITE_IN_SHOP_NUMBERS', `${label}: رویداد سایت عددهای مغازه را عوض کرد`, { before: JSON.parse(shopKey(lastShop)), after: JSON.parse(shopKey(r)) })
   for (const [code, vid] of Object.entries(V)) {
@@ -391,9 +392,11 @@ const r4 = await checkpoint('W4 پایان', { siteOnly: true })
 obs('site movement cost rows (kind, qty, unit cost)', consumptionOf(V['K-40']))
 obs('stock value change by the site order', r4.stockValue.fifoValue - r3.stockValue.fifoValue)
 obs('«انباشت در کالا» change by the site order', r4.purchaseVsSale.accumulation - r3.purchaseVsSale.accumulation)
-if (r4.purchaseVsSale.accumulation === r3.purchaseVsSale.accumulation && r4.stockValue.fifoValue < r3.stockValue.fifoValue)
-  finding('ACCUMULATION_INCLUDES_SITE', `کارت «انباشت در کالا» (خرید منهای بهای فروخته‌شدهٔ مغازه) پس از فروش ۳ جفت در سایت همان ${fa(r4.purchaseVsSale.accumulation)} ماند، در حالی که ارزش موجودی ${fa(r3.stockValue.fifoValue - r4.stockValue.fifoValue)} ریال کم شد؛ یعنی جنسِ رفته به سایت هنوز «سرمایهٔ خوابیده در کالا» شمرده می‌شود`)
-obs('K-40 «فروش ۳۰ روز» in the stock report (shop only)', r4.insight['K-40'])
+// دفتر آزمون ۴-۱۲۵ — عدد «انباشت» عمداً همان می‌ماند؛ سنجش = خط «از راه سایت» زیر کارت.
+obs('site line under the accumulation card (۴-۱۲۵)', r4.purchaseVsSale.siteNote)
+if (!r4.purchaseVsSale.siteNote)
+  finding('ACCUMULATION_INCLUDES_SITE', `کارت «انباشت در کالا» پس از فروش ۳ جفت در سایت خط «از راه سایت» زیر خود ندارد (siteNote خالی است)؛ خرید/فروش/سود عوض نشده ولی جنسِ رفته به سایت دیده نمی‌شود`)
+obs('K-40 «فروش ۳۰ روز» + «فروش سایت ۳۰ روز» in the stock report', r4.insight['K-40'])
 checkSynced('W4')
 
 // ============================================================ W5 shop sale after the site sale
@@ -606,12 +609,14 @@ await checkpoint('W16 پایان')
   const soldOnSite = seed.rows(`SELECT m.variantId vid, -SUM(m.delta) q FROM "StockMovement" m WHERE m.reason='WOO_SYNC_OUT' GROUP BY m.variantId`)
   for (const r of soldOnSite) {
     const code = Object.keys(V).find((k) => V[k] === n(r.vid))
-    obs(`${code}: sold on the site (gross) / «فروش ۳۰ روز» of the stock report / in «پیشنهاد سفارش» / shop stock`, [n(r.q), lastShop.insight[code]?.netSold30, lastShop.insight[code]?.reorder, stockOf(n(r.vid))])
+    obs(`${code}: sold on the site (gross) / «فروش ۳۰ روز» shop / «فروش سایت ۳۰ روز» column / in «پیشنهاد سفارش» / shop stock`, [n(r.q), lastShop.insight[code]?.netSold30, lastShop.insight[code]?.siteSold30, lastShop.insight[code]?.reorder, stockOf(n(r.vid))])
   }
   const s1 = lastShop.insight['S-1']
   const s1Site = n(soldOnSite.find((r) => n(r.vid) === V['S-1'])?.q)
-  if (s1Site > 0 && s1.netSold30 === 0 && !s1.reorder)
-    finding('REORDER_IGNORES_SITE', `گزارش «مانده و کم‌فروش» فقط فروش مغازه را می‌شمارد: شال با ${s1Site} عدد فروش سایت و ${stockOf(V['S-1'])} عدد مانده، «فروش ۳۰ روز» را صفر نشان می‌دهد و هرگز به «پیشنهاد سفارش» نمی‌آید (از روی کد: اگر ۲ عدد یا بیشتر مانده باشد، پس از ۹۰ روز برچسب «بدون فروش — حراج» هم می‌گیرد)`)
+  // دفتر آزمون ۴-۱۲۶ — ستون تازه باید پر باشد و «پیشنهاد سفارش» قفسه‌ای بیاید؛
+  // «فروش ۳۰ روز» مغازه همچنان صفر (ستون‌های فروش فقط مغازه می‌مانند).
+  if (s1Site > 0 && (n(s1.siteSold30) !== s1Site || s1.netSold30 !== 0 || !s1.reorder))
+    finding('REORDER_IGNORES_SITE', `گزارش «مانده و کم‌فروش» قفسه را با سایت نمی‌بیند: شال با ${s1Site} عدد فروش سایت — ستون تازه ${n(s1.siteSold30)}، «فروش ۳۰ روز» مغازه ${n(s1.netSold30)}، در «پیشنهاد سفارش»: ${!!s1.reorder} (مانده ${stockOf(V['S-1'])})`)
 }
 
 // ============================================================ S0 SMS provider

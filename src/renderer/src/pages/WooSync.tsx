@@ -25,6 +25,23 @@ type VariantRow = {
 const titleOf = (v: VariantRow) =>
   `${v.product?.name ?? 'کالا'}${v.size ? ' سایز ' + v.size : ''}${v.color ? ' · ' + v.color : ''} · کد ${v.code}`
 
+/**
+ * دفتر آزمون ۴-۱۲۷ — خط زندهٔ «سایت مرجع»: پیش از تأیید بگو چند عدد جابه‌جا
+ * می‌شود و این فروش/کسری مغازه نیست. برابر ⇐ بدون خط. (بی پنجره و کلیک تازه.)
+ */
+const siteAlignLine = (from: unknown, to: unknown): string | null => {
+  const a = Math.round(Number(from))
+  const b = Math.round(Number(to))
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null
+  if (a > b)
+    return `موجودی فروشگاه از ${faDigits(a)} به ${faDigits(b)} می‌رسد: ${faDigits(a - b)} عدد کم می‌شود. این فروش یا کسری مغازه نیست و در سود و زیان مغازه نمی‌آید؛ اگر جنس واقعاً گم شده، با انبارگردانی ثبت کنید.`
+  return `موجودی فروشگاه از ${faDigits(a)} به ${faDigits(b)} می‌رسد: ${faDigits(b - a)} عدد بی فاکتور خرید و با آخرین قیمت خرید اضافه می‌شود؛ جنس تازه را با فاکتور خرید وارد کنید.`
+}
+
+/** دفتر آزمون ۴-۱۲۷ — راهنمای ثابت ورود جنس تازه (اتصال کالاها + راهنمای نصب). */
+const NEW_GOODS_HINT =
+  'جنس تازه را با فاکتور خرید در برنامه وارد کنید. تغییر دستی موجودی در پنل سایت هم به فروشگاه می‌آید، ولی بی فاکتور خرید و با آخرین قیمت خرید.'
+
 export default function WooSync() {
   const [status, setStatus] = useState<WooStatusView | null>(null)
   const [links, setLinks] = useState<WooLinkRow[]>([])
@@ -377,6 +394,16 @@ export default function WooSync() {
           </select>
           <button className="btn btn-primary" disabled={busy} onClick={createLink}>ثبت اتصال</button>
         </div>
+        {/* دفتر آزمون ۴-۱۲۷ — خط زندهٔ «سایت مرجع» پیش از ثبت اتصال */}
+        {decision === WooResumeDecision.WOO_WINS && selectedVariantId && selectedCatalog?.stockQuantity != null
+          ? (() => {
+              const shopV = variants.find((v) => v.id === selectedVariantId)
+              const line = shopV ? siteAlignLine(shopV.stock, selectedCatalog.stockQuantity) : null
+              return line ? <p className="text-xs text-amber-800">{line}</p> : null
+            })()
+          : null}
+        {/* دفتر آزمون ۴-۱۲۷ — راهنمای ثابت ورود جنس تازه */}
+        <p className="text-xs text-slate-600">{NEW_GOODS_HINT}</p>
       </div>
 
       <div className="card p-4 space-y-3">
@@ -390,6 +417,13 @@ export default function WooSync() {
                 <span className="kbd">{a.action}</span>
               </div>
               {a.payload ? <pre className="text-xs bg-white/70 rounded p-2 overflow-auto max-h-24">{JSON.stringify(a.payload, null, 2)}</pre> : null}
+              {/* دفتر آزمون ۴-۱۲۷ — خط زندهٔ «سایت مرجع» کنار دکمهٔ همین ردیف صف */}
+              {typeof (a.payload as any)?.mahakStock === 'number' && typeof (a.payload as any)?.wooQty === 'number'
+                ? (() => {
+                    const line = siteAlignLine((a.payload as any).mahakStock, (a.payload as any).wooQty)
+                    return line ? <div className="text-xs text-amber-800">{line}</div> : null
+                  })()
+                : null}
               <div className="flex flex-wrap gap-2">
                 {a.action === 'APPLY_INBOUND' ? <button className="btn btn-xs btn-primary" disabled={busy} onClick={() => resolveApproval(a.id, 'APPLY_INBOUND')}>اعمال روی MAHAK</button> : null}
                 {a.action !== 'APPLY_INBOUND' ? <button className="btn btn-xs btn-primary" disabled={busy} onClick={() => resolveApproval(a.id, WooResumeDecision.MAHAK_WINS)}>MAHAK مرجع؛ ارسال به سایت</button> : null}
@@ -440,6 +474,10 @@ export default function WooSync() {
             <div>
               <h2 className="font-bold">پیش‌نمایش وصل دوباره</h2>
               <p className="text-sm text-slate-700 mt-1">لینک {resumePreview.holderKey}: موجودی MAHAK {faDigits(resumePreview.mahakStock)}، موجودی سایت {faDigits(resumePreview.wooQty)}</p>
+              {/* دفتر آزمون ۴-۱۲۷ — خط زندهٔ «سایت مرجع» در پیش‌نمایش (برابر ⇐ بدون خط) */}
+              {siteAlignLine(resumePreview.mahakStock, resumePreview.wooQty) ? (
+                <p className="text-xs text-amber-800 mt-1">{siteAlignLine(resumePreview.mahakStock, resumePreview.wooQty)}</p>
+              ) : null}
             </div>
             <button className="btn btn-xs" onClick={() => setResumePreview(null)}>بستن</button>
           </div>
@@ -462,6 +500,8 @@ export default function WooSync() {
       <div className="card p-4 space-y-2 text-sm text-slate-700 leading-7">
         <h2 className="font-bold text-slate-900">نصب افزونه وردپرس</h2>
         <p>فایل افزونه تحویلی در پروژه: <code>resources/woocommerce/mahak-stock-sync.php</code>. آن را داخل وردپرس نصب/فعال کنید، از منوی «محک موجودی» یک کلید بسازید، همان کلید را اینجا وارد کنید. افزونه فقط موجودی را می‌خواند/می‌نویسد و هیچ قیمت یا اطلاعات مشتری را به برنامه نمی‌دهد.</p>
+        {/* دفتر آزمون ۴-۱۲۷ — راهنمای ثابت (همان خط بخش اتصال کالاها) */}
+        <p className="text-xs text-slate-600">{NEW_GOODS_HINT}</p>
       </div>
     </div>
   )
