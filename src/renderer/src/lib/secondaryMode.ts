@@ -38,3 +38,25 @@ export function shortcutAllowedForMode(mode: ClientMode, route: string): boolean
 export function secondaryChipTitle(number: number | null | undefined): string {
   return number == null ? 'صندوق فرعی' : `صندوق ${faDigits(number)}`
 }
+
+/** وضعیتِ `terminal:clientStatus`. */
+export interface ClientStatus {
+  mode: ClientMode
+  config: { host: string; port: number; number: number } | null
+}
+
+/** اعتبارسنجی فرم جفت‌سازیِ پنجرهٔ «اتصال و چاپگر» (مورد ۸) — خالص تا تست شود. */
+export function pairFormError(host: string, port: string, code: string): string | null {
+  if (!host.trim()) return 'نشانی رایانهٔ اصلی را بنویسید.'
+  const p = Number(port)
+  if (!Number.isSafeInteger(p) || p < 1 || p > 65535) return 'پورت معتبر نیست.'
+  if (!/^[A-Za-z0-9]{8}$/.test(code.trim())) return 'کد جفت‌سازی هشت نویسه است.'
+  return null
+}
+
+/** متنِ نشان وضعیت اتصال در پنجرهٔ «اتصال و چاپگر» — خالص. */
+export function connectionChipText(status: ClientStatus, online: boolean | null): string {
+  if (status.mode !== 'terminal' || !status.config) return ''
+  const dot = online === null ? '…' : online ? '🟢' : '🔴'
+  return `${dot} ${secondaryChipTitle(status.config.number)}`
+}

@@ -7,6 +7,7 @@ import {
   shortcutAllowedForMode,
   type ClientMode
 } from '../lib/secondaryMode'
+import TerminalConnectionPanel from './TerminalConnectionPanel'
 import { faDigits, money, toJalaliDate, toJalaliDateTime } from '@shared/jalali'
 import { call, CH } from '../lib/api'
 import { useManagerSession } from '../hooks/useManagerSession'
@@ -174,6 +175,7 @@ export default function Shell() {
   const [clientMode, setClientMode] = useState<ClientMode>('main')
   const [clientNumber, setClientNumber] = useState<number | null>(null)
   const [mainOnline, setMainOnline] = useState<boolean | null>(null)
+  const [connPanelOpen, setConnPanelOpen] = useState(false)
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -326,6 +328,15 @@ export default function Shell() {
                 {item.key ? <span className="opacity-70"> ({item.key})</span> : null}
               </button>
             ))}
+            {/* مورد ۸ (۴-۱۴۸) — صفحهٔ کوچک «اتصال و چاپگر» فقط در حالت فرعی. */}
+            {clientMode === 'terminal' ? (
+              <button
+                className="px-2 py-1 rounded hover:bg-white/20 whitespace-nowrap"
+                onClick={() => setConnPanelOpen(true)}
+              >
+                اتصال و چاپگر
+              </button>
+            ) : null}
           </nav>
           <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
             {/* ۴-۱۴۵ — نشانِ اتصال با نام همان صندوق؛ قطعی ⇐ 🔴 و پیام روشن. */}
@@ -366,6 +377,7 @@ export default function Shell() {
       {clientMode === 'terminal' ? null : <DebtReminderBanner />}
       <PrinterPickerHost />
       <GateUnlockDialog />
+      <TerminalConnectionPanel open={connPanelOpen} onClose={() => setConnPanelOpen(false)} />
       <main className="flex-1 overflow-auto p-3">
         <Outlet />
       </main>
