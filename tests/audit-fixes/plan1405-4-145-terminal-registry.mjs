@@ -19,7 +19,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -175,6 +175,30 @@ test('نام‌ها: صندوق اصلی و صندوق‌های فرعی با ر
   assert.equal(MAIN_TERMINAL_NAME, 'صندوق اصلی')
   assert.equal(terminalName(1), 'صندوق ۱')
   assert.equal(terminalName(12), 'صندوق ۱۲')
+})
+
+test('گواهی دروازه: self-signed یک‌بار ساخته می‌شود و از فایل خوانده می‌ماند', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mahak-term-cert-'))
+  const { ensureTerminalCert, __resetTerminalCertCacheForTest } = await import(
+    '../../src/main/services/terminal/terminalCert.ts'
+  )
+  __resetTerminalCertCacheForTest()
+  const first = await ensureTerminalCert(dir)
+  assert.match(first.cert, /-----BEGIN CERTIFICATE-----/)
+  assert.match(first.key, /-----BEGIN (RSA )?PRIVATE KEY-----/)
+  assert.equal(existsSync(join(dir, 'terminal-cert.pem')), true)
+  assert.equal(existsSync(join(dir, 'terminal-key.pem')), true)
+  // فایل‌ها باقی می‌مانند: دومین فراخوانی همان گواهی را برمی‌گرداند.
+  const second = await ensureTerminalCert(dir)
+  assert.equal(second.cert, first.cert)
+  assert.equal(second.key, first.key)
+  // کلیدِ خراب ⇒ ساختِ تازه از فایلِ ناسالم
+  writeFileSync(join(dir, 'terminal-key.pem'), 'junk', 'utf8')
+  __resetTerminalCertCacheForTest()
+  const third = await ensureTerminalCert(dir)
+  assert.match(third.key, /PRIVATE KEY/)
+  assert.notEqual(third.cert, first.cert)
+  __resetTerminalCertCacheForTest()
 })
 
 test('صف نوشتن: بی صندوق بی‌درنگ؛ با صندوق وصل ترتیبی و مقاوم به خطا', async () => {

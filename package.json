@@ -23,6 +23,7 @@
     "bwip-js": "^4.5.1",
     "jalaali-js": "^1.2.7",
     "electron-updater": "^6.3.9",
+    "selfsigned": "^5.5.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
