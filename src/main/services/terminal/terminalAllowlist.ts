@@ -317,7 +317,27 @@ export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
     ])
   },
   'sale:return': { kind: 'write', validate: validateReturn },
-  'sale:exchange:create': { kind: 'write', validate: validateExchange }
+  'sale:exchange:create': { kind: 'write', validate: validateExchange },
+  // چاپ دوباره (۴-۱۴۸ — «با قاعده‌های امروز، فقط برای سندهای همان صندوق»؛
+  // قواعدِ چاپ (رمزِ چاپ دوباره، یک‌بار، همان شیفت) همان قواعدِ اصلی‌اند و
+  // مالکیتِ سند در دروازه با برچسب `صندوق: N` سنجیده می‌شود.)
+  'print:invoice': {
+    kind: 'write',
+    validate: validateFields([
+      'invoiceId',
+      'copies',
+      'silent',
+      'deviceName',
+      'paidTotal',
+      'profile',
+      'reprint',
+      'password'
+    ])
+  },
+  'credit:seller-reprint': {
+    kind: 'write',
+    validate: validateFields(['id', 'reasonCode', 'explanation'])
+  }
   // افزوده‌های بعدیِ دستهٔ۱۰: report:today, gate:lock, print:create …
 }
 

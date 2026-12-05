@@ -23,6 +23,7 @@ import { ensureTerminalCert } from './terminalCert'
 import { validateTerminalRequest, type AllowContext } from './terminalAllowlist'
 import { dispatchTerminal } from './terminalSender'
 import { startTerminalDiscovery, type RunningDiscovery } from './terminalDiscovery'
+import { terminalDocumentOwnershipError } from './terminalOwnership'
 import { APP_VERSION } from '@shared/appVersion'
 import { setTerminalConnected, terminalConnectedCount } from './terminalWriteQueue'
 import { terminalRegistry, type TerminalRegistry } from './terminalRegistry'
@@ -198,6 +199,13 @@ export async function startTerminalGateway(
     const processCall = async (): Promise<{ status: number; body: any }> => {
       const allowed = await validateTerminalRequest(channel, body?.payload, allowCtx)
       if (!allowed.ok) return { status: 400, body: { ok: false, error: allowed.error } }
+      // ۴-۱۴۸ — چاپ دوباره فقط برای سندهای همان صندوق (مرزِ صندوق فرعی).
+      const ownership = await terminalDocumentOwnershipError(
+        number,
+        channel,
+        (body?.payload ?? {}) as Record<string, unknown>
+      )
+      if (ownership) return { status: 403, body: { ok: false, error: ownership } }
       try {
         // شمارهٔ صندوق همراهِ اجرا می‌رود تا برچسب `صندوق: N` روی اسناد و پیامها بنشیند (۴-۱۴۳).
         const data = await dispatchTerminal(channel, body?.payload, number)

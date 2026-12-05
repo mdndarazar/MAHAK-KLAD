@@ -51,11 +51,13 @@ const err = (r) => {
 }
 
 test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', async () => {
-  // فروش + ۸ خواندنیِ پنل + برگشت/تعویض + دو پیش‌نمایش = ۱۳؛ هر چیز دیگری CHANNEL.
-  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 13)
+  // فروش + ۸ خواندنیِ پنل + برگشت/تعویض + دو پیش‌نمایش + دو چاپ = ۱۵؛ بقیه CHANNEL.
+  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 15)
   assert.equal(terminalChannelKind('sale:create'), 'write')
   assert.equal(terminalChannelKind('sale:return'), 'write')
   assert.equal(terminalChannelKind('sale:exchange:create'), 'write')
+  assert.equal(terminalChannelKind('print:invoice'), 'write')
+  assert.equal(terminalChannelKind('credit:seller-reprint'), 'write')
   assert.equal(terminalChannelKind('sale:return:preview'), 'read')
   assert.equal(terminalChannelKind('variant:byBarcode'), 'read')
   assert.equal(terminalChannelKind('sale:delete'), null)
@@ -63,6 +65,23 @@ test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای ص
   assert.equal(err(await validateTerminalRequest('sale:create', null)), 'PAYLOAD')
   assert.equal(err(await validateTerminalRequest('sale:create', [1, 2])), 'PAYLOAD')
   assert.equal((await validateTerminalRequest('sale:create', okSale)).ok, true)
+  // فهرستِ فیلدهای کانالهای چاپ (۴-۱۴۸).
+  assert.equal(
+    (await validateTerminalRequest('print:invoice', { invoiceId: 3, reprint: true, password: 'x' })).ok,
+    true
+  )
+  assert.equal(
+    err(await validateTerminalRequest('print:invoice', { invoiceId: 3, hack: 1 })),
+    'FIELD:hack'
+  )
+  assert.equal(
+    (await validateTerminalRequest('credit:seller-reprint', { id: 9, reasonCode: 'OTHER', explanation: 'کاغذ' })).ok,
+    true
+  )
+  assert.equal(
+    err(await validateTerminalRequest('credit:seller-reprint', { id: 9, managerPassword: 'x' })),
+    'FIELD:managerPassword'
+  )
 })
 
 test('فیلد ناشناخته در فروش ⇒ رد با نام فیلد', async () => {

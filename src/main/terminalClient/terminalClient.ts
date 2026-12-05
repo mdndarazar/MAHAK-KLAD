@@ -31,7 +31,7 @@ export interface TerminalClientConfig {
   pairedAt: string
 }
 
-const REASON_TEXT: Record<string, string> = {
+export const REASON_TEXT: Record<string, string> = {
   WRONG_CODE: 'کد جفت‌سازی درست نیست یا منقضی شده است؛ در صندوق اصلی کد تازه بسازید.',
   EXPIRED: 'کد جفت‌سازی ده دقیقه بیشتر عمر ندارد؛ کد تازه بسازید.',
   TOO_MANY_ATTEMPTS: 'چند بار کد اشتباه وارد شد؛ در صندوق اصلی کد تازه بسازید.',
@@ -47,7 +47,8 @@ const REASON_TEXT: Record<string, string> = {
   INTERNAL: 'خطای داخلی در برنامهٔ اصلی.',
   IDEMPOTENCY_MISMATCH: 'همان کلید درخواست برای درخواستِ دیگری آمد؛ هر درخواست کلید خودش را دارد.',
   VERSION_MISMATCH:
-    'نسخهٔ این صندوق با برنامهٔ اصلی فرق دارد؛ همان نسخهٔ برنامهٔ اصلی را روی این رایانه نصب کنید.'
+    'نسخهٔ این صندوق با برنامهٔ اصلی فرق دارد؛ همان نسخهٔ برنامهٔ اصلی را روی این رایانه نصب کنید.',
+  OWNERSHIP: 'چاپ دوباره فقط برای سندهای همین صندوق است.'
 }
 
 const configPath = (): string => join(app.getPath('userData'), 'terminal-config.json')
