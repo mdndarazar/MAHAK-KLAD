@@ -111,6 +111,7 @@ import { STAFF_ROLES, STAFF_ROLE_LABELS } from '@shared/enums'
 import { broadcastPanelLocksChanged } from '../hooks/usePanelLocks'
 import OneTimeCodesSettings from '../components/OneTimeCodesSettings'
 import FactoryResetSection from '../components/FactoryResetSection'
+import TerminalsSection from '../components/TerminalsSection'
 import { backupDisplayName } from '../components/backupDisplayName'
 import { broadcastSettingsChanged } from '../hooks/useSettings'
 import { DEFAULT_DISCOUNT_TRANSFER_SETTINGS, type DiscountTransferSettings } from '@shared/discountTransfer'
@@ -166,6 +167,8 @@ type Tab =
   | 'backup'
   | 'slim'
   | 'customers'
+  /** دستهٔ۱۰ — صندوق‌های فرعی (۴-۱۴۵): جفت‌سازی، پول خرد، قطع */
+  | 'terminals'
   /**
    * جلسه ۱۸ · بند ۳ — «سیاست حسابداری»، شامل فیلد «آستانه‌ی درصد تخفیف غیرعادی».
    * تا امروز این سیاست فقط روی دیتابیس بود و هیچ فرمی نداشت (فقط پیش‌فرض‌هایش
@@ -2268,6 +2271,9 @@ export default function Settings() {
           </button>
           <button className={`btn ${tab === 'purge' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('purge'))}>
             حذف گزارشات فروش
+          </button>
+          <button className={`btn ${tab === 'terminals' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('terminals'))}>
+            صندوق‌های فرعی
           </button>
           <button className={`btn ${tab === 'reset' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('reset'))}>
             صفر کردن برنامه
@@ -5421,6 +5427,8 @@ export default function Settings() {
               </div>
             </section>
           )}
+
+          {tab === 'terminals' && <TerminalsSection />}
 
           {tab === 'reset' && <FactoryResetSection />}
 

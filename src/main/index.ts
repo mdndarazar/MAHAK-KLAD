@@ -14,6 +14,7 @@ import { storeCreditService } from './services/StoreCreditService'
 import { setNotificationSender } from './services/NotificationSender'
 import { startWooSyncScheduler } from './services/WooSyncService'
 import { startAutoConsolidate } from './services/AutoConsolidateService'
+import { startTerminalGateway } from './services/terminal/terminalGateway'
 
 let mainWindow: BrowserWindow | null = null
 if (!app.requestSingleInstanceLock()) app.quit() // تک‌نمونه: پیش‌نیاز بازیابی امن قفل‌های کهنهٔ راه دور (CloudSyncService)
@@ -222,6 +223,14 @@ app.whenReady().then(async () => {
     .catch((e) => console.error('[sms] راه‌اندازی ماژول پیامک ناموفق بود', e))
   installApplicationMenu()
   createWindow()
+
+  // دستهٔ۱۰ — دروازهٔ صندوق فرعی (۴-۱۴۵): با بوت برنامه بالا می‌آید؛ شلوغیِ پورت
+  // یا خطای دیگر نباید فروشگاه را بخواباند (وضعیت در تنظیمات → صندوق‌های فرعی).
+  try {
+    await startTerminalGateway()
+  } catch (e) {
+    console.error('[terminal] دروازهٔ صندوق فرعی بالا نیامد', e)
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

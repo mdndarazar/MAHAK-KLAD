@@ -84,6 +84,12 @@ import {
 } from '../services/panelSession'
 import { PANEL_KEYS } from '@shared/panels'
 import { blankGateMarkers, runInGateCall } from '../services/locks/callContext'
+// دستهٔ۱۰ — صندوق فرعی: allowlist، فرستنده، رجیستری و دروازه (۴-۱۴۵)
+import { terminalChannelKind } from '../services/terminal/terminalAllowlist'
+import { registerTerminalChannel } from '../services/terminal/terminalSender'
+import { terminalRegistry } from '../services/terminal/terminalRegistry'
+import { runningTerminalGateway } from '../services/terminal/terminalGateway'
+import { terminalConnectedCount } from '../services/terminal/terminalWriteQueue'
 import { clearGateTickets } from '../services/locks/tickets'
 import { gateAction, gateSession } from '../services/locks/gate'
 import { registerLockHandlers } from '../services/locks/lockIpc'
@@ -156,6 +162,27 @@ function handle<T>(channel: string, fn: (payload: any) => Promise<T> | T) {
       return { ok: false, error: toUserMessage(err), ...(code ? { code } : {}) }
     }
   })
+
+  /**
+   * دستهٔ۱۰ — صندوق فرعی: هر کانالِ جدول allowlist با **همان `fn`ِ بالا** از
+   * دروازهٔ شبکه هم صدا زده می‌شود (۴-۱۴۳: صندوق کناری همان مسیر و همان قفل‌ها
+   * را می‌بیند). owner = پنجرهٔ اصلی تا قفل‌های پنلِ برنامهٔ اصلی عیناً اعمال
+   * شوند؛ بدون پنجره، owner منفی است یعنی هیچ قفلی باز نمی‌شود (پیش‌فرض ایمن).
+   */
+  if (terminalChannelKind(channel)) {
+    registerTerminalChannel(channel, async (payload: any) => {
+      const owner = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())?.id ?? -1
+      try {
+        return await runWithPanelSessionOwner(owner, () =>
+          runInGateCall(owner, async () => stripBigInts(await fn(blankGateMarkers(payload)), channel))
+        )
+      } catch (err: any) {
+        if (!err?.isBusinessError) console.error(`[terminal:${channel}]`, err)
+        // پیام فارسیِ همان خطای IPC اصلی به صندوق فرعی می‌رسد.
+        throw new Error(toUserMessage(err))
+      }
+    })
+  }
 }
 
 /**
@@ -2204,4 +2231,21 @@ export function registerIpcHandlers(): void {
   try { registerPhoneReports() } catch (error) { console.error('[phone-reports] unavailable', error) }
   // طرح ۱۴۰۵ · مرحلهٔ ۸ (§۴-۲): «صفر کردن برنامه» — دروازه (قفل کار `system.factory-reset`) در خود سرویس
   registerFactoryResetHandlers(handle, { preview: IPC.factoryResetPreview, run: IPC.factoryResetRun, relaunch: IPC.factoryResetRelaunch }, withOptionalSessionActor)
+  // دستهٔ۱۰ — صندوق فرعی (۴-۱۴۵): مدیریت جفت‌سازی از تب «صندوق‌های فرعی» تنظیمات
+  handle(IPC.terminalPairBegin, () => terminalRegistry().beginPairing())
+  handle(IPC.terminalList, () => {
+    const registry = terminalRegistry()
+    return { terminals: registry.list(), everPaired: registry.hasEverPaired() }
+  })
+  handle(IPC.terminalSetFloat, (p) => terminalRegistry().setChangeFloat(Number(p?.number), Number(p?.rials)))
+  handle(IPC.terminalRevoke, (p) => terminalRegistry().revoke(Number(p?.number)))
+  handle(IPC.terminalGatewayStatus, () => {
+    const gateway = runningTerminalGateway()
+    return {
+      running: !!gateway,
+      port: gateway?.port ?? null,
+      url: gateway?.url ?? null,
+      connected: terminalConnectedCount()
+    }
+  })
 }

@@ -844,5 +844,12 @@ export const IPC = {
   // مرحلهٔ ۸ — «صفر کردن برنامه» (§۴-۲): پیش‌نمایش (فقط خواندن)، اجرا (قفل کار `system.factory-reset`) و باز شدن دوباره
   factoryResetPreview: 'system:factory-reset:preview',
   factoryResetRun: 'system:factory-reset:run',
-  factoryResetRelaunch: 'system:factory-reset:relaunch'
+  factoryResetRelaunch: 'system:factory-reset:relaunch',
+
+  // دستهٔ۱۰ — صندوق فرعی (۴-۱۴۵): جفت‌سازی، فهرست، پول خرد، «قطع این صندوق» و وضعیت دروازه
+  terminalPairBegin: 'terminal:pairBegin',
+  terminalList: 'terminal:list',
+  terminalSetFloat: 'terminal:setFloat',
+  terminalRevoke: 'terminal:revoke',
+  terminalGatewayStatus: 'terminal:gatewayStatus'
 } as const

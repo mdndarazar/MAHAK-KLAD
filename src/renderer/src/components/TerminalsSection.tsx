@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useState } from 'react'
+import { call, CH } from '../lib/api'
+import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
+
+/**
+ * طرح ۱۴۰۵ · دستهٔ ۱۰ (۴-۱۴۵) — تب «صندوق‌های فرعی» تنظیمات.
+ *
+ * - «ساخت کد جفت‌سازی»: کد ۸ نویسه‌ای با ۱۰ دقیقه فرصت؛ صندوق تازه با همان کد
+ *   و کلیدش جفت می‌شود و کمترین شمارهٔ آزاد را می‌گیرد.
+ * - پول خرد ثابت هر صندوق (ریال) یک‌جا نوشته می‌شود و با «قطع این صندوق» هم
+ *   سر جایش می‌ماند (۴-۱۴۵).
+ * - «قطع این صندوق» با تأیید دوم؛ کلید بی‌اثر می‌شود و شماره برای رایانهٔ تازه
+ *   آزاد می‌گردد.
+ * - خط وضعیتِ دروازه: روشن/خاموش، پورت و تعداد صندوق‌های «وصل» (هر ۵ ثانیه تازه).
+ *
+ * دکمه‌ها در صورت خطای قفل (باز کردن قفل این کار) رویداد سراسریِ خودِ برنامه را
+ * می‌فرستند؛ چیزی اینجا قفلِ تازه اختراع نمی‌کند.
+ */
+
+interface TerminalRow {
+  number: number
+  changeFloat: number
+  status: 'ACTIVE' | 'REVOKED'
+  pairedAt: string
+}
+interface ListResult {
+  terminals: TerminalRow[]
+  everPaired: boolean
+}
+interface GatewayStatus {
+  running: boolean
+  port: number | null
+  url: string | null
+  connected: number
+}
+
+/** مبلغ ریالی با جداساز هزارگانِ برنامه (قاعدهٔ ۴-۱۳۴: بدون toLocaleString). */
+const rialText = (value: number): string => `${money(value)} ریال`
+
+export default function TerminalsSection() {
+  const [list, setList] = useState<ListResult | null>(null)
+  const [gw, setGw] = useState<GatewayStatus | null>(null)
+  const [code, setCode] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [floatDraft, setFloatDraft] = useState<Record<number, string>>({})
+  const [confirmRevoke, setConfirmRevoke] = useState<number | null>(null)
+
+  const refresh = useCallback(async () => {
+    try {
+      const [l, g] = await Promise.all([
+        call<ListResult>(CH.terminalList),
+        call<GatewayStatus>(CH.terminalGatewayStatus)
+      ])
+      setList(l)
+      setGw(g)
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      void call<GatewayStatus>(CH.terminalGatewayStatus)
+        .then(setGw)
+        .catch(() => undefined)
+    }, 5000)
+    return () => clearInterval(t)
+  }, [])
+
+  const beginPair = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const r = await call<{ code: string; expiresAt: number }>(CH.terminalPairBegin)
+      setCode(r.code)
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveFloat = async (number: number) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const rials = Number(String(floatDraft[number] ?? '').replace(/[^0-9]/g, ''))
+      if (!Number.isSafeInteger(rials) || rials < 0) throw new Error('پول خرد باید عدد صحیحِ صفر یا بزرگ‌تر باشد.')
+      await call(CH.terminalSetFloat, { number, rials })
+      setFloatDraft((d) => {
+        const next = { ...d }
+        delete next[number]
+        return next
+      })
+      setMsg(`پول خرد صندوق ${faDigits(number)} ذخیره شد.`)
+      await refresh()
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const revoke = async (number: number) => {
+    if (confirmRevoke !== number) {
+      setConfirmRevoke(number)
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await call(CH.terminalRevoke, { number })
+      setMsg(`صندوق ${faDigits(number)} قطع شد؛ کلیدش بی‌اثر است و شماره برای رایانهٔ تازه آزاد می‌ماند.`)
+      setConfirmRevoke(null)
+      await refresh()
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const active = list?.terminals.filter((t) => t.status === 'ACTIVE') ?? []
+
+  return (
+    <section className="space-y-4">
+      <h2 className="font-bold border-b pb-1">صندوق‌های فرعی (کمکی صندوق اصلی)</h2>
+      <p className="text-sm opacity-80 leading-6">
+        صندوق فرعی روی رایانهٔ کناری با همین برنامه و فرمان جدا باز می‌شود و همه‌چیز
+        در همین برنامهٔ اصلی ثبت می‌شود. برای جفت‌سازی: اینجا کد بسازید، کد را در
+        صندوق فرعی وارد کنید. شمارهٔ صندوق با نخستین جفت‌سازی داده می‌شود و فقط با
+        «قطع این صندوق» آزاد می‌گردد.
+      </p>
+
+      <div className="text-sm">
+        دروازه:{' '}
+        {gw?.running ? (
+          <span className="text-green-700">
+            روشن (پورت {faDigits(gw.port ?? 0)}) · {faDigits(gw.connected ?? 0)} صندوق وصل
+          </span>
+        ) : (
+          <span className="text-red-700">خاموش — صندوق فرعی نمی‌تواند وصل شود</span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button className="btn btn-primary" onClick={() => void beginPair()} disabled={busy}>
+          ساخت کد جفت‌سازی
+        </button>
+        {code && (
+          <span className="font-mono text-lg tracking-widest border rounded px-3 py-1 bg-base-200" data-testid="terminal-pair-code">
+            {code}
+          </span>
+        )}
+        {code && <span className="text-sm opacity-70">۱۰ دقیقه فرصت دارد؛ در صندوق فرعی وارد کنید.</span>}
+      </div>
+
+      {msg && <div className="text-sm info rounded px-3 py-2">{msg}</div>}
+
+      {list && list.terminals.length === 0 && (
+        <div className="text-sm opacity-70">هنوز صندوقی جفت‌سازی نشده است.</div>
+      )}
+
+      {list && list.terminals.length > 0 && (
+        <table className="table table-sm">
+          <thead>
+            <tr>
+              <th>صندوق</th>
+              <th>پول خرد ثابت</th>
+              <th>وضعیت</th>
+              <th>جفت‌سازی</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.terminals.map((t) => (
+              <tr key={t.number} className={t.status === 'REVOKED' ? 'opacity-60' : ''}>
+                <td className="font-bold">{t.status === 'ACTIVE' ? `صندوق ${faDigits(t.number)}` : `صندوق ${faDigits(t.number)} (قطع‌شده)`}</td>
+                <td>
+                  {t.status === 'ACTIVE' ? (
+                    <span className="flex items-center gap-2">
+                      <input
+                        className="input input-bordered input-sm w-36"
+                        inputMode="numeric"
+                        value={floatDraft[t.number] ?? String(t.changeFloat)}
+                        onChange={(e) => setFloatDraft((d) => ({ ...d, [t.number]: e.target.value }))}
+                      />
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        disabled={busy || floatDraft[t.number] === undefined}
+                        onClick={() => void saveFloat(t.number)}
+                      >
+                        ذخیره
+                      </button>
+                    </span>
+                  ) : (
+                    rialText(t.changeFloat)
+                  )}
+                </td>
+                <td>{t.status === 'ACTIVE' ? 'فعال' : 'قطع شده'}</td>
+                <td className="text-xs opacity-70">{toJalaliDateTime(new Date(t.pairedAt))}</td>
+                <td>
+                  {t.status === 'ACTIVE' && (
+                    <button
+                      className={`btn btn-sm ${confirmRevoke === t.number ? 'btn-error' : 'btn-ghost'}`}
+                      disabled={busy}
+                      onClick={() => void revoke(t.number)}
+                      onBlur={() => setConfirmRevoke((c) => (c === t.number ? null : c))}
+                    >
+                      {confirmRevoke === t.number ? 'قطعِ قطعی؟' : 'قطع این صندوق'}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {active.length === 0 && list && list.everPaired && (
+        <div className="text-sm opacity-70">
+          همهٔ صندوق‌ها قطع شده‌اند؛ جفت‌سازیِ تازه همان شماره‌ها را دوباره می‌دهد.
+        </div>
+      )}
+    </section>
+  )
+}
