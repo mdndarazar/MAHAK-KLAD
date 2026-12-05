@@ -16,6 +16,9 @@ import {
   assertPanelPasswordStrict,
   verifyManagerCorrectionApproval
 } from './AuthService'
+import { gateAction, gateProbe } from './locks/gate'
+import { currentGateFrame } from './locks/callContext'
+import { setPendingGateDetail } from './RemoteGrantRegistry'
 import { wholesaleDiscountCeilingFor } from '@shared/priceAdjust'
 import { categoryAncestryPath, categoryParentMap } from '@shared/categoryAncestry'
 import { exchangeTenderTotalsOf } from '@shared/exchangeTender'
@@ -50,6 +53,7 @@ import {
   guardCreditCode,
   findRedeemable,
   linesForInvoice,
+  cartLinesFromDb,
   reverseInvoiceRedemptions
 } from './StoreCreditService'
 import { reverseRestoredExchangeCreditLineage } from './exchangeCreditLineage'
@@ -146,6 +150,7 @@ import {
   jalaliAtClock,
   money
 } from '@shared/jalali'
+import { normalizeCustomerCardNumber, isValidCustomerCardNumber, withCustomerCardNote } from '@shared/customerCard'
 import { SETTING_KEYS, parseSaleDefaults } from '@shared/receipt'
 import { discountCeilingFor, fixedDiscountFor } from '@shared/priceAdjust'
 import { computeCharges, type ChargeBreakdown } from '@shared/charges'
@@ -184,7 +189,9 @@ import type {
   StoreCreditSafeRow,
   SaleAccountingStatements,
   PagedRows,
-  SaleReportPage
+  SaleReportPage,
+  ManagerDepositList,
+  PeriodLockStatus
 } from '@shared/types'
 import type { Prisma } from '@prisma/client'
 
@@ -1642,12 +1649,36 @@ export async function chequeReportWhere(filter: {
 }): Promise<Prisma.PaymentWhereInput> {
   const rawStatus = String(filter?.status ?? '').trim()
   const upper = rawStatus.toUpperCase()
-  const chequeStatus = CHEQUE_STATUSES.includes(upper) ? upper : null
-  const invoiceStatus = chequeStatus ? null : rawStatus || null
-  const where: Prisma.PaymentWhereInput = { kind: PaymentEntryKind.CHEQUE, voidedAt: null }
+  /**
+   * دفتر آزمون ۴-۷۹/۴-۸۰ — دو فیلتر تازه روی خودِ چک‌های باطل‌شده (کدهای
+   * جدا، چون «RETURNED» و «SETTLED» در نوار گزارش وضعیت *فاکتور* هستند):
+   *   CHEQUE_RETURNED = «عودت‌شده»: برچسب «عودت به مشتری» (جایگزینی/عودت دستی
+   *                    ۴-۷۹) یا علامت ابطال خودکارِ برگشت («(بند ۴-۵۲): برگشت سند»).
+   *   CHEQUE_SETTLED  = «تسویه‌شده»: برچسب «تسویه شد …» از تسویهٔ چک ۴-۸۰.
+   * خودِ پرداختِ تسویه (نقد/کارت) ردیف «پرداختی» است و در این فیلترها نمی‌آید.
+   * بازهٔ تاریخ در این حالت روی `voidedAt` می‌نشیند (روزِ بازگشت/تسویه).
+   */
+  const special = upper === 'CHEQUE_RETURNED' || upper === 'CHEQUE_SETTLED'
+  const chequeStatus = !special && CHEQUE_STATUSES.includes(upper) ? upper : null
+  const invoiceStatus = !special && !chequeStatus ? rawStatus || null : null
+  const where: Prisma.PaymentWhereInput = special
+    ? {
+        kind: PaymentEntryKind.CHEQUE,
+        voidedAt: { not: null },
+        // OR سطح بالا (Prisma فقط همین‌جا OR دارد؛ داخل فیلد مجاز نیست)
+        ...(upper === 'CHEQUE_RETURNED'
+          ? {
+              OR: [
+                { voidReason: { contains: CHEQUE_RETURNED_LABEL } },
+                { voidReason: { contains: '(بند ۴-۵۲): برگشت سند' } }
+              ]
+            }
+          : { voidReason: { contains: CHEQUE_SETTLED_LABEL } })
+      }
+    : { kind: PaymentEntryKind.CHEQUE, voidedAt: null }
   if (chequeStatus) where.chequeStatus = chequeStatus
   const mode = filter?.dateMode ?? 'due'
-  const field = mode === 'paid' ? 'paidAt' : mode === 'cleared' ? 'clearedAt' : 'dueDate'
+  const field = special ? 'voidedAt' : mode === 'paid' ? 'paidAt' : mode === 'cleared' ? 'clearedAt' : 'dueDate'
   if (filter?.fromJalali && isValidJalaliDate(filter.fromJalali))
     (where as any)[field] = { ...((where as any)[field] ?? {}), gte: jalaliStartOfDay(filter.fromJalali) }
   if (filter?.toJalali && isValidJalaliDate(filter.toJalali))
@@ -1655,12 +1686,16 @@ export async function chequeReportWhere(filter: {
   const chequeShiftIds = await resolveReportEventShiftIds(filter as SaleReportFilter)
   Object.assign(
     where,
-    paymentEventOwnerWhere(filter as SaleReportFilter, mode === 'cleared' ? 'cleared' : 'created', chequeShiftIds)
+    paymentEventOwnerWhere(
+      filter as SaleReportFilter,
+      !special && mode === 'cleared' ? 'cleared' : 'created',
+      chequeShiftIds
+    )
   )
   const invoiceOrderType = orderTypeWhere(filter as SaleReportFilter)
   where.invoice = {
     ...reportInvoiceIdentityWhere(filter),
-    status: reportEventInvoiceStatusWhere(invoiceStatus),
+    ...(invoiceStatus ? { status: reportEventInvoiceStatusWhere(invoiceStatus) } : {}),
     ...(invoiceOrderType !== undefined ? { orderType: invoiceOrderType } : {})
   }
   return where
@@ -2987,6 +3022,19 @@ function pendingChequeTotalOf(
  * ===========================================================================
  */
 const chequeAutoVoidMarker = (returnId: number) => `(بند ۴-۵۲): برگشت سند ${faDigits(returnId)} `
+/**
+ * دفتر آزمون ۴-۷۹ — واژه‌ها: کاغذی که به مشتری برمی‌گردد (عودت خودکار برگشت،
+ * جایگزینی، عودت دستی) «عودت به مشتری» نوشته می‌شود، نه «باطل»؛ «باطل» فقط
+ * برای چکِ اشتباه ثبت‌شده. فقط برچسب نمایش است؛ نشانهٔ برنامه برای برگرداندن
+ * چک هنگام ابطال برگشت دست نمی‌خورد. فیلتر «عودت‌شده»ی تب «چک‌ها» از همین‌ها
+ * (و از علامت ابطال خودکارِ برگشت) می‌خواند.
+ */
+const CHEQUE_RETURNED_LABEL = 'عودت به مشتری'
+/** دفتر آزمون ۴-۸۰ — علامت «تسویه شد …» در `voidReason`؛ فیلتر «تسویه‌شده» از همین می‌خواند. */
+const CHEQUE_SETTLED_LABEL = 'تسویه شد'
+const isChequeReturnedReason = (reason?: string | null): boolean =>
+  !!reason && (reason.includes(CHEQUE_RETURNED_LABEL) || reason.includes('(بند ۴-۵۲): برگشت سند'))
+const isChequeSettledReason = (reason?: string | null): boolean => !!reason && reason.includes(CHEQUE_SETTLED_LABEL)
 
 async function chequePolicyAfterReturn(
   tx: Prisma.TransactionClient,
@@ -2996,8 +3044,31 @@ async function chequePolicyAfterReturn(
     where: { invoiceId: ctx.invoiceId, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.PENDING },
     select: { id: true, amount: true, seq: true, chequeNo: true }
   })
-  if (!cheques.length) return { voided: [], flagged: [] }
+  /**
+   * دفتر آزمون ۴-۷۸ — «چک نیازمند بازبینی» برای چکِ برگشتیِ بزرگ‌تر از باقی‌ماندهٔ
+   * بدهی (فقط نشانهٔ گزارشی؛ عدد پولی و رفتار ابطالِ چک‌های در جریان دست نمی‌خورد).
+   */
+  const bounced = (await tx.payment.findMany({
+    where: { invoiceId: ctx.invoiceId, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.BOUNCED },
+    select: { id: true, amount: true, seq: true, chequeNo: true }
+  })).filter((c) => toNumberRial(c.amount) > Math.max(0, ctx.remainingAfter))
+  if (!cheques.length && !bounced.length) return { voided: [], flagged: [] }
   const receipt = faDigits(ctx.receiptNo)
+  const flagBounced = async () => {
+    for (const c of bounced) {
+      await audit(tx, {
+        action: AuditAction.CHEQUE_STATUS,
+        entity: 'Payment',
+        entityId: c.id,
+        userId: ctx.userId ?? null,
+        after: JSON.stringify({ needsManagerReview: true, returnId: ctx.returnId, remaining: ctx.remainingAfter, chequeAmount: c.amount, bouncedOverDebt: true }),
+        note:
+          `⚠️ رسیدگی مدیر · چک برگشتیِ بزرگ‌تر از بدهی باقی‌ماندهٔ فاکتور ${receipt}: ` +
+          `مبلغ چک ${money(toNumberRial(c.amount))} ریال در برابر بدهی ${money(Math.max(0, ctx.remainingAfter))} ریال ` +
+          `(سند ${faDigits(ctx.returnId)}؛ بند ۴-۷۸).`
+      })
+    }
+  }
   if (ctx.remainingBefore > 0 && ctx.remainingAfter <= 0) {
     const voidedAt = new Date()
     const reason = `ابطال خودکار ${chequeAutoVoidMarker(ctx.returnId)}بدهی فاکتور ${receipt} را صفر کرد`
@@ -3018,7 +3089,8 @@ async function chequePolicyAfterReturn(
           `برگشت سند ${faDigits(ctx.returnId)} بدهی این فاکتور را صفر کرد (بند ۴-۵۲). چک فیزیکی را به مشتری پس بدهید یا نزد مدیر نگه دارید؛ نباید به بانک برود.`
       })
     }
-    return { voided: cheques.map((c) => c.id), flagged: [] }
+    await flagBounced()
+    return { voided: cheques.map((c) => c.id), flagged: bounced.map((c) => c.id) }
   }
   for (const c of cheques) {
     await audit(tx, {
@@ -3032,7 +3104,8 @@ async function chequePolicyAfterReturn(
         `مبلغ چک ${money(toNumberRial(c.amount))} ریال، بدهی باقی‌مانده ${money(Math.max(0, ctx.remainingAfter))} ریال (بند ۴-۵۲).`
     })
   }
-  return { voided: [], flagged: cheques.map((c) => c.id) }
+  await flagBounced()
+  return { voided: [], flagged: [...cheques.map((c) => c.id), ...bounced.map((c) => c.id)] }
 }
 
 /** نشست ۱۶۴ · Y22 · بند ۴-۲۲ — ابطال برگشت ⇒ چکی که همین سند خودکار باطل کرده بود برمی‌گردد */
@@ -3535,8 +3608,9 @@ async function preverifyOverpayManager(
   action: string
 ): Promise<boolean> {
   const pass = String(input?.managerPassword ?? '')
-  if (!pass) return false
-  await assertManagerPassword(pass, action)
+  // طرح ۱۴۰۵ §۳-۱۰ ردیف ۲۶: رمز خالی ⇒ پرسش بی رد از دروازه (نشست مدیر یا بلیت همین کار)؛ وگرنه false مثل امروز
+  if (!pass) return gateProbe('sales.overpay-credit-above-cap')
+  await gateAction('sales.overpay-credit-above-cap', () => assertManagerPassword(pass, action))
   return true
 }
 
@@ -3574,13 +3648,20 @@ interface SalePricingCheck {
   /** گیت requireManagerForPriceOverride در لحظه‌ی سنجش روشن بود */
   gateOn: boolean
   overrides: SalePriceOverride[]
+  /** دفتر آزمون ۴-۵۲ — تخفیف از سقف گذشت و با تأیید مدیر پذیرفته شد (برای Audit و پیام) */
+  overCap?: { total: number; percent: number; cap: number; capPercent: number }
 }
 
 const discountRejectTail = ' این محدودیت را مدیر در «سیاست تخفیف» تعیین کرده و با رمز مدیر هم باز نمی‌شود.'
 
 async function preverifySalePolicy(
   input: CreateSaleInput,
-  ctx: { orderType: string; originalItems?: { variantId: number; unitPrice: number; qty?: number | null }[] | null }
+  ctx: {
+    orderType: string
+    originalItems?: { variantId: number; unitPrice: number; qty?: number | null }[] | null
+    /** دفتر آزمون ۴-۵۲ — ثبت/ویرایش فروش: عبور از سقف با تأیید مدیر مجاز؛ زنجیرهٔ تعویض (خط قرمز) مثل امروز رد. */
+    allowOverCapApproval?: boolean
+  }
 ): Promise<SalePricingCheck> {
   // ---------- ۱) مرجع‌ها ----------
   const invoiceRef = new Map<number, number>()
@@ -3604,6 +3685,7 @@ async function preverifySalePolicy(
     variants.set(Number(v.id), { code: String(v.code ?? ''), salePrice: Math.round(Number(v.salePrice ?? 0)) })
 
   const overrides: SalePriceOverride[] = []
+  let overCap: SalePricingCheck['overCap']
   let reduction = 0
   let base = 0
   let goods = 0
@@ -3689,13 +3771,25 @@ async function preverifySalePolicy(
       )
       const wPolicy = await settingsService.discountPolicy()
       const wCeiling = wholesaleDiscountCeilingFor(wPolicy, wholesaleBase)
-      if (wholesaleDiscount > wCeiling)
-        throw new BusinessError(
-          `جمع تخفیف این فاکتور عمده ${money(wholesaleDiscount)} ریال است و از سقف مجاز ${money(wCeiling)} ریال بیشتر است ` +
-            `(سقف عمده: ${faDigits(wPolicy.wholesaleMaxPercent)}٪ از ${money(wholesaleBase)} ریال` +
-            `${wPolicy.wholesaleMaxAmount > 0 ? ` و حداکثر ${money(wPolicy.wholesaleMaxAmount)} ریال` : ''}).\n` +
-            'این سقف با رمز مدیر هم دور زده نمی‌شود؛ برای تغییرش به «تنظیمات ← سیاست تخفیف ← سقف تخفیف فاکتور عمده» بروید.'
-        )
+      if (wholesaleDiscount > wCeiling) {
+        const wPercent = wholesaleBase > 0 ? Math.round((wholesaleDiscount / wholesaleBase) * 1000) / 10 : 100
+        const detail =
+          `جمع تخفیف این فاکتور عمده ${money(wholesaleDiscount)} ریال (${faDigits(wPercent)}٪) و از سقف مجاز ${money(wCeiling)} ریال بیشتر است ` +
+          `(سقف عمده: ${faDigits(wPolicy.wholesaleMaxPercent)}٪ از ${money(wholesaleBase)} ریال` +
+          `${wPolicy.wholesaleMaxAmount > 0 ? ` و حداکثر ${money(wPolicy.wholesaleMaxAmount)} ریال` : ''})`
+        // دفتر آزمون ۴-۵۲ — ثبت/ویرایش فروش: با تأیید مدیر از همان راه «قیمت کمتر از قیمت مرجع» می‌گذرد؛
+        // زنجیرهٔ تعویض (allowOverCapApproval خاموش) و راه‌های «غیرفعال/فقط تخفیف ثابت» مثل امروز رد کامل.
+        if (!ctx.allowOverCapApproval)
+          throw new BusinessError(
+            detail + '.\n' +
+              'این سقف با رمز مدیر هم دور زده نمی‌شود؛ برای تغییرش به «تنظیمات ← سیاست تخفیف ← سقف تخفیف فاکتور عمده» بروید.'
+          )
+        await gateAction('sales.discount-over-cap', () => assertManagerPassword(
+          (input as any).managerPassword ?? null,
+          `تخفیف بیش از سقف (${detail})`
+        ))
+        overCap = { total: wholesaleDiscount, percent: wPercent, cap: wCeiling, capPercent: wPolicy.wholesaleMaxPercent }
+      }
     }
   }
 
@@ -3729,12 +3823,20 @@ async function preverifySalePolicy(
         throw new BusinessError(`تخفیف کل فاکتور در سیاست تخفیف بسته است؛ تخفیف ${money(inv)} ریال پذیرفته نیست.` + discountRejectTail)
       const total = lineDisc + inv + reduction
       const ceiling = discountCeilingFor(policy, base)
-      if (total > ceiling)
-        throw new BusinessError(
+      if (total > ceiling) {
+        const percent = base > 0 ? Math.round((total / base) * 1000) / 10 : 100
+        const detail =
           `جمع تخفیف این فاکتور ${money(total)} ریال است (${parts}) و از سقف مجاز ${money(ceiling)} ریال بیشتر است ` +
-            `(سقف: ${faDigits(policy.maxPercent)}٪ از ${money(base)} ریال` +
-            `${policy.maxAmount > 0 ? ` و حداکثر ${money(policy.maxAmount)} ریال` : ''}).` + discountRejectTail
-        )
+          `(سقف: ${faDigits(policy.maxPercent)}٪ از ${money(base)} ریال` +
+          `${policy.maxAmount > 0 ? ` و حداکثر ${money(policy.maxAmount)} ریال` : ''})`
+        // دفتر آزمون ۴-۵۲ — همان دروازهٔ تأیید مدیر؛ بدون allowOverCapApproval (مثل زنجیرهٔ تعویض) رد کاملِ امروز.
+        if (!ctx.allowOverCapApproval) throw new BusinessError(detail + '.' + discountRejectTail)
+        await gateAction('sales.discount-over-cap', () => assertManagerPassword(
+          (input as any).managerPassword ?? null,
+          `تخفیف بیش از سقف (${detail})`
+        ))
+        overCap = { total, percent, cap: ceiling, capPercent: policy.maxPercent }
+      }
     }
   }
 
@@ -3743,17 +3845,17 @@ async function preverifySalePolicy(
   const decreases = overrides.filter((o) => o.enteredPrice < o.refPrice)
   let managerApproved = false
   if (decreases.length && gateOn) {
-    await assertManagerPassword(
+    await gateAction('sales.price-below-reference', () => assertManagerPassword(
       (input as any).managerPassword ?? null,
       'قیمت کمتر از قیمت مرجع (' +
         decreases
           .map((o) => `کد ${o.code}: واردشده ${money(o.enteredPrice)} ریال، مرجع ${money(o.refPrice)} ریال`)
           .join(' · ') +
         ')'
-    )
+    ))
     managerApproved = true
   }
-  return { managerApproved, gateOn, overrides }
+  return { managerApproved, gateOn, overrides, ...(overCap ? { overCap } : {}) }
 }
 
 /** Audit SALE_PRICE_OVERRIDE داخل همان تراکنش ثبت/ویرایش فاکتور (قالب EXCHANGE_PRICE_OVERRIDE). */
@@ -3970,17 +4072,111 @@ async function rootReturnCodeExpiry(client: Client, invoiceId: number): Promise<
   return (await rootReturnCodeInfo(client, invoiceId)).returnCodeExpiresAt
 }
 
-async function assertReturnDeadline(client: Client, invoiceId: number, now = new Date()): Promise<Date | null> {
+async function assertReturnDeadline(
+  client: Client,
+  invoiceId: number,
+  now = new Date(),
+  opts: { password?: string | null; reason?: string | null } = {}
+): Promise<{ deadline: Date | null; unlocked: boolean }> {
   const root = await rootReturnCodeInfo(client, invoiceId)
   const deadline = root.returnCodeExpiresAt
+  const noCode = !root.hasReturnCode
+  const expired = deadline != null && isPastTehranExpiryDate(deadline, now)
   // نشست ۲۲۳ · مورد ۸ — کدِ بدون تاریخ انقضا معتبر است؛ فقط کدِ خالی معتبر نیست.
-  if (!root.hasReturnCode)
-    throw new BusinessError('این فاکتور کد برگشت معتبر ندارد؛ برگشت با کد انجام نشد.')
-  if (deadline != null && isPastTehranExpiryDate(deadline, now))
-    throw new BusinessError(
-      `مهلت برگشت فاکتور به پایان رسیده است (تا پایان روز ${faDigits(toJalaliDate(deadline))} به وقت تهران). هیچ تغییری ثبت نشد.`
+  if (!noCode && !expired) return { deadline, unlocked: false }
+  const message = noCode
+    ? 'این فاکتور کد برگشت معتبر ندارد؛ برگشت با کد انجام نشد.'
+    : `مهلت برگشت فاکتور به پایان رسیده است (تا پایان روز ${faDigits(toJalaliDate(deadline as Date))} به وقت تهران). هیچ تغییری ثبت نشد.`
+  /**
+   * دفتر آزمون ۴-۴۸/۴-۴۹ — قفل «برگشت و تعویض پس از مهلت (با ۴-۴۹: یا بی کد)».
+   * پنج راهِ باز شدن همه از همین دروازه می‌گذرند: نشست یا رمز مدیر، رمز دوم/سومِ
+   * خودِ قفل، کد یک‌بارمصرف، و مجوز راه دور (تلگرام/بله). بدون اثبات، همان پیام
+   * امروز (fix-r1-b07) با کد `GATE_REQUIRED` — کد فقط داخل IPC به پیام می‌چسبد تا
+   * پنجرهٔ پنج راه باز شود؛ بیرون از IPC پیام عیناً امروز می‌ماند (§۳-۸).
+   */
+  const pass = String(opts.password ?? '').trim()
+  const reason = String(opts.reason ?? '').trim()
+  let opened = false
+  await gateAction('return.after-deadline', async () => {
+    if (await gateProbe('return.after-deadline')) {
+      opened = true
+      return
+    }
+    if (pass) {
+      await openReturnDeadlineWithPassword(pass)
+      opened = true
+      return
+    }
+    const frame = currentGateFrame()
+    if (frame) frame.required = 'return.after-deadline'
+    // درخواست مجوز راه دور (راه چهارم) همین حالا ریز فاکتور را برای پیام مدیر می‌فرستد.
+    setPendingGateDetail(
+      'return.after-deadline',
+      await returnDeadlineDetailLines(client, invoiceId, { noCode, expired, deadline, reason })
     )
-  return deadline
+    throw new BusinessError(message)
+  })
+  if (!opened) throw new BusinessError(message)
+  // دفتر آزمون ۴-۴۸ — دلیلِ باز کردن قفل اجباری است و بعداً در سابقهٔ همین برگشت ثبت می‌شود.
+  if (reason.length < 3)
+    throw new BusinessError('دلیل باز کردن مهلت برگشت اجباری است (دست‌کم ۳ نویسه). هیچ چیزی ثبت نشد.')
+  return { deadline, unlocked: true }
+}
+
+/**
+ * دفتر آزمون ۴-۴۸ — باز کردن قفل با رمز (مدیر، یا رمز دوم/سومِ خودِ قفل). بدنهٔ
+ * تک‌دستوریِ `gateAction` همان الگویی است که اسکنر call-site (plan1405) به‌عنوان
+ * «پوشیده» می‌شناسد؛ رمزِ غلط همان خطای امروز را با کد `GATE_REQUIRED` می‌دهد.
+ */
+const openReturnDeadlineWithPassword = (password: string): Promise<void> =>
+  gateAction('return.after-deadline', () => assertManagerPassword(password, 'برگشت و تعویض پس از مهلت یا بی کد'))
+
+/**
+ * دفتر آزمون ۴-۴۸ — ریز فاکتور برای پیامِ درخواست مجوزِ راه دور: شماره و تاریخ و
+ * ساعت صدور، اقلام و مبالغ (کل، تخفیف، ارزش افزوده)، نام فروشنده، دلیل و وضعیت
+ * برگشت. فقط هنگامِ ردِ بی‌مجوز ساخته می‌شود؛ با اولین درخواستِ مجوز مصرف می‌شود.
+ */
+async function returnDeadlineDetailLines(
+  client: Client,
+  invoiceId: number,
+  info: { noCode: boolean; expired: boolean; deadline: Date | null; reason: string }
+): Promise<string[]> {
+  try {
+    // پرسش‌های ساده و بدون relation تا در هارنسِ بدون Prismaِ کامل هم کار کند.
+    const inv: any = await (client as any).saleInvoice.findUnique({ where: { id: invoiceId } })
+    if (!inv) return ['فاکتور: در دسترس نیست']
+    const items: any[] = await (client as any).saleInvoiceItem.findMany({ where: { invoiceId } })
+    let seller = '—'
+    try {
+      if (inv.userId != null) {
+        const u: any = await (client as any).user.findUnique({ where: { id: inv.userId } })
+        seller = String(u?.displayName || u?.username || '—')
+      }
+    } catch { /* نام فروشنده در دسترس نبود؛ خطِ بعدی ادامه می‌دهد. */ }
+    const rawIssued = inv.issuedAt
+    const created = rawIssued instanceof Date ? rawIssued : new Date(Number(rawIssued))
+    const t = new Date(created.getTime() + 12_600_000) // تهران = UTC+3:30
+    const hh = String(t.getUTCHours()).padStart(2, '0')
+    const mm = String(t.getUTCMinutes()).padStart(2, '0')
+    const lines = [
+      `فاکتور: ${faDigits(String(inv.receiptNo))}${String(inv.orderType ?? '') === 'WHOLESALE' ? ' · عمده' : ''}`,
+      `تاریخ و ساعت صدور: ${faDigits(toJalaliDate(created))} ساعت ${faDigits(hh)}:${faDigits(mm)} به وقت تهران`,
+      info.expired && info.deadline
+        ? `مهلت برگشت: تا پایان روز ${faDigits(toJalaliDate(info.deadline))} تمام شده`
+        : 'کد برگشت: هنگام صدور صادر نشده (کد فاکتور عمده خاموش بوده)',
+      `فروشنده: ${seller}`,
+      `کل: ${faDigits(String(inv.total ?? 0))} ریال · تخفیف: ${faDigits(String(inv.discountTotal ?? 0))} · ارزش افزوده: ${faDigits(String(inv.taxTotal ?? 0))}`,
+      'اقلام:',
+      ...items
+        .slice(0, 8)
+        .map((i: any) => `· ${String(i.variantName || `کالا #${i.variantId}`)} × ${faDigits(String(i.qty))}`),
+      ...(items.length > 8 ? [`· … و ${faDigits(String(items.length - 8))} قلم دیگر`] : [])
+    ]
+    if (info.reason) lines.push(`دلیل فروشنده: ${info.reason}`)
+    return lines.slice(0, 14)
+  } catch {
+    return ['ریز فاکتور در دسترس نیست']
+  }
 }
 
 async function exchangeChannelOf(client: Client, invoiceId: number): Promise<'pos' | 'wholesale'> {
@@ -4078,10 +4274,10 @@ async function preverifySaleCharges(
     decreases.push(`حق سرویس ${money(service)} ریال به‌جای ${money(auto.serviceTotal)} ریال`)
   let managerApproved = false
   if (decreases.length && !ctx.alreadyVerified) {
-    await assertManagerPassword(
+    await gateAction('sales.charges-below-auto', () => assertManagerPassword(
       (input as any).managerPassword ?? null,
       `کمتر از مبلغ خودکار در ${who} (${decreases.join(' · ')})`
-    )
+    ))
     managerApproved = true
   }
   return {
@@ -4174,7 +4370,8 @@ async function issueOverpayCreditTx(
     if (input.managerApproved !== true)
       throw new BusinessError(
         `«صدور اعتبار ${money(amount)} ریالی از اضافه‌دریافت (بالاتر از سقف ${money(policy.storeCreditLimit)} ریال)» ` +
-          'تایید مدیر لازم دارد. رمز مدیر را وارد کنید.'
+          'تایید مدیر لازم دارد. رمز مدیر را وارد کنید.',
+        'GATE_REQUIRED:sales.overpay-credit-above-cap' // طرح ۱۴۰۵ §۳-۱۰ ردیف ۲۶: همان پیام، با کد پنجرهٔ قفل
       )
     await audit(tx, {
       action: AuditAction.STORE_CREDIT_OVER_LIMIT,
@@ -4296,7 +4493,15 @@ function shapePaymentRow(p: any): InvoicePaymentRow {
     destination: normalizePaymentDestination(p.destination),
     destinationLabel: paymentDestinationLabel(p.destination),
     reachedStore: destinationReachedStore(p.destination),
-    chequeHistoryText
+    chequeHistoryText,
+    /**
+     * دفتر آزمون ۴-۷۹/۴-۸۰ — افزودنی، بدون دست زدن به ردیف‌های موجود:
+     * باطل‌شده چه زمانی و با چه برچسبی («عودت به مشتری»/«تسویه شد …»)؟ و
+     * این پول/چک به کدام چک وصل است (خط «X از Y پرداخت شد»ی تسویهٔ ۴-۸۰).
+     */
+    voidedAtJalali: p.voidedAt ? (p.voidedAtJalali ?? toJalaliDate(p.voidedAt)) : null,
+    voidReason: p.voidReason ?? null,
+    replacedChequeId: p.replacedChequeId ?? null
   }
 }
 
@@ -4411,7 +4616,85 @@ function assertNotCreditMethodKind(kind: string | null | undefined): void {
  * بیرون از تراکنش (preverify)، و Audit `CLOSED_PERIOD_OVERRIDE` داخل تراکنش.
  * ===========================================================================
  */
-type PaymentPeriodGate = { managerPassword?: string | null; overrideReason?: string | null }
+/**
+ * ۴-۱۱۱/۴-۱۱۲ — پاسخ درستِ ویرایش فاکتورِ تجمیع‌شده/برگشت‌دار (متن یخ‌زدهٔ دفتر):
+ * پیش از هر رمز/پنجره/درخواست، و همان متن داخل تراکنش برای هم‌زمانی.
+ */
+const EDIT_CONSOLIDATED_MSG =
+  'این فاکتور در «تجمیع و انتقال» قطعی شده و ویرایش نمی‌شود، حتی با رمز مدیر. برای اصلاح، برگشت یا تعویض بزنید (رمز نمی‌خواهد) یا فاکتور تازه ثبت کنید.'
+const EDIT_RETURNED_MSG =
+  'این فاکتور برگشت دارد و اقلامش ویرایش نمی‌شود. برای اصلاح، برگشت یا تعویض بزنید یا فاکتور تازه ثبت کنید.'
+
+/**
+ * ۴-۱۱۳ بند ۳ و ۵ — متن پنجرهٔ سراسری (یخ‌زده، بدون خط «با تاریخ امروز ثبت کنید»)
+ * و ریزِ درخواستِ مجوز راه دور؛ فقط هنگامِ ردِ `preverify` ساخته می‌شود و خودش
+ * `setPendingGateDetail` همان پنل را می‌گذارد (الگوی ۴-۴۸).
+ */
+function windowRejectInfo(
+  client: Client,
+  opts: {
+    what: string
+    invoiceId?: number | null
+    receiptNo?: string | number | null
+    issuedAtJalali?: string | null
+    beforeTotal?: number | null
+    afterTotal?: number | null
+    paymentAmount?: number | null
+    sellerId?: number | null
+    cashierId?: number | null
+  }
+): (state: PeriodLockStatus) => Promise<{ message: string; detail: readonly string[] }> {
+  return async (state) => {
+    let receiptNo = opts.receiptNo ?? null
+    let issuedAtJalali = opts.issuedAtJalali ?? null
+    let sellerId = opts.sellerId ?? null
+    try {
+      if ((receiptNo == null || issuedAtJalali == null || sellerId == null) && opts.invoiceId != null) {
+        const inv: any = await (client as any).saleInvoice.findUnique({
+          where: { id: opts.invoiceId },
+          select: { receiptNo: true, issuedAtJalali: true, userId: true }
+        })
+        if (inv) {
+          receiptNo = receiptNo ?? inv.receiptNo
+          issuedAtJalali = issuedAtJalali ?? inv.issuedAtJalali
+          sellerId = sellerId ?? inv.userId ?? null
+        }
+      }
+    } catch {
+      /* ریز حتی با ناقص بودن فاکتور ساخته می‌شود */
+    }
+    const nameOf = async (id: number | null | undefined): Promise<string> => {
+      if (id == null) return '—'
+      try {
+        const u: any = await (client as any).user.findUnique({ where: { id } })
+        return String(u?.displayName || u?.username || '—')
+      } catch {
+        return '—'
+      }
+    }
+    const seller = await nameOf(sellerId)
+    const cashier = await nameOf(opts.cashierId ?? null)
+    const subject = receiptNo != null ? `فاکتور ${faDigits(String(receiptNo))}` : opts.what
+    const message = `${subject} مال روز بستهٔ ${faDigits(state.dayJalali)} است؛ ویرایشش تأیید مدیر می‌خواهد: رمز، کد یک‌بارمصرف یا مجوز راه دور.`
+    const detail = [
+      `نوع کار: ${opts.what}`,
+      `فاکتور: ${receiptNo != null ? faDigits(String(receiptNo)) : '—'} · تاریخ: ${issuedAtJalali != null ? faDigits(String(issuedAtJalali)) : '—'}`,
+      opts.paymentAmount != null
+        ? `مبلغ پرداخت: ${faDigits(String(Math.round(opts.paymentAmount)))} ریال`
+        : `مبلغ پیش: ${faDigits(String(Math.round(opts.beforeTotal ?? 0)))} ریال · پس: ${faDigits(String(Math.round(opts.afterTotal ?? 0)))} ریال`,
+      `فروشنده: ${seller} · مسئول صندوق: ${cashier}`
+    ].slice(0, 14)
+    setPendingGateDetail('period.closed-entry', detail)
+    return { message, detail }
+  }
+}
+
+type PaymentPeriodGate = {
+  managerPassword?: string | null
+  overrideReason?: string | null
+  /** ۴-۱۱۳ — سازندهٔ متن پنجره و ریز درخواست برای ردِ همین لحظه */
+  rejectInfo?: (state: PeriodLockStatus) => Promise<{ message: string; detail?: readonly string[] }>
+}
 
 function paymentPeriodMoments(dates: Array<Date | string | number | null | undefined>): Date[] {
   const seen = new Set<number>()
@@ -4435,7 +4718,10 @@ async function preverifyPaymentPeriods(moments: Date[], what: string, gate: Paym
       what,
       managerPassword: gate.managerPassword ?? null,
       overrideReason: gate.overrideReason ?? null,
-      alreadyVerified: verified
+      alreadyVerified: verified,
+      // ۴-۱۱۳ بند هـ — پرداختِ روزِ بسته همیشه با همان پنجرهٔ سراسری (رمز/کد/راه دور).
+      windowed: true,
+      rejectInfo: gate.rejectInfo
     })
     if (ok) verified = true
   }
@@ -4480,7 +4766,7 @@ async function assertOpenShiftPaymentMutationPassword(
   action: string,
   opts: { requireReason: boolean }
 ): Promise<void> {
-  await assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, action)
+  await gateAction('sales.payments-edit-open-shift', () => assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, action))
   if (!opts.requireReason) return
   const why = String(input.overrideReason ?? input.reason ?? '').trim()
   if (why.length < 3)
@@ -4795,6 +5081,66 @@ function resolveRefund(input: {
  * ⚠️ همیشه با `tx` صدا زده می‌شود (قاعده‌ی ۶ README).
  * ===========================================================================
  */
+/**
+ * دفتر آزمون ۴-۷۷ — «یک برگشت یا یک تعویض» برای فاکتور چکی یا نسیه.
+ *
+ * نشانهٔ نسیه: مشخصات بدهکاری که فقط برای فروشِ بدهی‌دار ثبت می‌شود؛ نشانهٔ چک: هر ردیف
+ * پرداخت چک روی همان فاکتور با هر وضعیتی (حتی عودت‌شده یا جایگزین‌شده). برای فاکتور تعویضی،
+ * همین سنجش روی ریشهٔ زنجیرهٔ مبدأ انجام می‌شود؛ فاکتورهای دیگر فقط نقد مثل امروز.
+ * فقط برگشت/تعویضِ ابطال‌نشده (`voidedAt` خالی) شمرده می‌شود؛ پس با «اصلاح/ابطال برگشت»
+ * یک اجازهٔ تازه پیدا می‌شود. خروجی: پیام رد آماده، یا `null` یعنی راه باز است.
+ */
+async function singleReturnBlockMessage(client: Client, invoiceId: number): Promise<string | null> {
+  if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) return null
+  const invoice = await client.saleInvoice.findUnique({
+    where: { id: invoiceId },
+    select: {
+      id: true, receiptNo: true, orderType: true, sourceInvoiceId: true, exchangeReturnId: true,
+      debtorFirstName: true, debtorLastName: true, debtorPhone: true
+    }
+  })
+  if (!invoice) return null
+  const hasDebtSign = !!(invoice.debtorFirstName || invoice.debtorLastName || invoice.debtorPhone)
+  const hasChequeSign = !!(await client.payment.findFirst({
+    where: { invoiceId: invoice.id, kind: PaymentEntryKind.CHEQUE },
+    select: { id: true }
+  }))
+  // ریشهٔ زنجیرهٔ تعویض (sourceInvoiceId مثل ۱۹۷۳ — با سقف امنیتی در برابر حلقه)
+  let root = invoice
+  for (let hop = 0; root.orderType === OrderType.EXCHANGE && root.sourceInvoiceId != null && hop < 10; hop++) {
+    const parent = await client.saleInvoice.findUnique({
+      where: { id: Number(root.sourceInvoiceId) },
+      select: {
+        id: true, receiptNo: true, orderType: true, sourceInvoiceId: true, exchangeReturnId: true,
+        debtorFirstName: true, debtorLastName: true, debtorPhone: true
+      }
+    })
+    if (!parent) break
+    root = parent
+  }
+  if (invoice.orderType === OrderType.EXCHANGE) {
+    // فاکتور تعویضیِ فاکتور چکی/نسیه: اصلاً برگشت یا تعویض ندارد (پیام ۲).
+    const originDebtSign = !!(root.debtorFirstName || root.debtorLastName || root.debtorPhone)
+    const originChequeSign = !!(await client.payment.findFirst({
+      where: { invoiceId: root.id, kind: PaymentEntryKind.CHEQUE },
+      select: { id: true }
+    }))
+    if (originDebtSign || originChequeSign)
+      return `این فاکتور، تعویضِ فاکتور چکی یا نسیهٔ شمارهٔ ${faDigits(root.receiptNo)} است و برگشت یا تعویض ندارد.`
+  }
+  if (!hasDebtSign && !hasChequeSign) return null
+  const prior = await client.saleReturn.findFirst({
+    where: { invoiceId: invoice.id, voidedAt: null },
+    orderBy: { id: 'desc' },
+    select: { id: true, returnedAtJalali: true }
+  })
+  if (!prior) return null
+  return (
+    `این فاکتور چکی یا نسیه است و یک بار برگشت یا تعویض شده (سند شمارهٔ ${faDigits(prior.id)} در تاریخ ${faDigits(prior.returnedAtJalali)}). ` +
+    'برگشت یا تعویض دوباره ممکن نیست. اگر برگشت قبلی اشتباه بوده، اول آن را از «اصلاح/ابطال برگشت» برگردانید و یک برگشت کامل‌تر ثبت کنید.'
+  )
+}
+
 async function runReturn(
   tx: Prisma.TransactionClient,
   input: ReturnSaleInput,
@@ -4858,7 +5204,12 @@ async function runReturn(
       )
     // Final transactional guard: lookup/UI can be bypassed or become stale.
     // The same guard covers both ordinary returns and exchanges before writes.
-    await assertReturnDeadline(tx, Number(invoice.id), now)
+    // دفتر آزمون ۴-۴۸ — باز شدن با یکی از پنج راه (رمز/نشست، رمز دوم/سوم، کد
+    // یک‌بارمصرف، مجوز راه دور) همین‌جا ثبت می‌شود تا در سابقهٔ برگشت بیاید.
+    const deadlineGate = await assertReturnDeadline(tx, Number(invoice.id), now, {
+      password: input.managerPassword,
+      reason: input.afterDeadlineReason
+    })
 
     const returnedByItem = new Map<number, number>()
     for (const r of invoice.returns)
@@ -5597,14 +5948,26 @@ async function runReturn(
         /** جلسه ۴۷ — چه مقدار به انبارهای مبدأ (نه انبار فروشگاه) برگشت */
         restoredToWarehouses: restoreSplit?.warehouseQty ?? 0
       }),
-      note: deferRestock
-        ? 'کالای برگشتی به موجودی قابل‌فروش اضافه نشد و در انتظار پرداخت مدیر است ' +
-          '(فیزیکی در فروشگاه، بیرون از موجودی قابل‌فروش)'
-        : restockNow
-          ? hasRemovedItems
-            ? 'برگشت موجودی به انبار (شامل کالای حذف‌شده، با تایید دستی کاربر)'
-            : 'برگشت موجودی به انبار'
-          : 'فاکتور بدون کسر موجودی بود؛ حرکت انبار ثبت نشد'
+      note: [
+        deferRestock
+          ? 'کالای برگشتی به موجودی قابل‌فروش اضافه نشد و در انتظار پرداخت مدیر است ' +
+            '(فیزیکی در فروشگاه، بیرون از موجودی قابل‌فروش)'
+          : restockNow
+            ? hasRemovedItems
+              ? 'برگشت موجودی به انبار (شامل کالای حذف‌شده، با تایید دستی کاربر)'
+              : 'برگشت موجودی به انبار'
+            : 'فاکتور بدون کسر موجودی بود؛ حرکت انبار ثبت نشد',
+        // دفتر آزمون ۴-۴۸ — قفل «برگشت و تعویض پس از مهلت (یا بی کد)» باز شده؛
+        // دلیل فروشنده اجباری و همین‌جا در سابقه می‌ماند. خط «روش تأیید» (کدام رمز،
+        // کد شمارهٔ چند، یا مجوز کدام مدیر) را AuditService با withGateMethodNote
+        // خودش به همین note می‌افزاید.
+        ...(deadlineGate.unlocked
+          ? [
+              'باز شدن مهلت/کد برگشت: قفل «برگشت و تعویض پس از مهلت» (دفتر آزمون ۴-۴۸)',
+              `دلیل باز کردن مهلت: ${String(input.afterDeadlineReason ?? '').trim()}`
+            ]
+          : [])
+      ].join('\n')
     })
 
     /**
@@ -5812,6 +6175,52 @@ export function debtorSnapshotName(inv: {
   return name || null
 }
 
+// ---------------------------------------------------------------------------
+// دفتر آزمون ۴-۹۰ — «تیک تطبیق» حساب مدیر (فهرست واریزها + یک تیک)
+//
+// فقط‌خواندنی به‌جز همان تیک: پول، بدهی و گزارش‌ها هیچ‌جا دست نمی‌خورند.
+// دادهٔ تیک بدون migration در یک `Setting` (فهرست شناسه‌ها مثل سابقهٔ
+// یادآوری امروز)؛ هر زدن/برداشتن با نام کاربر و ساعت در `AuditLog`.
+// ---------------------------------------------------------------------------
+
+/** کلید تنظیم: شناسهٔ واریزهایی که «با پیامک بانک دیده شد». */
+const MANAGER_DEPOSIT_SEEN_KEY = 'managerDeposit.seen'
+
+async function managerDepositSeenIds(): Promise<Set<number>> {
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: MANAGER_DEPOSIT_SEEN_KEY } })
+    const parsed = JSON.parse(String(row?.value ?? '[]'))
+    const ids: unknown[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.ids) ? parsed.ids : []
+    return new Set(ids.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0))
+  } catch {
+    return new Set()
+  }
+}
+
+async function saveManagerDepositSeenIds(ids: Set<number>): Promise<void> {
+  const value = JSON.stringify([...ids].sort((a, b) => a - b))
+  await prisma.setting.upsert({
+    where: { key: MANAGER_DEPOSIT_SEEN_KEY },
+    update: { value },
+    create: { key: MANAGER_DEPOSIT_SEEN_KEY, value }
+  })
+}
+
+/** نوع واریز برای فهرست ۴-۹۰ — برچسب‌های خودِ سند. */
+function managerDepositType(p: {
+  kind: string
+  note?: string | null
+  paidAtJalali?: string | null
+  invoiceIssued?: string | null
+}): { key: string; label: string } {
+  if (String(p.kind) === PaymentEntryKind.CHEQUE) return { key: 'CHEQUE_CLEARED', label: 'چک پاس‌شده' }
+  // قرارداد با ۴-۸۰ (TL-D32): پولِ «تسویهٔ چک» یادداشت «تسویهٔ چک» دارد
+  if (String(p.note ?? '').includes('تسویهٔ چک')) return { key: 'CHEQUE_SETTLEMENT', label: 'تسویهٔ چک' }
+  if (p.invoiceIssued && p.paidAtJalali && p.invoiceIssued !== p.paidAtJalali)
+    return { key: 'CREDIT_COLLECTION', label: 'وصول نسیه' }
+  return { key: 'SALE', label: 'فروش' }
+}
+
 export const salesService = {
   /**
    * ثبت فاکتور فروش (POS و فاکتور فروش عمده).
@@ -5871,7 +6280,8 @@ export const salesService = {
       if (cash.length !== 1 || card.length !== 1)
         throw new BusinessError('پرداخت ترکیبی فقط یک سهم نقدی با مقصد صندوق و یک سهم کارتی با مقصد کارت‌خوان می‌پذیرد.')
       const totals = saleTotals(input)
-      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true)
+      // دفتر آزمون ۴-۶۸: با بارکد، همین بررسی پس از اعمال بارکدها و داخل تراکنش انجام می‌شود (پایین‌تر)
+      if (totals.paidTotal < totals.grandTotal && input.allowPartial !== true && !creditTenders.length)
         throw new BusinessError('جمع نقد و کارت از مبلغ فاکتور کمتر است. برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید.')
     }
 
@@ -5928,7 +6338,7 @@ export const salesService = {
      * نشست ۱۵۴ (S151-b) — مرجع قیمت، بازه‌ی تخفیف و رمز مدیرِ قیمت دستی، بیرون از
      * تراکنش و پیش از هر رمز دیگر؛ رمز مدیر همین درخواست فقط یک بار سنجیده می‌شود.
      */
-    const pricing = await preverifySalePolicy(input, { orderType })
+    const pricing = await preverifySalePolicy(input, { orderType, allowOverCapApproval: true })
 
     /**
      * =====================================================================
@@ -5987,13 +6397,11 @@ export const salesService = {
     /** نشست ۱۵۶ (S151-c2، Y8) — عوارض/حق سرویس با تنظیمات main؛ رمز مدیر همین درخواست یک بار */
     const chargeCheck = await preverifySaleCharges(input, { orderType, alreadyVerified: pricing.managerApproved })
     const chargeApproved = pricing.managerApproved || chargeCheck.managerApproved
-    const periodApproved = await periodLockService.preverify({
-      at: issuedAt,
-      what: 'ثبت فاکتور فروش',
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: chargeApproved
-    })
+    /**
+     * ۴-۱۱۱ ب — ثبت فروش هرگز با قفل «دورهٔ بسته» نمی‌ایستد (حتی با ساعت نادرست
+     * یا روز تجمیع‌شده). نشانهٔ «سند تازه» بعد از ساخت فاکتور، داخل تراکنش، فقط
+     * سابقه و خط زرد می‌گذارد (`periodLockService.recordNewDoc`).
+     */
     /**
      * نشست ۲۲۴ — مسیر «صدور اعتبار از اضافه‌دریافت» در فروش بسته شد؛ پس هیچ رمزی
      * برای آن پرسیده نمی‌شود. پرچم برای سازگاری IPC و دادهٔ تاریخی باقی است.
@@ -6001,20 +6409,6 @@ export const salesService = {
     const overpayManagerApproved = false
 
     return prisma.$transaction(async (tx) => {
-      /**
-       * بند ۱۷ — قفل دوره‌ی بسته‌شده. ثبت فاکتور با تاریخ گذشته‌ای که صندوقش
-       * بسته یا روزش تجمیع شده، فقط با رمز مدیر + دلیل، و با AuditLog کامل.
-       */
-      await periodLockService.assertOpen(tx, {
-        at: issuedAt,
-        what: 'ثبت فاکتور فروش',
-        entity: 'SaleInvoice',
-        managerVerified: periodApproved,
-        managerPassword: (input as any).managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { issuedAtJalali: input.issuedAtJalali ?? null, orderType }
-      })
       const t = saleTotals(input)
       const defaults = await saleDefaultsWith(tx)
       /**
@@ -6238,6 +6632,16 @@ export const salesService = {
         include: { items: true, payments: { include: { method: true } }, customer: true, shift: true }
       })
 
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: issuedAt,
+        what: orderType === OrderType.WHOLESALE ? 'ثبت فاکتور فروش عمده' : 'ثبت فاکتور فروش',
+        entity: 'SaleInvoice',
+        entityId: invoice.id,
+        userId: input.userId ?? null,
+        after: { issuedAtJalali: invoice.issuedAtJalali, orderType, receiptNo: invoice.receiptNo, grandTotal: invoice.grandTotal }
+      })
+
       if (verifiedOperator) {
         await (tx as any).custodySaleEvidence.create({
           data: {
@@ -6324,6 +6728,8 @@ export const salesService = {
           paidTotal: t.paidTotal,
           deductInventory,
           wholesaleDiscountPercent,
+          // دفتر آزمون ۴-۵۲ — تخفیف بیش از سقف با تأیید مدیر؛ در همین ردیف AuditLog ثبت می‌شود.
+          ...(pricing.overCap ? { discountOverCap: pricing.overCap } : {}),
           custodyOperator: verifiedOperator
             ? { kind: verifiedOperator.operatorKind, userId: verifiedOperator.operatorUserId, authMethod: verifiedOperator.authMethod }
             : null
@@ -6447,6 +6853,24 @@ export const salesService = {
         settledPaidTotal = settle.paidTotal
       }
       /**
+       * دفتر آزمون ۴-۶۸ — ترکیبی با بارکد: «نقد + کارت + بارکد» با مبلغ فاکتور سنجیده می‌شود، پس از اعمال بارکدها. کسریِ
+       * بی پرچم صریح نسیه ⇐ برگشت کل تراکنش (مصرف بارکدها هم)، با دلیل بارکد ردشده؛ بدهی ساخته نمی‌شود. منطق بارکد همان است.
+       */
+      /**
+       * دفتر آزمون ۴-۷۲ — کسری‌ای که بارکدِ ردشدهٔ همین درخواست ساخته و بی بدهکار مانده: پیام خودِ همان بارکد (از همان نتیجهٔ
+       * امروز)، نه پیام بدهکار یا جمع. فقط متن؛ فروش مثل امروز رد می‌شود و نسیهٔ آگاهانه با بدهکار همان امروز است.
+       */
+      const rejectedCredits = creditOutcomes.filter((o) => o.status === 'REJECTED').map((o) => String(o.message).trim())
+      const rejectedCreditError = (due: number, tail: string) => new BusinessError(`${rejectedCredits.length > 1 ? 'این بارکدهای اعتبار' : 'بارکد اعتبار'} همین الان قابل استفاده نیست: ${rejectedCredits.join(' · ')}\n` +
+        `${rejectedCredits.length > 1 ? 'آن‌ها' : 'آن'} را بردارید و ${money(due)} ریال را نقد یا کارت بگیرید. ${tail}`)
+      if (input.splitPayment === true && creditTenders.length && input.allowPartial !== true && settledPaidTotal < t.grandTotal) {
+        if (rejectedCredits.length) throw rejectedCreditError(t.grandTotal - settledPaidTotal, 'هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.')
+        throw new BusinessError(
+          `جمع نقد، کارت و بارکد اعتبار ${money(t.grandTotal - settledPaidTotal)} ریال از مبلغ فاکتور کمتر است.` +
+            ' برای ثبت نسیه/پرداخت جزئی باید آن گزینه را صریح انتخاب کنید. هیچ فاکتور، پرداخت یا مصرف بارکدی ثبت نشد.'
+        )
+      }
+      /**
        * نشست ۲۲۳ · مورد ۷ — هر بدهیِ نسیه باید هویت بدهکار را روی همان فاکتور
        * داشته باشد: نام، نام خانوادگی و تلفن اجباری؛ کد ملی اختیاری. مبلغ بدهی
        * فقط پس از اعمال نقد/کارت/اعتبار روشن است، پس همان‌جا (داخل تراکنش، پیش
@@ -6462,6 +6886,7 @@ export const salesService = {
       const debtorDebt = Math.max(0, Math.round(t.grandTotal - settledPaidTotal))
       if (debtorDebt > 0) {
         const debtor = normalizeDebtorSnapshot(input.debtor)
+        if (!debtor && rejectedCredits.length) throw rejectedCreditError(debtorDebt, 'هیچ فاکتور، بدهی یا حرکتی ثبت نشد.')
         if (!debtor)
           throw new BusinessError(
             `این فروش ${money(debtorDebt)} ریال بدهی می‌سازد؛ نام، نام خانوادگی و شماره تلفن بدهکار الزامی است. ` +
@@ -6596,6 +7021,11 @@ export const salesService = {
         taxTotal: true,
         serviceCharge: true,
         discountTotal: true,
+        // ۴-۱۱۲ — قاعدهٔ «تجمیع‌شده/برگشت دارد» پیش از هر رمز/پنجره (همان شرط داخل تراکنش)
+        consolidationId: true,
+        userId: true,
+        grandTotal: true,
+        returns: { where: { voidedAt: null }, select: { id: true } },
         // نشست ۱۶۵ (S165-D2) — qty: مرجع فاکتور اصلی فقط برای همان تعداد
         items: { select: { variantId: true, unitPrice: true, qty: true, discount: true, tax: true } }
       }
@@ -6608,11 +7038,92 @@ export const salesService = {
     if (!pre) throw new BusinessError('این فاکتور پیدا نشد؛ ممکن است حذف شده باشد. لیست فاکتورها را تازه کنید.')
     if (pre.status === SaleStatus.CANCELED || pre.status === SaleStatus.DRAFT || pre.voidedAt != null)
       throw new BusinessError('فاکتور لغوشده یا پیش‌نویس قابل ویرایش نیست؛ هیچ کالا یا پرداختی تغییر نکرد.')
+
+    /**
+     * ۴-۱۱۲ — دو قاعده پیش از هر رمز/پنجره/درخواست (متن یخ‌زده؛ بدون کد و بدون پنجره).
+     * قاعدهٔ داخل تراکنش برای هم‌زمانی همان‌جا می‌ماند.
+     */
+    if (pre.consolidationId != null) throw new BusinessError(EDIT_CONSOLIDATED_MSG)
+    if (pre.returns.length) throw new BusinessError(EDIT_RETURNED_MSG)
+
+    /**
+     * نشست ۲۱۴ · C1 — بازنویسی پرداخت از ویرایش اقلام گیت نشست ۲۱۱/۲۰۲ را دور می‌زد.
+     * UI همیشه keepPayments می‌فرستد؛ IPC با `payments` نقد را به کارت تبدیل یا
+     * باطل می‌کرد و صندوق بی‌کسری بسته می‌شد. تغییر پرداخت فقط از پنجرهٔ پرداختی‌ها.
+     * (پیش از سنجش دوره — مثل پایه — تا خطای «پرداختی‌ها» پشت پنجرهٔ دوره گم نشود.)
+     */
+    if (input.keepPayments !== true && input.payments != null) {
+      const livePays = await prisma.payment.count({ where: { invoiceId: input.id, voidedAt: null } })
+      if (livePays > 0)
+        throw new BusinessError(
+          'تغییر یا ابطال پرداخت‌های این فاکتور از ویرایش اقلام ممکن نیست. از پنجرهٔ «پرداختی‌ها» استفاده کنید ' +
+            '(همان گیت رمز ویرایش/ابطال پرداخت). هیچ تغییری ذخیره نشد.'
+        )
+    }
+
+    const destJalali = input.issuedAtJalali ? String(input.issuedAtJalali).trim() : ''
+    const destAt = destJalali ? jalaliToDateTime(destJalali) : pre.issuedAt
+    /**
+     * ۴-۱۱۳ — پنجرهٔ سراسریِ ویرایش/جابه‌جاییِ روزِ بسته، پیش از قیمت و عوارض تا
+     * «همان پنجره» بیاید؛ پنجرهٔ قیمت/عوارض در روزِ باز عین امروز می‌ماند.
+     */
+    const editAfterTotalEstimate =
+      (input.lines ?? []).reduce(
+        (s, l) =>
+          s +
+          Math.round(Number(l.unitPrice ?? 0)) * Math.round(Number(l.qty ?? 0)) -
+          Math.round(Number(l.discount ?? 0)) +
+          Math.round(Number(l.tax ?? 0)),
+        0
+      ) +
+      Math.round(Number(input.invoiceTax ?? 0)) +
+      Math.round(Number(input.serviceCharge ?? 0)) -
+      Math.round(Number(input.invoiceDiscount ?? 0))
+    const editRejectInfo = windowRejectInfo(prisma, {
+      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
+      invoiceId: pre.id,
+      receiptNo: pre.receiptNo,
+      issuedAtJalali: pre.issuedAtJalali,
+      beforeTotal: toNumberRial(pre.grandTotal),
+      afterTotal: editAfterTotalEstimate,
+      sellerId: pre.userId,
+      cashierId: input.userId ?? null
+    })
+    const periodApproved = await periodLockService.preverify({
+      at: pre.issuedAt,
+      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
+      managerPassword: (input as any).managerPassword ?? null,
+      overrideReason: (input as any).overrideReason ?? null,
+      windowed: true,
+      rejectInfo: editRejectInfo
+    })
+    const destPeriodApproved =
+      destJalali && destJalali !== String(pre.issuedAtJalali ?? '')
+        ? await periodLockService.preverify({
+            at: destAt,
+            what: `انتقال فاکتور ${faDigits(pre.receiptNo)} به تاریخ ${destJalali}`,
+            managerPassword: (input as any).managerPassword ?? null,
+            overrideReason: (input as any).overrideReason ?? null,
+            windowed: true,
+            rejectInfo: windowRejectInfo(prisma, {
+              what: `جابه‌جایی تاریخ فاکتور ${faDigits(pre.receiptNo)} به ${faDigits(destJalali)}`,
+              invoiceId: pre.id,
+              receiptNo: pre.receiptNo,
+              issuedAtJalali: destJalali,
+              beforeTotal: toNumberRial(pre.grandTotal),
+              afterTotal: editAfterTotalEstimate,
+              sellerId: pre.userId,
+              cashierId: input.userId ?? null
+            })
+          })
+        : periodApproved
+
     const orderTypeForUpdate = input.orderType ?? pre.orderType
     const pricing = await preverifySalePolicy(input, {
       orderType: orderTypeForUpdate,
       // نشست ۱۸۱: `unitPrice` حالا BigInt است؛ سیاست‌سنج با number کار می‌کند.
-      originalItems: pre.items.map((i) => ({ ...i, unitPrice: toNumberRial(i.unitPrice) }))
+      originalItems: pre.items.map((i) => ({ ...i, unitPrice: toNumberRial(i.unitPrice) })),
+      allowOverCapApproval: true
     })
     /**
      * نرخ تاریخی فقط برای ویرایش واقعاً بی‌تغییر حفظ می‌شود. signature شامل
@@ -6650,44 +7161,12 @@ export const salesService = {
       alreadyVerified: pricing.managerApproved
     })
     const chargeApproved = pricing.managerApproved || chargeCheck.managerApproved
-    const periodApproved = await periodLockService.preverify({
-      at: pre.issuedAt,
-      what: `ویرایش فاکتور ${faDigits(pre.receiptNo)}`,
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: chargeApproved
-    })
-    const destJalali = input.issuedAtJalali ? String(input.issuedAtJalali).trim() : ''
-    const destAt = destJalali ? jalaliToDateTime(destJalali) : pre.issuedAt
-    const destPeriodApproved =
-      destJalali && destJalali !== String(pre.issuedAtJalali ?? '')
-        ? await periodLockService.preverify({
-            at: destAt,
-            what: `انتقال فاکتور ${faDigits(pre.receiptNo)} به تاریخ ${destJalali}`,
-            managerPassword: (input as any).managerPassword ?? null,
-            overrideReason: (input as any).overrideReason ?? null
-          })
-        : periodApproved
     const overpayManagerApproved =
       input.overpayAsCredit === true
         ? periodApproved ||
           chargeApproved ||
           (await preverifyOverpayManager(input, 'صدور اعتبار از اضافه‌دریافت ویرایش فاکتور (بالاتر از سقف اعتبار)'))
         : false
-
-    /**
-     * نشست ۲۱۴ · C1 — بازنویسی پرداخت از ویرایش اقلام گیت نشست ۲۱۱/۲۰۲ را دور می‌زد.
-     * UI همیشه keepPayments می‌فرستد؛ IPC با `payments` نقد را به کارت تبدیل یا
-     * باطل می‌کرد و صندوق بی‌کسری بسته می‌شد. تغییر پرداخت فقط از پنجرهٔ پرداختی‌ها.
-     */
-    if (input.keepPayments !== true && input.payments != null) {
-      const livePays = await prisma.payment.count({ where: { invoiceId: input.id, voidedAt: null } })
-      if (livePays > 0)
-        throw new BusinessError(
-          'تغییر یا ابطال پرداخت‌های این فاکتور از ویرایش اقلام ممکن نیست. از پنجرهٔ «پرداختی‌ها» استفاده کنید ' +
-            '(همان گیت رمز ویرایش/ابطال پرداخت). هیچ تغییری ذخیره نشد.'
-        )
-    }
 
     return prisma.$transaction(async (tx) => {
       const current = await tx.saleInvoice.findUnique({
@@ -6732,16 +7211,33 @@ export const salesService = {
       }
 
       // قواعد کسب‌وکار: دو حالتی که ویرایش، سابقه‌ی مالی/انباری را بی‌معنا می‌کند.
-      if (current.returns.length)
-        throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} برگشت از فروش دارد و ویرایش اقلامش موجودی و سابقه‌ی برگشت را ناهم‌خوان می‌کند. ` +
-            'برای اصلاح، یک فاکتور جدید ثبت کنید.'
-        )
-      if (current.consolidationId)
-        throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} در «تجمیع و انتقال» قطعی شده و جمع‌های آن بازه بسته شده است، پس قابل ویرایش نیست. ` +
-            'برای اصلاح، یک فاکتور جدید در بازه‌ی جاری ثبت کنید.'
-        )
+      // ۴-۱۱۲ — همان متن‌های یخ‌زدهٔ پیش از تراکنش (اینجا فقط برای هم‌زمانی).
+      if (current.consolidationId) throw new BusinessError(EDIT_CONSOLIDATED_MSG)
+      if (current.returns.length) throw new BusinessError(EDIT_RETURNED_MSG)
+      /**
+       * دفتر آزمون ۴-۷۶ — فاکتوری که با بارکدِ مخصوص کالا/دسته پرداخت شده: اقلام تازه باید همان سهم مصرف را با همان قاعدهٔ ثبت
+       * (`evaluateEligibility` روی دستهٔ هر کالا از پایگاه داده، ظرفیت تجمعی ردیف‌ها) بپوشانند؛ وگرنه رد، پیش از هر نوشتن.
+       */
+      const restrictedUses = await tx.storeCreditRedemption.findMany({ where: { invoiceId: current.id, reversedAt: null }, orderBy: { id: 'asc' }, select: { creditId: true, amount: true } })
+      if (restrictedUses.length) {
+        const usedCredits = new Map((await tx.storeCredit.findMany({ where: { id: { in: restrictedUses.map((u) => u.creditId) } } })).map((c: any) => [Number(c.id), c]))
+        const newLines = await cartLinesFromDb(tx as any, (await saleItemRows(tx, input.lines)).map((r) => ({ variantId: r.variantId, qty: r.qty, lineTotal: Math.max(0, Number(r.lineTotal)) })))
+        const residual = newLines.map((l) => l.lineTotal)
+        for (const use of restrictedUses) {
+          const credit = usedCredits.get(Number(use.creditId))
+          if (!credit || String(credit.restrictScope ?? 'ALL').toUpperCase() === 'ALL') continue
+          const eligible = new Set(evaluateEligibility(credit, newLines).eligibleVariantIds)
+          let left = toNumberRial(use.amount)
+          newLines.forEach((l, i) => { if (eligible.has(l.variantId)) { const take = Math.min(residual[i], left); residual[i] -= take; left -= take } })
+          if (left <= 0) continue
+          const was = new Set(evaluateEligibility(credit, await linesForInvoice(tx as any, current.id)).eligibleVariantIds)
+          const names = [...new Set(current.items.filter((i) => was.has(i.variantId)).map((i) => `«${i.variantName || 'کالا'}»`))]
+          throw new BusinessError(
+            `این فاکتور با بارکدِ مخصوص ${names.length > 1 ? 'کالاهای' : 'کالای'} ${names.join('، ')} پرداخت شده؛ ${names.length > 1 ? 'این کالاها' : 'این کالا'} را ` +
+              'نمی‌توان از فاکتور برداشت یا عوض کرد. برای تغییر، برگشت یا تعویض بزنید.'
+          )
+        }
+      }
 
       const deductInventory = input.deductInventory ?? current.deductInventory
       const orderType = input.orderType ?? current.orderType
@@ -6796,7 +7292,7 @@ export const salesService = {
        */
       if (editPlan && !hadAllocations)
         throw new BusinessError(
-          `فاکتور شماره ${faDigits(current.receiptNo)} قبلاً **بدون** دفتر «مبدأ کسر» ثبت شده است ` +
+          `فاکتور شماره ${faDigits(current.receiptNo)} قبلاً بدون دفتر «مبدأ کسر» ثبت شده است ` +
             '(فاکتورهای قبل از این نسخه)، پس معلوم نیست کسر قبلی از کدام انبار بوده و برگشتش ممکن نیست. ' +
             'انتخاب انبار مبدأ برای این فاکتور پذیرفته نمی‌شود؛ ویرایشش را بدون انتخاب انبار ذخیره کنید ' +
             '(موجودی مثل قبل، از انبار فروشگاه، اصلاح می‌شود).'
@@ -7121,6 +7617,9 @@ export const salesService = {
           goodsTotal: t.goodsTotal,
           discountTotal: t.discountTotal,
           grandTotal: t.grandTotal,
+          /** ۴-۱۱۳ بند ۶ — مبلغ پیش/پس برای پیام ✏️ تلگرام/بله (کیس CLOSED_PERIOD_OVERRIDE) */
+          beforeTotal: toNumberRial(pre.grandTotal),
+          afterTotal: t.grandTotal,
           paidTotal: settle.paidTotal,
           remaining: settle.remaining,
           settled: settle.settled,
@@ -7146,6 +7645,8 @@ export const salesService = {
       return {
         ...invoice,
         paidTotal: settle.paidTotal,
+        /** ۴-۱۱۳ — ویرایش با عبور از قفل دورهٔ بسته (برای پیام نتیجهٔ «✏️ … مجوز: …») */
+        closedPeriod: periodApproved === true || destPeriodApproved === true,
         stockWarnings,
         centralWithdrawals: centralEdit.taken,
         centralWithdrawnQty: centralEdit.totalTaken,
@@ -7185,6 +7686,8 @@ export const salesService = {
     if (!invoice) return null
     return {
       ...invoice,
+      /** ۴-۱۱۲ ج — «تجمیع‌شده» برای پاسخ همان لحظهٔ دکمهٔ «ویرایش»، پیش از پرکردن فرم */
+      consolidated: invoice.consolidationId != null,
       payments: (invoice.payments ?? []).map(shapeSaleGetPaymentSafe),
       returns: (invoice.returns ?? []).map(shapeSaleGetReturnSafe)
     }
@@ -7238,7 +7741,9 @@ export const salesService = {
           )} فاکتور؛ جمع کل روی همه‌ی فاکتورهای بازه حساب شده است. برای دیدن بقیه صفحه‌ی بعد/قبل را بگیرید.`
         ]
       : []
-    return Object.assign(rows, {
+    /** ۴-۱۱۲ ج — نشان «تجمیع‌شده» روی ردیف تب «فاکتورهای عمده» */
+    const shaped = rows.map((r: any) => ({ ...r, consolidated: r.consolidationId != null }))
+    return Object.assign(shaped, {
       page,
       warnings,
       totals: { count: totalCount, grandTotal: Math.round(Number((agg as any)._sum?.grandTotal ?? 0)) }
@@ -7785,7 +8290,7 @@ export const salesService = {
       )
       if (invalidCode) {
         const deadline = invalidCode.policy.returnCodeExpiresAt
-        if (!invalidCode.policy.hasReturnCode)
+        if (!invalidCode.policy.hasReturnCode || deadline == null)
           throw new BusinessError(
             `برای کد «${code}» مهلت معتبر در سابقه ثبت نشده است؛ ثبت برگشت مسدود شد. ` +
               'اگر رسید را دارید، شمارهٔ رسید را جداگانه وارد کنید تا وضعیت فاکتور بررسی شود.'
@@ -7958,6 +8463,8 @@ export const salesService = {
       returnCode: invoice.returnCode ?? null,
       codeState: invoice.returnCode == null ? 'NOT_ISSUED' : 'PRESENT',
       expiryState,
+      // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» پیش از انتخاب کالا.
+      singleReturnBlock: await singleReturnBlockMessage(prisma, Number(invoice.id)),
       issuedAt: issuedAt.toISOString(),
       issuedAtJalali: invoice.issuedAtJalali || toJalaliDate(issuedAt),
       issuedTime: toClock(issuedAt),
@@ -8005,6 +8512,14 @@ export const salesService = {
    */
   async createReturn(input: ReturnSaleInput) {
     validateReturnMutation(input)
+    // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» پیش از هر نوشتن و پیش از هر رمز.
+    const singleBlock477 = await singleReturnBlockMessage(prisma, Number(input?.invoiceId ?? 0))
+    if (singleBlock477) throw new BusinessError(singleBlock477)
+    // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری (فقط در یادداشت درخواست کارت‌به‌کارت):
+    // خالی مجاز است؛ نادرست (کمتر/بیشتر از ۱۶ رقم یا غلط لوهن) همین اول رد می‌شود.
+    const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
+    if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
+      throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
     const refundDecision = input.refundDecision
     if (refundDecision != null && !['UNSELECTED', 'METHOD', 'DECLINED'].includes(refundDecision))
       throw new BusinessError('تصمیم بازپرداخت نامعتبر است؛ روش را دوباره انتخاب کنید.')
@@ -8022,7 +8537,7 @@ export const salesService = {
         throw new BusinessError('برای بازپرداخت مبلغ کاملِ بدون کسر تخفیف، دلیل مدیر (حداقل ۳ نویسه) اجباری است.')
       // نشست ۱۸۳ — رمز دوم/سوم پنل «برگشت از فروش» هم پذیرفته می‌شود
     // نشست ۱۸۴ — پول واقعی از کشو خارج می‌شود؛ «همیشه رمز» حتی با قفل خاموش.
-    await assertPanelPasswordStrict(PANEL_KEYS.salesReturn, input.managerPassword, 'بازپرداخت مبلغ کاملِ بدون کسر تخفیف')
+    await gateAction('return.full-refund-no-discount-deduction', () => assertPanelPasswordStrict(PANEL_KEYS.salesReturn, input.managerPassword, 'بازپرداخت مبلغ کاملِ بدون کسر تخفیف'))
     }
     // نشست ۳۱۹ — گیت قفل کارت‌خوان: بازپرداخت با کارت‌خوان نیاز به تأیید مدیر دارد
     if (input.refundMethod === RefundMethod.CARD) {
@@ -8033,15 +8548,12 @@ export const salesService = {
             'از «کارت‌به‌کارت (تعهد مدیر)» استفاده کنید یا مدیر با ثبت رمز و دلیل آن را تأیید کند.'
         )
       }
-      await assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) برگشت')
+      await gateAction('return.refund-card', () => assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) برگشت'))
     }
-    // نشست ۶۳ (S63-2) — رمز مدیر دوره‌ی بسته قبل از تراکنش
-    const periodApproved = await periodLockService.preverify({
-      at: new Date(),
-      what: 'ثبت برگشت از فروش',
-      managerPassword: (input as any).managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null
-    })
+    /**
+     * ۴-۱۱۱ ب — برگشت «همین حالا» ثبت می‌شود و هرگز با قفل دوره نمی‌ایستد؛ نشانهٔ
+     * «سند تازه» داخل تراکنش فقط سابقه و خط زرد می‌گذارد.
+     */
     const overpayManagerApproved =
       input.overpayAsCredit === true
         ? await preverifyOverpayManager(
@@ -8050,24 +8562,18 @@ export const salesService = {
           )
         : false
     return prisma.$transaction(async (tx) => {
-      /**
-       * بند ۱۷ — برگشت *همین حالا* ثبت می‌شود، پس تاریخِ بررسی «امروز» است: اگر
-       * صندوق امروز قبلاً بسته شده باشد، این برگشت اعداد آن صندوق را عوض می‌کند
-       * و بدون گیت مدیر نباید ثبت شود.
-       */
-      await periodLockService.assertOpen(tx, {
-        at: new Date(),
-        what: 'ثبت برگشت از فروش',
-        entity: 'SaleReturn',
-        managerVerified: periodApproved,
-        managerPassword: (input as any).managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { invoiceId: input.invoiceId, refundMethod: input.refundMethod ?? null }
-      })
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: new Date(),
+        what: 'ثبت برگشت از فروش',
+        entity: 'SaleReturn',
+        entityId: full.returnRecord?.id ?? null,
+        userId: input.userId ?? null,
+        after: { invoiceId: input.invoiceId, refundMethod: input.refundMethod ?? null }
+      })
       // دادهٔ خام فقط برای ادامهٔ تراکنش است؛ پاسخ استاندارد هیچ credential ندارد.
       const {
         returnRecord: _rec,
@@ -8124,7 +8630,7 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId: rec?.shiftId ?? null,
           shiftName: shift?.name ?? null,
-          note: 'ثبت‌شده از پنل برگشت از فروش'
+          note: withCustomerCardNote('ثبت‌شده از پنل برگشت از فروش', customerCardDigits)
         })
         await tx.auditLog.create({
           data: {
@@ -8196,11 +8702,195 @@ export const salesService = {
    * -------------------------------------------------------------------------
    */
   /** Read-only settlement preview. It uses the same return lineage and scope planner as createExchange. */
+  /**
+   * دفتر آزمون ۴-۷۸ — پیش‌نمایش فقط‌خوانندهٔ «خلاصهٔ برگشت»: مشتری چه پرداخته،
+   * چهار خطِ سرنوشتِ ارزش برگشتی (نسیه/بارکد/چک/پول) و پیش‌بینی وضعیت چک‌ها پس از
+   * ثبت. همان حساب `runReturn` بدون هیچ نوشتن؛ مثل `previewExchangeFunding` برای تعویض.
+   */
+  async previewReturnFunding(input: {
+    invoiceId?: number
+    lines?: Array<{ saleItemId?: number; qty?: number }>
+    full?: boolean
+  }): Promise<{
+    ok: boolean
+    error?: string
+    returnTotal?: number
+    debtBefore?: number
+    fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
+    payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean; cheque?: { id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number } }>
+    creditGap?: number
+    cheques?: Array<{ id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number; exceedsAfter: boolean }>
+    projection?: { remainingAfter: number; autoVoidIds: number[]; needReviewIds: number[]; clearedChequeTotal: number }
+  }> {
+    try {
+      if (!Number.isSafeInteger(Number(input?.invoiceId)) || Number(input.invoiceId) <= 0)
+        throw new BusinessError('فاکتور اصلی برای پیش‌نمایش برگشت معتبر نیست.')
+      return await prisma.$transaction(async (tx) => {
+        const invoice = await tx.saleInvoice.findUnique({
+          where: { id: Number(input.invoiceId) },
+          include: { items: true, returns: { where: { voidedAt: null }, include: { items: true } } }
+        })
+        if (!invoice) throw new BusinessError('فاکتور اصلی پیدا نشد؛ پیش‌نمایش برگشت ممکن نیست.')
+        if (!isReturnableStatus(invoice.status)) throw new BusinessError('فاکتور در وضعیت فعلی قابل برگشت یا تعویض نیست.')
+        // دفتر آزمون ۴-۷۷ — همان پیام در پیش‌نمایش؛ ردیفی نوشته نمی‌شود.
+        const singleBlock477 = await singleReturnBlockMessage(tx, Number(invoice.id))
+        if (singleBlock477) throw new BusinessError(singleBlock477)
+        const returnedByItem = new Map<number, number>()
+        for (const ret of invoice.returns)
+          for (const item of ret.items)
+            returnedByItem.set(item.saleItemId, (returnedByItem.get(item.saleItemId) ?? 0) + item.qty)
+        const targets = mergeReturnTargets(
+          input.full
+            ? invoice.items.map((item) => ({ saleItemId: item.id, qty: Math.max(0, item.qty - (returnedByItem.get(item.id) ?? 0)) }))
+            : (input.lines ?? [])
+        )
+        if (!targets.length) throw new BusinessError('هیچ قلم قابل‌برگشتی برای پیش‌نمایش انتخاب نشده است.')
+        const lineNet = allocateLineNet(invoice as any)
+        const returnedLines = targets.map((target) => {
+          const item = invoice.items.find((row) => row.id === target.saleItemId)
+          if (!item) throw new BusinessError('یکی از اقلام انتخاب‌شده متعلق به فاکتور اصلی نیست.')
+          const remaining = Math.max(0, item.qty - (returnedByItem.get(item.id) ?? 0))
+          if (target.qty <= 0 || target.qty > remaining)
+            throw new BusinessError('تعداد برگشتی برای پیش‌نمایش از باقی‌ماندهٔ مجاز بیشتر است.')
+          return {
+            saleItemId: Number(item.id),
+            variantId: Number(item.variantId),
+            value: returnValueOf(lineNet.get(item.id) ?? 0, item.qty, returnedByItem.get(item.id) ?? 0, target.qty)
+          }
+        })
+        const returnTotal = returnedLines.reduce((sum, line) => sum + line.value, 0)
+        const paymentRows = await tx.payment.findMany({
+          where: { invoiceId: invoice.id, voidedAt: null },
+          select: {
+            id: true, amount: true, kind: true, chequeStatus: true, chequeNo: true, dueDateJalali: true, seq: true,
+            storeCreditId: true, method: { select: { key: true, label: true, kind: true } }
+          }
+        })
+        const debt = await invoiceRemaining(tx, invoice.id, toNumberRial(invoice.grandTotal), receivedTotalOf(paymentRows as any[]))
+        const debtBefore = Math.max(0, debt.remaining)
+        const debtReduction = Math.min(returnTotal, debtBefore)
+        /**
+         * سهم بارکد: همان بارگذاریِ `planCreditReturn` بدون هیچ نوشتنی (خط جانشینِ
+         * اعتبار ساخته نمی‌شود؛ ثبتِ واقعی همان مسیر قبلی را دارد).
+         */
+        const previewCreditShare = async (): Promise<number> => {
+          const redemptions = await tx.storeCreditRedemption.findMany({ where: { invoiceId: invoice.id }, orderBy: [{ id: 'asc' }] })
+          const open = (redemptions as any[]).filter((row) => row.reversedAt == null)
+          if (!open.length) return 0
+          const creditIds = [...new Set(open.map((row) => Number(row.creditId)))]
+          const credits = await tx.storeCredit.findMany({ where: { id: { in: creditIds } } })
+          const creditsById = new Map<number, any>((credits as any[]).map((credit) => [Number(credit.id), credit]))
+          if (creditsById.size !== creditIds.length) throw new BusinessError('یکی از بارکدهای مصرف‌شده پیدا نشد؛ سهم بارکد قابل بررسی نیست.')
+          for (const row of open)
+            await assertCreditScopeUnchangedSinceRedemption(tx, { creditId: Number(row.creditId), redemptionAt: row.at })
+          const priorByRedemption = new Map<number, number>()
+          for (const allocation of await tx.creditReturnAllocation.findMany({ where: { invoiceId: invoice.id }, orderBy: [{ id: 'asc' }] })) {
+            const id = Number(allocation.redemptionId)
+            priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
+          }
+          const scoped = open.filter((row) => {
+            const credit = creditsById.get(Number(row.creditId))
+            return credit && String(credit.restrictScope ?? 'ALL').toUpperCase() !== 'ALL'
+          })
+          const variantIds = [...new Set(returnedLines.map((line) => Number(line.variantId)))]
+          const variants = scoped.length
+            ? await tx.productVariant.findMany({ where: { id: { in: variantIds } }, select: { id: true, product: { select: { categoryId: true } } } })
+            : []
+          if (scoped.length && variants.length !== variantIds.length) throw new BusinessError('یکی از کالاهای برگشتی پیدا نشد؛ سهم بارکد قابل بررسی نیست.')
+          const variantMap = new Map((variants as any[]).map((variant) => [Number(variant.id), variant]))
+          const needsCategoryAncestry = scoped.some((row) => String(creditsById.get(Number(row.creditId))?.restrictScope ?? '').toUpperCase() === 'CATEGORY')
+          let parentById = new Map<number, number | null>()
+          if (needsCategoryAncestry) {
+            try {
+              parentById = categoryParentMap(await tx.category.findMany({ select: { id: true, parentId: true } }))
+            } catch (error) {
+              throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ سهم بارکد قابل بررسی نیست.'))
+            }
+          }
+          const categoryPath = (categoryId: number | null): number[] => {
+            if (!needsCategoryAncestry || categoryId == null) return []
+            try { return categoryAncestryPath(categoryId, parentById) } catch (error) { throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ سهم بارکد قابل بررسی نیست.')) }
+          }
+          const policyLines = returnedLines.map((line) => {
+            const variant = variantMap.get(Number(line.variantId))
+            return {
+              saleItemId: line.saleItemId, variantId: line.variantId, value: line.value,
+              categoryPath: variant?.product?.categoryId == null ? [] : categoryPath(Number(variant.product.categoryId))
+            }
+          })
+          const sources = open.map((row) => {
+            const credit = creditsById.get(Number(row.creditId))
+            return {
+              redemptionId: Number(row.id), creditId: Number(row.creditId), amount: toNumberRial(row.amount),
+              priorAmount: priorByRedemption.get(Number(row.id)) ?? 0, expiresAt: credit?.expiresAt ?? null,
+              restrictScope: credit?.restrictScope ?? 'ALL', restrictVariantIdsJson: credit?.restrictVariantIdsJson ?? null,
+              restrictCategoryIdsJson: credit?.restrictCategoryIdsJson ?? null
+            }
+          })
+          const plan = planReturnCreditSources({ lines: policyLines, sources, debtReduction })
+          for (const source of sources)
+            if ((source.priorAmount ?? 0) > source.amount) throw new BusinessError('سابقهٔ بازگشت اعتبار از خودِ اعتبار بیشتر است؛ سهم بارکد قابل محاسبه نیست.')
+          return plan.credit
+        }
+        const barcode = await previewCreditShare()
+        const money = Math.max(0, returnTotal - debtReduction - barcode)
+        const chequeRows = paymentRows.filter((p) => p.kind === PaymentEntryKind.CHEQUE)
+        const backing = chequeRows
+          .filter((p) => p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const creditDebt = Math.min(debtReduction, Math.max(0, debtBefore - backing))
+        const chequePart = debtReduction - creditDebt
+        const remainingAfter = Math.max(0, debtBefore - debtReduction)
+        const pendingIds = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.PENDING).map((p) => p.id)
+        const bouncedOver = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.BOUNCED && toNumberRial(p.amount) > remainingAfter)
+        const clearedChequeTotal = chequeRows.filter((p) => p.chequeStatus === ChequeStatus.CLEARED).reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const payments = paymentRows.map((p) => ({
+          kind: p.kind,
+          label: p.kind === PaymentEntryKind.CHEQUE
+            ? `چک${p.chequeNo ? ` ${p.chequeNo}` : ''}`
+            : p.storeCreditId != null ? 'بارکد' : (p.method?.label ?? 'پرداختی'),
+          amount: toNumberRial(p.amount),
+          barcode: p.storeCreditId != null,
+          cheque: p.kind === PaymentEntryKind.CHEQUE
+            ? { id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali, status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount) }
+            : undefined
+        }))
+        const paidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        return {
+          ok: true,
+          returnTotal,
+          debtBefore,
+          fourLines: { creditDebt, barcode, cheque: chequePart, money },
+          payments,
+          creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - paidTotal),
+          cheques: chequeRows.map((p) => ({
+            id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali,
+            status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount),
+            exceedsAfter: (p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED) && toNumberRial(p.amount) > remainingAfter
+          })),
+          projection: {
+            remainingAfter,
+            autoVoidIds: debtBefore > 0 && remainingAfter <= 0 ? pendingIds : [],
+            needReviewIds: [...(remainingAfter > 0 ? pendingIds : []), ...bouncedOver.map((p) => p.id)],
+            clearedChequeTotal
+          }
+        }
+      }, TX_OPTIONS)
+    } catch (error: any) {
+      return { ok: false, error: String(error?.message ?? error) }
+    }
+  },
+
   async previewExchangeFunding(input: Pick<ExchangeSaleInput,
     'invoiceId' | 'lines' | 'replacements' | 'full' | 'invoiceDiscount' | 'invoiceTax' | 'serviceCharge' | 'discountTransferOption' | 'refundAmount'>): Promise<{
       ok: boolean
       error?: string
       returnTotal?: number
+      /** دفتر آزمون ۴-۷۸ — چهارخطِ خلاصهٔ برگشت در حالت تعویض (مازاد N−R). */
+      fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
+      payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean }>
+      creditGap?: number
+      cheques?: Array<{ id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number }>
       exchangeTotal?: number
       baseExchangeTotal?: number
       replacementTaxes?: number[]
@@ -8271,6 +8961,9 @@ export const salesService = {
         if (!invoice) throw new BusinessError('فاکتور اصلی پیدا نشد؛ پیش‌نمایش تعویض ممکن نیست.')
         if (!isReturnableStatus(invoice.status))
           throw new BusinessError('فاکتور در وضعیت فعلی قابل برگشت یا تعویض نیست.')
+        // دفتر آزمون ۴-۷۷ — همان پیام در پیش‌نمایش تعویض؛ ردیفی نوشته نمی‌شود.
+        const singleBlock477 = await singleReturnBlockMessage(tx, Number(invoice.id))
+        if (singleBlock477) throw new BusinessError(singleBlock477)
         const returnedByItem = new Map<number, number>()
         for (const ret of invoice.returns)
           for (const item of ret.items)
@@ -8300,7 +8993,10 @@ export const salesService = {
         })
         const paymentRows = await tx.payment.findMany({
           where: { invoiceId: invoice.id, voidedAt: null },
-          select: { amount: true, kind: true, chequeStatus: true }
+          select: {
+            id: true, amount: true, kind: true, chequeStatus: true, chequeNo: true, dueDateJalali: true,
+            storeCreditId: true, method: { select: { key: true, label: true, kind: true } }
+          }
         })
         const debt = await invoiceRemaining(
           tx, invoice.id, toNumberRial(invoice.grandTotal), receivedTotalOf(paymentRows as any[])
@@ -8431,9 +9127,40 @@ export const salesService = {
             ? null
             : 'مبلغ بازپرداخت باید عدد صحیح ریالیِ نامنفی باشد.'
         }
+        /**
+         * دفتر آزمون ۴-۷۸ — چهارخطِ برگشت در حالت تعویض: مازادِ کالای برگشتی بر
+         * کالای تازه (N−R) اول به بدهی، بعد به بارکد و باقی‌مانده پول؛ جمعِ هر چهار
+         * خط همیشه برابر همان مازاد است (خط پول، باقیماندهٔ تعریفی).
+         */
+        const excessValue = Math.max(0, returnTotal - selected.exchangeTotal)
+        const exDebt = Math.min(Math.max(0, Math.round(Number(selected.refund.debtReduction ?? 0))), excessValue)
+        const exBarcode = Math.min(Math.max(0, Math.round(Number(selected.refund.sourceCreditRestoration ?? 0))), excessValue - exDebt)
+        const exMoney = Math.max(0, excessValue - exDebt - exBarcode)
+        const exChequeRows = paymentRows.filter((p) => p.kind === PaymentEntryKind.CHEQUE)
+        const exBacking = exChequeRows
+          .filter((p) => p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const exCreditDebt = Math.min(exDebt, Math.max(0, Math.max(0, debt.remaining) - exBacking))
+        // «مشتری چه پرداخته» — همان تفکیک پیش‌نمایش برگشت، روی پرداخت‌های همین فاکتور
+        const exPaidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        const exPayments = paymentRows.map((p) => ({
+          kind: p.kind,
+          label: p.kind === PaymentEntryKind.CHEQUE
+            ? `چک${p.chequeNo ? ` ${p.chequeNo}` : ''}`
+            : p.storeCreditId != null ? 'بارکد' : (p.method?.label ?? 'پرداختی'),
+          amount: toNumberRial(p.amount),
+          barcode: p.storeCreditId != null
+        }))
         return {
           ok: true,
           returnTotal,
+          fourLines: { creditDebt: exCreditDebt, barcode: exBarcode, cheque: exDebt - exCreditDebt, money: exMoney },
+          payments: exPayments,
+          creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - exPaidTotal),
+          cheques: exChequeRows.map((p) => ({
+            id: p.id, chequeNo: p.chequeNo, dueDateJalali: p.dueDateJalali,
+            status: String(p.chequeStatus ?? ''), amount: toNumberRial(p.amount)
+          })),
           exchangeTotal: selected.exchangeTotal,
           baseExchangeTotal,
           replacementTaxes: selected.replacementTaxes,
@@ -8469,12 +9196,20 @@ export const salesService = {
 
   async createExchange(input: ExchangeSaleInput): Promise<ExchangeSaleResult> {
     validateExchangeMutation(input)
+    // دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری (فقط در یادداشت درخواست کارت‌به‌کارت):
+    // خالی مجاز است؛ نادرست همین اول رد می‌شود. پول و مبلغ تعویض دست نمی‌خورد.
+    const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
+    if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
+      throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
     const requestKey = String(input.requestIdempotencyKey ?? '').trim() || null
     const requestFingerprint = requestKey ? exchangeRequestFingerprint(input) : null
     if (requestKey && requestFingerprint) {
       const replay = await replayExchangeRequest(requestKey, requestFingerprint)
       if (replay) return replay as ExchangeSaleResult
     }
+    // دفتر آزمون ۴-۷۷ — همان سدِ «یک برگشت یا تعویض»، پیش از پیش‌نمایش و هر نوشتن.
+    const singleBlock477 = await singleReturnBlockMessage(prisma, Number(input?.invoiceId ?? 0))
+    if (singleBlock477) throw new BusinessError(singleBlock477)
     const transferPreview = await this.previewExchangeFunding({
       invoiceId: input.invoiceId,
       lines: input.lines,
@@ -8552,7 +9287,7 @@ export const salesService = {
             'از «کارت‌به‌کارت (تعهد مدیر)» استفاده کنید یا مدیر با ثبت رمز و دلیل آن را تأیید کند.'
         )
       }
-      await assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) تعویض')
+      await gateAction('exchange.refund-card', () => assertManagerPassword(o.managerPassword, 'بازپرداخت کارتی (کارت‌خوان) تعویض'))
     }
 
     /**
@@ -8638,14 +9373,10 @@ export const salesService = {
      * `assertManagerPassword` را وسط تراکنش باز صدا می‌زد (نوشتن AuthLockout با
      * کلاینت سراسری = قفل SQLite؛ رمز اشتباه با rollback شمرده نمی‌شد).
      */
-    const exchangePeriodApproved = await periodLockService.preverify({
-      at: new Date(),
-      what: 'ثبت تعویض کالا',
-      managerPassword: input.managerPassword ?? null,
-      overrideReason: (input as any).overrideReason ?? null,
-      alreadyVerified: exchangeManagerVerified
-    })
-    if (exchangePeriodApproved) exchangeManagerVerified = true
+    /**
+     * ۴-۱۱۱ ب — تعویض «همین حالا» ثبت می‌شود و هرگز با قفل دوره نمی‌ایستد؛ نشانهٔ
+     * «سند تازه» داخل تراکنش فقط سابقه و خط زرد می‌گذارد (پایین‌تر، بعد از runReturn).
+     */
     if (!exchangeManagerVerified && String(input.managerPassword ?? ''))
       exchangeManagerVerified = await preverifyOverpayManager(input, 'تایید مدیر در تعویض کالا (قیمت/دوره)')
     // Credit-limit approval is a separate authorization. A password used for
@@ -8658,18 +9389,6 @@ export const salesService = {
 
     try {
       return await prisma.$transaction(async (tx) => {
-      // بند ۱۷ — تعویض هم یک سند مالی است و در دوره‌ی بسته گیت مدیر می‌خواهد
-      await periodLockService.assertOpen(tx, {
-        at: new Date(),
-        what: 'ثبت تعویض کالا',
-        entity: 'SaleReturn',
-        managerVerified: exchangePeriodApproved,
-        managerPassword: input.managerPassword ?? null,
-        overrideReason: (input as any).overrideReason ?? null,
-        userId: input.userId ?? null,
-        after: { invoiceId: input.invoiceId, refundMode: refundMode ?? null }
-      })
-
       /**
        * جلسه ۵۰ · مرحله ۱-ب — همین متن پایه، *بعد از* ساخته شدن سند، با تگ
        * «برداشت از انبار» دوباره نوشته می‌شود (پایین‌تر). یک‌جا نگه داشته شده تا
@@ -8688,7 +9407,10 @@ export const salesService = {
           note: returnNote,
           userId: input.userId ?? null,
           force: input.force,
-          allowRemoved: input.allowRemoved
+          allowRemoved: input.allowRemoved,
+          // دفتر آزمون ۴-۴۸ — قفل «پس از مهلت (یا بی کد)» هم در مسیر تعویض همین‌ها را می‌خواهد.
+          managerPassword: input.managerPassword ?? null,
+          afterDeadlineReason: input.afterDeadlineReason ?? null
         } as ReturnSaleInput,
         // تسویه‌ی مابه‌التفاوت بعد از ساخته‌شدن سند تعویض انجام می‌شود، نه اینجا
         {
@@ -8706,6 +9428,15 @@ export const salesService = {
         }
       )
       const source = back.invoice
+      /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
+      await periodLockService.recordNewDoc(tx, {
+        at: new Date(),
+        what: 'ثبت تعویض کالا',
+        entity: 'SaleReturn',
+        entityId: back.returnRecord?.id ?? null,
+        userId: input.userId ?? null,
+        after: { invoiceId: input.invoiceId, refundMode: refundMode ?? null }
+      })
       const returnTotal = toNumberRial(back.total)
       const now = new Date()
       const sourcePaymentRows = await tx.payment.findMany({
@@ -9317,8 +10048,7 @@ export const salesService = {
              * لحظهٔ «پاس شد» پول کشو/کارت‌خوان نیست) و هیچ حرکتی در کشو نمی‌آید.
              * =================================================================
              */
-            const isChequeTender =
-              methodRow?.key === CHEQUE_METHOD_KEY || methodRow?.kind === PaymentKind.CHEQUE
+            const isChequeTender = methodRow.key === CHEQUE_METHOD_KEY
             if (isChequeTender) {
               const chequeNo = String(input.chequeNo ?? '').trim()
               if (chequeNo.length < 3)
@@ -9699,7 +10429,7 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId,
           shiftName: shiftRow?.name ?? null,
-          note: 'ثبت‌شده از پنل تعویض کالا'
+          note: withCustomerCardNote('ثبت‌شده از پنل تعویض کالا', customerCardDigits)
         })
         await tx.auditLog.create({
           data: {
@@ -10294,6 +11024,10 @@ export const salesService = {
         settled,
         settledAtJalali: inv.settledAtJalali ?? null,
         pendingChequeTotal: pendingChequeTotalOf(inv.payments as any[]),
+        // دفتر آزمون ۴-۶۳ — فقط نمایش: جمع چک برگشتی همین فاکتور؛ بدهی و remaining دست نمی‌خورند
+        bouncedChequeTotal: (inv.payments as any[])
+          .filter((p) => (p.kind ?? '') === PaymentEntryKind.CHEQUE && p.chequeStatus === ChequeStatus.BOUNCED)
+          .reduce((s, p) => s + toNumberRial(p.amount), 0),
         paymentCount: inv.payments.length,
         lastPaymentJalali: last?.paidAtJalali ?? null,
         lastPaymentTime: last?.paidAtTime ?? null,
@@ -10425,6 +11159,7 @@ export const salesService = {
         partialCount: rows.filter((r) => r.settlementState === 'PARTIAL').length,
         settledCount: rows.filter((r) => r.settled).length,
         pendingChequeTotal: rows.reduce((s, r) => s + r.pendingChequeTotal, 0),
+        bouncedChequeTotal: rows.reduce((s, r) => s + (r.bouncedChequeTotal ?? 0), 0),
         overpayTotal: rows.reduce((s, r) => s + r.overpayTotal, 0),
         priorSettlementTotal: priorSettlements.reduce((s, r) => s + r.amount, 0),
         priorSettlementCount: priorSettlements.length
@@ -11807,6 +12542,9 @@ export const salesService = {
         returnedAtJalali: true,
         userId: true,
         shiftId: true,
+        /** گیت اثر مالی (بند ۴-۷۰ الف) بازپرداخت و روش آن را می‌خواند؛ بدون این دو ردیف همیشه «بدون اثر پولی» می‌دید. */
+        refundAmount: true,
+        refundMethod: true,
         exchangeReceiptNo: true
       }
     })
@@ -11825,6 +12563,31 @@ export const salesService = {
       input?.panelPassword ?? null,
       'اصلاح/ابطال جبرانی برگشت از فروش'
     )
+    /**
+     * دفتر آزمون ۴-۷۰ — الف: خاموش‌بودن قفلِ «اصلاح/ابطال» نباید حفاظت پول را
+     * کم کند. اگر مدیر قفل اصلاح را خاموش کرده ولی همین برگشت اثر پولی دارد
+     * (بازپرداخت نقد/کارتِ پرداخت‌شده یا اعتبار صادرشده — همان سنجهٔ `returnUpdateFinancialGate`)،
+     * همان گیتِ ویرایشِ برگشت رمز قفل «برگشت از فروش» را می‌خواهد. اگر آن قفل هم
+     * خاموش باشد، `assertPanelPassword` خودش بی‌رمز می‌گذراند (قاعدهٔ مالک: قفل خاموش
+     * یعنی بدون رمز). سنجش بیرون تراکنش است (درس نشست ۲۰۱ — AuthLockout).
+     */
+    if (correctionAuthScope === 'OPEN') {
+      const preCredit = await prisma.storeCredit.findFirst({
+        where: { returnId: pre.id, voidedAt: null },
+        select: { id: true, amount: true }
+      })
+      const preTransfer = await prisma.cardTransferRequest.findFirst({
+        where: { returnId: pre.id, status: { not: CardTransferStatus.CANCELED } },
+        select: { id: true, status: true, amount: true }
+      })
+      const preGate = returnUpdateFinancialGate(pre, preCredit, preTransfer)
+      if (preGate.hasMoneyEffect)
+        await assertPanelPassword(
+          PANEL_KEYS.salesReturn,
+          input?.panelPassword ?? null,
+          `اصلاح/ابطال جبرانی برگشت ${faDigits(pre.id)} که ${preGate.what.join(' و ')} دارد`
+        )
+    }
     /** نشست باز مرجع قطعی کاربر/شیفتِ جبران است؛ renderer نمی‌تواند آن را جعل کند. */
     const operationalShift = await shiftService.shiftForNow()
     if (!operationalShift?.id || !operationalShift.userId)
@@ -12439,6 +13202,8 @@ export const salesService = {
         cardPaidOut: toNumberRial(row.cardPaidOut ?? 0),
         unrecoveredAmount: toNumberRial(row.unrecoveredAmount),
         creditOutcome: row.creditOutcome,
+        /** دفتر آزمون ۴-۷۰ — ب: مبلغ اعتبارِ همین ردیف برای خط قرمز «اعتبار خرج‌شده» در دفتر (فقط نمایش). */
+        creditAffectedAmount: toNumberRial(row.creditAffectedAmount ?? 0),
         originalUser: row.originalUserId ? userName.get(row.originalUserId) ?? `کاربر #${row.originalUserId}` : 'نامشخص',
         correctingUser: userName.get(row.correctingUserId) ?? `کاربر #${row.correctingUserId}`,
         approvingManager: row.approvingManagerId ? userName.get(row.approvingManagerId) ?? `مدیر #${row.approvingManagerId}` : null,
@@ -12496,6 +13261,7 @@ export const salesService = {
       dateJalali: inv.issuedAtJalali || toJalaliDate(issuedAt),
       time: toClock(issuedAt),
       customerName: inv.customer?.name ?? 'مشتری عمومی',
+      debtorName: debtorSnapshotName(inv),
       orderTypeLabel: ORDER_TYPE_LABELS[inv.orderType] ?? inv.orderType,
       grandTotal,
       paidTotal,
@@ -12696,6 +13462,13 @@ export const salesService = {
       input?.paidAtJalali ? parseJalaliOrThrow(String(input.paidAtJalali), 'تاریخ پرداختی') : null
     ])
     const addWhat = 'ثبت پرداختی با تاریخ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (مبلغ پرداخت) برای ردِ همین لحظه
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: addWhat,
+      invoiceId,
+      paymentAmount: amount,
+      cashierId: (input as any)?.userId ?? null
+    })
     const addPeriodApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
 
     try {
@@ -12821,7 +13594,8 @@ export const salesService = {
           if (amount > cap) {
             throw new BusinessError(
               `${money(pending)} ریال از بدهی این فاکتور در چک‌های «در جریان» رزرو شده است؛ سقف نقد/کارت ${money(cap)} ریال است. ` +
-                `مبلغ ${money(amount)} ریال ${money(amount - cap)} ریال از سقف بیشتر است. برای تبدیل چک به نقد از «جایگزینی با نقد/کارت» در بخش چک‌ها استفاده کنید. هیچ پرداختی ثبت نشد.`
+                `مبلغ ${money(amount)} ریال از سقف ${money(cap)} ریال بیشتر است. ` +
+                'برای تبدیل چک به نقد از دکمهٔ «جایگزینی چک» کنار همین چک، راه «با نقد یا کارت» را بزنید. هیچ پرداختی ثبت نشد.'
             )
           }
         }
@@ -13025,7 +13799,7 @@ export const salesService = {
      */
     const pre = await prisma.payment.findUnique({
       where: { id },
-      select: { amount: true, methodId: true, destination: true, paidAt: true, paidAtJalali: true, kind: true, chequeStatus: true, clearedAt: true, storeCreditId: true }
+      select: { amount: true, methodId: true, destination: true, paidAt: true, paidAtJalali: true, kind: true, chequeStatus: true, clearedAt: true, storeCreditId: true, invoiceId: true }
     })
     const periodGate: PaymentPeriodGate = {
       managerPassword: (input as any)?.managerPassword ?? null,
@@ -13056,11 +13830,11 @@ export const salesService = {
         pre.chequeStatus === ChequeStatus.CLEARED &&
         (amountChanged || destinationChanged || paidAtChanged)
       )
-        await assertPanelPasswordStrict(
+        await gateAction('cheque.edit-cleared', () => assertPanelPasswordStrict(
           PANEL_KEYS.salesCredit,
           (input as any)?.managerPassword ?? null,
           'ویرایش چک پاس‌شده'
-        )
+        ))
       /**
        * نشست ۲۱۱ — پرداخت نقد/کارت: مبلغ، روش، مقصد یا تاریخ بدون رمز همان
        * دزدی صندوق است. بعد از گیت دوره‌ی بسته اجرا می‌شود تا پیام «دوره»
@@ -13087,6 +13861,13 @@ export const salesService = {
       )
     }
     const updWhat = 'ویرایش مالی پرداختیِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای ویرایش مالیِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: updWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: input.amount ?? Math.round(Number(pre?.amount ?? 0)),
+      cashierId: (input as any)?.userId ?? null
+    })
     const updPeriodApproved = await preverifyPaymentPeriods(updMoments, updWhat, periodGate)
     if (needsOpenShiftPaymentPassword)
       await assertOpenShiftPaymentMutationPassword(input as any, 'ویرایش مالی پرداخت', { requireReason: true })
@@ -13268,7 +14049,7 @@ export const salesService = {
      */
     const pre = await prisma.payment.findUnique({
       where: { id },
-      select: { paidAt: true, kind: true, chequeStatus: true, clearedAt: true, voidedAt: true }
+      select: { paidAt: true, kind: true, chequeStatus: true, clearedAt: true, voidedAt: true, invoiceId: true, amount: true }
     })
     /**
      * نشست ۲۰۲ — ابطال چکِ پاس‌شده همان اثر «برگشت از پاس» را روی بدهی دارد.
@@ -13279,11 +14060,30 @@ export const salesService = {
       (pre.kind ?? PaymentEntryKind.CASH) === PaymentEntryKind.CHEQUE &&
       pre.chequeStatus === ChequeStatus.CLEARED
     )
-      await assertPanelPasswordStrict(
+      await gateAction('cheque.void-cleared', () => assertPanelPasswordStrict(
         PANEL_KEYS.salesCredit,
         input.managerPassword ?? null,
         'ابطال چک پاس‌شده'
-      )
+      ))
+    /**
+     * دفتر آزمون ۴-۷۹ — عودت/ابطال دستی چک «در جریان» یا «برگشتی» هم رمز
+     * پنل می‌خواهد (قفل کار تازهٔ «ابطال چک در جریان یا برگشتی»، کنار
+     * «ابطال چک پاس‌شده»). عودتِ خودکارِ برگشتِ ۴-۷۸ از همین مسیر نمی‌گذرد؛
+     * علت ابطال دو واژهٔ بیشتر نیست: «عودت به مشتری» یا «اشتباه ثبت شده بود» —
+     * ثبتِ هر دو در UI اجباری است؛ سرور هر برچسبی را می‌پذیرد و در `voidReason`
+     * نگه می‌دارد.
+     */
+    if (
+      pre &&
+      !pre.voidedAt &&
+      (pre.kind ?? PaymentEntryKind.CASH) === PaymentEntryKind.CHEQUE &&
+      pre.chequeStatus !== ChequeStatus.CLEARED
+    )
+      await gateAction('cheque.void-pending', () => assertPanelPasswordStrict(
+        PANEL_KEYS.salesCredit,
+        input.managerPassword ?? null,
+        'ابطال چک در جریان یا برگشتی'
+      ))
     const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
     const delMoments = pre
       ? paymentPeriodMoments([
@@ -13294,6 +14094,13 @@ export const salesService = {
         ])
       : []
     const delWhat = 'ابطال پرداختیِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای ابطالِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: delWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: Math.round(Number(pre?.amount ?? 0)),
+      cashierId: input.userId ?? null
+    })
     const delPeriodApproved = await preverifyPaymentPeriods(delMoments, delWhat, periodGate)
     /**
      * نشست ۲۱۱ — ابطال پرداخت نقد/کارت بدون رمز کشو را خالی می‌کند.
@@ -13370,6 +14177,35 @@ export const salesService = {
         where: { id },
         data: { voidedAt, voidedByUserId: input.userId ?? null, voidReason: reason }
       })
+      /**
+       * دفتر آزمون ۴-۸۰ — ابطال پرداختِ وصل‌شده (تسویهٔ چک یا جایگزینی با پول)
+       * چکِ مبدأ را به وضع پیشینش برمی‌گرداند («در جریان» یا «برگشتی»)، چون
+       * پولی که جای کاغذ آمده بود دیگر نیست. پیوند `replacedChequeId` خودِ همین
+       * ردیف است؛ چکِ باز (پرداخت بخشیِ برگشتی) دست نمی‌خورد.
+       */
+      if (current.replacedChequeId != null) {
+        const linkedCheque = await tx.payment.findUnique({
+          where: { id: current.replacedChequeId },
+          select: { id: true, kind: true, voidedAt: true, voidReason: true, chequeStatus: true, chequeNo: true, invoiceId: true }
+        })
+        if (linkedCheque && linkedCheque.voidedAt && (linkedCheque.kind ?? PaymentEntryKind.CASH) === PaymentEntryKind.CHEQUE) {
+          await tx.payment.update({
+            where: { id: linkedCheque.id },
+            data: { voidedAt: null, voidedByUserId: null, voidReason: null }
+          })
+          await audit(tx, {
+            action: AuditAction.CHEQUE_STATUS,
+            entity: 'Payment',
+            entityId: linkedCheque.id,
+            userId: input.userId ?? null,
+            before: JSON.stringify({ voidedAt: linkedCheque.voidedAt, voidReason: linkedCheque.voidReason }),
+            after: JSON.stringify({ voidedAt: null, reopened: true, byPaymentId: id }),
+            note:
+              `باز شدن چک با ابطال پرداخت وصل‌شده (بند ۴-۸۰) · چک #${linkedCheque.id}` +
+              ` (شماره ${linkedCheque.chequeNo ?? '—'}) دوباره ${linkedCheque.chequeStatus} شد · پرداخت #${id} باطل شد`
+          })
+        }
+      }
       const settle = await recalcSettlement(tx, current.invoiceId)
       await auditOverpayChanges(tx, settle, {
         invoiceId: current.invoiceId, receiptNo: current.invoice?.receiptNo ?? 0, userId: input?.userId ?? null,
@@ -13455,11 +14291,11 @@ export const salesService = {
      * بدون رمز ممنوع است (خوشه E / «حذف بدهی = گیت strict»). رمز مدیر یا
      * رمز دوم/سوم پنل نسیه؛ بیرون از تراکنش تا AuthLockout قفل SQLite نسازد.
      */
-    await assertPanelPasswordStrict(
+    await gateAction('cheque.status-change', () => assertPanelPasswordStrict(
       PANEL_KEYS.salesCredit,
       input.managerPassword ?? null,
       'تغییر وضعیت چک'
-    )
+    ))
 
     /**
      * نشست ۱۳۶ (S136-2) — وجه چک در روز «پاس شدن» می‌نشیند. برگرداندن چکی که در
@@ -13472,19 +14308,32 @@ export const salesService = {
         : null
     const impliedClearedAt =
       status === ChequeStatus.CLEARED && !manualClearedAt ? new Date() : null
-    const pre = await prisma.payment.findUnique({ where: { id }, select: { chequeStatus: true, clearedAt: true } })
+    const pre = await prisma.payment.findUnique({ where: { id }, select: { chequeStatus: true, clearedAt: true, invoiceId: true, amount: true } })
     const chqMoments = paymentPeriodMoments([
       pre?.chequeStatus === ChequeStatus.CLEARED ? pre.clearedAt : null,
       manualClearedAt ?? impliedClearedAt
     ])
     const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
     const chqWhat = 'تغییر وضعیت چکِ دوره‌ی بسته'
+    // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست برای تغییر وضعیت چکِ روزِ بسته
+    periodGate.rejectInfo = windowRejectInfo(prisma, {
+      what: chqWhat,
+      invoiceId: pre?.invoiceId ?? null,
+      paymentAmount: Math.round(Number(pre?.amount ?? 0)),
+      cashierId: input?.userId ?? null
+    })
     const chqPeriodApproved = await preverifyPaymentPeriods(chqMoments, chqWhat, periodGate)
 
     return prisma.$transaction(async (tx) => {
       const current = await tx.payment.findUnique({ where: { id }, include: { invoice: { select: { receiptNo: true } } } })
       if (!current) throw new BusinessError('این چک پیدا نشد؛ فهرست را تازه کنید.')
-      if (current.voidedAt) throw new BusinessError('این چک قبلاً باطل شده است و قابل تغییر نیست.')
+      if (current.voidedAt)
+        throw new BusinessError(
+          isChequeSettledReason(current.voidReason)
+            ? // دفتر آزمون ۴-۸۰ — چک تسویه‌شده را نمی‌شود «پاس شد» جا زد؛ اول پول تسویه.
+              'این چک تسویه شده است؛ اگر اشتباه بوده، اول پرداخت تسویه را باطل کنید.'
+            : 'این چک قبلاً باطل شده است و قابل تغییر نیست.'
+        )
       if ((current.kind ?? PaymentEntryKind.CASH) !== PaymentEntryKind.CHEQUE)
         throw new BusinessError('این ردیف چک نیست؛ فقط وضعیت چک قابل تغییر است.')
       await assertPaymentPeriodsOpen(tx, paymentPeriodMoments([...chqMoments, ...paymentRowMoments(current).slice(1)]), {
@@ -13634,6 +14483,14 @@ export const salesService = {
       managerPassword?: string | null
       overrideReason?: string | null
       userId?: number | null
+      /**
+       * دفتر آزمون ۴-۷۹ — راه «با نقد یا کارت»: به‌جای چک تازه، پول با همان
+       * سنجش‌های امروز `addPayment` در همان تراکنش ثبت و چک عودت داده می‌شود.
+       * خالی ⇐ راه «با چک تازه» (رفتار قبلی، با قاعدهٔ مبلغ تازه).
+       */
+      destination?: string | null
+      /** روش پرداختِ پول (اختیاری؛ بدون آن، فعال‌ترین روش همان نوع انتخاب می‌شود) */
+      methodId?: number | null
     } = {}
   ) {
     if (input?.id == null) throw new BusinessError('چکی برای جایگزینی مشخص نشده است.')
@@ -13641,7 +14498,9 @@ export const salesService = {
     const amount = assertSafeInteger(input.amount, 'مبلغ چک جدید', 0)
     if (amount <= 0) throw new BusinessError('مبلغ چک جدید باید بزرگ‌تر از صفر باشد.')
     const chequeNo = String(input.chequeNo ?? '').trim()
-    if (chequeNo.length < 3) throw new BusinessError('شماره چک جدید الزامی است (دست‌کم ۳ نویسه).')
+    // راه «با نقد یا کارت» چک تازه نمی‌سازد؛ شماره/بانک/سررسید فقط برای «با چک تازه» اجباری است
+    const cashPath = input.destination != null && String(input.destination).trim() !== ''
+    if (!cashPath && chequeNo.length < 3) throw new BusinessError('شماره چک جدید الزامی است (دست‌کم ۳ نویسه).')
     const why = String(input.overrideReason ?? '').trim()
     if (why.length < 3) throw new BusinessError('دلیل جایگزینی چک (دست‌کم ۳ نویسه) اجباری است.')
     const dueAt = input.dueDateJalali ? parseJalaliOrThrow(String(input.dueDateJalali), 'سررسید چک جدید') : null
@@ -13650,12 +14509,13 @@ export const salesService = {
      * رمز پنل نسیه بیرون از تراکنش بررسی می‌شود (AuthLockout نباید نویسندهٔ SQLite
      * را در تراکنش باز قفل کند) — همان الگوی `setChequeStatus`.
      */
-    await assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'جایگزینی چک')
+    await gateAction('cheque.replace', () => assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'جایگزینی چک'))
 
     return prisma.$transaction(async (tx) => {
       const current = await tx.payment.findUnique({
         where: { id },
-        include: { invoice: { select: { id: true, receiptNo: true, grandTotal: true } } }
+        // status/voidedAt: سنجش «قابل‌برگشت» برای راه پول (بند ۴-۷۹)
+        include: { invoice: { select: { id: true, receiptNo: true, grandTotal: true, status: true, voidedAt: true } } }
       })
       if (!current) throw new BusinessError('این چک پیدا نشد؛ فهرست را تازه کنید.')
       if (current.voidedAt) throw new BusinessError('این چک قبلاً باطل شده است و جایگزینی ندارد.')
@@ -13666,7 +14526,10 @@ export const salesService = {
         throw new BusinessError('چک پاس‌شده قابل جایگزینی نیست؛ فقط چک «در جریان» یا «برگشت‌خورده» جایگزین می‌شود.')
 
       const prior = await tx.payment.findFirst({
-        where: { replacedChequeId: id, voidedAt: null },
+        /** دفتر آزمون ۴-۷۹ — فقط ردیف چکِ باقی‌مانده؛ پول‌های «تسویه/جایگزینی
+         * با نقد» که به همین چک وصل شده‌اند (BOUNCED با پرداختِ ثبت‌شده) نباید
+         * جایگزینی را «قبلاً جایگزین شد» جا بزنند. */
+        where: { replacedChequeId: id, voidedAt: null, kind: PaymentEntryKind.CHEQUE },
         select: { id: true, amount: true }
       })
       if (prior && !input.exchangeInvoiceId)
@@ -13686,12 +14549,31 @@ export const salesService = {
         )
 
       const baseAmount = toNumberRial(current.amount)
-      const targetAmount = baseAmount
-      if (amount !== targetAmount) {
-        const diff = Math.abs(amount - targetAmount)
+      /**
+       * دفتر آزمون ۴-۷۹ — قاعدهٔ مبلغ جایگزینی: «دقیقاً برابر» ⇐ «بزرگ‌تر از صفر
+       * و حداکثر کمترِ مبلغ چک قدیمی و بدهی فعلی منهای چک‌های در جریانِ دیگرِ همان
+       * فاکتور». سقف جایگزینی همان بدهی است (تأیید مالک در همین بند؛ ثبت چک عادی
+       * مثل ۴-۵۹ فقط هشدار می‌گیرد). خودِ چکِ در جریان در «چک‌های دیگرِ» سقف
+       * شمرده نمی‌شود؛ چک برگشتی هم در «در جریان» نیست.
+       */
+      const rowsAll = await tx.payment.findMany({
+        where: { invoiceId: current.invoiceId, voidedAt: null },
+        select: { id: true, amount: true, kind: true, chequeStatus: true }
+      })
+      const debtNow = await invoiceRemaining(
+        tx,
+        current.invoiceId,
+        toNumberRial(current.invoice.grandTotal ?? 0),
+        receivedTotalOf(rowsAll)
+      )
+      const otherPending = pendingChequeTotalOf(rowsAll.filter((r: any) => r.id !== id))
+      const free = Math.max(0, debtNow.remaining - Math.min(otherPending, debtNow.remaining))
+      const targetAmount = Math.min(baseAmount, free)
+      if (amount > targetAmount) {
         throw new BusinessError(
-          `مبلغ چک جدید باید دقیقاً ${money(targetAmount)} ریال (مبلغ چک فعلی) باشد؛ ` +
-            `اختلاف ${money(diff)} ریال. هیچ چکی ثبت یا باطل نشد.`
+          `مبلغ چک جدید باید بزرگ‌تر از صفر و حداکثر ${money(targetAmount)} ریال باشد ` +
+            `(کمترِ مبلغ چک فعلی ${money(baseAmount)} و بدهی آزاد ${money(free)} ریال). ` +
+            `مبلغ ${money(amount)} ریال بیشتر است؛ هیچ چکی ثبت یا باطل نشد.`
         )
       }
 
@@ -13724,12 +14606,111 @@ export const salesService = {
           }
         })
 
-      /** چک جدید روی همان فاکتوری که چک قبلی داشت، با همان مبلغ دقیق */
-      const replacement = await createChequeRow(current.invoiceId, baseAmount, `جایگزین چک #${id}`)
+      /**
+       * دفتر آزمون ۴-۷۹ — دو راه جایگزینی: «با چک تازه» (رفتار قبلی، با قاعدهٔ
+       * مبلغ تازه) یا «با نقد یا کارت» (پول با مقصد انتخابی در همان تراکنش؛
+       * «پول همان‌جا می‌رود که امروز می‌برد»). در هر دو راه چک قدیمی به
+       * جایگزینش وصل می‌ماند (`replacedChequeId`) و با برچسب «عودت به مشتری»
+       * عودت داده می‌شود (بند ۴-۷۹).
+       */
+      const cashDestination =
+        input.destination != null && String(input.destination).trim() !== ''
+          ? normalizePaymentDestination(input.destination)
+          : null
+      let replacementId: number
+      if (cashDestination) {
+        // همان سنجش‌های addPayment برای پول: فاکتور باید قابل‌برگشت باشد.
+        if (current.invoice.voidedAt != null || !isReturnableStatus(current.invoice.status))
+          throw new BusinessError(
+            `فاکتور ${current.invoice.receiptNo} قابل پرداخت نیست (${current.invoice.status}). ` +
+              'اول وضعیت فاکتور را بررسی کنید. هیچ پرداختی ثبت و هیچ چکی باطل نشد.'
+          )
+        const cashMethodId =
+          Number(input.methodId ?? 0) ||
+          (
+            await tx.paymentMethod.findFirst({
+              where: {
+                isActive: true,
+                kind: cashDestination === PaymentDestination.CASH ? PaymentKind.CASH : PaymentKind.CARD
+              },
+              orderBy: { sortOrder: 'asc' }
+            })
+          )?.id
+        if (!cashMethodId)
+          throw new BusinessError('روش پرداخت پیدا نشد؛ از پنل تنظیمات یک روش پرداخت فعال کنید.')
+        await assertPaymentMethodExists(tx, cashMethodId)
+        const dest = assertDestination(cashDestination, await methodKindOf(tx, cashMethodId), 'PAYMENT')
+        // دورهٔ بسته/تجمیع‌شده: همان قفل «ثبت پرداختی» — رمز+دلیل همان‌ها که درگاه بالا گرفت.
+        const periodGate: PaymentPeriodGate = { managerPassword: input.managerPassword ?? null, overrideReason: input.overrideReason ?? null }
+        const addMoments = paymentPeriodMoments([now])
+        const addWhat = 'ثبت پرداخت جایگزینی چک با تاریخ دورهٔ بسته'
+        // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (درخواست از داخل تراکنش هم با همان client)
+        periodGate.rejectInfo = windowRejectInfo(tx, {
+          what: addWhat,
+          invoiceId: current.invoiceId,
+          receiptNo: current.invoice.receiptNo,
+          paymentAmount: amount,
+          cashierId: input.userId ?? null
+        })
+        const addApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
+        await assertPaymentPeriodsOpen(tx, addMoments, {
+          ...periodGate,
+          what: addWhat,
+          entityId: 0,
+          userId: input.userId ?? null,
+          managerVerified: addApproved,
+          before: { invoiceId: current.invoiceId, receiptNo: current.invoice.receiptNo },
+          after: { amount, kind: PaymentEntryKind.CASH, paidAtJalali: toJalaliDate(now) }
+        })
+        const cashRow = await tx.payment.create({
+          data: {
+            invoiceId: current.invoiceId,
+            methodId: cashMethodId,
+            amount: BigInt(amount),
+            kind: PaymentEntryKind.CASH,
+            destination: dest,
+            paidAt: now,
+            paidAtJalali: toJalaliDate(now),
+            paidAtTime: toClock(now),
+            seq: await nextSeq(current.invoiceId),
+            createdByUserId: input.userId ?? null,
+            createdShiftId: await currentPaymentShiftId(tx, input.userId ?? null, null),
+            replacedChequeId: id,
+            note: [String(input.note ?? '').trim(), `جایگزین نقدی چک #${id} (بند ۴-۷۹)`].filter(Boolean).join(' · ') || null
+          }
+        })
+        replacementId = Number(cashRow.id)
+        await audit(tx, {
+          action: AuditAction.SALE_PAYMENT_ADD,
+          entity: 'Payment',
+          entityId: cashRow.id,
+          userId: input.userId ?? null,
+          after: JSON.stringify({
+            invoiceId: current.invoiceId,
+            receiptNo: current.invoice.receiptNo,
+            seq: cashRow.seq,
+            kind: PaymentEntryKind.CASH,
+            amount,
+            destination: dest,
+            replacedChequeId: id,
+            received: debtNow.received + amount
+          }),
+          note:
+            `جایگزینی چک با ${paymentDestinationLabel(dest)} (بند ۴-۷۹) · چک #${id} → پرداختی #${cashRow.id}` +
+            ` · مبلغ ${money(amount)} ریال · فاکتور ${faDigits(current.invoice.receiptNo)}`
+        })
+      } else {
+        /** چک جدید روی همان فاکتوری که چک قبلی داشت، تا سقف قاعدهٔ ۴-۷۹ */
+        replacementId = Number((await createChequeRow(current.invoiceId, amount, `جایگزین چک #${id}`)).id)
+      }
 
+      // واژهٔ بند ۴-۷۹: عودت کاغذ به مشتری = «عودت به مشتری» (فیلتر و اسکن‌ها از همین می‌خوانند)
       const reasonText =
-        `چک شماره ${current.chequeNo ?? '—'} به مبلغ ${money(baseAmount)} ریال با چک شماره ${chequeNo} ` +
-        `به مبلغ ${money(amount)} ریال جایگزین شد · دلیل: ${why}`
+        `${CHEQUE_RETURNED_LABEL} — چک شماره ${current.chequeNo ?? '—'} به مبلغ ${money(baseAmount)} ریال ` +
+        (cashDestination
+          ? `جایگزین شد با ${paymentDestinationLabel(cashDestination)} به مبلغ ${money(amount)} ریال`
+          : `جایگزین شد با چک شماره ${chequeNo} به مبلغ ${money(amount)} ریال`) +
+        ` · دلیل: ${why}`
       await tx.payment.update({
         where: { id },
         data: { voidedAt: now, voidedByUserId: input.userId ?? null, voidReason: reasonText }
@@ -13741,21 +14722,408 @@ export const salesService = {
         userId: input.userId ?? null,
         before: JSON.stringify({ chequeStatus: status, chequeNo: current.chequeNo, amount: baseAmount, voidedAt: null }),
         after: JSON.stringify({
-          replacedByPaymentId: Number(replacement.id),
-          chequeNo,
+          replacedByPaymentId: replacementId,
+          chequeNo: cashDestination ? null : chequeNo,
+          replacementDestination: cashDestination,
           amount,
           voidedAt: now,
           reason: why
         }),
-        note: `جایگزینی چک (مورد ۶) · فاکتور ${faDigits(current.invoice.receiptNo)} · ${reasonText}`
+        note: `جایگزینی چک (بند ۴-۷۹) · فاکتور ${faDigits(current.invoice.receiptNo)} · ${reasonText}`
       })
 
       return {
-        paymentId: Number(replacement.id),
+        paymentId: replacementId,
         voidedPaymentId: id,
         amount: baseAmount,
         targetAmount
       }
+    }, TX_OPTIONS)
+  },
+
+  /**
+   * ===========================================================================
+   * دفتر آزمون ۴-۸۰ — «تسویهٔ چک»: پولی که به جای کاغذ آمده (یا قبلاً آمده)
+   * روی همان فاکتور می‌نشیند و وضعیت چک از درِ فروشگاه جلو می‌رود:
+   *
+   *   • پول امروز ⇐ `settleCheque`: مقصد نقد صندوق / کارت‌خوان / واریز به کارت
+   *     مدیر (سه‌گزینهٔ پاکت). پرداخت کامل ⇐ چک با برچسب «تسویه شد …» بسته
+   *     می‌شود (کاغذ باید به مشتری پس داده شود)؛ پرداخت بخشی ⇐ چک برگشتی باز
+   *     می‌ماند و خط «X از Y پرداخت شد» از `replacedChequeId` روی پرداخت نمایش
+   *     داده می‌شود. چک «در جریان» سؤالِ کاغذ می‌پرسد («نه» ⇒ هیچ نوشته‌ای) و
+   *     پرداختِ بخشیِ آن فقط با چکتازهٔ کوچک‌تر ممکن است («نقد و چک کوچک‌تر
+   *     فقط با هم»، قاعدهٔ مبلغ ۴-۷۹).
+   *   • پول قبلاً جدا ثبت شده و بدهی صفر ⇐ `closeCheque` («بستن چک»): همان
+   *     پرداخت‌های بدون وصل به چک وصل می‌شوند؛ پولِ تازه نمی‌آید.
+   *
+   * همه‌چیز در یک تراکنش؛ قفل = `cheque.settle` (پیش‌ثبتِ کاتالوگ در بند ۴-۵۵).
+   * ===========================================================================
+   */
+  async settleCheque(input: {
+    id?: number
+    /** مبلغ پول (خالی = سقف امروز: کمترِ مبلغ چک و بدهی آزاد) */
+    amount?: number | null
+    /** CARD | CASH | MANAGER — «کارت‌خوان» / «نقد صندوق» / «واریز به کارت مدیر» */
+    destination?: string | null
+    methodId?: number | null
+    /** چک «در جریان»: تأیید اینکه کاغذ چک الان در دست ماست */
+    paperConfirmed?: boolean | null
+    /** پرداختِ بخشیِ چک در جریان: مشخصات چکتازهٔ کوچک‌تر */
+    newCheque?: { chequeNo?: string | null; bankName?: string | null; dueDateJalali?: string | null } | null
+    userId?: number | null
+    managerPassword?: string | null
+    overrideReason?: string | null
+  } = {}) {
+    if (input?.id == null) throw new BusinessError('چکی برای تسویه مشخص نشده است.')
+    const id = assertSafeInteger(input.id, 'شناسه چک', 1)
+    const destination = normalizePaymentDestination(input.destination)
+    if (!destination)
+      throw new BusinessError('مقصد پول تسویه انتخاب نشده است: «نقد صندوق»، «کارت‌خوان» یا «واریز به کارت مدیر».')
+    const why = String(input.overrideReason ?? '').trim()
+    if (why.length < 3) throw new BusinessError('دلیل تسویهٔ چک (دست‌کم ۳ نویسه) اجباری است.')
+    const wantAmount =
+      input.amount == null || input.amount === ('' as any) || Number(input.amount) === 0
+        ? null
+        : assertSafeInteger(Math.round(Number(input.amount)), 'مبلغ تسویه', 0)
+    if (wantAmount != null && wantAmount <= 0) throw new BusinessError('مبلغ تسویه باید بزرگ‌تر از صفر باشد.')
+    const newChequeNo = String(input.newCheque?.chequeNo ?? '').trim()
+    const newDueRaw = String(input.newCheque?.dueDateJalali ?? '').trim()
+    if (newChequeNo && newChequeNo.length < 3) throw new BusinessError('شماره چک تازه حداقل ۳ نویسه دارد.')
+    if (newChequeNo && !newDueRaw) throw new BusinessError('سررسید چک تازه الزامی است.')
+    const newDueAt = newDueRaw ? parseJalaliOrThrow(newDueRaw, 'سررسید چک تازه') : null
+    /**
+     * رمز پنل نسیه بیرون از تراکنش (همان الگوی `replaceCheque`/`setChequeStatus`).
+     */
+    await gateAction('cheque.settle', () =>
+      assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'تسویهٔ چک')
+    )
+
+    return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const current = await tx.payment.findUnique({
+        where: { id },
+        include: { invoice: { select: { id: true, receiptNo: true, grandTotal: true, status: true, voidedAt: true } } }
+      })
+      if (!current) throw new BusinessError('این چک پیدا نشد؛ فهرست را تازه کنید.')
+      if (current.voidedAt) throw new BusinessError('این چک قبلاً بسته یا باطل شده است و تسویه ندارد.')
+      if ((current.kind ?? PaymentEntryKind.CHEQUE) !== PaymentEntryKind.CHEQUE)
+        throw new BusinessError('این ردیف چک نیست؛ فقط چک تسویه می‌شود.')
+      const status = String(current.chequeStatus ?? ChequeStatus.PENDING).toUpperCase()
+      if (status === ChequeStatus.CLEARED)
+        throw new BusinessError('چک پاس‌شده تسویه نمی‌شود؛ پولش قبلاً ثبت شده است.')
+      // همان سنجشِ «قابل‌برگشت»ِ addPayment برای پول تازه
+      if (current.invoice.voidedAt != null || !isReturnableStatus(current.invoice.status))
+        throw new BusinessError(
+          `فاکتور ${current.invoice.receiptNo} قابل پرداخت نیست (${current.invoice.status}). ` +
+            'اول وضعیت فاکتور را بررسی کنید. هیچ پرداختی ثبت نشد.'
+        )
+      const now = new Date()
+      // دورهٔ بسته/تجمیع‌شده: همان قفل «ثبت پرداختی» — رمز+دلیل همین درخواست
+      const periodGate: PaymentPeriodGate = {
+        managerPassword: input.managerPassword ?? null,
+        overrideReason: input.overrideReason ?? null
+      }
+      const addMoments = paymentPeriodMoments([now])
+      const addWhat = 'ثبت پرداخت تسویهٔ چک با تاریخ دورهٔ بسته'
+      // ۴-۱۱۳ بند هـ — متن پنجره و ریز درخواست (درخواست از داخل تراکنش هم با همان client)
+      periodGate.rejectInfo = windowRejectInfo(tx, {
+        what: addWhat,
+        invoiceId: current.invoiceId,
+        receiptNo: current.invoice.receiptNo,
+        paymentAmount: Math.round(Number(wantAmount ?? 0)),
+        cashierId: input.userId ?? null
+      })
+      const addApproved = await preverifyPaymentPeriods(addMoments, addWhat, periodGate)
+      await assertPaymentPeriodsOpen(tx, addMoments, {
+        ...periodGate,
+        what: addWhat,
+        entityId: 0,
+        userId: input.userId ?? null,
+        managerVerified: addApproved,
+        before: { invoiceId: current.invoiceId, receiptNo: current.invoice.receiptNo },
+        after: { amount: wantAmount ?? 0, kind: PaymentEntryKind.CASH, paidAtJalali: toJalaliDate(now) }
+      })
+
+      const priorRows = await tx.payment.findMany({
+        where: { invoiceId: current.invoiceId, voidedAt: null },
+        select: { id: true, amount: true, kind: true, chequeStatus: true }
+      })
+      const grandTotalNow = toNumberRial(current.invoice.grandTotal ?? 0)
+      const debtBefore = await invoiceRemaining(tx, current.invoiceId, grandTotalNow, receivedTotalOf(priorRows))
+      const otherPending = pendingChequeTotalOf(priorRows.filter((r: any) => r.id !== id))
+      const cap = Math.max(0, debtBefore.remaining - Math.min(otherPending, debtBefore.remaining))
+      const baseAmount = toNumberRial(current.amount)
+      const target = Math.min(baseAmount, cap)
+      if (target <= 0)
+        throw new BusinessError(
+          debtBefore.remaining <= 0
+            ? 'بدهی این فاکتور صفر است و این چک پول تازه‌ای نمی‌آورد؛ پول قبلاً جدا ثبت شده — از «بستن چک» استفاده کنید. هیچ چیزی ثبت نشد.'
+            : `سقف تسویهٔ امروز این چک صفر است (بدهی آزاد ${money(cap)} ریال). اگر پول قبلاً جدا ثبت شده، از «بستن چک» استفاده کنید. هیچ چیزی ثبت نشد.`
+        )
+      const amount = wantAmount ?? target
+      if (amount > target)
+        throw new BusinessError(
+          `مبلغ تسویه باید بزرگ‌تر از صفر و حداکثر ${money(target)} ریال باشد ` +
+            `(کمترِ مبلغ چک ${money(baseAmount)} و بدهی آزاد ${money(cap)} ریال). ` +
+            `مبلغ ${money(amount)} ریال بیشتر است؛ هیچ پرداختی ثبت نشد.`
+        )
+      const inFlight = status === ChequeStatus.PENDING
+      if (inFlight && input.paperConfirmed !== true)
+        throw new BusinessError(
+          'اول کاغذ چک را از بانک یا مدیر پس بگیرید؛ وگرنه ممکن است پولش دو بار گرفته شود. هیچ چیزی ثبت نشد.'
+        )
+      const full = amount >= target
+      if (inFlight && !full && !newChequeNo)
+        throw new BusinessError(
+          'برای پرداخت بخشیِ چک در جریان، چکتازهٔ کوچک‌تر لازم است (مثلاً چک ۸۰۰٬۰۰۰ با ۳۰۰٬۰۰۰ نقد ⇐ چک تازهٔ ۵۰۰٬۰۰۰). ' +
+            'مشخصات چک تازه را کنار مبلغ وارد کنید. هیچ چیزی ثبت نشد.'
+        )
+      const cashMethodId =
+        Number(input.methodId ?? 0) ||
+        (
+          await tx.paymentMethod.findFirst({
+            where: {
+              isActive: true,
+              kind: destination === PaymentDestination.CASH ? PaymentKind.CASH : PaymentKind.CARD
+            },
+            orderBy: { sortOrder: 'asc' }
+          })
+        )?.id
+      if (!cashMethodId) throw new BusinessError('روش پرداخت پیدا نشد؛ از پنل تنظیمات یک روش پرداخت فعال کنید.')
+      await assertPaymentMethodExists(tx, cashMethodId)
+      const dest = assertDestination(destination, await methodKindOf(tx, cashMethodId), 'PAYMENT')
+
+      const agg = await tx.payment.aggregate({ where: { invoiceId: current.invoiceId }, _max: { seq: true } })
+      const seq = Math.max(0, Number(agg?._max?.seq ?? 0)) + 1
+      const createdShiftId = await currentPaymentShiftId(tx, input.userId ?? null, null)
+      const payment = await tx.payment.create({
+        data: {
+          invoiceId: current.invoiceId,
+          methodId: cashMethodId,
+          amount: BigInt(amount),
+          kind: PaymentEntryKind.CASH,
+          destination: dest,
+          paidAt: now,
+          paidAtJalali: toJalaliDate(now),
+          paidAtTime: toClock(now),
+          seq,
+          createdByUserId: input.userId ?? null,
+          createdShiftId,
+          replacedChequeId: id,
+          note: `تسویهٔ چک شماره ${current.chequeNo ?? '—'} (بند ۴-۸۰)`
+        }
+      })
+
+      let newChequeId: number | null = null
+      if (full) {
+        const label = inFlight ? `${CHEQUE_SETTLED_LABEL} پیش از سررسید` : CHEQUE_SETTLED_LABEL
+        await tx.payment.update({
+          where: { id },
+          data: {
+            voidedAt: now,
+            voidedByUserId: input.userId ?? null,
+            voidReason:
+              `${label} با ${paymentDestinationLabel(dest)} در ${toJalaliDate(now)} — کاغذ چک را به مشتری پس بدهید (برای رفع سوءاثر) · ` +
+              `مبلغ ${money(amount)} ریال · پرداخت #${payment.id} · دلیل: ${why}`
+          }
+        })
+      } else if (inFlight) {
+        // «نقد و چک کوچک‌تر فقط با هم» (بند ۴-۸۰)
+        const newAmount = baseAmount - amount
+        const newCheque = await tx.payment.create({
+          data: {
+            invoiceId: current.invoiceId,
+            methodId: await chequeMethodId(tx),
+            amount: BigInt(newAmount),
+            kind: PaymentEntryKind.CHEQUE,
+            chequeStatus: ChequeStatus.PENDING,
+            chequeNo: newChequeNo,
+            bankName: String(input.newCheque?.bankName ?? '').trim() || null,
+            dueDate: newDueAt,
+            dueDateJalali: newDueRaw,
+            paidAt: now,
+            paidAtJalali: toJalaliDate(now),
+            paidAtTime: toClock(now),
+            seq: seq + 1,
+            createdByUserId: input.userId ?? null,
+            createdShiftId,
+            destination: null,
+            replacedChequeId: id,
+            note: `چک تازهٔ تسویهٔ بخشی چک #${id} (بند ۴-۸۰)`
+          }
+        })
+        newChequeId = Number(newCheque.id)
+        await tx.payment.update({
+          where: { id },
+          data: {
+            voidedAt: now,
+            voidedByUserId: input.userId ?? null,
+            voidReason:
+              `${CHEQUE_RETURNED_LABEL} — چک شماره ${current.chequeNo ?? '—'} به مبلغ ${money(baseAmount)} ریال ` +
+              `جایگزین شد با ${paymentDestinationLabel(dest)} ${money(amount)} ریال و چک شماره ${newChequeNo} به مبلغ ${money(newAmount)} ریال ` +
+              `(پرداخت بخشی، بند ۴-۸۰) · دلیل: ${why}`
+          }
+        })
+      }
+      // بخشیِ چک برگشتی: هیچ‌کاری با خودِ چک نمی‌شود — وصلِ پرداخت همان خط «X از Y» است.
+
+      await audit(tx, {
+        action: AuditAction.SALE_PAYMENT_ADD,
+        entity: 'Payment',
+        entityId: payment.id,
+        userId: input.userId ?? null,
+        after: JSON.stringify({
+          invoiceId: current.invoiceId,
+          receiptNo: current.invoice.receiptNo,
+          seq,
+          kind: PaymentEntryKind.CASH,
+          amount,
+          destination: dest,
+          replacedChequeId: id,
+          closed: full
+        }),
+        note:
+          `تسویهٔ چک (بند ۴-۸۰) · چک #${id} → پرداختی #${payment.id} · ${paymentDestinationLabel(dest)}` +
+          ` · مبلغ ${money(amount)} ریال · فاکتور ${faDigits(current.invoice.receiptNo)}`
+      })
+      await audit(tx, {
+        action: AuditAction.CHEQUE_STATUS,
+        entity: 'Payment',
+        entityId: id,
+        userId: input.userId ?? null,
+        before: JSON.stringify({ chequeStatus: status, voidedAt: null }),
+        after: JSON.stringify({
+          chequeStatus: full ? 'SETTLED' : status,
+          voidedAt: full ? now : null,
+          paidByPaymentId: payment.id,
+          replacementChequeId: newChequeId,
+          amount
+        }),
+        note:
+          `تسویهٔ چک (بند ۴-۸۰) · ${full ? 'چک بسته شد' : `پرداخت بخشی ${money(amount)} ریال؛ چک باز ماند`}` +
+          ` · فاکتور ${faDigits(current.invoice.receiptNo)}`
+      })
+      const settle = await recalcSettlement(tx, current.invoiceId)
+      await auditOverpayChanges(tx, settle, {
+        invoiceId: current.invoiceId,
+        receiptNo: current.invoice.receiptNo,
+        userId: input.userId ?? null,
+        why: 'تسویهٔ چک (بند ۴-۸۰)'
+      })
+      return {
+        paymentId: Number(payment.id),
+        chequeId: id,
+        closed: full,
+        newChequeId,
+        amount,
+        remaining: settle.remaining,
+        settled: settle.settled
+      }
+    }, TX_OPTIONS)
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۰ — «بستن چک»: چک برگشتی هنوز باز است ولی پولش جدا ثبت
+   * شده (بدهی فاکتور صفر). بدون پولِ تازه، پرداخت‌های بدون وصلِ همان فاکتور
+   * (تا سقف مبلغ چک) به چک وصل می‌شوند و چک با برچسب «تسویه شد با پول جدا
+   * ثبت‌شده» بسته می‌شود. اگر پولی برای وصل کردن نبود، صریحاً خطا می‌دهد.
+   */
+  async closeCheque(input: {
+    id?: number
+    userId?: number | null
+    managerPassword?: string | null
+    overrideReason?: string | null
+  } = {}) {
+    if (input?.id == null) throw new BusinessError('چکی برای بستن مشخص نشده است.')
+    const id = assertSafeInteger(input.id, 'شناسه چک', 1)
+    const why = String(input.overrideReason ?? '').trim()
+    if (why.length < 3) throw new BusinessError('دلیل بستن چک (دست‌کم ۳ نویسه) اجباری است.')
+    await gateAction('cheque.settle', () =>
+      assertPanelPasswordStrict(PANEL_KEYS.salesCredit, input.managerPassword ?? null, 'بستن چک تسویه‌شده')
+    )
+
+    return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const current = await tx.payment.findUnique({
+        where: { id },
+        include: { invoice: { select: { id: true, receiptNo: true, grandTotal: true, status: true, voidedAt: true } } }
+      })
+      if (!current) throw new BusinessError('این چک پیدا نشد؛ فهرست را تازه کنید.')
+      if (current.voidedAt) throw new BusinessError('این چک قبلاً بسته یا باطل شده است.')
+      if ((current.kind ?? PaymentEntryKind.CHEQUE) !== PaymentEntryKind.CHEQUE)
+        throw new BusinessError('این ردیف چک نیست؛ فقط چک بسته می‌شود.')
+      const status = String(current.chequeStatus ?? ChequeStatus.PENDING).toUpperCase()
+      if (status !== ChequeStatus.BOUNCED)
+        throw new BusinessError(
+          status === ChequeStatus.CLEARED
+            ? 'چک پاس‌شده پولش را آورده و بسته است.'
+            : 'این چک «در جریان» است؛ برای تسویهٔ پول تازه «تسویهٔ چک» و برای برگشت‌ش «جایگزینی چک» را بزنید. هیچ چیزی ثبت نشد.'
+        )
+      const priorRows = await tx.payment.findMany({
+        where: { invoiceId: current.invoiceId, voidedAt: null },
+        select: { id: true, amount: true, kind: true, chequeStatus: true, seq: true, replacedChequeId: true },
+        orderBy: [{ seq: 'asc' }, { id: 'asc' }]
+      })
+      const debt = await invoiceRemaining(
+        tx,
+        current.invoiceId,
+        toNumberRial(current.invoice.grandTotal ?? 0),
+        receivedTotalOf(priorRows)
+      )
+      if (debt.remaining > 0)
+        throw new BusinessError(
+          `بدهی این فاکتور ${money(debt.remaining)} ریال است؛ اول با «تسویهٔ چک» پول را ثبت کنید. هیچ چیزی ثبت نشد.`
+        )
+      const baseAmount = toNumberRial(current.amount)
+      const candidates = priorRows.filter(
+        (r: any) =>
+          r.id !== id &&
+          r.replacedChequeId == null &&
+          ((r.kind ?? PaymentEntryKind.CASH) !== PaymentEntryKind.CHEQUE || r.chequeStatus === ChequeStatus.CLEARED)
+      )
+      const linked: number[] = []
+      let linkedSum = 0
+      for (const r of candidates) {
+        if (linkedSum >= baseAmount) break
+        linked.push(r.id)
+        linkedSum += toNumberRial(r.amount)
+      }
+      if (!linked.length) {
+        // پول قبلاً وصل شده و فقط خودِ چک مانده؟ پس بدون پولِ تازه ببند.
+        const already = priorRows.filter((r: any) => r.id !== id && r.replacedChequeId === id)
+        if (!already.length)
+          throw new BusinessError(
+            'هیچ پرداخت بدون وصلی روی این فاکتور پیدا نشد؛ چیزی بسته نشد. ' +
+              '(اگر پول قبلاً به همین چک وصل شده، لازم نیست دوباره بسته شود.)'
+          )
+      }
+      const now = new Date()
+      for (const pid of linked) await tx.payment.update({ where: { id: pid }, data: { replacedChequeId: id } })
+      await tx.payment.update({
+        where: { id },
+        data: {
+          voidedAt: now,
+          voidedByUserId: input.userId ?? null,
+          voidReason:
+            `${CHEQUE_SETTLED_LABEL} با پول جدا ثبت‌شده در ${toJalaliDate(now)} — کاغذ چک را به مشتری پس بدهید (برای رفع سوءاثر) · ` +
+            `مبلغ ${money(baseAmount)} ریال · وصل به پرداخت(ها) #${linked.join('، #')} · دلیل: ${why}`
+        }
+      })
+      await audit(tx, {
+        action: AuditAction.CHEQUE_STATUS,
+        entity: 'Payment',
+        entityId: id,
+        userId: input.userId ?? null,
+        before: JSON.stringify({ chequeStatus: status, voidedAt: null }),
+        after: JSON.stringify({ chequeStatus: 'SETTLED', voidedAt: now, linkedPaymentIds: linked }),
+        note: `بستن چک تسویه‌شده (بند ۴-۸۰) · چک #${id} ← پرداخت(ها) #${linked.join('، #')} · فاکتور ${faDigits(current.invoice.receiptNo)}`
+      })
+      const settle = await recalcSettlement(tx, current.invoiceId)
+      await auditOverpayChanges(tx, settle, {
+        invoiceId: current.invoiceId,
+        receiptNo: current.invoice.receiptNo,
+        userId: input.userId ?? null,
+        why: 'بستن چک تسویه‌شده (بند ۴-۸۰)'
+      })
+      return { chequeId: id, closed: true, linkedIds: linked, remaining: settle.remaining }
     }, TX_OPTIONS)
   },
 
@@ -13818,6 +15186,8 @@ export const salesService = {
             issuedAtJalali: true,
             grandTotal: true,
             paidTotal: true,
+            debtorFirstName: true,
+            debtorLastName: true,
             customer: { select: { name: true } }
           }
         }
@@ -13842,6 +15212,7 @@ export const salesService = {
         receiptNo: inv?.receiptNo ?? 0,
         invoiceDateJalali: inv?.issuedAtJalali ?? '—',
         customerName: inv?.customer?.name ?? 'مشتری عمومی',
+        debtorName: debtorSnapshotName(inv ?? {}),
         invoiceTotal: grandTotal,
         invoiceRemaining: debt.remaining,
         ...(reviewNotes.has(p.id) ? { chequeNeedsReview: true, chequeReviewNote: reviewNotes.get(p.id) } : {})
@@ -14326,5 +15697,127 @@ export const salesService = {
       restoredVariants: restore ? stock.plan.length : 0,
       grandTotal
     }
+  },
+
+  /**
+   * دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر برای بازهٔ تاریخ (فقط‌خواندنی).
+   * نقدی/کارتی با `paidAt`، چکِ پاس‌شده با `clearedAt` (همان قرارداد گزارش).
+   */
+  async managerDeposits(input: { fromJalali?: unknown; toJalali?: unknown } = {}): Promise<ManagerDepositList> {
+    const fromRaw = String(input?.fromJalali ?? '').trim()
+    const toRaw = String(input?.toJalali ?? '').trim()
+    const from = isValidJalaliDate(fromRaw) ? fromRaw : null
+    const to = isValidJalaliDate(toRaw) ? toRaw : null
+    const range: any =
+      from || to
+        ? {
+            ...(from ? { gte: jalaliStartOfDay(from) } : {}),
+            ...(to ? { lte: jalaliEndOfDay(to) } : {})
+          }
+        : undefined
+    const rows = await prisma.payment.findMany({
+      where: {
+        destination: PaymentDestination.MANAGER,
+        voidedAt: null,
+        OR: [
+          { kind: PaymentEntryKind.CASH, ...(range ? { paidAt: range } : {}) },
+          { kind: PaymentEntryKind.CHEQUE, ...(range ? { clearedAt: range } : {}) }
+        ]
+      },
+      orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+      take: 1000,
+      select: {
+        id: true,
+        amount: true,
+        kind: true,
+        note: true,
+        paidAt: true,
+        paidAtJalali: true,
+        paidAtTime: true,
+        clearedAt: true,
+        clearedAtJalali: true,
+        createdByUserId: true,
+        invoice: { select: { receiptNo: true, issuedAtJalali: true } }
+      }
+    })
+    const seen = await managerDepositSeenIds()
+    const userIds = [...new Set(rows.map((r: any) => r.createdByUserId).filter((n: any): n is number => n != null))]
+    const users: any[] = userIds.length
+      ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })
+      : []
+    const nameOf = new Map<number, string>(users.map((u: any) => [u.id, u.displayName]))
+    const shaped = rows.map((r: any) => {
+      const isCheque = r.kind === PaymentEntryKind.CHEQUE
+      const at = isCheque ? new Date(r.clearedAt ?? r.paidAt) : new Date(r.paidAt)
+      const t = managerDepositType({
+        kind: String(r.kind),
+        note: r.note,
+        paidAtJalali: r.paidAtJalali,
+        invoiceIssued: r.invoice?.issuedAtJalali ?? null
+      })
+      return {
+        paymentId: r.id,
+        dateJalali: (isCheque ? r.clearedAtJalali : r.paidAtJalali) || '',
+        time: toClock(at),
+        receiptNo: Number(r.invoice?.receiptNo ?? 0),
+        amount: toNumberRial(r.amount),
+        typeKey: t.key,
+        typeLabel: t.label,
+        sellerName: r.createdByUserId != null ? (nameOf.get(r.createdByUserId) ?? null) : null,
+        seen: seen.has(r.id)
+      }
+    })
+    const total = shaped.reduce((s: number, r: any) => s + r.amount, 0)
+    const unseen = shaped.filter((r: any) => !r.seen)
+    return {
+      rows: shaped,
+      count: shaped.length,
+      total,
+      unseenCount: unseen.length,
+      unseenTotal: unseen.reduce((s: number, r: any) => s + r.amount, 0)
+    }
+  },
+
+  /**
+   * دفتر آزمون ۴-۹۰ — زدن/برداشتن تیک «با پیامک بانک دیده شد» روی یک واریز.
+   * فقط همین تیک + سابقه؛ هیچ پول/بدهی/گزارشی عوض نمی‌شود.
+   */
+  async managerDepositSetSeen(input: {
+    paymentId?: unknown
+    seen?: unknown
+    userId?: number | null
+  } = {}): Promise<{ paymentId: number; seen: boolean }> {
+    const paymentId = Number(input?.paymentId)
+    if (!Number.isSafeInteger(paymentId) || paymentId <= 0) throw new BusinessError('واریزی مشخص نشده است.')
+    const seen = input?.seen !== false
+    const pay = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: { id: true, amount: true, destination: true, voidedAt: true, invoice: { select: { receiptNo: true } } }
+    })
+    if (!pay || pay.voidedAt || pay.destination !== PaymentDestination.MANAGER)
+      throw new BusinessError('واریزی با این شناسه در فهرست حساب مدیر نیست.')
+    const ids = await managerDepositSeenIds()
+    const before = ids.has(paymentId)
+    const base = [...ids]
+    const next = new Set(
+      seen
+        ? (before ? base : [...base, paymentId])
+        : base.filter((x) => x !== paymentId)
+    )
+    await saveManagerDepositSeenIds(next)
+    const amount = toNumberRial(pay.amount)
+    const receiptNo = Number(pay.invoice?.receiptNo ?? 0)
+    await audit(prisma as any, {
+      action: AuditAction.MANAGER_DEPOSIT_SEEN,
+      entity: 'Payment',
+      entityId: paymentId,
+      userId: input?.userId ?? null,
+      before: JSON.stringify({ seen: before }),
+      after: JSON.stringify({ seen }),
+      note:
+        (seen ? 'تیک «با پیامک بانک دیده شد» زده شد' : 'تیک «با پیامک بانک دیده شد» برداشته شد') +
+        ` · واریز ${money(amount)} ریال فاکتور ${faDigits(receiptNo)}`
+    })
+    return { paymentId, seen }
   }
 }

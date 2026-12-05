@@ -242,8 +242,20 @@ export interface CreatePurchaseInput {
   paidTotal?: number
   note?: string
   userId?: number | null
-  /** تاریخ شمسی دلخواه (yyyy/MM/dd). خالی = امروز. */
+  /**
+   * تاریخ شمسی دلخواه (yyyy/MM/dd). خالی = امروز.
+   */
   issuedAtJalali?: string
+  /**
+   * دفتر آزمون ۴-۱۱۷ — تأیید پرسش «تاریخ فاکتور از امروز جلوتر است؛ با همین تاریخ ثبت شود؟»
+   * (بی‌آن، ثبت/ویرایش با تاریخ آینده رد می‌شود).
+   */
+  confirmFutureDate?: boolean
+  /**
+   * دفتر آزمون ۴-۱۱۷ — تأیید پرسش «منفی شدن موجودی در ویرایش فاکتور» با فهرست کالاها
+   * (بی‌آن، ویرایشی که موجودی کالایی را منفی می‌کند رد می‌شود).
+   */
+  confirmNegativeStock?: boolean
   lines: { variantId: number; warehouseId?: number | null; qty: number; unitPrice: number }[]
 }
 
@@ -312,6 +324,16 @@ export interface InvoicePaymentRow {
    */
   chequeNeedsReview?: boolean
   chequeReviewNote?: string | null
+  /**
+   * ---------------- دفتر آزمون ۴-۷۹/۴-۸۰ (افزودنی) ----------------
+   * باطل‌شده؟ چه زمانی (شمسی) و با چه برچسبی — «عودت به مشتری»/«اشتباه ثبت
+   * شده بود»/«تسویه شد …»/ابطال خودکارِ برگشت. فیلترهای «عودت‌شده» و
+   * «تسویه‌شده»ی تب «چک‌ها» و ستون «واجد بازبینی» از همین‌ها می‌خوانند.
+   */
+  voidedAtJalali: string | null
+  voidReason: string | null
+  /** این ردیف به کدام چک وصل است؟ (جایگزینی/تسویهٔ چک با پول — بند ۴-۷۹/۴-۸۰) */
+  replacedChequeId: number | null
 }
 
 /**
@@ -355,6 +377,8 @@ export interface InvoicePaymentsView {
   dateJalali: string
   time: string
   customerName: string
+  /** دفتر آزمون ۴-۶۰ — نام بدهکار ثبت‌شده روی فاکتور (فقط نمایش)؛ `null` اگر ثبت نشده باشد */
+  debtorName?: string | null
   orderTypeLabel: string
   grandTotal: number
   /** جمع پرداختی‌های دریافت‌شده (نقدی + چک پاس‌شده) */
@@ -384,6 +408,112 @@ export interface InvoicePaymentsView {
   /** جمع مبلغ «بارکد اعتبار» مصرف‌شده روی این فاکتور (پول نقد نیست) */
   storeCreditTotal: number
   payments: InvoicePaymentRow[]
+}
+
+/**
+ * دفتر آزمون ۴-۸۷ — ورودی صورت‌حساب بدهکار (فقط خواندنی؛ پشت قفل «نسیه»).
+ * هویت بدهکار از `invoiceId` (مسیر دکمهٔ «صورت‌حساب») یا مستقیم از phone/name
+ * خوانده می‌شود؛ شکل‌های مختلف یک شماره با `phoneTail` یکی شمرده می‌شوند.
+ */
+export interface DebtorStatementInput {
+  /** یکی از فاکتورهای همان بدهکار؛ تلفن/نام از خودِ همان فاکتور */
+  invoiceId?: number | null
+  /** تلفن مستقیم (مسیر ۴-۸۸) */
+  phone?: string | null
+  /** نام کامل بدهکار — کلید فاکتورهای بی‌تلفنِ دادهٔ قدیمی */
+  name?: string | null
+  /** تیک «صورت‌حساب جمع تسویه‌شده‌ها هم بیایند» */
+  includeSettled?: boolean
+}
+
+/** یک فاکتور داخل صورت‌حساب؛ مانده و «سنجش چک» عیناً از پنجرهٔ پرداختی‌ها. */
+export interface DebtorStatementInvoice {
+  invoiceId: number
+  receiptNo: number
+  dateJalali: string
+  time: string
+  orderTypeLabel: string
+  customerName: string
+  grandTotal: number
+  paidTotal: number
+  remaining: number
+  /** چک‌های در جریان (پاس‌نشده) — پول دریافت‌شده نیست و از مانده کم نمی‌شود */
+  pendingChequeTotal: number
+  settlementLabel: string
+  settled: boolean
+  /** موعد پرداخت (۴-۸۳)؛ تا پیاده‌سازی آن بند همیشه `null` — بدون مهاجرت */
+  dueJalali: string | null
+  payments: InvoicePaymentRow[]
+}
+
+/** دفتر آزمون ۴-۸۷ — صورت‌حساب یک بدهکار (همهٔ فاکتورهای همان شماره/نام). */
+export interface DebtorStatementView {
+  debtorName: string | null
+  debtorPhone: string | null
+  /** شمار فاکتورهای باز (تسویه‌نشده) در این صورت‌حساب */
+  openCount: number
+  /** شمار همهٔ فاکتورهای نمایش‌داده‌شده (با تیک: تسویه‌شده‌ها هم) */
+  invoiceCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
+  includeSettled: boolean
+  invoices: DebtorStatementInvoice[]
+}
+
+/**
+ * دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» (فقط‌خواندنی).
+ *
+ * پرسشِ خط زرد زیر کادرِ تلفن و پر شدن خودکارِ نام: فقط برای همان شمارهٔ
+ * تاییدشده، بدون فهرست بدهکاران. جمع‌ها از همان مسیر صورت‌حساب ۴-۸۷ می‌آیند
+ * (پس عدد با تب نسیه یکی است) و «چک در جریان» از مانده جداست.
+ */
+/** دفتر آزمون ۴-۸۹ — وضعیت دکمهٔ «📩 پیامک» یک فاکتور (خاکستری + دلیل فارسی). */
+export interface DebtorSmsStatus {
+  sendable: boolean
+  reason: string
+}
+
+/** دفتر آزمون ۴-۸۹ — پیش‌نمایش متن نهایی پیامک بدهی پیش از ارسال. */
+export interface DebtorSmsPreview extends DebtorSmsStatus {
+  phone: string
+  body: string
+  title: string
+}
+
+/** دفتر آزمون ۴-۹۰ — یک واریز به حساب مدیر در فهرست «گزارشات فروش». */
+export interface ManagerDepositRow {
+  paymentId: number
+  dateJalali: string
+  time: string
+  receiptNo: number
+  amount: number
+  /** SALE | CREDIT_COLLECTION | CHEQUE_SETTLEMENT | CHEQUE_CLEARED */
+  typeKey: string
+  typeLabel: string
+  sellerName: string | null
+  seen: boolean
+}
+
+/** خلاصهٔ بالای فهرست: «N واریز به مبلغ X هنوز تطبیق نشده». */
+export interface ManagerDepositList {
+  rows: ManagerDepositRow[]
+  count: number
+  total: number
+  unseenCount: number
+  unseenTotal: number
+}
+
+export interface DebtorStatementSummary {
+  /** شمارهٔ کامل با فاکتور قبلی پیدا شد؟ (false ⇐ هیچ‌کاری نمی‌شود) */
+  found: boolean
+  /** نام/نام خانوادگی آخرین فاکتورِ همین شماره که نام دارد — برای پر کردن کادرها */
+  firstName: string | null
+  lastName: string | null
+  /** نام کاملِ نمایشی همان فاکتور */
+  name: string | null
+  openCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
 }
 
 /** ثبت یک پرداختی جدید روی فاکتور (پرداختی دوم، سوم، ...). */
@@ -448,6 +578,8 @@ export interface ChequeListRow extends InvoicePaymentRow {
   receiptNo: number
   invoiceDateJalali: string
   customerName: string
+  /** دفتر آزمون ۴-۶۰ — نام بدهکار فاکتور مادر (فقط نمایش) */
+  debtorName?: string | null
   invoiceTotal: number
   invoiceRemaining: number
 }
@@ -597,6 +729,12 @@ export interface ReturnSaleInput {
   /** شماره پیگیری/مرجع بازپرداخت کارتی */
   refundReference?: string | null
   refundNote?: string | null
+  /**
+   * دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری وقتی refundMethod = CARD_TO_CARD:
+   * ۱۶ رقم (ارقام فارسی هم) با بررسی درستی؛ خالی مجاز است ولی هشدار می‌آید.
+   * فقط در یادداشتِ همان درخواست کارت‌به‌کارت ذخیره می‌شود؛ بدون ستون تازه.
+   */
+  customerCardNumber?: string | null
   /** مهلت بارکد اعتبارِ صادرشده وقتی refundMethod = STORE_CREDIT */
   creditDays?: number | null
   /**
@@ -606,6 +744,13 @@ export interface ReturnSaleInput {
    */
   managerPassword?: string | null
   overrideReason?: string | null
+  /**
+   * دفتر آزمون ۴-۴۸ — دلیل باز کردن قفل «برگشت و تعویض پس از مهلت (یا بی کد)».
+   * وقتی مهلت تمام شده یا فاکتور کد برگشت ندارد، دروازه فقط با یکی از پنج راه
+   * (نشست/رمز مدیر، رمز دوم/سوم خود قفل، کد یک‌بارمصرف، مجوز راه دور) باز می‌شود و
+   * دلیل دست‌کم ۳ نویسه اجباری است؛ در سابقهٔ برگشت ثبت می‌شود.
+   */
+  afterDeadlineReason?: string | null
   /**
    * نشست ۱۸۹ · بند ۴-۳۵/۴-۵۵ — برگشت بدون بازپرداخت می‌تواند روی فاکتورِ
    * پرداخت‌شده اضافه‌دریافت بسازد. بدون این پرچم سرور هشدار قابل‌تأیید می‌دهد
@@ -709,6 +854,12 @@ export interface ReturnLookup {
   warnings: string[]
   /** نشست ۳۱۹ — پروفایل تسویه‌ی فاکتور مرجع (فقط‌خواندنی) */
   settlementProfile?: InvoiceSettlementProfile
+  /**
+   * دفتر آزمون ۴-۷۷ — پیام سد «یک برگشت یا تعویض» برای فاکتور چکی/نسیه (و فاکتور تعویضیِ آن).
+   * صفحه پیش از انتخاب کالا همین را نشان دهد و دکمه‌ها را غیرفعال کند؛ پیش‌نمایش تأمین هم
+   * همین پیام را می‌دهد. `null` یا غیاب = راه باز.
+   */
+  singleReturnBlock?: string | null
 }
 
 /** ترکیب پرداختی فاکتور مرجع، از دید «پول واقعی» (F1). همه ریال، همه از سرور. */
@@ -1711,6 +1862,11 @@ export interface ShiftStatusInfo {
    * را هم نشان دهند. در بقیه‌ی حالت‌ها null/غایب است.
    */
   overtimeUntilLabel?: string | null
+  /**
+   * ۴-۱۰۲ — نشستِ بسته‌شدهٔ «شمرده‌نشده» که هنوز با F10 شمرده نشده (خط زرد در
+   * نوار بالا و «بستن صندوق» تا وقتی شمارش ثبت شود). در بقیهٔ حالت‌ها null.
+   */
+  uncounted?: ShiftStaleOpen | null
 }
 
 /** یک ردیف «انبار مرکزی» (مورد ۵) — کاملاً مستقل از موجودی فروشگاه. */
@@ -2019,6 +2175,12 @@ export interface ExchangeSaleInput {
   /** اقلام جایگزین */
   replacements: ExchangeReplacementLine[]
   note?: string | null
+  /**
+   * دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری وقتی سهمی برای کارت‌به‌کارت مدیر ثبت
+   * می‌شود: ۱۶ رقم (ارقام فارسی هم) با بررسی درستی؛ خالی مجاز است ولی هشدار
+   * می‌آید. فقط در یادداشتِ همان درخواست؛ بدون ستون تازه و بدون تغییر پول.
+   */
+  customerCardNumber?: string | null
   userId?: number | null
   /** تایید برگشت بیشتر از تعداد قابل برگشت */
   force?: boolean
@@ -2108,6 +2270,11 @@ export interface ExchangeSaleInput {
   storeCreditManagerPassword?: string | null
   /** جلسه ۱۵ (بند ۱۷) — دلیل اجباری وقتی سند در دوره‌ی بسته‌شده ثبت می‌شود */
   overrideReason?: string | null
+  /**
+   * دفتر آزمون ۴-۴۸ — دلیل باز کردن قفل «برگشت و تعویض پس از مهلت (یا بی کد)»؛
+   * تعویض از همان هستهٔ برگشت (runReturn) می‌گذرد، پس این فیلد همان قفل را باز می‌کند.
+   */
+  afterDeadlineReason?: string | null
   /** نشست ۳۱۹ — تأیید و رمز مدیر برای بازپرداخت با کارت‌خوان (کارت) */
   cardPosOverride?: CardPosOverrideInput | null
 }
@@ -2294,6 +2461,12 @@ export interface CreditBatchRow {
   lengthGrown: boolean
   source: string
   note: string | null
+  /** دفتر آزمون ۴-۱۰۰ — مصرف کارت‌های همین دسته (فقط‌خواندنی، از `creditBatchUsage`) */
+  usedCards?: number
+  usedAmount?: number
+  remainingAmount?: number
+  expiredCards?: number
+  expiringSoonCards?: number
 }
 
 /** خروجی تولید گروهی — «تعداد واقعیِ ساخته‌شده»، نه عدد خوش‌بینانه (§۵ و §۲۴). */
@@ -2761,6 +2934,8 @@ export interface CreditInvoiceRow {
   settledAtJalali: string | null
   /** جمع چک‌های در جریان روی این فاکتور */
   pendingChequeTotal: number
+  /** دفتر آزمون ۴-۶۳ — جمع چک‌های برگشتی همین فاکتور (فقط نمایش) */
+  bouncedChequeTotal?: number
   /** تعداد پرداختی‌های ثبت‌شده */
   paymentCount: number
   /** آخرین پرداختی */
@@ -2816,6 +2991,8 @@ export interface CreditReportResult {
     partialCount: number
     settledCount: number
     pendingChequeTotal: number
+    /** دفتر آزمون ۴-۶۳ — جمع چک‌های برگشتی (فقط نمایش) */
+    bouncedChequeTotal?: number
     overpayTotal: number
     /** جمع پرداختی‌های این بازه بابت نسیه‌ی بازه‌های قبل */
     priorSettlementTotal: number
@@ -3103,8 +3280,8 @@ export interface BackupEntry {
   /** تاریخ شمسی + ساعت ساخت/ورود فایل */
   atJalali: string
   at: string
-  /** auto = بکاپ خودکار روزانه · imported = فایلی که کاربر آپلود کرده */
-  source: 'auto' | 'imported'
+  /** auto = بکاپ خودکار روزانه · imported = فایلی که کاربر آپلود کرده · safety = بکاپ ایمنی پیش از بازگردانی (۴-۱۰۶) */
+  source: 'auto' | 'imported' | 'safety'
   /** آخرین باری که همین فایل روی داده‌ی فعلی اعمال شد */
   appliedAt?: string | null
   appliedMode?: 'replace' | 'merge' | null
@@ -3527,6 +3704,8 @@ export interface PeriodLockStatus {
   reasons: string[]
   cashSessionId: number | null
   consolidationId: number | null
+  /** ۴-۴۱ (ب): سندِ «تجمیع و انتقالِ» امروز (اگر امروز تجمیع شده باشد) — برای خط آگاهیِ صفحهٔ فروش؛ مستقل از `locked`. */
+  todayConsolidation: { id: number; finalizedAt: string } | null
 }
 
 /**

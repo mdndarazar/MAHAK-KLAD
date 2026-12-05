@@ -287,13 +287,13 @@ console.log('\n— ۷) پرداخت ۷۰۰، تعویض ۶۰۰ ⇒ ۱۰۰ با �
   eq('کاهش بدهی = ۳۰۰', Number(src ? retOf(src.id)?.debtReduction : -1), 300)
   closed(after)
 }
-console.log('\n— ۸) دو تعویض پشت‌سرهم روی یک نسیه‌ی پرداخت‌نشده')
+console.log('\n— ۸) دو تعویض پشت‌سرهم روی یک نسیه‌ی پرداخت‌نشده ⇒ دومی رد (۴-۷۷)')
 {
   const inv = await twoItemSale(0)
   const it = itemsOf(inv.id)
   await safe('تعویض اول ۶۰۰ ⇒ ۲۰۰', () => salesService.createExchange({ invoiceId: inv.id, lines: [{ saleItemId: it[0].id, qty: 1 }], replacements: [{ variantId: variant(200), qty: 1 }], userId, shiftId }))
-  await safe('تعویض دوم ۴۰۰ ⇒ ۱۰۰', () => salesService.createExchange({ invoiceId: inv.id, lines: [{ saleItemId: it[1].id, qty: 1 }], replacements: [{ variantId: variant(100), qty: 1 }], userId, shiftId }))
-  eq('باقی‌مانده = ۳۰۰ (مشتری کالای ۲۰۰ + ۱۰۰ را دارد)', await remainingOfInv(inv.id), 300)
+  await throwsWith('تعویض دوم رد (۴-۷۷: نسیه/چکی یک بار)', () => salesService.createExchange({ invoiceId: inv.id, lines: [{ saleItemId: it[1].id, qty: 1 }], replacements: [{ variantId: variant(100), qty: 1 }], userId, shiftId }), 'یک بار برگشت یا تعویض شده')
+  eq('باقی‌مانده = ۶۰۰ (تعویض دوم ثبت نشد)', await remainingOfInv(inv.id), 600)
   last = null
   closed(await report())
 }

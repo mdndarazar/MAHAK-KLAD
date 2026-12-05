@@ -154,6 +154,19 @@ export function jalaliAddDays(s: string, n: number): string {
   return toJalaliDate(d)
 }
 
+/** n ماه شمسی به یک تاریخ اضافه/کم می‌کند (۴-۸۳ — دکمهٔ «۱ ماه» موعد پرداخت). */
+export function jalaliAddMonths(s: string, n: number): string {
+  const parts = toLatinDigits(s).trim().split('/').map((x) => Number(x))
+  let year = parts[0] ?? 1400
+  let month = (parts[1] ?? 1) + n
+  while (month > 12) { month -= 12; year += 1 }
+  while (month < 1) { month += 12; year -= 1 }
+  const day = parts[2] ?? 1
+  const maxDay = month <= 6 ? 31 : month <= 11 ? 30 : isValidJalaliDate(`${year}/12/30`) ? 30 : 29
+  const iso = `${year}/${String(month).padStart(2, '0')}/${String(Math.min(day, maxDay)).padStart(2, '0')}`
+  return toJalaliDate(fromJalaliDate(iso))
+}
+
 /** فهرست روزهای شمسی یک بازه (شامل دو سر بازه). هیچ روزی بی‌صدا حذف نمی‌شود. */
 export function jalaliDaysBetween(from: string, to: string): string[] {
   const start = fromJalaliDate(toLatinDigits(from).trim())
@@ -186,4 +199,15 @@ export function parseGroupedInteger(raw: unknown): number | null {
   if (!/^\d+$/.test(s)) return null
   const n = Number(s)
   return Number.isSafeInteger(n) ? n : null
+}
+
+/**
+ * دفتر آزمون ۴-۱۳۴ — «تاریخ و ساعت» نمایشی با تقویم و قالب خود برنامه: «۱۴۰۵/۰۹/۰۶ ساعت ۱۴:۳۰».
+ * جای `new Date(…).toLocaleString('fa-IR')` (تقویم و قالب سیستم) در نمایش‌ها؛ خالی یا نامعتبر ⇒ «—».
+ */
+export function jalaliDateTimeText(value: Date | string | number | null | undefined): string {
+  if (value == null || value === '') return '—'
+  const d = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(d.getTime())) return '—'
+  return faDigits(`${toJalaliDate(d)} ساعت ${toClock(d, false)}`)
 }

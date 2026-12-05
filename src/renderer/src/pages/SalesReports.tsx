@@ -1,7 +1,9 @@
+import PasswordField from '../components/PasswordField'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { call, CH } from '../lib/api'
 import { digitsOnly, groupThousands } from '../lib/moneyInput'
+import { OPEN_PAYMENTS_EVENT, takeOpenPaymentsRequest } from '../lib/openPayments'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
 import { printWith } from '../lib/printFlow'
 import { isPrintCancelledError } from '../lib/printErrors'
@@ -9,6 +11,14 @@ import { exportTable } from '../lib/exportCsv'
 import { pageOfOutput, readAllReportPages, type ReadAllPagedResult } from '../lib/reportOutput'
 import ReportFilterBar, { channelsLabel, makeFilters, toServiceFilter, type ReportFilters } from '../components/ReportFilterBar'
 import ManagerGate from '../components/ManagerGate'
+
+/** دفتر آزمون ۴-۶۴: راهنمای قفل «نسیه» برای پنجرهٔ پرداختی‌ها و تب «چک‌ها» */
+const CREDIT_PAYMENTS_LOCK_HINT = 'این پنجره قفل بخش «نسیه» را دارد. رمز مدیر یا رمز دوم بخش «نسیه» را اینجا وارد کنید تا باز شود.'
+const CREDIT_CHEQUES_LOCK_HINT = 'این تب قفل بخش «نسیه» را دارد. رمز مدیر یا رمز دوم بخش «نسیه» را اینجا وارد کنید تا باز شود.'
+/** دفتر آزمون ۴-۶۵: «بازبینی ضدتقلب» همان قفل «عملکرد کارمندان» را دارد */
+const FRAUD_LOCK_HINT = 'این بخش همان قفل «عملکرد کارمندان» را دارد. رمز مدیر یا رمز دوم بخش «عملکرد کارمندان» را اینجا وارد کنید.'
+/** دفتر آزمون ۴-۶۶: تب «اعتبار خرید» همان قفل «مدیریت اعتبار خرید» را دارد (همان قفل سرور برای این فهرست) */
+const STORE_CREDITS_LOCK_HINT = 'این بخش همان قفل «مدیریت اعتبار خرید» را دارد. رمز مدیر یا رمز دوم بخش «مدیریت اعتبار خرید» را اینجا وارد کنید.'
 import AccountingBlocks, { type DrillTarget } from '../components/AccountingBlocks'
 import BridgeDiagnosticsModal from '../components/BridgeDiagnosticsModal'
 import ReportExtraTables from '../components/ReportExtraTables'
@@ -17,6 +27,7 @@ import ReportExtraTables from '../components/ReportExtraTables'
  * (که از قبل بلند است) پیچیده‌تر نشود و هیچ‌کدام از تب‌های سالم فعلی دست نخورند.
  */
 import CardTransferPanel, { PendingStockBadge } from '../components/CardTransferPanel'
+import ManagerDepositsPanel from '../components/ManagerDepositsPanel'
 /**
  * جلسه ۴۳ · کار ب (فقط خواندنی) — «کالای برگشتیِ در انتظار تأیید مدیر» در تب
  * برگشت/تعویض و در بلوک خلاصه. این صفحه در قفل `salesReports` خودش می‌ماند و
@@ -39,10 +50,12 @@ import OutOfShiftPanel from '../components/OutOfShiftPanel'
 import OverrideSessionsPanel from '../components/OverrideSessionsPanel'
 import InvoicePaymentsModal from '../components/InvoicePaymentsModal'
 import CreditSettlementModal from '../components/CreditSettlementModal'
+/** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار از ردیف فهرست نسیه */
+import DebtorStatement from '../components/DebtorStatement'
 import ReturnCorrectionLedger from '../components/ReturnCorrectionLedger'
 import { useSettings } from '../hooks/useSettings'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { MANAGER_ACCOUNT_ROW_LABEL, MANAGER_ACCOUNT_ROW_NOTE } from '@shared/enums'
+import { MANAGER_ACCOUNT_ROW_LABEL, MANAGER_ACCOUNT_ROW_NOTE, salePaymentStatusLabel } from '@shared/enums'
 import {
   cardOnlyOf,
   managerAccountOf,
@@ -52,14 +65,17 @@ import {
 } from '../lib/destinationCells'
 import { usePanelLock, usePanelOpen } from '../hooks/usePanelLocks'
 import { useManagerSession } from '../hooks/useManagerSession'
-import { PANEL_KEYS } from '@shared/panels'
+import { PANEL_KEYS, lockName } from '@shared/panels'
+import OneTimeCodeBox from '../components/OneTimeCodeBox'
+import { RemoteRequestBox } from '../components/RemoteRequestBox'
+import { remoteImplementationReady } from '@shared/remoteAuthChannels'
 import {
   ColGroup,
   ResizableHeaderCells,
   useResizableColumns,
   type ResizableColumns
 } from '../components/ResizableColumns'
-import { faDigits, money, isValidJalaliDate } from '@shared/jalali'
+import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliAddDays } from '@shared/jalali'
 import { physicalMoneyInDrawerAndCard, returnCreditAmountOf } from '@shared/accounting'
 import { buildNetToDrawer, splitDrawerPos } from '@shared/cashExplainer'
 import { DrawerVsPosSplit } from '../components/cash/DrawerVsPosSplit'
@@ -71,7 +87,8 @@ import {
   fraudOutputRows,
   outputLastPageNotes,
   outputPageRangeNote,
-  shownInvoiceUnits
+  shownInvoiceUnits,
+  isRowsPagingWarning
 } from '@shared/reportExtraOutput'
 /**
  * جلسه ۲۴ — لایه‌ی نمایشِ خالص ماژول اعتبار. سرستون‌ها، شکل ردیف اکسل و کارت‌های
@@ -170,6 +187,8 @@ type Tab =
   | 'receiptGaps'
   /** جلسه ۱۸ · بند ۱ — درخواست‌های کارت‌به‌کارت توسط مدیر (فقط مدیر) */
   | 'cardTransfers'
+  /** دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر + تیک تطبیق */
+  | 'managerDeposits'
   /** جلسه ۱۸ · بند ۲ و ۳ — عملکرد کارمندان + تخفیف‌های غیرعادی */
   | 'staff'
   /** جلسه ۱۸ · بند ۶ — تراکنش‌های خارج از بازه‌ی شیفت رسمی */
@@ -205,6 +224,10 @@ function reportDataKey(
     includeSettled: boolean
     chequeDateMode: string
     creditOpen: boolean
+    staffOpen: boolean
+    creditMgmtOpen: boolean
+    allOpenDebts?: boolean
+    chequesAheadDays?: number | null
   }
 ): string {
   const service = toServiceFilter(f)
@@ -386,6 +409,7 @@ const CREDIT_HEADERS = [
   'باقی‌ماندهٔ بدهی',
   'وضعیت تسویه',
   'چک در جریان',
+  'چک برگشتی',
   'تعداد پرداختی',
   'آخرین پرداختی',
   'سن بدهی (روز)',
@@ -484,6 +508,30 @@ const exchangeTotalsFromRows = (rows: ExchangeReportResult['rows']): ExchangeRep
   creditUsedTotal: rows.reduce((sum, row) => sum + Number(row.storeCreditUsedTotal ?? 0), 0)
 })
 
+/**
+ * دفتر آزمون ۴-۸۶ — تب «نسیه»: گروه‌های سن بدهی (فقط فاکتورهای باز) و «همهٔ بدهی‌های باز» (از آغاز تا امروز، همان پرسش
+ * گزارش نسیه بی بازهٔ صفحه)؛ تب «چک‌ها»: سررسیدهای چند روز آینده از امروز. همه فقط خواندنی‌اند.
+ */
+export const CREDIT_AGE_BUCKETS = [
+  { key: 'a30', label: '۰ تا ۳۰ روز', min: 0, max: 30 },
+  { key: 'a60', label: '۳۱ تا ۶۰', min: 31, max: 60 },
+  { key: 'a90', label: '۶۱ تا ۹۰', min: 61, max: 90 },
+  { key: 'a90p', label: 'بیش از ۹۰', min: 91, max: Number.POSITIVE_INFINITY }
+] as const
+export type CreditAgeKey = (typeof CREDIT_AGE_BUCKETS)[number]['key']
+export const inCreditAge = (key: CreditAgeKey | null, r: { ageDays: number; remaining: number }): boolean => {
+  const b = CREDIT_AGE_BUCKETS.find((x) => x.key === key)
+  return !b || (Number(r.remaining) > 0 && Number(r.ageDays) >= b.min && Number(r.ageDays) <= b.max)
+}
+export const creditAgeBuckets = (rows: readonly { ageDays: number; remaining: number }[]) =>
+  CREDIT_AGE_BUCKETS.map((b) => {
+    const hit = rows.filter((r) => inCreditAge(b.key, r))
+    return { key: b.key as CreditAgeKey, label: b.label, count: hit.length, remaining: hit.reduce((s, r) => s + Number(r.remaining), 0) }
+  })
+export const ALL_OPEN_DEBTS_FROM = '1350/01/01'
+export const chequesAheadRange = (days: number | null): { fromJalali?: string; toJalali?: string } =>
+  days ? { fromJalali: jalaliToday(), toJalali: jalaliAddDays(jalaliToday(), days) } : {}
+
 const creditTotalsFromRows = (
   rows: CreditReportResult['rows'],
   priorSettlements: CreditReportResult['priorSettlements']
@@ -496,6 +544,7 @@ const creditTotalsFromRows = (
   partialCount: rows.filter((row) => row.settlementState === 'PARTIAL').length,
   settledCount: rows.filter((row) => row.settled).length,
   pendingChequeTotal: rows.reduce((sum, row) => sum + Number(row.pendingChequeTotal ?? 0), 0),
+  bouncedChequeTotal: rows.reduce((sum, row) => sum + Number(row.bouncedChequeTotal ?? 0), 0),
   overpayTotal: rows.reduce((sum, row) => sum + Number(row.overpayTotal ?? 0), 0),
   priorSettlementTotal: priorSettlements.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
   priorSettlementCount: priorSettlements.length
@@ -530,7 +579,7 @@ const summaryRowValues = (r: SaleReportRow, source = '') => [
   r.time,
   r.shiftName,
   r.customerName,
-  r.statusLabel,
+  salePaymentStatusLabel(r),
   r.orderTypeLabel,
   r.goodsTotal,
   r.taxTotal,
@@ -741,6 +790,23 @@ export default function SalesReports() {
   const [credit, setCredit] = useState<CreditReportResult>(emptyCredit())
   /** فاکتورهای تسویه‌شده‌ی همین بازه هم در فهرست بدهکاران بیایند؟ (پیش‌فرض: نه) */
   const [includeSettled, setIncludeSettled] = useState(false)
+  /** دفتر آزمون ۴-۸۶ — «همهٔ بدهی‌های باز»، گروه سن انتخاب‌شده و «چک‌های پیش رو» (۷ یا ۳۰ روز) */
+  const [allOpenDebts, setAllOpenDebts] = useState(false)
+  const [ageBucket, setAgeBucket] = useState<CreditAgeKey | null>(null)
+  const [chequesAheadDays, setChequesAheadDays] = useState<number | null>(null)
+  /**
+   * دفتر آزمون ۴-۷۹/۴-۸۰ — فیلترهای تب «چک‌ها» روی خودِ چک‌های باطل‌شده
+   * (کدهای جدا از وضعیت فاکتورِ نوار گزارش): «عودت‌شده» = برچسب عودت/ابطال
+   * خودکارِ برگشت؛ «تسویه‌شده» = برچسب تسویهٔ ۴-۸۰. فقط خواندن؛ با بازهٔ
+   * تاریخِ دکمه‌ها، تاریخ روی روزِ بازگشت/تسویه می‌نشیند.
+   */
+  const [chequeSpecialFilter, setChequeSpecialFilter] = useState<'' | 'CHEQUE_RETURNED' | 'CHEQUE_SETTLED'>('')
+  /** جدول، چاپ و اکسل تب «نسیه» همان گروه سن انتخاب‌شده را دارند */
+  const creditView = useMemo(() => {
+    if (!ageBucket) return credit
+    const rows = credit.rows.filter((r) => inCreditAge(ageBucket, r))
+    return { ...credit, rows, totals: creditTotalsFromRows(rows, credit.priorSettlements) }
+  }, [credit, ageBucket])
   /**
    * بند ۷ — ردیف‌های *فعال* بلوک خلاصه. پیش‌فرض: همه روشن (گزارش کامل و صادق).
    * برداشتن هر تیک، همان ردیف را از نمایش و از محاسبه‌ی خالص بیرون می‌برد.
@@ -748,8 +814,24 @@ export default function SalesReports() {
   const [summaryOn, setSummaryOn] = useState<SummaryPartKey[]>([...ALL_SUMMARY_PARTS])
   /** پنجره‌ی «پرداختی‌ها / اقساط» برای ثبت پرداختی نسیه‌ی یک فاکتور */
   const [paymentsFor, setPaymentsFor] = useState<number | null>(null)
+  /**
+   * دفتر آزمون ۴-۸۳ — کلیک روی چیپ یادآوری (ردیف زیر نوار بالا) همین صفحه را
+   * باز می‌کند و پنجرهٔ پرداختی‌های همان فاکتور را می‌نشاند؛ هم هنگام mount
+   * (صفحه تازه باز شده) و هم اگر همین‌جا ایستاده‌ایم.
+   */
+  useEffect(() => {
+    const take = () => {
+      const id = takeOpenPaymentsRequest()
+      if (id != null) setPaymentsFor(id)
+    }
+    take()
+    window.addEventListener(OPEN_PAYMENTS_EVENT, take)
+    return () => window.removeEventListener(OPEN_PAYMENTS_EVENT, take)
+  }, [])
   /** کلیک ستون اعتبار، مسیر mutation پرداختی‌ها نیست؛ فقط تاریخچهٔ امن را می‌بیند. */
   const [creditSettlementFor, setCreditSettlementFor] = useState<number | null>(null)
+  /** دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکارِ همان ردیف فهرست نسیه */
+  const [statementFor, setStatementFor] = useState<number | null>(null)
   /** نشست ۳۱۸ — نمای تشخیص پل تطبیق؛ باز-بسته شدن آن هیچ‌وقت گزارش را بازنمی‌خواند. */
   const [bridgeDiagOpen, setBridgeDiagOpen] = useState(false)
   const openBridgeDiag = useCallback(() => setBridgeDiagOpen(true), [])
@@ -760,11 +842,15 @@ export default function SalesReports() {
    */
   /** قفل خاموش هم باید دادهٔ نسیه را بخواند؛ تا خواندن policy همچنان fail-closed است. */
   const creditOpen = usePanelOpen(PANEL_KEYS.salesCredit)
+  /** دفتر آزمون ۴-۶۵: «بازبینی ضدتقلب» تا باز شدن قفل «عملکرد کارمندان» خوانده نمی‌شود */
+  const staffOpen = usePanelOpen(PANEL_KEYS.staffPerformance)
+  /** دفتر آزمون ۴-۶۶: تب «اعتبار خرید» تا باز شدن قفل «مدیریت اعتبار خرید» خوانده نمی‌شود (به جای پیام قرمز سرور، کادر رمز) */
+  const creditMgmtOpen = usePanelOpen(PANEL_KEYS.creditManagement)
   const currentReportKey = useMemo(
-    () => reportDataKey(tab, filters, { includeExchanges, includeSettled, chequeDateMode, creditOpen }),
-    [tab, filters, includeExchanges, includeSettled, chequeDateMode, creditOpen]
+    () => reportDataKey(tab, filters, { includeExchanges, includeSettled, chequeDateMode, creditOpen, staffOpen, creditMgmtOpen, allOpenDebts, chequesAheadDays }),
+    [tab, filters, includeExchanges, includeSettled, chequeDateMode, creditOpen, staffOpen, creditMgmtOpen, allOpenDebts, chequesAheadDays]
   )
-  const outputDirty = loadedReportKey !== currentReportKey || (tab === 'credit' && !creditOpen)
+  const outputDirty = loadedReportKey !== currentReportKey || ((tab === 'credit' || tab === 'cheques') && !creditOpen) || (tab === 'fraud' && !staffOpen) || (tab === 'storeCredits' && !creditMgmtOpen)
 
   const flash = (m: string) => {
     setMsg(m)
@@ -784,7 +870,11 @@ export default function SalesReports() {
         includeExchanges,
         includeSettled,
         chequeDateMode,
-        creditOpen
+        creditOpen,
+        staffOpen,
+        creditMgmtOpen,
+        allOpenDebts,
+        chequesAheadDays
       })
       /**
        * بند ۵ — «هیچ گزارشی بی‌صدا ناقص نمی‌شود». فقط `count()` می‌زند و هیچ
@@ -803,12 +893,16 @@ export default function SalesReports() {
       if (tab === 'cardTransfers' || tab === 'staff' || tab === 'outOfShift' || tab === 'overrideSessions') return
       // جلسه ۲۴ — تب «مدیریت اعتبار» هم داده‌اش را درون خودش می‌خواند (قفل و فیلتر مستقل)
       if (tab === 'creditManagement') return
+      // دفتر آزمون ۴-۹۰ — تب «واریزهای حساب مدیر» داده‌اش را درون خودش می‌خواند
+      if (tab === 'managerDeposits') return
       if (tab === 'receiptGaps') return
       // ---------------- جلسه ۱۵: چهار تب تازه ----------------
-      if (tab === 'cheques') setCheques(await call<any>(CH.saleChequeList, { ...f, dateMode: chequeDateMode }))
-      else if (tab === 'storeCredits') setStoreCredits(await call<any>(CH.storeCreditList, f))
+      // دفتر آزمون ۴-۶۴: تا قفل «نسیه» باز نشده، فهرست چک‌ها خوانده نمی‌شود
+      // دفتر آزمون ۴-۷۹/۴-۸۰ — status ویژهٔ تب (عودت‌شده/تسویه‌شده) بر وضعیت نوار گزارش مقدم است؛ سرور در این حالت تاریخ را روی voidedAt می‌گیرد
+      if (tab === 'cheques') setCheques(creditOpen ? await call<any>(CH.saleChequeList, { ...f, status: chequeSpecialFilter || f.status, ...chequesAheadRange(chequesAheadDays), dateMode: chequesAheadDays ? 'due' : chequeDateMode }) : null)
+      else if (tab === 'storeCredits') setStoreCredits(creditMgmtOpen ? await call<any>(CH.storeCreditList, f) : null)
       else if (tab === 'ledger') setLedger(await call<any>(CH.saleReportLedger, f))
-      else if (tab === 'fraud') setFraud(await call<any>(CH.saleFraudReview, f))
+      else if (tab === 'fraud') setFraud(staffOpen ? await call<any>(CH.saleFraudReview, f) : null)
       else if (tab === 'summary') setReport(await call<SaleReportResult>(CH.saleReportRows, f))
       else if (tab === 'items') {
         /**
@@ -837,7 +931,9 @@ export default function SalesReports() {
           setCredit(
             await call<CreditReportResult>(CH.saleCreditList, {
               ...f,
-              includeSettled,
+              // دفتر آزمون ۴-۸۶ — «همهٔ بدهی‌های باز»: از آغاز تا امروز، فقط فاکتورهای باز
+              ...(allOpenDebts ? { fromJalali: ALL_OPEN_DEBTS_FROM, toJalali: jalaliToday() } : {}),
+              includeSettled: allOpenDebts ? false : includeSettled,
             })
           )
       } else
@@ -853,7 +949,7 @@ export default function SalesReports() {
     } finally {
       setBusy(false)
     }
-  }, [filters, tab, creditOpen, includeSettled, includeExchanges, chequeDateMode])
+  }, [filters, tab, creditOpen, staffOpen, creditMgmtOpen, includeSettled, includeExchanges, chequeDateMode, allOpenDebts, chequesAheadDays, chequeSpecialFilter])
 
   /**
    * بند ۶ و ۷ — «فیلتر پویا»: عوض شدن تب، قفل نسیه، چک‌باکس تسویه‌شده‌ها و
@@ -866,6 +962,26 @@ export default function SalesReports() {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, creditOpen, includeSettled, includeExchanges, channelsKey, chequeDateMode])
+  /** دفتر آزمون ۴-۸۶ — «همهٔ بدهی‌های باز» و «چک‌های پیش رو» گزارش را همان لحظه تازه می‌کنند (جدا از فهرست بالا) */
+  useEffect(() => {
+    if (tab === 'credit' || tab === 'cheques') void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allOpenDebts, chequesAheadDays])
+  /** دفتر آزمون ۴-۷۹/۴-۸۰ — فیلتر ویژهٔ تب «چک‌ها» (عودت‌شده/تسویه‌شده) همان لحظه تازه می‌شود */
+  useEffect(() => {
+    if (tab === 'cheques') void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chequeSpecialFilter])
+  /** دفتر آزمون ۴-۶۵: باز یا بسته شدن قفل «عملکرد کارمندان» تب «بازبینی ضدتقلب» را همان لحظه دوباره می‌گیرد */
+  useEffect(() => {
+    if (tab === 'fraud') void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staffOpen])
+  /** دفتر آزمون ۴-۶۶: همین برای قفل «مدیریت اعتبار خرید» و تب «اعتبار خرید» */
+  useEffect(() => {
+    if (tab === 'storeCredits') void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditMgmtOpen])
 
   // روش‌های پرداخت، برای پنجره‌ی «ثبت پرداختی نسیه»
   useEffect(() => {
@@ -968,7 +1084,10 @@ export default function SalesReports() {
   )
 
   const rangeText = `از ${appliedFilters.fromJalali} تا ${appliedFilters.toJalali}`
-  const metaText = `${rangeText} · نوع فروش: ${channelsLabel(appliedFilters.channels)}`
+  // دفتر آزمون ۴-۸۶ — در دو حالت تازه، بازهٔ سند همان چیزی است که روی صفحه است
+  const modeText =
+    tab === 'credit' && allOpenDebts ? `همهٔ بدهی‌های باز تا ${jalaliToday()}` : tab === 'cheques' && chequesAheadDays ? `چک‌های سررسید ${faDigits(chequesAheadDays)} روز آینده` : null
+  const metaText = `${modeText ?? rangeText} · نوع فروش: ${channelsLabel(appliedFilters.channels)}`
 
   /**
    * نشست ۱۲۱ · خروجی صفحه‌بندی‌شده نباید بی‌علامت صادر شود.
@@ -1016,7 +1135,7 @@ export default function SalesReports() {
       notes.push(
         `هشدار خروجی: این چاپ/فایل فقط صفحه‌ی جاری است؛ نمایش ${faDigits(rowsShown)} از ${faDigits(page.totalCount)} ${noun}.`
       )
-      notes.push('جمع مبلغ ردیف‌های فایل فقط همین صفحه است؛ جمع کل بازه را فقط از جمع مستقل endpoint بخوانید.')
+      notes.push('جمع مبلغ ردیف‌های فایل فقط همین صفحه است؛ جمع کل بازه را از جمع‌های خود صفحهٔ گزارش بخوانید.')
     } else if (page && page.skip > 0) {
       // ممیزی A121-01 — صفحه‌ی آخر هم باید روی کاغذ/فایل بگوید کل گزارش نیست.
       notes.push(...outputLastPageNotes(page, rowsShown, noun))
@@ -1089,9 +1208,9 @@ export default function SalesReports() {
       returnRows: returns,
       exchangeRows: exchanges.rows,
       exchangeTotals: exchanges.totals,
-      creditRows: credit.rows,
-      priorSettlements: credit.priorSettlements,
-      creditTotals: credit.totals,
+      creditRows: creditView.rows,
+      priorSettlements: creditView.priorSettlements,
+      creditTotals: creditView.totals,
       chequeRows: rowsFromListResponse<any>(cheques),
       storeCreditRows: rowsFromListResponse<any>(storeCredits),
       ledgerRows: Array.isArray(ledger?.rows) ? ledger.rows : [],
@@ -1162,9 +1281,10 @@ export default function SalesReports() {
         (skip, take) =>
           call<CreditReportResult>(CH.saleCreditList, {
             ...serviceFilter,
+            ...(allOpenDebts ? { fromJalali: ALL_OPEN_DEBTS_FROM, toJalali: jalaliToday() } : {}),
             skip,
             take,
-            includeSettled,
+            includeSettled: allOpenDebts ? false : includeSettled,
             priorSkip: 0,
             priorTake: 1
           }),
@@ -1175,23 +1295,25 @@ export default function SalesReports() {
         (skip, take) =>
           call<CreditReportResult>(CH.saleCreditList, {
             ...serviceFilter,
+            ...(allOpenDebts ? { fromJalali: ALL_OPEN_DEBTS_FROM, toJalali: jalaliToday() } : {}),
             skip: 0,
             take: 1,
-            includeSettled,
+            includeSettled: allOpenDebts ? false : includeSettled,
             priorSkip: skip,
             priorTake: take
           }),
         (response) => response?.priorSettlements ?? [],
         (response) => pageOfOutput(response, 'priorPage')
       )
-      creditRows = all.rows
+      creditRows = all.rows.filter((r) => inCreditAge(ageBucket, r))
       priorSettlements = allPrior.rows
       creditTotals = creditTotalsFromRows(creditRows, priorSettlements)
       warnings.push(...all.warnings, ...allPrior.warnings)
     } else if (tab === 'cheques') {
       const all: ReadAllPagedResult<any> = await readAllReportPages(
+        // دفتر آزمون ۴-۷۹/۴-۸۰ — اکسل/چاپ همان فیلتر ویژهٔ تب را می‌گیرد
         (skip, take) =>
-          call<any>(CH.saleChequeList, { ...serviceFilter, skip, take, dateMode: chequeDateMode }),
+          call<any>(CH.saleChequeList, { ...serviceFilter, status: chequeSpecialFilter || serviceFilter.status, ...chequesAheadRange(chequesAheadDays), skip, take, dateMode: chequesAheadDays ? 'due' : chequeDateMode }),
         (response) => rowsFromListResponse<any>(response),
         (response) => pageOfOutput(response)
       )
@@ -1379,6 +1501,7 @@ export default function SalesReports() {
             money(output.creditTotals.remainingTotal),
             '',
             money(output.creditTotals.pendingChequeTotal),
+            money(output.creditTotals.bouncedChequeTotal ?? 0),
             '',
             '',
             '',
@@ -1425,19 +1548,37 @@ export default function SalesReports() {
         })
       } else if (tab === 'cheques') {
         await call(CH.printA4, {
-          title: 'گزارش چک‌ها',
+          title: chequeSpecialFilter
+            ? chequeSpecialFilter === 'CHEQUE_RETURNED'
+              ? 'گزارش چک‌های عودت‌شده'
+              : 'گزارش چک‌های تسویه‌شده'
+            : 'گزارش چک‌ها',
           meta: output.meta,
-          headers: ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
-          rows: output.chequeRows.map((r: any) => [
-            faDigits(r.receiptNo ?? '—'),
-            faDigits(r.chequeNo ?? '—'),
-            faDigits(r.dateJalali ?? '—'),
-            faDigits(r.dueDateJalali ?? '—'),
-            faDigits(r.clearedAtJalali ?? '—'),
-            (r.chequeStatusLabel ?? r.chequeStatus ?? '—') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
-            money(Number(r.amount ?? 0)),
-            r.chequeHistoryText ?? '—'
-          ])
+          // دفتر آزمون ۴-۷۹/۴-۸۰ — در فیلتر ویژه، ستون‌های دلیل و تاریخ عودت/تسویه
+          headers: chequeSpecialFilter
+            ? ['شماره فیش', 'نام بدهکار', 'شماره چک', 'مبلغ', 'تاریخ عودت/تسویه', 'دلیل']
+            : ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
+          rows: output.chequeRows.map((r: any) =>
+            chequeSpecialFilter
+              ? [
+                  faDigits(r.receiptNo ?? '—'),
+                  r.debtorName || r.customerName || '—',
+                  faDigits(r.chequeNo ?? '—'),
+                  money(Number(r.amount ?? 0)),
+                  faDigits(r.voidedAtJalali ?? '—'),
+                  r.voidReason ?? '—'
+                ]
+              : [
+                  faDigits(r.receiptNo ?? '—'),
+                  faDigits(r.chequeNo ?? '—'),
+                  faDigits(r.dateJalali ?? '—'),
+                  faDigits(r.dueDateJalali ?? '—'),
+                  faDigits(r.clearedAtJalali ?? '—'),
+                  (r.chequeStatusLabel ?? r.chequeStatus ?? '—') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
+                  money(Number(r.amount ?? 0)),
+                  r.chequeHistoryText ?? '—'
+                ]
+          )
         })
       } else if (tab === 'ledger') {
         await call(CH.printA4, {
@@ -1658,6 +1799,7 @@ export default function SalesReports() {
             output.creditTotals.remainingTotal,
             '',
             output.creditTotals.pendingChequeTotal,
+            output.creditTotals.bouncedChequeTotal ?? 0,
             '',
             '',
             '',
@@ -1702,20 +1844,38 @@ export default function SalesReports() {
         })
       else if (tab === 'cheques')
         res = await exportTable({
-          fileName: 'گزارش-چک‌ها',
-          sheetName: 'چک‌ها',
-          title: `گزارش چک‌ها — ${meta}`,
-          headers: ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
-          rows: output.chequeRows.map((r: any) => [
-            r.receiptNo ?? '',
-            r.chequeNo ?? '',
-            r.dateJalali ?? '',
-            r.dueDateJalali ?? '',
-            r.clearedAtJalali ?? '',
-            (r.chequeStatusLabel ?? r.chequeStatus ?? '') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
-            Number(r.amount ?? 0),
-            r.chequeHistoryText ?? ''
-          ])
+          fileName: chequeSpecialFilter
+            ? chequeSpecialFilter === 'CHEQUE_RETURNED'
+              ? 'گزارش-چک‌های-عودت‌شده'
+              : 'گزارش-چک‌های-تسویه‌شده'
+            : 'گزارش-چک‌ها',
+          sheetName: chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'عودت‌شده' : chequeSpecialFilter === 'CHEQUE_SETTLED' ? 'تسویه‌شده' : 'چک‌ها',
+          title: `${chequeSpecialFilter ? (chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'گزارش چک‌های عودت‌شده' : 'گزارش چک‌های تسویه‌شده') : 'گزارش چک‌ها'} — ${meta}`,
+          // دفتر آزمون ۴-۷۹/۴-۸۰ — در فیلتر ویژه، ستون‌های دلیل و تاریخ عودت/تسویه
+          headers: chequeSpecialFilter
+            ? ['شماره فیش', 'نام بدهکار', 'شماره چک', 'مبلغ', 'تاریخ عودت/تسویه', 'دلیل']
+            : ['شماره فیش', 'شماره چک', 'تاریخ ثبت', 'سررسید', 'تاریخ پاس‌شدن', 'وضعیت', 'مبلغ', 'تاریخچه وضعیت چک'],
+          rows: output.chequeRows.map((r: any) =>
+            chequeSpecialFilter
+              ? [
+                  r.receiptNo ?? '',
+                  r.debtorName || r.customerName || '',
+                  r.chequeNo ?? '',
+                  Number(r.amount ?? 0),
+                  r.voidedAtJalali ?? '',
+                  r.voidReason ?? ''
+                ]
+              : [
+                  r.receiptNo ?? '',
+                  r.chequeNo ?? '',
+                  r.dateJalali ?? '',
+                  r.dueDateJalali ?? '',
+                  r.clearedAtJalali ?? '',
+                  (r.chequeStatusLabel ?? r.chequeStatus ?? '') + (r.chequeNeedsReview ? ' · ⚠️ نیاز به بازبینی' : ''),
+                  Number(r.amount ?? 0),
+                  r.chequeHistoryText ?? ''
+                ]
+          )
         })
       else if (tab === 'ledger')
         res = await exportTable({
@@ -1975,7 +2135,9 @@ export default function SalesReports() {
     const password = exCorrectionUnlockPassword.trim()
     if (!request) return
     if (!password) {
-      setExCorrectionUnlockError('برای باز کردن قفل این عملیات، رمز مدیر یا رمز دوم/سوم همین بخش را وارد کنید.')
+      setExCorrectionUnlockError(
+        `برای باز کردن قفل این عملیات، رمز مدیر یا رمز دوم/سوم «${lockName(PANEL_KEYS.salesReturnCorrection)}» را وارد کنید (یا کد یک‌بارمصرف یا مجوز راه دور).`
+      )
       return
     }
     setExCorrectionUnlockBusy(true)
@@ -1992,6 +2154,19 @@ export default function SalesReports() {
       setExCorrectionUnlockBusy(false)
     }
   }
+  /**
+   * دفتر آزمون ۴-۸۱: اگر قفل «اصلاح و ابطال برگشت / تعویض» با «کد یک‌بارمصرف» یا «درخواست مجوز از مدیر» همین پنجره باز شد،
+   * همان عملیات انتخاب‌شده ادامه می‌یابد؛ راه رمز مثل پیش خودش ادامه می‌دهد.
+   */
+  useEffect(() => {
+    if (!correctionOpen || !exCorrectionUnlockRequest || exCorrectionUnlockBusy) return
+    const request = exCorrectionUnlockRequest
+    setExCorrectionUnlockRequest(null)
+    setExCorrectionUnlockPassword('')
+    setExCorrectionUnlockError(null)
+    launchExchangeCorrectionAction(request)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [correctionOpen])
 
   const doExchangeVoid = async () => {
     const target = exVoidTarget
@@ -2150,13 +2325,13 @@ export default function SalesReports() {
             چک‌ها
           </button>
           <button className={`btn ${tab === 'storeCredits' ? 'btn-primary' : ''}`} onClick={() => setTab('storeCredits')}>
-            اعتبار خرید
+            اعتبار خرید 🔒
           </button>
           <button className={`btn ${tab === 'ledger' ? 'btn-primary' : ''}`} onClick={() => setTab('ledger')}>
             دفتر رویداد
           </button>
           <button className={`btn ${tab === 'fraud' ? 'btn-primary' : ''}`} onClick={() => setTab('fraud')}>
-            بازبینی ضدتقلب
+            بازبینی ضدتقلب 🔒
           </button>
           <button
             className={`btn ${tab === 'receiptGaps' ? 'btn-primary' : ''}`}
@@ -2172,6 +2347,13 @@ export default function SalesReports() {
             title="بازپرداخت‌های «کارت‌به‌کارت توسط مدیر» و ثبت «پرداخت شد» — فقط مدیر"
           >
             درخواست‌های کارت‌به‌کارت 🔒
+          </button>
+          <button
+            className={`btn ${tab === 'managerDeposits' ? 'btn-primary' : ''}`}
+            onClick={() => setTab('managerDeposits')}
+            title="فهرست واریزهای حساب مدیر برای بازهٔ تاریخ و تیک «با پیامک بانک دیده شد»"
+          >
+            واریزهای حساب مدیر
           </button>
           <button
             className={`btn ${tab === 'staff' ? 'btn-primary' : ''}`}
@@ -2193,13 +2375,13 @@ export default function SalesReports() {
             onClick={() => setTab('overrideSessions')}
             title="نشست‌هایی که نام شیفتشان دستی و خلاف پیشنهاد ساعت ثبت شده است (با دلیل و کارمند)"
           >
-            نشست‌های override‌شده
+            نشست‌هایی که نامشان دستی عوض شد
           </button>
           {/* ---------------- جلسه ۲۴ — ماژول مدیریت اعتبار خرید ---------------- */}
           <button
             className={`btn ${tab === 'creditManagement' ? 'btn-primary' : ''}`}
             onClick={() => setTab('creditManagement')}
-            title="داشبورد و فهرست ماژول «مدیریت اعتبار خرید» (جدا از تب legacy اعتبار تعویض)"
+            title="داشبورد و فهرست ماژول «مدیریت اعتبار خرید» (جدا از تب «اعتبار خرید»)"
           >
             مدیریت اعتبار خرید 🔒
           </button>
@@ -2590,12 +2772,30 @@ export default function SalesReports() {
             reason="فهرست بدهکاران و ثبت پرداختی نسیه، اطلاعات مالی حساسی است و قفل جدا از خودِ گزارشات فروش دارد؛ رمز دومش را می‌توانید فقط به حسابدار بدهید."
             inline
           >
+            {/* دفتر آزمون ۴-۸۶ — «همهٔ بدهی‌های باز» و خلاصهٔ سن بدهی (کلیک ⇐ فقط همان گروه)؛ چک در جریان جدا */}
+            <div className="flex flex-wrap gap-2 items-center mb-2">
+              <button className={allOpenDebts ? 'btn btn-primary py-1' : 'btn py-1'} onClick={() => { setAllOpenDebts(true); setAgeBucket(null) }}>
+                همهٔ بدهی‌های باز
+              </button>
+              {allOpenDebts && (
+                <button className="btn py-1" onClick={() => { setAllOpenDebts(false); setAgeBucket(null) }}>
+                  بازهٔ تاریخ
+                </button>
+              )}
+              {creditAgeBuckets(credit.rows).map((b) => (
+                <button key={b.key} className={ageBucket === b.key ? 'btn btn-primary py-1' : 'btn py-1'} onClick={() => setAgeBucket(ageBucket === b.key ? null : b.key)}>
+                  {b.label}: {money(b.remaining)} ({faDigits(b.count)} فاکتور)
+                </button>
+              ))}
+              {credit.totals.pendingChequeTotal > 0 && <span className="kbd">چک در جریان: {money(credit.totals.pendingChequeTotal)} ریال</span>}
+            </div>
             <CreditTables
-              data={credit}
+              data={creditView}
               cols={creditCols}
               settlementCols={settlementCols}
               onPayments={setPaymentsFor}
               onReprint={reprint}
+              onStatement={setStatementFor}
             />
           </ManagerGate>
         ) : (
@@ -2632,8 +2832,7 @@ export default function SalesReports() {
             </p>
             <label className="block">
               <span className="font-bold">رمز مجوز عملیات</span>
-              <input
-                type="password"
+              <PasswordField
                 dir="ltr"
                 className="inp w-full mt-1"
                 value={exCorrectionUnlockPassword}
@@ -2643,10 +2842,13 @@ export default function SalesReports() {
                 }}
                 autoComplete="off"
                 autoFocus
-                placeholder="رمز مدیر یا رمز دوم/سوم این عملیات"
+                placeholder={`رمز مدیر یا رمز دوم/سوم «${lockName(PANEL_KEYS.salesReturnCorrection)}»`}
               />
             </label>
             {exCorrectionUnlockError && <p className="text-red-600 whitespace-pre-line">{exCorrectionUnlockError}</p>}
+            {/* دفتر آزمون ۴-۸۱: راه بی رمز همین قفل، مثل کادر قفل ماژول‌ها */}
+            <OneTimeCodeBox target={PANEL_KEYS.salesReturnCorrection} />
+            {remoteImplementationReady() && <RemoteRequestBox panel={PANEL_KEYS.salesReturnCorrection} />}
             <p className="kbd leading-6">پس از باز شدن قفل، فقط فرمِ عملیاتی که انتخاب کرده‌اید باز می‌شود.</p>
           </div>
         }
@@ -2688,8 +2890,7 @@ export default function SalesReports() {
             </label>
             <label className="block">
               <span className="font-bold">رمز تأیید ابطال (اجباری مگر مدیر قفل را خاموش کرده باشد)</span>
-              <input
-                type="password"
+              <PasswordField
                 dir="ltr"
                 className="inp w-full"
                 value={exVoidAuthPassword}
@@ -2699,7 +2900,8 @@ export default function SalesReports() {
                 }}
                 placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال"
               />
-              <span className="kbd block mt-1">قفل عملیات روز جاری در نصب تازه روشن است و رمز مدیر یا رمز دوم همین عمل را می‌پذیرد. برای روزهای بعد یا دوره‌ی بسته، هویت شخصی مدیر در فیلدهای پایین لازم است.</span>
+              <span className="kbd block mt-1">قفل عملیات روز جاری در نصب تازه روشن است و رمز مدیر یا رمز دوم/سوم «{lockName(PANEL_KEYS.salesReturnCorrection)}» را می‌پذیرد. برای روزهای بعد یا دوره‌ی بسته، هویت شخصی مدیر در فیلدهای پایین لازم است.</span>
+              <span className="block mt-1 text-xs font-bold text-slate-600">رمز بخش «برگشت از فروش» را اینجا وارد کنید</span>
             </label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="text-sm font-bold text-amber-900">تأیید شخصی مدیر — فقط اصلاح دیرهنگام یا دوره‌ی بسته</p>
@@ -2779,7 +2981,7 @@ export default function SalesReports() {
             <label className="block"><span>پیگیری پرداخت کارت/بانک (اگر مبلغ دارد)</span><input className="inp w-full" value={exCorrectionPayoutReference} onChange={(e) => setExCorrectionPayoutReference(e.target.value)} /></label>
             <label className="block"><span className="font-bold">وضعیت اعتبار صادرشده از همین تعویض</span><select className="inp w-full" value={exCorrectionCreditOutcome} onChange={(e) => setExCorrectionCreditOutcome(e.target.value)}><option value="NONE">اعتباری صادر نشده است</option><option value="CANCELED_UNUSED">اعتبار مصرف‌نشده لغو شد</option><option value="REMAINS_ACTIVE">اعتبار هنوز باقی است</option><option value="CONSUMED">اعتبار کامل مصرف شده است</option></select></label>
             <label className="block"><span>یادداشت تسویه/مغایرت</span><input className="inp w-full" value={exCorrectionNote} onChange={(e) => setExCorrectionNote(e.target.value)} /></label>
-            <label className="block"><span>رمز اصلاح جبرانی (در نصب تازه اجباری)</span><input type="password" dir="ltr" className="inp w-full" value={exCorrectionAuthPassword} onChange={(e) => { setExCorrectionAuthPassword(e.target.value); setExCorrectionErr(null) }} placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال" /></label>
+            <label className="block"><span>رمز اصلاح جبرانی (در نصب تازه اجباری)</span><PasswordField dir="ltr" className="inp w-full" value={exCorrectionAuthPassword} onChange={(e) => { setExCorrectionAuthPassword(e.target.value); setExCorrectionErr(null) }} placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال" /></label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="font-bold">تأیید شخصی مدیر — فقط روز بعد یا دوره‌ی بسته</p>
               <select className="inp w-full" value={exCorrectionApproverUserId ?? ''} onChange={(e) => { setExCorrectionApproverUserId(e.target.value ? Number(e.target.value) : null); setExCorrectionErr(null) }}><option value="">انتخاب مدیر تأییدکننده…</option>{exVoidManagers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}{manager.hasCorrectionApprovalPassword ? '' : ' — رمز شخصی تعریف نشده'}</option>)}</select>
@@ -2804,6 +3006,10 @@ export default function SalesReports() {
         <div className="card p-3 mb-3 border border-amber-300 bg-amber-50 text-amber-900 text-sm">{dateOnlyTabNotice(tab, filters)}</div>
       )}
       {tab === 'cardTransfers' && <CardTransferPanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />}
+      {/* دفتر آزمون ۴-۹۰ — واریزهای حساب مدیر + تیک تطبیق (قفلِ همین صفحه) */}
+      {tab === 'managerDeposits' && (
+        <ManagerDepositsPanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />
+      )}
       {/* بند ۲ و ۳ — عملکرد کارمندان + فهرست تخفیف‌های غیرعادی */}
       {tab === 'staff' && <StaffPerformancePanel fromJalali={filters.fromJalali} toJalali={filters.toJalali} />}
       {/* بند ۶ — تراکنش‌های خارج از بازه‌ی شیفت (فقط در حالت شیفت ساعتی) */}
@@ -2827,9 +3033,10 @@ export default function SalesReports() {
       {/* ===================== جلسه ۱۵ · بخش ۵ — هفت بلوک صورت‌حساب ===================== */}
       {tab === 'summary' && (
         <Fragment>
-          {!!(report.warnings ?? []).length && (
+          {/* دفتر آزمون ۴-۱۱۹ — هشدار صفحه‌بندی سرور (رقم انگلیسی) کنار می‌رود؛ نسخهٔ فارسی همین صفحه پایین‌تر است */}
+          {!!(report.warnings ?? []).filter((w) => !isRowsPagingWarning(w)).length && (
             <div className="mt-3 rounded border border-red-500 bg-red-50 p-2 text-xs leading-6 text-red-700">
-              {(report.warnings ?? []).map((w, i) => (
+              {(report.warnings ?? []).filter((w) => !isRowsPagingWarning(w)).map((w, i) => (
                 <div key={i}>⚠ {w}</div>
               ))}
             </div>
@@ -2856,7 +3063,7 @@ export default function SalesReports() {
           )}
           <AccountingBlocks
             statements={report.accounting ?? null}
-            warnings={report.warnings ?? []}
+            warnings={(report.warnings ?? []).filter((w) => !isRowsPagingWarning(w))}
             range={
               report.accounting?.period?.fromJalali
                 ? `از ${faDigits(report.accounting.period.fromJalali)} تا ${faDigits(report.accounting.period.toJalali ?? '')}`
@@ -2933,7 +3140,111 @@ export default function SalesReports() {
         </div>
       )}
 
-      {(tab === 'cheques' || tab === 'storeCredits' || tab === 'ledger' || tab === 'fraud') && (
+      {/* دفتر آزمون ۴-۸۶ — چک‌های پیش رو: سررسید از امروز، با جمع؛ فقط وقتی قفل «نسیه» باز است
+          دفتر آزمون ۴-۷۹/۴-۸۰ — دو فیلتر ویژهٔ تب کنار همین دکمه‌ها: «عودت‌شده» (کاغذ پیش
+          مشتری است؛ به بانک نبرد) و «تسویه‌شده» (پول تسویه جدا ثبت شده). */}
+      {tab === 'cheques' && creditOpen && (
+        <div className="flex flex-wrap gap-2 items-center mb-2">
+          {(
+            [
+              ['', 'همه'],
+              ['CHEQUE_RETURNED', 'عودت‌شده'],
+              ['CHEQUE_SETTLED', 'تسویه‌شده']
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k || 'all'}
+              className={chequeSpecialFilter === k ? 'btn btn-primary py-1' : 'btn py-1'}
+              onClick={() => {
+                setChequeSpecialFilter(k)
+                setChequesAheadDays(null)
+              }}
+              title={
+                k === 'CHEQUE_RETURNED'
+                  ? 'چک‌هایی که کاغذشان به مشتری برگشته (جایگزینی/عودت دستی/ابطال خودکارِ برگشت) — با تاریخ، دلیل و نام بدهکار'
+                  : k === 'CHEQUE_SETTLED'
+                    ? 'چک‌هایی که با پول تسویه بسته شده‌اند و کاغذشان را باید پس گرفت'
+                    : 'همهٔ چک‌های باطل‌نشده'
+              }
+            >
+              {label}
+            </button>
+          ))}
+          <span className="opacity-40">|</span>
+          {[7, 30].map((d) => (
+            <button key={d} className={chequesAheadDays === d ? 'btn btn-primary py-1' : 'btn py-1'} onClick={() => setChequesAheadDays(chequesAheadDays === d ? null : d)}>
+              {faDigits(d)} روز آینده
+            </button>
+          ))}
+          {(chequesAheadDays || chequeSpecialFilter) && (
+            <span className="kbd">
+              {chequeSpecialFilter
+                ? `${chequeSpecialFilter === 'CHEQUE_RETURNED' ? 'عودت‌شده' : 'تسویه‌شده'}: ${faDigits(rowsFromListResponse<any>(cheques).length)} چک، ${money(
+                    rowsFromListResponse<any>(cheques).reduce((s, r) => s + Number(r.amount ?? 0), 0)
+                  )} ریال`
+                : `سررسید ${faDigits(String(chequesAheadDays ?? ''))} روز آینده: ${faDigits(rowsFromListResponse<any>(cheques).length)} چک، ${money(
+                    rowsFromListResponse<any>(cheques).reduce((s, r) => s + Number(r.amount ?? 0), 0)
+                  )} ریال`}
+              <button
+                className="text-brand ms-2"
+                onClick={() => {
+                  setChequesAheadDays(null)
+                  setChequeSpecialFilter('')
+                }}
+              >
+                بازهٔ تاریخ
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+      {tab === 'cheques' && (
+        /* دفتر آزمون ۴-۶۴: تب «چک‌ها» داخل قفل «نسیه» */
+        <ManagerGate panel={PANEL_KEYS.salesCredit} title="چک‌ها" reason={CREDIT_CHEQUES_LOCK_HINT} inline>
+          <ReportExtraTables
+            tab={tab}
+            cheques={cheques}
+            chequeDateMode={chequeDateMode}
+            onChequeDateMode={setChequeDateMode}
+            chequeSpecialFilter={chequeSpecialFilter}
+            storeCredits={storeCredits}
+            ledger={ledger}
+            fraud={fraud}
+            onOpenInvoice={(id) => setPaymentsFor(id)}
+          />
+        </ManagerGate>
+      )}
+      {tab === 'fraud' && (
+        /* دفتر آزمون ۴-۶۵: «بازبینی ضدتقلب» داخل قفل «عملکرد کارمندان» */
+        <ManagerGate panel={PANEL_KEYS.staffPerformance} title="بازبینی ضدتقلب" reason={FRAUD_LOCK_HINT} inline>
+          <ReportExtraTables
+            tab={tab}
+            cheques={cheques}
+            chequeDateMode={chequeDateMode}
+            onChequeDateMode={setChequeDateMode}
+            storeCredits={storeCredits}
+            ledger={ledger}
+            fraud={fraud}
+            onOpenInvoice={(id) => setPaymentsFor(id)}
+          />
+        </ManagerGate>
+      )}
+      {tab === 'storeCredits' && (
+        /* دفتر آزمون ۴-۶۶: تب «اعتبار خرید» داخل قفل «مدیریت اعتبار خرید»؛ محتوا همان است */
+        <ManagerGate panel={PANEL_KEYS.creditManagement} title="اعتبار خرید" reason={STORE_CREDITS_LOCK_HINT} inline>
+          <ReportExtraTables
+            tab={tab}
+            cheques={cheques}
+            chequeDateMode={chequeDateMode}
+            onChequeDateMode={setChequeDateMode}
+            storeCredits={storeCredits}
+            ledger={ledger}
+            fraud={fraud}
+            onOpenInvoice={(id) => setPaymentsFor(id)}
+          />
+        </ManagerGate>
+      )}
+      {tab === 'ledger' && (
         <ReportExtraTables
           tab={tab}
           cheques={cheques}
@@ -2995,8 +3306,21 @@ export default function SalesReports() {
         pageUnexplained={report?.accounting?.bridge ? report.accounting.bridge.unexplained : null}
       />
       <CreditSettlementModal open={creditSettlementFor != null} invoiceId={creditSettlementFor} onClose={() => setCreditSettlementFor(null)} />
+      {/* دفتر آزمون ۴-۶۴: پنجرهٔ پرداختی‌ها از هر تبی قفل «نسیه» را دارد؛ با قفل خاموش یا باز، همان پنجره */}
+      {paymentsFor != null && !creditOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center" role="dialog" aria-modal="true">
+          <div className="bg-white rounded shadow p-4 w-[min(94vw,560px)] space-y-2">
+            <ManagerGate panel={PANEL_KEYS.salesCredit} title="پرداختی‌ها / اقساط" reason={CREDIT_PAYMENTS_LOCK_HINT} inline>
+              <span />
+            </ManagerGate>
+            <div className="flex justify-end">
+              <button className="btn" onClick={() => setPaymentsFor(null)}>بستن</button>
+            </div>
+          </div>
+        </div>
+      )}
       <InvoicePaymentsModal
-        open={paymentsFor != null}
+        open={paymentsFor != null && creditOpen}
         invoiceId={paymentsFor}
         methods={methods}
         debtReceiptPrint={settings.sale.debtPaymentReceiptPrint === true}
@@ -3006,6 +3330,18 @@ export default function SalesReports() {
           void load()
         }}
       />
+      {/* دفتر آزمون ۴-۸۷ — صورت‌حساب بدهکار؛ قفلش همان قفل «نسیه» در سرور است */}
+      {statementFor != null && (
+        <DebtorStatement
+          open
+          invoiceId={statementFor}
+          onClose={() => setStatementFor(null)}
+          onChanged={() => {
+            flash('صورت‌حساب تازه شد')
+            void load()
+          }}
+        />
+      )}
 
       {/**
         * نوار پایین (تهیه گزارش · چاپ · خروجی اکسل · جمع‌های بازه) مخصوص تب‌های
@@ -3503,7 +3839,7 @@ function SummaryRow({
       <td>{faDigits(r.time)}</td>
       <td>{r.shiftName}</td>
       <td>{r.customerName}</td>
-      <td className={r.consolidated ? 'text-emerald-700' : ''}>{r.statusLabel}</td>
+      <td className={r.consolidated ? 'text-emerald-700' : ''}>{salePaymentStatusLabel(r)}</td>
       <td>{r.orderTypeLabel}</td>
       <td>{money(r.goodsTotal)}</td>
       <td>{money(r.taxTotal)}</td>
@@ -3905,6 +4241,7 @@ function creditRowValues(r: CreditInvoiceRow): (string | number)[] {
     r.remaining,
     r.settlementLabel,
     r.pendingChequeTotal,
+    r.bouncedChequeTotal ?? 0,
     r.paymentCount,
     r.lastPaymentJalali
       ? `${r.lastPaymentJalali} ${r.lastPaymentTime ?? ''}${r.lastPaymentBackdated ? ' · ثبت با تاریخ قبل' : ''}`.trim()
@@ -3951,13 +4288,16 @@ function CreditTables({
   cols,
   settlementCols,
   onPayments,
-  onReprint
+  onReprint,
+  onStatement
 }: {
   data: CreditReportResult
   cols: ResizableColumns
   settlementCols: ResizableColumns
   onPayments: (invoiceId: number) => void
   onReprint: (invoiceId: number) => void
+  /** دفتر آزمون ۴-۸۷ — باز کردن صورت‌حساب همان بدهکار */
+  onStatement: (invoiceId: number) => void
 }) {
   const t = data.totals
   return (
@@ -3997,6 +4337,9 @@ function CreditTables({
               <td className={r.pendingChequeTotal > 0 ? 'text-amber-700 font-bold' : ''}>
                 {r.pendingChequeTotal > 0 ? money(r.pendingChequeTotal) : '—'}
               </td>
+              <td className={(r.bouncedChequeTotal ?? 0) > 0 ? 'text-rose-700 font-bold' : ''}>
+                {(r.bouncedChequeTotal ?? 0) > 0 ? money(r.bouncedChequeTotal ?? 0) : '—'}
+              </td>
               <td className="text-center">{faDigits(r.paymentCount)}</td>
               <td>
                 {r.lastPaymentJalali ? (
@@ -4030,6 +4373,15 @@ function CreditTables({
                   ثبت پرداختی
                 </button>
                 <span className="opacity-40 px-1">|</span>
+                {/* دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای همین بدهکار */}
+                <button
+                  className="text-brand"
+                  onClick={() => onStatement(r.id)}
+                  title="صورت‌حساب بدهکار: همهٔ فاکتورهای همین شماره/نام در یک صفحه، با چاپ و خروجی اکسل"
+                >
+                  صورت‌حساب
+                </button>
+                <span className="opacity-40 px-1">|</span>
                 <button className="text-brand" onClick={() => onReprint(r.id)} title="چاپ دوباره‌ی رسید این فاکتور">
                   چاپ فیش
                 </button>
@@ -4056,6 +4408,7 @@ function CreditTables({
               <td className="text-amber-800">{money(t.remainingTotal)}</td>
               <td></td>
               <td>{money(t.pendingChequeTotal)}</td>
+              <td>{money(t.bouncedChequeTotal ?? 0)}</td>
               <td colSpan={3}></td>
               <td>{money(t.overpayTotal)}</td>
               <td colSpan={4}></td>

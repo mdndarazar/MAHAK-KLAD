@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-30T19:47:17.344Z",
-  "isolatedDatabase": "/tmp/mahak-e100-018-provenance-K1x3pX/isolated.db",
+  "generatedAt": "2026-12-01T17:19:30.503Z",
+  "isolatedDatabase": "/tmp/mahak-e100-018-provenance-6BmPye/isolated.db",
   "suite": "E100-018 follow-up: invoice-wide credits; return A, optional positive B exchange, then test exchange direction/selection or child invoice.",
   "totals": {
     "cases": 7,
-    "accepted": 6,
-    "blocked": 1,
+    "accepted": 7,
+    "blocked": 0,
     "harnessErrors": 0
   },
   "cases": [
@@ -24,37 +24,37 @@
           "allocations": [
             {
               "id": 1,
-              "sourceCreditId": 4,
+              "sourceCreditId": 1,
               "redemptionId": 1,
               "amount": 100000
             },
             {
               "id": 2,
-              "sourceCreditId": 3,
+              "sourceCreditId": 2,
               "redemptionId": 2,
               "amount": 100000
             },
             {
               "id": 3,
-              "sourceCreditId": 1,
+              "sourceCreditId": 3,
               "redemptionId": 3,
               "amount": 0
             },
             {
               "id": 4,
-              "sourceCreditId": 5,
+              "sourceCreditId": 4,
               "redemptionId": 4,
               "amount": 0
             },
             {
               "id": 5,
-              "sourceCreditId": 6,
+              "sourceCreditId": 5,
               "redemptionId": 5,
               "amount": 0
             },
             {
               "id": 6,
-              "sourceCreditId": 2,
+              "sourceCreditId": 6,
               "redemptionId": 6,
               "amount": 0
             }
@@ -106,7 +106,7 @@
             "credits": [
               {
                 "id": 1,
-                "code": "CRN6N3PE",
+                "code": "CR2CM6VV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -114,7 +114,7 @@
               },
               {
                 "id": 2,
-                "code": "CRV6PBB7",
+                "code": "CRQ6N9UP",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -122,7 +122,7 @@
               },
               {
                 "id": 3,
-                "code": "CR9CEQJJ",
+                "code": "CRWW7QP3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -130,7 +130,7 @@
               },
               {
                 "id": 4,
-                "code": "CR6TVUBM",
+                "code": "CR63VE8H",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -138,7 +138,7 @@
               },
               {
                 "id": 5,
-                "code": "CRNYX766",
+                "code": "CRCR2RPC",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -146,7 +146,7 @@
               },
               {
                 "id": 6,
-                "code": "CRUUAZHJ",
+                "code": "CRFLQVHH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -185,13 +185,13 @@
           "allocations": [
             {
               "id": 7,
-              "sourceCreditId": 1,
+              "sourceCreditId": 3,
               "redemptionId": 3,
               "amount": 100000
             },
             {
               "id": 8,
-              "sourceCreditId": 5,
+              "sourceCreditId": 4,
               "redemptionId": 4,
               "amount": 100000
             }
@@ -248,7 +248,7 @@
             "credits": [
               {
                 "id": 1,
-                "code": "CRN6N3PE",
+                "code": "CR2CM6VV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -256,7 +256,7 @@
               },
               {
                 "id": 2,
-                "code": "CRV6PBB7",
+                "code": "CRQ6N9UP",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -264,7 +264,7 @@
               },
               {
                 "id": 3,
-                "code": "CR9CEQJJ",
+                "code": "CRWW7QP3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -272,7 +272,7 @@
               },
               {
                 "id": 4,
-                "code": "CR6TVUBM",
+                "code": "CR63VE8H",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -280,7 +280,7 @@
               },
               {
                 "id": 5,
-                "code": "CRNYX766",
+                "code": "CRCR2RPC",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -288,7 +288,7 @@
               },
               {
                 "id": 6,
-                "code": "CRUUAZHJ",
+                "code": "CRFLQVHH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -343,9 +343,9 @@
           "issued": [
             {
               "id": 9,
-              "code": "CR44RHX8",
+              "code": "CRWGW7KB",
               "amount": 20000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE"
             }
           ],
@@ -396,7 +396,7 @@
             "credits": [
               {
                 "id": 1,
-                "code": "CRN6N3PE",
+                "code": "CR2CM6VV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -404,7 +404,7 @@
               },
               {
                 "id": 2,
-                "code": "CRV6PBB7",
+                "code": "CRQ6N9UP",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -412,7 +412,7 @@
               },
               {
                 "id": 3,
-                "code": "CR9CEQJJ",
+                "code": "CRWW7QP3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -420,7 +420,7 @@
               },
               {
                 "id": 4,
-                "code": "CR6TVUBM",
+                "code": "CR63VE8H",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -428,7 +428,7 @@
               },
               {
                 "id": 5,
-                "code": "CRNYX766",
+                "code": "CRCR2RPC",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -436,7 +436,7 @@
               },
               {
                 "id": 6,
-                "code": "CRUUAZHJ",
+                "code": "CRFLQVHH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -525,7 +525,7 @@
           "allocations": [
             {
               "id": 12,
-              "sourceCreditId": 13,
+              "sourceCreditId": 10,
               "redemptionId": 7,
               "amount": 100000
             },
@@ -543,13 +543,13 @@
             },
             {
               "id": 15,
-              "sourceCreditId": 14,
+              "sourceCreditId": 13,
               "redemptionId": 10,
               "amount": 0
             },
             {
               "id": 16,
-              "sourceCreditId": 10,
+              "sourceCreditId": 14,
               "redemptionId": 11,
               "amount": 0
             },
@@ -607,7 +607,7 @@
             "credits": [
               {
                 "id": 10,
-                "code": "CRQCG8KV",
+                "code": "CRGBCVK9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -615,7 +615,7 @@
               },
               {
                 "id": 11,
-                "code": "CRETRYMR",
+                "code": "CRHMXNYX",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -623,7 +623,7 @@
               },
               {
                 "id": 12,
-                "code": "CRGCZZMX",
+                "code": "CRYT9PMN",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -631,7 +631,7 @@
               },
               {
                 "id": 13,
-                "code": "CRAN4RFU",
+                "code": "CR4NMYNQ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -639,7 +639,7 @@
               },
               {
                 "id": 14,
-                "code": "CRHMWAWP",
+                "code": "CRVJCUGD",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -647,7 +647,7 @@
               },
               {
                 "id": 15,
-                "code": "CRT4XMCF",
+                "code": "CRHZDN6N",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -692,7 +692,7 @@
             },
             {
               "id": 19,
-              "sourceCreditId": 14,
+              "sourceCreditId": 13,
               "redemptionId": 10,
               "amount": 100000
             }
@@ -749,7 +749,7 @@
             "credits": [
               {
                 "id": 10,
-                "code": "CRQCG8KV",
+                "code": "CRGBCVK9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -757,7 +757,7 @@
               },
               {
                 "id": 11,
-                "code": "CRETRYMR",
+                "code": "CRHMXNYX",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -765,7 +765,7 @@
               },
               {
                 "id": 12,
-                "code": "CRGCZZMX",
+                "code": "CRYT9PMN",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -773,7 +773,7 @@
               },
               {
                 "id": 13,
-                "code": "CRAN4RFU",
+                "code": "CR4NMYNQ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -781,7 +781,7 @@
               },
               {
                 "id": 14,
-                "code": "CRHMWAWP",
+                "code": "CRVJCUGD",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -789,7 +789,7 @@
               },
               {
                 "id": 15,
-                "code": "CRT4XMCF",
+                "code": "CRHZDN6N",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -889,7 +889,7 @@
             "credits": [
               {
                 "id": 10,
-                "code": "CRQCG8KV",
+                "code": "CRGBCVK9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -897,7 +897,7 @@
               },
               {
                 "id": 11,
-                "code": "CRETRYMR",
+                "code": "CRHMXNYX",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -905,7 +905,7 @@
               },
               {
                 "id": 12,
-                "code": "CRGCZZMX",
+                "code": "CRYT9PMN",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -913,7 +913,7 @@
               },
               {
                 "id": 13,
-                "code": "CRAN4RFU",
+                "code": "CR4NMYNQ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -921,7 +921,7 @@
               },
               {
                 "id": 14,
-                "code": "CRHMWAWP",
+                "code": "CRVJCUGD",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -929,7 +929,7 @@
               },
               {
                 "id": 15,
-                "code": "CRT4XMCF",
+                "code": "CRHZDN6N",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1018,7 +1018,7 @@
           "allocations": [
             {
               "id": 22,
-              "sourceCreditId": 22,
+              "sourceCreditId": 18,
               "redemptionId": 13,
               "amount": 100000
             },
@@ -1030,7 +1030,7 @@
             },
             {
               "id": 24,
-              "sourceCreditId": 18,
+              "sourceCreditId": 20,
               "redemptionId": 15,
               "amount": 0
             },
@@ -1042,7 +1042,7 @@
             },
             {
               "id": 26,
-              "sourceCreditId": 20,
+              "sourceCreditId": 22,
               "redemptionId": 17,
               "amount": 0
             },
@@ -1100,7 +1100,7 @@
             "credits": [
               {
                 "id": 18,
-                "code": "CRG3TKGZ",
+                "code": "CRF7H3LL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1108,7 +1108,7 @@
               },
               {
                 "id": 19,
-                "code": "CREEJLPX",
+                "code": "CRFURFQG",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1116,7 +1116,7 @@
               },
               {
                 "id": 20,
-                "code": "CRRCXP3A",
+                "code": "CRFB3T9Y",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1124,7 +1124,7 @@
               },
               {
                 "id": 21,
-                "code": "CRQR86BJ",
+                "code": "CR3AQWDZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1132,7 +1132,7 @@
               },
               {
                 "id": 22,
-                "code": "CR8C64BY",
+                "code": "CRRXYHKH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1140,7 +1140,7 @@
               },
               {
                 "id": 23,
-                "code": "CRVW8MPA",
+                "code": "CRBUGELW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1179,7 +1179,7 @@
           "allocations": [
             {
               "id": 28,
-              "sourceCreditId": 18,
+              "sourceCreditId": 20,
               "redemptionId": 15,
               "amount": 100000
             },
@@ -1242,7 +1242,7 @@
             "credits": [
               {
                 "id": 18,
-                "code": "CRG3TKGZ",
+                "code": "CRF7H3LL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1250,7 +1250,7 @@
               },
               {
                 "id": 19,
-                "code": "CREEJLPX",
+                "code": "CRFURFQG",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1258,7 +1258,7 @@
               },
               {
                 "id": 20,
-                "code": "CRRCXP3A",
+                "code": "CRFB3T9Y",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1266,7 +1266,7 @@
               },
               {
                 "id": 21,
-                "code": "CRQR86BJ",
+                "code": "CR3AQWDZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1274,7 +1274,7 @@
               },
               {
                 "id": 22,
-                "code": "CR8C64BY",
+                "code": "CRRXYHKH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1282,7 +1282,7 @@
               },
               {
                 "id": 23,
-                "code": "CRVW8MPA",
+                "code": "CRBUGELW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1337,9 +1337,9 @@
           "issued": [
             {
               "id": 26,
-              "code": "CRDJWEM8",
+              "code": "CR34QM2R",
               "amount": 10000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE"
             }
           ],
@@ -1390,7 +1390,7 @@
             "credits": [
               {
                 "id": 18,
-                "code": "CRG3TKGZ",
+                "code": "CRF7H3LL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1398,7 +1398,7 @@
               },
               {
                 "id": 19,
-                "code": "CREEJLPX",
+                "code": "CRFURFQG",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1406,7 +1406,7 @@
               },
               {
                 "id": 20,
-                "code": "CRRCXP3A",
+                "code": "CRFB3T9Y",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1414,7 +1414,7 @@
               },
               {
                 "id": 21,
-                "code": "CRQR86BJ",
+                "code": "CR3AQWDZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1422,7 +1422,7 @@
               },
               {
                 "id": 22,
-                "code": "CR8C64BY",
+                "code": "CRRXYHKH",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1430,7 +1430,7 @@
               },
               {
                 "id": 23,
-                "code": "CRVW8MPA",
+                "code": "CRBUGELW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1519,19 +1519,19 @@
           "allocations": [
             {
               "id": 33,
-              "sourceCreditId": 32,
+              "sourceCreditId": 27,
               "redemptionId": 19,
               "amount": 100000
             },
             {
               "id": 34,
-              "sourceCreditId": 31,
+              "sourceCreditId": 28,
               "redemptionId": 20,
               "amount": 100000
             },
             {
               "id": 35,
-              "sourceCreditId": 27,
+              "sourceCreditId": 29,
               "redemptionId": 21,
               "amount": 0
             },
@@ -1543,13 +1543,13 @@
             },
             {
               "id": 37,
-              "sourceCreditId": 29,
+              "sourceCreditId": 31,
               "redemptionId": 23,
               "amount": 0
             },
             {
               "id": 38,
-              "sourceCreditId": 28,
+              "sourceCreditId": 32,
               "redemptionId": 24,
               "amount": 0
             }
@@ -1601,7 +1601,7 @@
             "credits": [
               {
                 "id": 27,
-                "code": "CRHU7PYB",
+                "code": "CRMPBHW9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1609,7 +1609,7 @@
               },
               {
                 "id": 28,
-                "code": "CRYKVA9Q",
+                "code": "CRN8AWZZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1617,7 +1617,7 @@
               },
               {
                 "id": 29,
-                "code": "CRVBN3TD",
+                "code": "CRZ6BR2B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1625,7 +1625,7 @@
               },
               {
                 "id": 30,
-                "code": "CRNF8MFA",
+                "code": "CRV64V4C",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1633,7 +1633,7 @@
               },
               {
                 "id": 31,
-                "code": "CRAC9R4U",
+                "code": "CRQKJFZJ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1641,7 +1641,7 @@
               },
               {
                 "id": 32,
-                "code": "CR26ZH38",
+                "code": "CRQ6UP7B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1680,7 +1680,7 @@
           "allocations": [
             {
               "id": 39,
-              "sourceCreditId": 27,
+              "sourceCreditId": 29,
               "redemptionId": 21,
               "amount": 100000
             },
@@ -1743,7 +1743,7 @@
             "credits": [
               {
                 "id": 27,
-                "code": "CRHU7PYB",
+                "code": "CRMPBHW9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1751,7 +1751,7 @@
               },
               {
                 "id": 28,
-                "code": "CRYKVA9Q",
+                "code": "CRN8AWZZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1759,7 +1759,7 @@
               },
               {
                 "id": 29,
-                "code": "CRVBN3TD",
+                "code": "CRZ6BR2B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1767,7 +1767,7 @@
               },
               {
                 "id": 30,
-                "code": "CRNF8MFA",
+                "code": "CRV64V4C",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1775,7 +1775,7 @@
               },
               {
                 "id": 31,
-                "code": "CRAC9R4U",
+                "code": "CRQKJFZJ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1783,7 +1783,7 @@
               },
               {
                 "id": 32,
-                "code": "CR26ZH38",
+                "code": "CRQ6UP7B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1838,9 +1838,9 @@
           "issued": [
             {
               "id": 35,
-              "code": "CRHDC2PM",
+              "code": "CRGLFL3M",
               "amount": 10000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE"
             }
           ],
@@ -1891,7 +1891,7 @@
             "credits": [
               {
                 "id": 27,
-                "code": "CRHU7PYB",
+                "code": "CRMPBHW9",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1899,7 +1899,7 @@
               },
               {
                 "id": 28,
-                "code": "CRYKVA9Q",
+                "code": "CRN8AWZZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1907,7 +1907,7 @@
               },
               {
                 "id": 29,
-                "code": "CRVBN3TD",
+                "code": "CRZ6BR2B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1915,7 +1915,7 @@
               },
               {
                 "id": 30,
-                "code": "CRNF8MFA",
+                "code": "CRV64V4C",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1923,7 +1923,7 @@
               },
               {
                 "id": 31,
-                "code": "CRAC9R4U",
+                "code": "CRQKJFZJ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -1931,7 +1931,7 @@
               },
               {
                 "id": 32,
-                "code": "CR26ZH38",
+                "code": "CRQ6UP7B",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2020,37 +2020,37 @@
           "allocations": [
             {
               "id": 44,
-              "sourceCreditId": 39,
+              "sourceCreditId": 36,
               "redemptionId": 25,
               "amount": 100000
             },
             {
               "id": 45,
-              "sourceCreditId": 40,
+              "sourceCreditId": 37,
               "redemptionId": 26,
               "amount": 100000
             },
             {
               "id": 46,
-              "sourceCreditId": 41,
+              "sourceCreditId": 38,
               "redemptionId": 27,
               "amount": 0
             },
             {
               "id": 47,
-              "sourceCreditId": 36,
+              "sourceCreditId": 39,
               "redemptionId": 28,
               "amount": 0
             },
             {
               "id": 48,
-              "sourceCreditId": 37,
+              "sourceCreditId": 40,
               "redemptionId": 29,
               "amount": 0
             },
             {
               "id": 49,
-              "sourceCreditId": 38,
+              "sourceCreditId": 41,
               "redemptionId": 30,
               "amount": 0
             }
@@ -2102,7 +2102,7 @@
             "credits": [
               {
                 "id": 36,
-                "code": "CR8K8VJH",
+                "code": "CRWZPF8D",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2110,7 +2110,7 @@
               },
               {
                 "id": 37,
-                "code": "CRHD7896",
+                "code": "CRE7DPYL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2118,7 +2118,7 @@
               },
               {
                 "id": 38,
-                "code": "CRR3Q2N3",
+                "code": "CRL8B8WK",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2126,7 +2126,7 @@
               },
               {
                 "id": 39,
-                "code": "CR28WXYK",
+                "code": "CRPHKK7P",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2134,7 +2134,7 @@
               },
               {
                 "id": 40,
-                "code": "CR2PUKG4",
+                "code": "CR7XAFPW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2142,7 +2142,7 @@
               },
               {
                 "id": 41,
-                "code": "CR44C6QU",
+                "code": "CRJ2423K",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2181,13 +2181,13 @@
           "allocations": [
             {
               "id": 50,
-              "sourceCreditId": 41,
+              "sourceCreditId": 38,
               "redemptionId": 27,
               "amount": 100000
             },
             {
               "id": 51,
-              "sourceCreditId": 36,
+              "sourceCreditId": 39,
               "redemptionId": 28,
               "amount": 100000
             }
@@ -2244,7 +2244,7 @@
             "credits": [
               {
                 "id": 36,
-                "code": "CR8K8VJH",
+                "code": "CRWZPF8D",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2252,7 +2252,7 @@
               },
               {
                 "id": 37,
-                "code": "CRHD7896",
+                "code": "CRE7DPYL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2260,7 +2260,7 @@
               },
               {
                 "id": 38,
-                "code": "CRR3Q2N3",
+                "code": "CRL8B8WK",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2268,7 +2268,7 @@
               },
               {
                 "id": 39,
-                "code": "CR28WXYK",
+                "code": "CRPHKK7P",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2276,7 +2276,7 @@
               },
               {
                 "id": 40,
-                "code": "CR2PUKG4",
+                "code": "CR7XAFPW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2284,7 +2284,7 @@
               },
               {
                 "id": 41,
-                "code": "CR44C6QU",
+                "code": "CRJ2423K",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2339,9 +2339,9 @@
           "issued": [
             {
               "id": 44,
-              "code": "CRFKP896",
+              "code": "CRDFK6BF",
               "amount": 20000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE"
             }
           ],
@@ -2392,7 +2392,7 @@
             "credits": [
               {
                 "id": 36,
-                "code": "CR8K8VJH",
+                "code": "CRWZPF8D",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2400,7 +2400,7 @@
               },
               {
                 "id": 37,
-                "code": "CRHD7896",
+                "code": "CRE7DPYL",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2408,7 +2408,7 @@
               },
               {
                 "id": 38,
-                "code": "CRR3Q2N3",
+                "code": "CRL8B8WK",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2416,7 +2416,7 @@
               },
               {
                 "id": 39,
-                "code": "CR28WXYK",
+                "code": "CRPHKK7P",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2424,7 +2424,7 @@
               },
               {
                 "id": 40,
-                "code": "CR2PUKG4",
+                "code": "CR7XAFPW",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2432,7 +2432,7 @@
               },
               {
                 "id": 41,
-                "code": "CR44C6QU",
+                "code": "CRJ2423K",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2510,7 +2510,7 @@
       "id": "A-return_Bplus_CD-full-return",
       "target": "CD_RETURN",
       "includeB": true,
-      "verdict": "BLOCKED",
+      "verdict": "ACCEPTED",
       "steps": [
         {
           "step": "return A through invoice-wide credit pool",
@@ -2521,37 +2521,37 @@
           "allocations": [
             {
               "id": 55,
-              "sourceCreditId": 46,
+              "sourceCreditId": 45,
               "redemptionId": 31,
               "amount": 100000
             },
             {
               "id": 56,
-              "sourceCreditId": 48,
+              "sourceCreditId": 46,
               "redemptionId": 32,
               "amount": 100000
             },
             {
               "id": 57,
-              "sourceCreditId": 45,
+              "sourceCreditId": 47,
               "redemptionId": 33,
               "amount": 0
             },
             {
               "id": 58,
-              "sourceCreditId": 49,
+              "sourceCreditId": 48,
               "redemptionId": 34,
               "amount": 0
             },
             {
               "id": 59,
-              "sourceCreditId": 50,
+              "sourceCreditId": 49,
               "redemptionId": 35,
               "amount": 0
             },
             {
               "id": 60,
-              "sourceCreditId": 47,
+              "sourceCreditId": 50,
               "redemptionId": 36,
               "amount": 0
             }
@@ -2603,7 +2603,7 @@
             "credits": [
               {
                 "id": 45,
-                "code": "CRH4L34L",
+                "code": "CRNMKV7V",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2611,7 +2611,7 @@
               },
               {
                 "id": 46,
-                "code": "CR86VCL6",
+                "code": "CRK64DF3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2619,7 +2619,7 @@
               },
               {
                 "id": 47,
-                "code": "CRRTNFQH",
+                "code": "CRY8MXJ6",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2627,7 +2627,7 @@
               },
               {
                 "id": 48,
-                "code": "CRDAZ8YD",
+                "code": "CRFZRHFZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2635,7 +2635,7 @@
               },
               {
                 "id": 49,
-                "code": "CRHZKVQ3",
+                "code": "CRQ2TGNV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2643,7 +2643,7 @@
               },
               {
                 "id": 50,
-                "code": "CRPP3NQM",
+                "code": "CR2W8YVB",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2682,13 +2682,13 @@
           "allocations": [
             {
               "id": 61,
-              "sourceCreditId": 45,
+              "sourceCreditId": 47,
               "redemptionId": 33,
               "amount": 100000
             },
             {
               "id": 62,
-              "sourceCreditId": 49,
+              "sourceCreditId": 48,
               "redemptionId": 34,
               "amount": 100000
             }
@@ -2745,7 +2745,7 @@
             "credits": [
               {
                 "id": 45,
-                "code": "CRH4L34L",
+                "code": "CRNMKV7V",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2753,7 +2753,7 @@
               },
               {
                 "id": 46,
-                "code": "CR86VCL6",
+                "code": "CRK64DF3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2761,7 +2761,7 @@
               },
               {
                 "id": 47,
-                "code": "CRRTNFQH",
+                "code": "CRY8MXJ6",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2769,7 +2769,7 @@
               },
               {
                 "id": 48,
-                "code": "CRDAZ8YD",
+                "code": "CRFZRHFZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2777,7 +2777,7 @@
               },
               {
                 "id": 49,
-                "code": "CRHZKVQ3",
+                "code": "CRQ2TGNV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2785,7 +2785,7 @@
               },
               {
                 "id": 50,
-                "code": "CRPP3NQM",
+                "code": "CR2W8YVB",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -2832,140 +2832,34 @@
         },
         {
           "step": "target: full C+D return",
-          "accepted": false,
-          "error": "با این برگشت، ۲۰۰٬۰۰۰ ریال اضافه‌دریافت روی فاکتور ۱۶ ساخته می‌شود (پول دریافت‌شده ۴۰۰٬۰۰۰ ریال از مانده‌ی کالا ۲۰۰٬۰۰۰ ریال بیشتر می‌ماند).\\nاگر آگاهانه می‌خواهید همین مبلغ کامل ثبت شود، «بله ثبت کن» را بزنید؛ مبلغ اضافه به‌صورت جدا (ردیف «دریافت پول اضافه») در گزارش فاکتور نمایش داده می‌شود، یا می‌توانید از آن کد اعتبار خرید صادر کنید.",
-          "mutationFree": true,
-          "before": {
-            "blue": 420000,
-            "stocks": [
-              {
-                "label": "A-200k",
-                "stock": 10
-              },
-              {
-                "label": "B-200k",
-                "stock": 10
-              },
-              {
-                "label": "C-300k",
-                "stock": 9
-              },
-              {
-                "label": "D-300k",
-                "stock": 9
-              },
-              {
-                "label": "B1-220k",
-                "stock": 9
-              },
-              {
-                "label": "B2-200k",
-                "stock": 10
-              },
-              {
-                "label": "C1-290k",
-                "stock": 10
-              },
-              {
-                "label": "D1-290k",
-                "stock": 10
-              },
-              {
-                "label": "C2-310k",
-                "stock": 10
-              },
-              {
-                "label": "D2-310k",
-                "stock": 10
-              }
-            ],
-            "credits": [
-              {
-                "id": 45,
-                "code": "CRH4L34L",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 46,
-                "code": "CR86VCL6",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 47,
-                "code": "CRRTNFQH",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 48,
-                "code": "CRDAZ8YD",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 49,
-                "code": "CRHZKVQ3",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 50,
-                "code": "CRPP3NQM",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              }
-            ],
-            "returns": [
-              {
-                "id": 16,
-                "kind": "RETURN",
-                "total": 200000,
-                "diff": 0,
-                "method": "NONE",
-                "settlement": null,
-                "exchangeInvoiceId": null
-              },
-              {
-                "id": 17,
-                "kind": "EXCHANGE",
-                "total": 200000,
-                "diff": 20000,
-                "method": "NONE",
-                "settlement": "CASH",
-                "exchangeInvoiceId": 17
-              }
-            ],
-            "invoices": [
-              {
-                "id": 16,
-                "total": 1000000,
-                "paid": 1000000,
-                "status": "PARTIALLY_RETURNED",
-                "parent": null
-              },
-              {
-                "id": 17,
-                "total": 220000,
-                "paid": 220000,
-                "status": "SETTLED",
-                "parent": 16
-              }
-            ]
-          },
+          "accepted": true,
+          "returnId": 18,
+          "exchangeInvoiceId": null,
+          "diff": null,
+          "sourceCreditRestoredAmount": 200000,
+          "issued": [
+            {
+              "id": 53,
+              "code": "E36J4L",
+              "amount": 400000,
+              "expiresAt": null,
+              "status": "ACTIVE"
+            },
+            {
+              "id": 54,
+              "code": "CRKB29WE",
+              "amount": 100000,
+              "expiresAt": 1798748999999,
+              "status": "ACTIVE"
+            },
+            {
+              "id": 55,
+              "code": "CRJ824ZM",
+              "amount": 100000,
+              "expiresAt": 1798748999999,
+              "status": "ACTIVE"
+            }
+          ],
           "after": {
             "blue": 420000,
             "stocks": [
@@ -2979,11 +2873,11 @@
               },
               {
                 "label": "C-300k",
-                "stock": 9
+                "stock": 10
               },
               {
                 "label": "D-300k",
-                "stock": 9
+                "stock": 10
               },
               {
                 "label": "B1-220k",
@@ -3013,7 +2907,7 @@
             "credits": [
               {
                 "id": 45,
-                "code": "CRH4L34L",
+                "code": "CRNMKV7V",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3021,7 +2915,7 @@
               },
               {
                 "id": 46,
-                "code": "CR86VCL6",
+                "code": "CRK64DF3",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3029,7 +2923,7 @@
               },
               {
                 "id": 47,
-                "code": "CRRTNFQH",
+                "code": "CRY8MXJ6",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3037,7 +2931,7 @@
               },
               {
                 "id": 48,
-                "code": "CRDAZ8YD",
+                "code": "CRFZRHFZ",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3045,7 +2939,7 @@
               },
               {
                 "id": 49,
-                "code": "CRHZKVQ3",
+                "code": "CRQ2TGNV",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3053,7 +2947,7 @@
               },
               {
                 "id": 50,
-                "code": "CRPP3NQM",
+                "code": "CR2W8YVB",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3078,6 +2972,15 @@
                 "method": "NONE",
                 "settlement": "CASH",
                 "exchangeInvoiceId": 17
+              },
+              {
+                "id": 18,
+                "kind": "RETURN",
+                "total": 600000,
+                "diff": 0,
+                "method": "STORE_CREDIT",
+                "settlement": null,
+                "exchangeInvoiceId": null
               }
             ],
             "invoices": [
@@ -3085,7 +2988,7 @@
                 "id": 16,
                 "total": 1000000,
                 "paid": 1000000,
-                "status": "PARTIALLY_RETURNED",
+                "status": "RETURNED",
                 "parent": null
               },
               {
@@ -3120,43 +3023,43 @@
         {
           "step": "return A through invoice-wide credit pool",
           "accepted": true,
-          "returnId": 18,
+          "returnId": 19,
           "sourceCreditRestoredAmount": 200000,
           "allocationCount": 6,
           "allocations": [
             {
-              "id": 63,
-              "sourceCreditId": 54,
+              "id": 69,
+              "sourceCreditId": 56,
               "redemptionId": 37,
               "amount": 100000
             },
             {
-              "id": 64,
-              "sourceCreditId": 56,
+              "id": 70,
+              "sourceCreditId": 57,
               "redemptionId": 38,
               "amount": 100000
             },
             {
-              "id": 65,
-              "sourceCreditId": 53,
+              "id": 71,
+              "sourceCreditId": 58,
               "redemptionId": 39,
               "amount": 0
             },
             {
-              "id": 66,
-              "sourceCreditId": 58,
+              "id": 72,
+              "sourceCreditId": 59,
               "redemptionId": 40,
               "amount": 0
             },
             {
-              "id": 67,
-              "sourceCreditId": 57,
+              "id": 73,
+              "sourceCreditId": 60,
               "redemptionId": 41,
               "amount": 0
             },
             {
-              "id": 68,
-              "sourceCreditId": 55,
+              "id": 74,
+              "sourceCreditId": 61,
               "redemptionId": 42,
               "amount": 0
             }
@@ -3207,32 +3110,8 @@
             ],
             "credits": [
               {
-                "id": 53,
-                "code": "CRAYT2RE",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 54,
-                "code": "CR2UWG9Z",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 55,
-                "code": "CRY8CWZR",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
                 "id": 56,
-                "code": "CR7LHHKY",
+                "code": "CRAVJ7LK",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3240,7 +3119,7 @@
               },
               {
                 "id": 57,
-                "code": "CRM9PXUE",
+                "code": "CR2XHP9H",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3248,7 +3127,31 @@
               },
               {
                 "id": 58,
-                "code": "CRC4F2RH",
+                "code": "CRNTA6ZX",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 59,
+                "code": "CRFVHPL8",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 60,
+                "code": "CREZQYH4",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 61,
+                "code": "CR2K7G3V",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3257,7 +3160,7 @@
             ],
             "returns": [
               {
-                "id": 18,
+                "id": 19,
                 "kind": "RETURN",
                 "total": 200000,
                 "diff": 0,
@@ -3280,16 +3183,16 @@
         {
           "step": "target: C+D negative difference −20k",
           "accepted": true,
-          "returnId": 19,
+          "returnId": 20,
           "exchangeInvoiceId": 19,
           "diff": -20000,
           "sourceCreditRestoredAmount": 20000,
           "issued": [
             {
-              "id": 61,
-              "code": "CRX6RHHU",
+              "id": 64,
+              "code": "CRYUGNYU",
               "amount": 20000,
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "status": "ACTIVE"
             }
           ],
@@ -3339,32 +3242,8 @@
             ],
             "credits": [
               {
-                "id": 53,
-                "code": "CRAYT2RE",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 54,
-                "code": "CR2UWG9Z",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
-                "id": 55,
-                "code": "CRY8CWZR",
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "scope": "ALL"
-              },
-              {
                 "id": 56,
-                "code": "CR7LHHKY",
+                "code": "CRAVJ7LK",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3372,7 +3251,7 @@
               },
               {
                 "id": 57,
-                "code": "CRM9PXUE",
+                "code": "CR2XHP9H",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3380,7 +3259,31 @@
               },
               {
                 "id": 58,
-                "code": "CRC4F2RH",
+                "code": "CRNTA6ZX",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 59,
+                "code": "CRFVHPL8",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 60,
+                "code": "CREZQYH4",
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "scope": "ALL"
+              },
+              {
+                "id": 61,
+                "code": "CR2K7G3V",
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
@@ -3389,7 +3292,7 @@
             ],
             "returns": [
               {
-                "id": 18,
+                "id": 19,
                 "kind": "RETURN",
                 "total": 200000,
                 "diff": 0,
@@ -3398,7 +3301,7 @@
                 "exchangeInvoiceId": null
               },
               {
-                "id": 19,
+                "id": 20,
                 "kind": "EXCHANGE",
                 "total": 600000,
                 "diff": -20000,

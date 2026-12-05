@@ -97,7 +97,8 @@ const adjust = (newQty, extra = {}) => productService.adjustStock({
 console.log('\n۱) افزایش دستی ممنوع و بدون هیچ حرکتی')
 {
   const before = movementCount()
-  await rejectsWith('افزایش ۴ ⇒ ۶ رد می‌شود', () => adjust(6, { kind: 'CORRECTION', note: 'اشتباه تایپی' }), /افزایش دستی/)
+  // دفتر آزمون ۴-۱۱۶ — پیام تازهٔ ردِ افزایش، راه «ثبت مازاد» انبارگردانی را نشان می‌دهد.
+  await rejectsWith('افزایش ۴ ⇒ ۶ رد می‌شود', () => adjust(6, { kind: 'CORRECTION', note: 'اشتباه تایپی' }), /افزایش موجودی از این‌جا ممکن نیست/)
   check('هیچ حرکت انباری ساخته نشد', () => assert.equal(movementCount(), before))
   check('موجودی دست‌نخورده ۴ است', () => {
     assert.equal(n(seed.one('SELECT stock FROM "ProductVariant" WHERE id = ?', variantId).stock), 4)

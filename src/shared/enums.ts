@@ -1,3 +1,6 @@
+import { LOCKED_PANELS } from './panels'
+import { GATE_ACTION_IDS } from './gateCatalog'
+import { money } from './jalali'
 export const StockReason = {
   SALE: 'SALE',
   /** موجودی اولیه‌ی واریانت در لحظه‌ی تعریف کالا (ورود از فرم کالا) */
@@ -42,6 +45,32 @@ export const SALE_STATUS_LABELS: Record<string, string> = {
 export function saleStatusLabel(status: string, consolidated = false): string {
   if (consolidated && (status === 'SETTLED' || status === 'DRAFT')) return 'انتقال یافته'
   return SALE_STATUS_LABELS[status] ?? status
+}
+
+/**
+ * دفتر آزمون ۴-۶۱ — ستون «وضعیت» سرجمع فروش (صفحه، چاپ A4، اکسل و تفکیک شیفت) از پرداخت
+ * واقعی همان فاکتور: کامل ⇒ «تسویه‌شده»، بخشی ⇒ «نسیه، مانده … ریال»، بی دریافت ⇒
+ * «پرداخت‌نشده، مانده … ریال»؛ «برگشت کامل/جزئی» و «انتقال یافته» مثل امروز کنارش.
+ * فقط نمایش: عددها همان `remaining`، `paidTotal` و `settled` سرور است؛ `saleStatusLabel` همان.
+ */
+export function salePaymentStatusLabel(r: {
+  status: string
+  consolidated?: boolean
+  settled?: boolean
+  remaining?: number
+  paidTotal?: number
+}): string {
+  if (r.status === 'CANCELED' || (r.status === 'DRAFT' && !r.consolidated)) return saleStatusLabel(r.status, !!r.consolidated)
+  const remaining = Math.max(0, Number(r.remaining ?? 0))
+  const pay =
+    r.settled || remaining <= 0
+      ? 'تسویه‌شده'
+      : Number(r.paidTotal ?? 0) > 0
+        ? `نسیه، مانده ${money(remaining)} ریال`
+        : `پرداخت‌نشده، مانده ${money(remaining)} ریال`
+  const side =
+    r.status === 'RETURNED' || r.status === 'PARTIALLY_RETURNED' ? SALE_STATUS_LABELS[r.status] : r.consolidated ? 'انتقال یافته' : ''
+  return side ? `${side} · ${pay}` : pay
 }
 
 export const ORDER_TYPE_LABELS: Record<string, string> = {
@@ -568,6 +597,8 @@ export const AuditAction = {
   SALE_RETURN: 'SALE_RETURN',
   PURCHASE_CREATE: 'PURCHASE_CREATE',
   PURCHASE_UPDATE: 'PURCHASE_UPDATE',
+  /** دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید (مهر «باطل» + برگشت موجودی با حرکت منفی PURCHASE_EDIT) */
+  PURCHASE_VOID: 'PURCHASE_VOID',
   WHOLESALE_SALE_CREATE: 'WHOLESALE_SALE_CREATE',
   CUSTOMER_CREATE: 'CUSTOMER_CREATE',
   SUPPLIER_CREATE: 'SUPPLIER_CREATE',
@@ -596,13 +627,17 @@ export const AuditAction = {
   BACKUP_RESTORE: 'BACKUP_RESTORE',
   /** ادغام یک فایل بکاپ با داده‌ی فعلی */
   BACKUP_MERGE: 'BACKUP_MERGE',
+  /** ۴-۱۳۵ — بکاپ پس از دو تلاش سالم ساخته نشد (فایل پاک شد؛ چرخش نشد) */
+  BACKUP_VERIFY_FAIL: 'BACKUP_VERIFY_FAIL',
+  /** ۴-۱۳۵ — جای دیسک کم است؛ بکاپ گرفته نشد (هشدار روزی یک بار) */
+  DISK_SPACE_LOW: 'DISK_SPACE_LOW',
   /** آرشیو و پاک‌سازی داده‌ی قدیمی (سبک‌سازی) */
   DATA_ARCHIVE_PURGE: 'DATA_ARCHIVE_PURGE',
   CASH_CLOSE: 'CASH_CLOSE',
   CONSOLIDATE: 'CONSOLIDATE',
   SHIFT_OPEN: 'SHIFT_OPEN',
   SHIFT_CLOSE: 'SHIFT_CLOSE',
-  /** نشست ۳۱۰ — اعلام اضافه‌کاری شیفت شب (دائم در حسابرسی، با دلیل و سقف) */
+  /** نشست ۳۱۰ — اعلام اضافه‌کاری شیفت‌ها (دائم در حسابرسی، با دلیل و سقف) */
   SHIFT_OVERTIME: 'SHIFT_OVERTIME',
   SETTINGS_UPDATE: 'SETTINGS_UPDATE',
   /** برداشت خودکار کمبود موجودی از «انبار مرکزی» در لحظه‌ی فروش */
@@ -615,6 +650,8 @@ export const AuditAction = {
   SALE_PAYMENT_DELETE: 'SALE_PAYMENT_DELETE',
   /** تغییر وضعیت یک چک (پاس شد / برگشت خورد / در جریان) */
   CHEQUE_STATUS: 'CHEQUE_STATUS',
+  /** دفتر آزمون ۴-۸۳ — گذاشتن/عوض کردن «موعد پرداخت نسیه» روی یک فاکتور (بدون پول؛ با کاربر و ساعت) */
+  DEBT_DUE_SET: 'DEBT_DUE_SET',
   /** تعویض کالا: برگشت یک قلم + فروش قلم جایگزین در یک سند (بخش ۶) */
   SALE_EXCHANGE: 'SALE_EXCHANGE',
   /** صدور «بارکد اعتبار خرید بعدی» (ما به مشتری بدهکار شدیم) */
@@ -766,7 +803,11 @@ export const AuditAction = {
   /** حذف یک شماره از فهرست لغو */
   SMS_OPT_OUT_REMOVE: 'SMS_OPT_OUT_REMOVE',
   /** اجرای زمان‌بند خودکار یادآوری اعتبار */
-  SMS_AUTO_RUN: 'SMS_AUTO_RUN'
+  SMS_AUTO_RUN: 'SMS_AUTO_RUN',
+  ACCESS_EVENT: 'ACCESS_EVENT', // طرح ۱۴۰۵ §۳-۹ — رویدادهای خود دسترسی (کد، مجوز راه دور، مدت‌ها)
+  FACTORY_RESET: 'FACTORY_RESET', // طرح ۱۴۰۵ §۴-۲ — صفر کردن برنامه
+  /** دفتر آزمون ۴-۹۰ — زدن/برداشتن تیک «با پیامک بانک دیده شد» روی واریز حساب مدیر */
+  MANAGER_DEPOSIT_SEEN: 'MANAGER_DEPOSIT_SEEN'
 } as const
 
 /** وضعیت یک روز در پنل «تجمیع و انتقال». */
@@ -868,3 +909,5 @@ export function normalizeStaffRole(raw: unknown): StaffRole {
 export const REMOTE_GRANT_TIER = ['NORMAL', 'SENSITIVE_MONEY'] as const
 export const REMOTE_GRANT_STATE = ['PENDING', 'ACTIVE', 'CONSUMED', 'EXPIRED', 'REVOKED'] as const
 export const REMOTE_AUTH_MODE = ['SELLER_REQUESTED', 'OWNER_PUSHED'] as const
+// طرح ۱۴۰۵ §۳-۳ — مجوز گوشی برای همهٔ قفل‌ها: همهٔ کلیدهای «قسمت» (مجوز با مدت) و همهٔ شناسه‌های کار (یک بار)
+export const REMOTE_PANELS: readonly string[] = Object.freeze([...LOCKED_PANELS.filter((p) => p.kind === 'part').map((p) => p.key as string), ...GATE_ACTION_IDS])

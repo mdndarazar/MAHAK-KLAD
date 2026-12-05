@@ -1,5 +1,7 @@
-import { money, toJalaliDate, toClock, faDigits, jalaliToday } from '@shared/jalali'
+import { money, toJalaliDate, toClock, faDigits, jalaliToday, JALALI_MONTHS } from '@shared/jalali'
 import type { DebtPaymentReceiptData } from '@shared/debtReceipt'
+/** دفتر آزمون ۴-۸۷ — دادهٔ صورت‌حساب بدهکار برای کاغذ حرارتی */
+import type { DebtorStatementView } from '@shared/types'
 import {
   DEFAULT_LABEL_TEMPLATE,
   DEFAULT_RECEIPT_TEMPLATE,
@@ -131,6 +133,8 @@ export interface ReceiptData {
   /** مانده بدهی با فرمول واحد (`remainingOf`)؛ اگر نباشد از grandTotal − paid ساخته می‌شود. */
   remaining?: number | null
   payments?: { label: string; amount: number }[]
+  /** دفتر آزمون ۴-۱۰۱ — ماندهٔ کارتی که این فاکتور با آن پرداخت شد و پس از همین خرید رویش می‌ماند (بی کد) */
+  creditCards?: { remaining: number; expiresJalali: string | null }[]
   returnCode?: string | null
   returnCodeExpiresJalali?: string | null
   /** تصویر بارکد Code128 کد فاکتور (dataURL) — در ipc ساخته می‌شود */
@@ -258,6 +262,10 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
           .map((p) => `${escapeHtml(p.label)} : ${money(p.amount)} ریال`)
           .join(' · ')}</div>`
       : ''
+  // دفتر آزمون ۴-۱۰۱ — ماندهٔ کارت پس از همین خرید، بی کد
+  const cardRest = (d.creditCards ?? [])
+    .map((c) => `<div class="pay">ماندهٔ کارت شما: ${money(c.remaining)} ریال${c.expiresJalali ? ` · معتبر تا ${creditJalaliLong(c.expiresJalali)}` : ''}</div>`)
+    .join('')
 
   /**
    * نشست ۳۱۶ · خواسته‌ی مالک — بلوک «مبدأ کسر» (جلسه ۵۳) از رسید مشتری حذف شد:
@@ -287,7 +295,8 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   /**
@@ -315,6 +324,7 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
       '<div class="line"></div>' +
       sums.join('') +
       pays +
+      cardRest +
       codeBlock +
       '<div class="line"></div>' +
       footers.join(''),
@@ -541,6 +551,8 @@ export interface ExchangeReceiptData {
   shiftName?: string | null
   /** کد فاکتورِ خودِ سند تعویض (برای برگشت خوردنِ همین سند) */
   exchangeReturnCode?: string | null
+  /** طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱) — بارکد همان کد فاکتور تعویض، برای تعویض و برگشت زنجیره‌ای (اعتبار نیست) */
+  exchangeReturnBarcodeDataUrl?: string | null
   returnedItems: ReceiptItem[]
   returnTotal: number
   replacementItems: ReceiptItem[]
@@ -559,9 +571,12 @@ export interface ExchangeReceiptData {
   storeCreditStatusLabel?: string | null
   storeCreditExpiresJalali?: string | null
   storeCreditBarcodeDataUrl?: string | null
-  /** همه‌ی اعتبارهای این تعویض: جانشینِ منشأدار و بارکدِ سهم وجه واقعی جدا چاپ می‌شوند. */
+  /**
+   * همه‌ی اعتبارهای این تعویض: جانشینِ منشأدار و سهم وجه واقعی جدا.
+   * طرح ۱۴۰۵ · مورد ۱۲ — فقط مبلغ چاپ می‌شود؛ `code` و `barcodeDataUrl` (اگر صداکننده‌ای بفرستد) نادیده‌اند.
+   */
   storeCredits?: Array<{
-    code: string
+    code?: string | null
     amount: number
     expiresJalali?: string | null
     statusLabel?: string | null
@@ -657,33 +672,39 @@ export function exchangeReceiptHtml(d: ExchangeReceiptData, template?: Partial<R
   if (hasCardRefund) sums.push(sumRow('بازپرداخت به کارت مشتری', d.cardRefunded ?? 0))
   sums.push(`<div class="c kbd">${escapeHtml(d.settlementLabel)}</div>`)
 
-  const creditRows = d.storeCredits?.length
-    ? d.storeCredits
+  /**
+   * طرح ۱۴۰۵ · مورد ۱۲ (معماری §۴-۳) — سند تعویض بی کد و بی بارکد، مثل رسید برگشت (نشست ۳۱۶): فقط سطرهای
+   * مبلغ و جمله‌ی خطاب به مشتری. گواهی هر اعتبار جداگانه، یک بار و با چاپگر گواهی چاپ می‌شود. حتی اگر
+   * صداکننده کد یا تصویر بارکد بفرستد، این‌جا چاپ نمی‌شود (دفاع دولایه؛ `PrintService` هم نمی‌فرستد).
+   */
+  const creditRows = (d.storeCredits?.length
+    ? d.storeCredits.map((credit) => ({ amount: credit.amount, expiresJalali: credit.expiresJalali, statusLabel: credit.statusLabel, label: credit.label }))
     : d.storeCreditCode && (d.storeCreditAmount ?? 0) > 0
-      ? [{
-          code: d.storeCreditCode,
-          amount: d.storeCreditAmount ?? 0,
-          expiresJalali: d.storeCreditExpiresJalali,
-          statusLabel: d.storeCreditStatusLabel,
-          barcodeDataUrl: d.storeCreditBarcodeDataUrl
-        }]
+      ? [{ amount: d.storeCreditAmount ?? 0, expiresJalali: d.storeCreditExpiresJalali, statusLabel: d.storeCreditStatusLabel, label: null }]
       : []
-  const creditBlock = creditRows.map((credit) =>
-    `<div class="line"></div>
-     <div class="c sec">${escapeHtml(credit.label ?? 'بارکد اعتبار خرید بعدی')}</div>
-     <div class="c code"><b>${escapeHtml(credit.code)}</b></div>
-     ${credit.barcodeDataUrl
-       ? `<div class="c"><img class="bc" src="${credit.barcodeDataUrl}" alt="${escapeHtml(credit.code)}" /></div>`
-       : ''}
+  ).filter((credit) => (credit.amount ?? 0) > 0)
+  const creditBlock = creditRows.length
+    ? creditRows.map((credit) =>
+      `<div class="line"></div>
+     <div class="c sec">${escapeHtml(credit.label ?? 'اعتبار خرید بعدی')}</div>
      <div class="row"><span>مبلغ اعتبار</span><span>${money(credit.amount)}</span></div>
      ${credit.expiresJalali ? `<div class="c kbd">اعتبار تا ${faDigits(credit.expiresJalali)}</div>` : ''}
      ${credit.statusLabel ? `<div class="c kbd">${escapeHtml(credit.statusLabel)}</div>` : ''}
+     <div class="msg">گواهی بارکد اعتبار به مبلغ ${money(credit.amount)} ریال را از فروشنده بگیرید.</div>
      <div class="c kbd">این اعتبار از لحظه‌ی صدور قابل استفاده است؛ چاپ و تحویل فقط سابقه‌ی تحویل به مشتری را ثبت می‌کنند.</div>`
-  ).join('')
+    ).join('') + '<div class="c kbd">کد/بارکد اعتبار روی این سند چاپ نمی‌شود؛ گواهی اعتبار جداگانه چاپ می‌شود.</div>'
+    : ''
 
+  /**
+   * کد خودِ سند تعویض (کد فاکتور تعویض) برای تعویض و برگشت زنجیره‌ای؛ طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱):
+   * مثل رسید فروش، بارکدش هم چاپ می‌شود. این کد اعتبار نیست؛ کد و بارکد اعتبار فقط روی برگهٔ گواهی اعتبار است.
+   */
   const codeBlock =
     t.showReturnCode && d.exchangeReturnCode
-      ? `<div class="c code">${escapeHtml(t.returnCodeLabel)}: <b>${escapeHtml(d.exchangeReturnCode)}</b></div>`
+      ? `<div class="c code">${escapeHtml(t.returnCodeLabel)}: <b>${escapeHtml(d.exchangeReturnCode)}</b></div>` +
+        (t.showReturnBarcode && d.exchangeReturnBarcodeDataUrl
+          ? `<div class="c"><img class="bc" src="${d.exchangeReturnBarcodeDataUrl}" alt="${escapeHtml(d.exchangeReturnCode)}" /></div>`
+          : '')
       : ''
 
   const footers: string[] = []
@@ -692,7 +713,8 @@ export function exchangeReceiptHtml(d: ExchangeReceiptData, template?: Partial<R
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   const style = `<style>
@@ -776,8 +798,31 @@ export interface ReturnReceiptData {
   storeCredits?: { label: string; amount: number; expiresJalali?: string | null; status?: string | null }[]
   /** Closed expired source-credit shares: amount and original expiry only, never the barcode. */
   closedExpiredSourceCredits?: { amount: number; expiresJalali?: string | null }[]
+  /**
+   * طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱) — کد خودِ فاکتور اصلی (همان کد برگشتِ رسید فروش) و بارکدش، برای برگشت
+   * زنجیره‌ای از همان فاکتور. این کد اعتبار نیست؛ کد و بارکد اعتبار همچنان فقط روی برگهٔ گواهی اعتبار چاپ می‌شوند.
+   */
+  sourceReturnCode?: string | null
+  sourceReturnBarcodeDataUrl?: string | null
   note?: string
   footer?: string
+  /**
+   * دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی برگشت (از پیش‌نمایش فقط‌خوانندهٔ همان لحظهٔ
+   * ثبت). چاپ‌های دوباره از تاریخچه این بلوک را ندارند؛ کد اعتبار همچنان روی این
+   * برگه نمی‌آید.
+   */
+  summary?: ReturnSummaryData
+}
+
+export type ReturnSummaryData = {
+  value: number
+  creditDebt: number
+  barcode: number
+  cheque: number
+  money: number
+  /** فقط چک‌های خانوادهٔ «در جریان/برگشتی»؛ خالی ⇐ خط ۳ چاپ نمی‌شود. */
+  cheques?: { chequeNo: string | null; amount: number; statusLabel: string; fate: string }[]
+  note?: string | null
 }
 
 export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<ReceiptTemplate>): string {
@@ -844,6 +889,27 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
   if (d.refundReference)
     sums.push(`<div class="row"><span>شماره پیگیری</span><span>${escapeHtml(d.refundReference)}</span></div>`)
 
+  /** دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی (جمع هر چهار خط = ارزش برگشت). */
+  if (d.summary) {
+    const s = d.summary
+    sums.push('<div class="line"></div>')
+    sums.push('<div class="c sec">خلاصهٔ برگشت</div>')
+    sums.push(`<div class="row"><span>ارزش کالای برگشتی</span><span>${money(s.value)}</span></div>`)
+    sums.push(`<div class="row"><span>۱. کم شدن نسیه/بدهی</span><span>${money(s.creditDebt)}</span></div>`)
+    sums.push(`<div class="row"><span>۲. برگشت به بارکد</span><span>${money(s.barcode)}</span></div>`)
+    if ((s.cheques?.length ?? 0) > 0) {
+      sums.push(`<div class="row"><span>۳. چک</span><span>${money(s.cheque)}</span></div>`)
+      for (const c of s.cheques ?? [])
+        sums.push(
+          `<div class="c kbd">چک ${c.chequeNo ? faDigits(c.chequeNo) : ''} ${money(c.amount)} · ` +
+            `${escapeHtml(c.statusLabel)} — ${escapeHtml(c.fate)}</div>`
+        )
+    }
+    sums.push(`<div class="row"><span>۴. سهم پولی مشتری</span><span>${money(s.money)}</span></div>`)
+    sums.push(`<div class="c kbd">جمع چهار خط: ${money(s.creditDebt + s.barcode + s.cheque + s.money)} ریال = ارزش برگشت</div>`)
+    if (s.note) sums.push(`<div class="c kbd">${escapeHtml(s.note)}</div>`)
+  }
+
   // وضعیت موجودی: «سند مالی» و «برگشت کالا به انبار» دو چیز متفاوت‌اند
   sums.push(
     `<div class="row"><span>وضعیت موجودی</span><span>${
@@ -888,13 +954,24 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
     )
     .join('')
 
+  /** کد فاکتور اصلی و بارکدش برای برگشت زنجیره‌ای (همان تنظیم‌های «کد/بارکد برگشت» رسید فروش؛ اعتبار نیست). */
+  const docCodeBlock =
+    t.showReturnCode && d.sourceReturnCode
+      ? '<div class="line"></div>' +
+        `<div class="c code">${escapeHtml(t.returnCodeLabel)}: <b>${escapeHtml(d.sourceReturnCode)}</b></div>` +
+        (t.showReturnBarcode && d.sourceReturnBarcodeDataUrl
+          ? `<div class="c"><img class="bc" src="${d.sourceReturnBarcodeDataUrl}" alt="${escapeHtml(d.sourceReturnCode)}" /></div>`
+          : '')
+      : ''
+
   const footers: string[] = []
   if (d.note) footers.push(`<div class="c kbd">${escapeHtml(d.note)}</div>`)
   for (const line of [t.footerLine1, t.footerLine2, t.footerLine3]) {
     if (line && line.trim()) footers.push(`<div class="msg">${escapeHtml(line)}</div>`)
   }
   if (d.footer) footers.push(`<div class="msg">${escapeHtml(d.footer)}</div>`)
-  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن ${faDigits(t.phone)}</div>`)
+  // دفتر آزمون ۴-۹۹ — شمارهٔ تلفن در یک تکهٔ چپ‌به‌راست (پس از «تلفن» خط تیره «۰۲۱-…» را وارونه نشان می‌داد)
+  if (t.showPhone && t.phone) footers.push(`<div class="c">تلفن <bdi dir="ltr">${faDigits(t.phone)}</bdi></div>`)
   if (t.showWebsite && t.website) footers.push(`<div class="c">${escapeHtml(t.website)}</div>`)
 
   const style = `<style>
@@ -919,6 +996,7 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
       sums.join('') +
       creditBlock +
       closedExpiredSourceCreditBlock +
+      docCodeBlock +
       '<div class="line"></div>' +
       footers.join(''),
     spec
@@ -932,7 +1010,8 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
   const spec = receiptPageSpec(t, 'RETAIL')
   const rows: string[] = []
   rows.push(`<h1>${escapeHtml(d.shopName || t.shopName)}</h1>`)
-  rows.push('<div class="c big">فیش پرداخت نسیه</div>')
+  // دفتر آزمون ۴-۸۲ — «رسید پرداخت نسیه» با ریز کامل‌تر؛ فیلدهای تازه اختیاری‌اند (دادهٔ قدیمی همان کاغذ قبلی را می‌دهد)
+  rows.push('<div class="c big">رسید پرداخت نسیه</div>')
   if (d.reprint) rows.push('<div class="msg">چاپ مجدد</div>')
   if (d.laterChange === 'VOIDED')
     rows.push('<div class="msg">این پرداخت بعداً باطل شده؛ اعداد مربوط به لحظه‌ی ثبت است</div>')
@@ -944,8 +1023,15 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
   if (t.showDateTime)
     rows.push(`<div class="row"><span>${faDigits(d.time)}</span><span>${faDigits(d.dateJalali)}</span></div>`)
   const name = String(d.customerName ?? '').trim()
-  if (name) rows.push(`<div class="row"><span>مشتری</span><span>${escapeHtml(name)}</span></div>`)
-  rows.push(`<div class="row big"><span>مبلغ این پرداخت</span><span>${money(d.amount)}</span></div>`)
+  const debtor = String(d.debtorName ?? '').trim()
+  const phone = String(d.debtorPhone ?? '').trim()
+  if (debtor)
+    rows.push(`<div class="row"><span>بدهکار</span><span>${escapeHtml(debtor)}${phone ? ` — <bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>` : ''}</span></div>`)
+  else if (name) rows.push(`<div class="row"><span>مشتری</span><span>${escapeHtml(name)}</span></div>`)
+  if (d.invoiceTotal != null) rows.push(`<div class="row"><span>جمع فاکتور</span><span>${money(d.invoiceTotal)}</span></div>`)
+  rows.push(
+    `<div class="row big"><span>مبلغ این پرداخت</span><span>${money(d.amount)}${d.destinationLabel ? ` (${escapeHtml(d.destinationLabel)})` : ''}</span></div>`
+  )
   rows.push(`<div class="row"><span>روش پرداخت</span><span>${escapeHtml(d.methodLabel)}</span></div>`)
   if (d.kind === 'CHEQUE') {
     if (d.chequeNo) rows.push(`<div class="row"><span>شماره چک</span><span>${faDigits(d.chequeNo)}</span></div>`)
@@ -953,14 +1039,19 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
     if (d.dueDateJalali)
       rows.push(`<div class="row"><span>سررسید</span><span>${faDigits(d.dueDateJalali)}</span></div>`)
     rows.push('<div class="msg">چک دریافت شد (در جریان)؛ تا پاس شدن از باقی‌مانده کم نمی‌شود</div>')
-  } else if (d.settled) {
-    rows.push('<div class="msg"><b>تسویه شد</b></div>')
-  } else {
-    rows.push(`<div class="row big"><span>باقی‌مانده</span><span>${money(d.remainingAfter)}</span></div>`)
   }
+  if (d.paidToDate != null) rows.push(`<div class="row"><span>پرداخت‌شده تا امروز</span><span>${money(d.paidToDate)}</span></div>`)
+  if ((d.returnReduced ?? 0) > 0) rows.push(`<div class="row"><span>کم شده با برگشت کالا</span><span>${money(d.returnReduced ?? 0)}</span></div>`)
+  if ((d.pendingCheques ?? 0) > 0)
+    rows.push(`<div class="row"><span>چک در جریان</span><span>${money(d.pendingCheques ?? 0)}</span></div><div class="c kbd">پس از وصول از باقی‌مانده کم می‌شود</div>`)
+  // چک هیچ‌گاه «تسویه شد» نمی‌خورد (debtReceiptSettled)؛ باقی‌ماندهٔ همان لحظه برای همهٔ رسیدها، تا جمع‌های کاغذ جور باشند
+  rows.push(d.settled ? '<div class="msg"><b>تسویه شد</b></div>' : `<div class="row big"><span>باقی‌مانده</span><span>${money(d.remainingAfter)}</span></div>`)
   if (d.remainingSource === 'LIVE_AT_PRINT') {
     rows.push(`<div class="c kbd">باقی‌مانده در تاریخ چاپ ${faDigits(jalaliToday())}</div>`)
   }
+  const receiver = String(d.receivedBy ?? '').trim()
+  if (receiver) rows.push(`<div class="row"><span>دریافت‌کننده</span><span>${escapeHtml(receiver)}</span></div>`)
+  rows.push('<div class="row sign"><span>مهر و امضای فروشگاه:</span><span>............</span></div>')
   const footers: string[] = []
   if (t.footerLine1) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine1)}</div>`)
   if (t.footerLine2) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine2)}</div>`)
@@ -970,6 +1061,80 @@ export function debtPaymentReceiptHtml(d: DebtPaymentReceiptData, template?: Par
     .c.big { font-weight:700; font-size:1.1em; }
     .msg { border:1px solid #000; text-align:center; padding:2px; margin:3px 0; }
     .kbd { font-size:max(6pt, 0.75em); }
+    .row.sign { margin-top:8px; }
+  </style>`
+  return base(style + rows.join('') + footers.join(''), spec)
+}
+
+/**
+ * ===========================================================================
+ * دفتر آزمون ۴-۸۷ — «صورت‌حساب بدهکار» (چاپ حرارتی).
+ *
+ * همان کاغذ/قلم/روشِ رسید فروش (پروفایل RETAIL، همان `receiptPageSpec`).
+ * فقط کاغذ است: داده را `DebtorStatementService.statement` می‌دهد (مانده و
+ * سنجش چک از همان قاعدهٔ پنجرهٔ پرداختی‌ها)، پس جمع این برگه با تب نسیه
+ * و صفحهٔ صورت‌حساب یکی است. عناوین: «صورت‌حساب بدهکار» + نام فروشگاه +
+ * تاریخ چاپ (خواستهٔ بند).
+ * ===========================================================================
+ */
+export type DebtorStatementPrintData = DebtorStatementView & {
+  shopName: string
+  printedJalali: string
+  printedTime: string
+}
+
+export function debtorStatementReceiptHtml(d: DebtorStatementPrintData, template?: Partial<ReceiptTemplate>): string {
+  const t: ReceiptTemplate = { ...DEFAULT_RECEIPT_TEMPLATE, ...(template ?? {}) }
+  const spec = receiptPageSpec(t, 'RETAIL')
+  const rows: string[] = []
+  rows.push(`<h1>${escapeHtml(d.shopName || t.shopName)}</h1>`)
+  rows.push('<div class="c big">صورت‌حساب بدهکار</div>')
+  rows.push(`<div class="row"><span>تاریخ چاپ</span><span>${faDigits(d.printedJalali)} — ${faDigits(d.printedTime)}</span></div>`)
+  const name = String(d.debtorName ?? '').trim()
+  const phone = String(d.debtorPhone ?? '').trim()
+  if (name)
+    rows.push(
+      `<div class="row"><span>بدهکار</span><span>${escapeHtml(name)}${phone ? ` — <bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>` : ''}</span></div>`
+    )
+  else if (phone) rows.push(`<div class="row"><span>تلفن</span><span><bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi></span></div>`)
+  rows.push(`<div class="row"><span>شمار فاکتورهای باز</span><span>${faDigits(d.openCount)}</span></div>`)
+  rows.push(`<div class="row big"><span>ماندهٔ کل</span><span>${money(d.totalRemaining)}</span></div>`)
+  if (d.pendingChequeTotal > 0) {
+    rows.push(`<div class="row"><span>از آن چک در جریان</span><span>${money(d.pendingChequeTotal)}</span></div>`)
+    rows.push('<div class="c kbd">چک در جریان تا پاس شدن از مانده کم نمی‌شود</div>')
+  }
+  if (d.includeSettled) rows.push('<div class="c kbd">شامل فاکتورهای تسویه‌شده</div>')
+  for (const inv of d.invoices) {
+    rows.push(`<div class="sep">${faDigits(inv.dateJalali)} · فاکتور ${faDigits(String(inv.receiptNo))}${inv.settled ? ' · تسویه‌شده' : ''}</div>`)
+    rows.push(`<div class="row"><span>جمع</span><span>${money(inv.grandTotal)}</span></div>`)
+    rows.push(`<div class="row"><span>پرداخت‌شده</span><span>${money(inv.paidTotal)}</span></div>`)
+    rows.push(`<div class="row big"><span>مانده</span><span>${money(inv.remaining)}</span></div>`)
+    if (inv.pendingChequeTotal > 0) rows.push(`<div class="row"><span>چک در جریان</span><span>${money(inv.pendingChequeTotal)}</span></div>`)
+    if (inv.dueJalali) rows.push(`<div class="row"><span>موعد</span><span>${faDigits(inv.dueJalali)}</span></div>`)
+    if (!inv.payments.length) rows.push('<div class="pay">پرداختی ثبت نشده است</div>')
+    for (const p of inv.payments) {
+      const cheque =
+        p.kind === 'CHEQUE'
+          ? ` · ${escapeHtml(p.chequeStatusLabel ?? 'چک')}${p.dueDateJalali ? ` سررسید ${faDigits(p.dueDateJalali)}` : ''}${
+              p.clearedAtJalali ? ` · پاس ${faDigits(p.clearedAtJalali)}` : ''
+            }`
+          : ''
+      rows.push(`<div class="pay">${faDigits(p.dateJalali)} ${faDigits(p.time)} · ${escapeHtml(p.methodLabel)} · ${money(p.amount)}${cheque}</div>`)
+    }
+  }
+  rows.push(`<div class="row big"><span>جمع کل مانده</span><span>${money(d.totalRemaining)}</span></div>`)
+  rows.push('<div class="row sign"><span>مهر و امضای فروشگاه:</span><span>............</span></div>')
+  const footers: string[] = []
+  if (t.footerLine1) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine1)}</div>`)
+  if (t.footerLine2) footers.push(`<div class="c kbd">${escapeHtml(t.footerLine2)}</div>`)
+  const style = `<style>
+    .row { display:flex; justify-content:space-between; gap:4px; margin:1px 0; }
+    .row.big { font-weight:700; font-size:1.15em; margin-top:3px; }
+    .c.big { font-weight:700; font-size:1.1em; }
+    .sep { border-top:1px dashed #000; margin-top:4px; padding-top:3px; font-weight:700; }
+    .pay { font-size:max(6pt, 0.75em); margin:1px 10px 0 10px; }
+    .kbd { font-size:max(6pt, 0.75em); }
+    .row.sign { margin-top:8px; }
   </style>`
   return base(style + rows.join('') + footers.join(''), spec)
 }
@@ -1042,6 +1207,8 @@ export interface CreditDocData {
   issueLines?: string[]
   note?: string | null
   footer?: string | null
+  /** دفتر آزمون ۴-۹۴ — فقط کارت صادرشده توسط مدیریت ⇐ قالب «کارت هدیه»؛ غایب ⇐ همان برگهٔ امروز */
+  gift?: CreditGiftData | null
 }
 
 /**
@@ -1052,11 +1219,12 @@ export interface CreditDocData {
  *      جایگزین حاشیه‌ی تاریخی است (نه علاوه‌ بر آن) و `box-sizing: border-box`
  *      جلوی بیرون‌زدگی box-content تاریخی از عرض کاغذ را می‌گیرد.
  */
-export const creditCss = (widthMm: number, heightMm: number | null, layout?: CreditPrintLayout): string => {
+/** دفتر آزمون ۴-۹۳ — `autoPage` («مثل فاکتور» با ارتفاع خودکار): مثل رسید، `@page` بی اندازه؛ اندازهٔ اندازه‌گیری‌شده را چاپ به چاپگر می‌دهد. */
+export const creditCss = (widthMm: number, heightMm: number | null, layout?: CreditPrintLayout, autoPage = false): string => {
   /** نشست ۳۱۷ — layout غیرتاریخی ⇒ CSS حساب‌شده؛ تاریخی/غایب ⇒ لیتوال تاریخی. */
-  if (layout && !layout.isLegacy) return creditCssFromLayout(widthMm, heightMm, layout)
+  if (layout && !layout.isLegacy) return creditCssFromLayout(widthMm, heightMm, layout, autoPage)
   return `
-  @page { size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; margin: 0; }
+  @page { ${autoPage ? '' : `size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; `}margin: 0; }
   body { font-family: Vazirmatn, Tahoma, sans-serif; width:${widthMm}mm; margin:0; padding:5mm 4mm; font-size:11px; }
   .doc { border:1px solid #111; border-radius:3mm; padding:3mm; page-break-inside:avoid; }
   .doc + .doc { margin-top:4mm; }
@@ -1080,9 +1248,9 @@ export const creditCss = (widthMm: number, heightMm: number | null, layout?: Cre
  * جایگزین حاشیه‌ی تاریخی است (نه علاوه بر آن) و `box-sizing: border-box` جلوی
  * بیرون‌زدگی content-box تاریخی از عرض کاغذ را می‌گیرد.
  */
-function creditCssFromLayout(widthMm: number, heightMm: number | null, l: CreditPrintLayout): string {
+function creditCssFromLayout(widthMm: number, heightMm: number | null, l: CreditPrintLayout, autoPage = false): string {
   return `
-  @page { size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; margin: 0; }
+  @page { ${autoPage ? '' : `size: ${heightMm ? `${widthMm}mm ${heightMm}mm` : `${widthMm}mm auto`}; `}margin: 0; }
   body { font-family: Vazirmatn, Tahoma, sans-serif; width:${widthMm}mm; margin:0; padding:${l.marginYMm}mm ${l.marginXMm}mm; font-size:${l.fontPx}px; box-sizing:border-box; }
   .doc { border:1px solid #111; border-radius:3mm; padding:3mm; page-break-inside:avoid; }
   .doc + .doc { margin-top:4mm; }
@@ -1101,8 +1269,176 @@ function creditCssFromLayout(widthMm: number, heightMm: number | null, l: Credit
 `
 }
 
+/**
+ * دفتر آزمون ۴-۹۴ — «کارت هدیه» برای کارت‌های صادرشده توسط مدیریت (تکی و گروهی).
+ *
+ * فقط وقتی `CreditDocData.gift` پر است (PrintService آن را فقط برای منشأ «صادرشده توسط مدیریت»
+ * و بی برگشت و تعویض می‌سازد)؛ اعتبار برگشت، تعویض و اضافه‌دریافت و هر دادهٔ بی `gift` همان برگهٔ
+ * امروز را می‌گیرند. نوارهای «باطل شده»، «نمونه» و «نسخه‌ی مجدد»، بارکد (فقط کد، §۷) و
+ * «غیرقابل نقد شدن» (بند ۴-۳۲) مثل برگهٔ امروزند.
+ */
+export interface CreditGiftData {
+  /** عنوانی که مدیر برای دسته نوشته؛ null ⇒ عنوان پیش‌فرض قالب (عنوان خودکار دسته مبلغ دارد و چاپ نمی‌شود) */
+  title: string | null
+  /** توضیح کارت، وگرنه توضیح دسته؛ null ⇒ پیام پیش‌فرض قالب */
+  message: string | null
+  /** نام دسته‌ها یا کالاهای مجاز؛ null ⇒ بی محدودیت («همهٔ کالاها») */
+  scopeNames: string[] | null
+  /** وقتی هیچ نامی پیدا نشد (دسته یا کالای حذف‌شده) */
+  scopeFallback: string | null
+  multiUse: boolean
+  maxUses: number
+  carryRemainder: boolean
+}
+
+/** همان سقف «چندباره تا پایان مبلغ» در StoreCreditService (`MULTI_USE_UNLIMITED`). */
+const CREDIT_GIFT_UNLIMITED_USES = 1000
+export const CREDIT_GIFT_DEFAULT_TITLE = 'کارت هدیهٔ خرید'
+
+/** سطر تومان: ریال ÷ ۱۰ با «میلیون» و «هزار»؛ مبلغی که تومان درست ندارد ⇒ null (عدد تقریبی چاپ نمی‌شود). */
+export function creditTomanText(rial: number): string | null {
+  const r = Math.round(Number(rial))
+  if (!Number.isFinite(r) || r <= 0 || r % 10 !== 0) return null
+  const toman = r / 10
+  const millions = Math.floor(toman / 1_000_000)
+  const thousands = Math.floor((toman % 1_000_000) / 1000)
+  const rest = toman % 1000
+  const parts: string[] = []
+  if (millions) parts.push(`${money(millions)} میلیون`)
+  if (thousands) parts.push(`${faDigits(thousands)} هزار`)
+  if (rest) parts.push(faDigits(rest))
+  return `${parts.join(' و ')} تومان`
+}
+
+/** «1405/11/05» ⇒ «۵ بهمن ۱۴۰۵»؛ شکل ناشناخته همان متن با رقم فارسی. */
+export function creditJalaliLong(s: string | null | undefined): string | null {
+  if (!s) return null
+  const m = String(s)
+    .replace(/[۰-۹]/g, (x) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x)))
+    .match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/)
+  const month = m ? JALALI_MONTHS[Number(m[2]) - 1] : undefined
+  return m && month ? faDigits(`${Number(m[3])} ${month} ${m[1]}`) : faDigits(String(s))
+}
+
+/** «قابل استفاده برای»: تا ۳ نام و بعد «و N مورد دیگر»؛ بی محدودیت ⇒ «همهٔ کالاها». */
+export function creditGiftScopeText(names: readonly string[] | null, fallback?: string | null): string {
+  if (names == null) return 'همهٔ کالاها'
+  const clean = [...new Set(names.map((x) => String(x ?? '').trim()).filter(Boolean))]
+  if (!clean.length) return fallback || 'کالاهای انتخاب‌شده'
+  const shown = clean.slice(0, 3).join('، ')
+  return clean.length > 3 ? `${shown} و ${faDigits(clean.length - 3)} مورد دیگر` : shown
+}
+
+/** قاعدهٔ باقی‌مانده به زبان مشتری؛ همان شرط سقف دفعات در `decideRedeem` (`multiUse` یا `carryRemainder=false`). */
+export function creditGiftRemainderRule(g: Pick<CreditGiftData, 'multiUse' | 'maxUses' | 'carryRemainder'>): string {
+  const limited = g.multiUse === true || g.carryRemainder === false
+  const max = Math.round(Number(g.maxUses) || 1)
+  if (!limited || max >= CREDIT_GIFT_UNLIMITED_USES) return 'باقی‌ماندهٔ خرید روی همین کارت می‌ماند.'
+  if (max <= 1) return 'یک‌بار قابل استفاده است؛ باقی‌مانده می‌سوزد.'
+  return `باقی‌ماندهٔ خرید روی همین کارت می‌ماند (تا ${faDigits(max)} بار خرید).`
+}
+
+const GIFT_ORG_PREFIX =
+  /^(شرکت|سازمان|بانک|اداره|گروه|مؤسسه|موسسه|هلدینگ|کارخانه|فروشگاه|دانشگاه|بیمارستان|مجتمع|انجمن|باشگاه|مدرسه|شهرداری|وزارت|اتحادیه|تعاونی)/
+
+/** «تقدیم به کارکنان گرامی / شرکت …» از نام شرکت؛ بی شرکت ⇐ نام دارنده؛ هیچ‌کدام ⇐ null. */
+export function creditGiftDedication(
+  company: string | null | undefined,
+  holder: string | null | undefined
+): { lead: string; name: string } | null {
+  const c = String(company ?? '').trim()
+  if (c) return { lead: 'تقدیم به کارکنان گرامی', name: GIFT_ORG_PREFIX.test(c) ? c : `شرکت ${c}` }
+  const h = String(holder ?? '').trim()
+  return h ? { lead: 'تقدیم به', name: h } : null
+}
+
+/**
+ * CSS کارت هدیه، پس از CSS برگهٔ امروز و فقط با کلاس‌های تازه یا `.gc …`؛ پس اندازه‌های `body`،
+ * `h1`، `.amount`، `.code` و `.rules` برگهٔ امروز دست نمی‌خورند. اندازه‌ها em اند تا با قلم همان
+ * کاغذ (مثل فاکتور، رول، A6…) بزرگ و کوچک شوند. کاغذ پهن (A5 و A4) ⇐ دو کارت کنار هم.
+ */
+export function creditGiftCss(widthMm: number, layout?: CreditPrintLayout): string {
+  const marginX = layout && !layout.isLegacy ? layout.marginXMm : 4
+  const wide = Number(widthMm) - 2 * marginX >= 120
+  return `
+  .doc:has(> .gc) { border:2px solid #000; border-radius:3mm; padding:1mm; }
+  .gc { border:1px solid #000; border-radius:2mm; padding:2.5mm 3mm; text-align:center; }
+  .gc h1 { font-size:1.6em; margin:0.5mm 0 1mm; }
+  .gc-orn { display:flex; align-items:center; gap:1.5mm; margin:0 0 1.5mm; }
+  .gc-orn::before, .gc-orn::after { content:''; flex:1; border-top:1px solid #000; }
+  .gc-orn i { display:block; width:1.6mm; height:1.6mm; background:#000; transform:rotate(45deg); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .gc-title { background:#000; color:#fff; font-size:1.3em; font-weight:800; border-radius:1.5mm; padding:1mm 2mm; margin:0 0 2mm; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .gc-to b { display:block; font-size:1.3em; }
+  .gc .amount { font-size:2.3em; margin:1.5mm 0 0; }
+  .gc .amount small { font-size:0.45em; font-weight:700; }
+  .gc-sep { border-top:1px dashed #000; margin:1.8mm 0; }
+  .gc .row .muted { flex-shrink:0; white-space:nowrap; }
+  .gc .row b { text-align:end; }
+  .gc-msg { margin:0 0 1mm; }
+  .gc .code { font-size:1.75em; letter-spacing:0.22em; word-break:break-all; }
+  .gc-rules { text-align:right; line-height:1.6; }
+  .gc-contact { font-size:0.92em; }
+${
+  wide
+    ? `  .doc:has(> .gc) { display:inline-block; vertical-align:top; box-sizing:border-box; width:calc(50% - 2mm); margin:0 0 4mm 0; }
+  .doc:has(> .gc):nth-child(odd) { margin-left:4mm; }
+`
+    : ''
+}`
+}
+
+/** بدنهٔ کارت هدیه؛ قاب بیرونی همان `.doc` برگهٔ امروز است تا شمارش و چیدمان سندها مثل قبل بماند. */
+function creditGiftBody(d: CreditDocData, t: ReceiptTemplate): string {
+  const g = d.gift as CreditGiftData
+  const parts: string[] = []
+  // همان سه نوار برگهٔ امروز، با همان متن، بالای همه‌چیز
+  if (d.voided)
+    parts.push('<div class="reprint">باطل شده — غیرقابل استفاده · این برگه هیچ ارزش خریدی ندارد</div>')
+  if (d.sample) parts.push('<div class="reprint">نمونه — این برگه هیچ ارزش خریدی ندارد</div>')
+  if (d.reprint) parts.push(`<div class="reprint">نسخه‌ی مجدد (چاپ ${faDigits(d.printCount)})</div>`)
+  const logo = creditDocLogo(t)
+  if (logo.show)
+    parts.push(`<div class="logo"><img src="${logo.src}" style="height:${logo.heightMm}mm" alt=""></div>`)
+  parts.push(`<h1>${escapeHtml(d.shopName ?? t.shopName)}</h1>`)
+  // لوزی وسط خط با CSS، نه نویسه (به قلم چاپگر وابسته نیست)
+  parts.push('<div class="gc-orn"><i></i></div>')
+  parts.push(`<div class="gc-title">${escapeHtml(g.title || String(t.giftTitle ?? '').trim() || CREDIT_GIFT_DEFAULT_TITLE)}</div>`)
+  const to = d.showHolder ? creditGiftDedication(d.holderCompany, d.holderName) : null
+  if (to) parts.push(`<div class="gc-to">${escapeHtml(to.lead)}<b>${escapeHtml(to.name)}</b></div>`)
+  const showAmount = t.giftShowAmount !== false
+  if (showAmount) {
+    parts.push(`<div class="amount">${money(d.amount)} <small>ریال</small></div>`)
+    const toman = t.giftShowToman !== false ? creditTomanText(d.amount) : null
+    if (toman) parts.push(`<div class="gc-toman">(${toman})</div>`)
+  }
+  const row = (k: string, v: string): string => `<div class="row"><span class="muted">${escapeHtml(k)}</span><b>${v}</b></div>`
+  const rows = [row('قابل استفاده برای', escapeHtml(creditGiftScopeText(g.scopeNames, g.scopeFallback)))]
+  const until = creditJalaliLong(d.expiresJalali)
+  rows.push(until ? row('معتبر تا', escapeHtml(until)) : row('مدت اعتبار', 'بدون تاریخ انقضا'))
+  if (d.minPurchase > 0) rows.push(row('حداقل خرید', `${money(d.minPurchase)} ریال`))
+  if (d.maxPerTransaction > 0) rows.push(row('سقف هر خرید', `${money(d.maxPerTransaction)} ریال`))
+  // چاپ دوبارهٔ کارت مصرف‌شده: مانده هم مبلغ است ⇐ فقط با تیک مبلغ و «نمایش باقی‌مانده» تنظیمات اعتبار
+  if (showAmount && d.showRemaining && d.usedAmount > 0) rows.push(row('باقی‌مانده', `${money(d.remaining)} ریال`))
+  parts.push(`<div class="gc-sep"></div>${rows.join('')}<div class="gc-sep"></div>`)
+  const message = String(g.message ?? '').trim() || String(t.giftMessage ?? '').trim()
+  if (message) parts.push(`<div class="gc-msg">${escapeHtml(message)}</div>`)
+  if (d.barcodeDataUrl) parts.push(`<div class="bc"><img src="${d.barcodeDataUrl}" alt="${escapeHtml(d.code)}"></div>`)
+  // کد یکپارچه با فاصلهٔ حروف (تکه‌تکه نمی‌شود؛ تایپ دستی همان کد است)
+  parts.push(`<div class="code">${escapeHtml(d.code)}</div>`)
+  parts.push(
+    `<div class="gc-sep"></div><div class="gc-rules">• ${creditGiftRemainderRule(g)}<br>• <b>غیرقابل نقد شدن:</b> قابل تبدیل به وجه نقد نیست.</div>`
+  )
+  // تلفن در جزیرهٔ چپ‌به‌راست: پس از حروف فارسی نشانی، رقم‌ها «عدد عربی» حساب می‌شوند و خط تیره «۰۲۱-…» را وارونه می‌کند
+  const address = t.giftShowContact !== false ? String(t.giftAddress ?? '').trim() : ''
+  const phone = t.giftShowContact !== false ? String(t.phone ?? '').trim() : ''
+  const contact = [address && escapeHtml(faDigits(address)), phone && `<bdi dir="ltr">${escapeHtml(faDigits(phone))}</bdi>`].filter(Boolean)
+  if (contact.length) parts.push(`<div class="gc-sep"></div><div class="gc-contact">${contact.join(' · ')}</div>`)
+  return `<div class="doc"><div class="gc">${parts.join('')}</div></div>`
+}
+
 /** بدنه‌ی یک سند اعتبار (بدون <html>) — تا چاپ گروهی بتواند N تا را کنار هم بچیند. */
 function creditDocBody(d: CreditDocData, t: ReceiptTemplate): string {
+  if (d.gift) return creditGiftBody(d, t)
   const parts: string[] = []
   /**
    * نشست ۱۷۳ · S173-D5 (مشاهده‌ی ۱۰۶/۱۰۷) — چاپ دسته‌ای اعتبار باطل‌شده‌ی دسته را هم چاپ می‌کند
@@ -1193,11 +1529,11 @@ export function creditDocHtml(
   d: CreditDocData,
   template?: Partial<ReceiptTemplate>,
   /** نشست ۳۱۷ — layout اختیاری: غایب/تاریخی ⇒ خروجی بایت‌به‌بایت قدیمی */
-  paper: { widthMm: number; heightMm: number | null; layout?: CreditPrintLayout } = { widthMm: 105, heightMm: 148 }
+  paper: { widthMm: number; heightMm: number | null; layout?: CreditPrintLayout; likeInvoice?: boolean } = { widthMm: 105, heightMm: 148 }
 ): string {
   const t: ReceiptTemplate = { ...DEFAULT_RECEIPT_TEMPLATE, ...(template ?? {}) }
   return `<!doctype html>
-<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}</style></head>
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout, paper.likeInvoice === true && paper.heightMm == null)}${d.gift ? creditGiftCss(paper.widthMm, paper.layout) : ''}</style></head>
 <body>${creditDocBody(d, t)}</body></html>`
 }
 
@@ -1226,6 +1562,6 @@ export function creditBatchHtml(
   }
   const empty = '<div class="doc"><div class="kind">هیچ اعتباری برای چاپ در این دسته نبود.</div></div>'
   return `<!doctype html>
-<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}</style></head>
+<html dir="rtl" lang="fa"><head><meta charset="utf-8"><style>${creditCss(paper.widthMm, paper.heightMm, paper.layout)}${docs.some((x) => x.gift) ? creditGiftCss(paper.widthMm, paper.layout) : ''}</style></head>
 <body>${pages.join('') || empty}</body></html>`
 }

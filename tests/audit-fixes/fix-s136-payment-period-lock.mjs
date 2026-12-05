@@ -115,7 +115,7 @@ eq('امروز (بدون صندوق بسته‌ی شامل این لحظه) با
 console.log('\n۲) ثبت پرداخت با تاریخ روز بسته')
 const n0 = payCount(invY?.id ?? -1)
 await throwsWith('paidAtJalali دیروز بدون رمز/دلیل ⇒ پیام فارسی دوره‌ی بسته',
-  () => salesService.addPayment({ userId, invoiceId: invY.id, amount: 50, methodId: cash, destination: 'CASH', paidAtJalali: yesterday }), 'دوره')
+  () => salesService.addPayment({ userId, invoiceId: invY.id, amount: 50, methodId: cash, destination: 'CASH', paidAtJalali: yesterday }), 'مال روز بستهٔ')
 eq('هیچ پرداختی بی‌صدا ثبت نشد', payCount(invY?.id ?? -1), n0)
 lockProbe.length = 0
 await throwsWith('رمز غلط رد می‌شود',
@@ -132,30 +132,30 @@ truthy('پرداخت امروز رمز نمی‌خواهد (رگرسیون)', !!
 
 console.log('\n۳) ابطال پرداختِ روز بسته (پنهان‌کردن کسری صندوق بسته)')
 await throwsWith('ابطال پرداخت ۳۰۰ دیروز بدون رمز ⇒ رد',
-  () => salesService.deletePayment({ id: payY.id, userId, reason: 'اشتباه' }), 'دوره')
+  () => salesService.deletePayment({ id: payY.id, userId, reason: 'اشتباه' }), 'مال روز بستهٔ')
 eq('پرداخت دیروز باطل نشد', pay(payY?.id ?? -1)?.voidedAt ?? null, null)
 
 console.log('\n۴) ویرایش پرداخت')
 await throwsWith('تغییر مبلغ پرداخت دیروز بدون رمز ⇒ رد',
-  () => salesService.updatePayment({ id: payY.id, userId, amount: 100 }), 'دوره')
+  () => salesService.updatePayment({ id: payY.id, userId, amount: 100 }), 'مال روز بستهٔ')
 eq('مبلغ پرداخت دیروز دست‌نخورده', Number(pay(payY?.id ?? -1)?.amount ?? -1), 300)
 const noteOnly = await safe('ویرایش فقط توضیح', () => salesService.updatePayment({ id: payY.id, userId, note: 'فقط توضیح' }))
 truthy('ویرایش غیرمالی (توضیح) رمز نمی‌خواهد', !!noteOnly)
 const todayPayId = okNow?.payment?.id
 await throwsWith('انتقال تاریخ پرداخت امروز به روز بسته بدون رمز ⇒ رد',
-  () => salesService.updatePayment({ id: todayPayId, userId, paidAtJalali: yesterday }), 'دوره')
+  () => salesService.updatePayment({ id: todayPayId, userId, paidAtJalali: yesterday }), 'مال روز بستهٔ')
 eq('تاریخ پرداخت امروز عوض نشد', pay(todayPayId ?? -1)?.paidAtJalali, today)
 
 console.log('\n۵) وضعیت چک')
 await throwsWith('برگرداندن چکِ پاس‌شده‌ی دیروز به «در جریان» بدون رمز ⇒ رد',
   () => salesService.setChequeStatus({ id: chqYId, status: 'PENDING', userId }), 'رمز')
 await throwsWith('همان برگشت با رمز ولی بدون دلیل دوره‌ی بسته ⇒ رد',
-  () => salesService.setChequeStatus({ id: chqYId, status: 'PENDING', userId, managerPassword: PW }), 'دوره')
+  () => salesService.setChequeStatus({ id: chqYId, status: 'PENDING', userId, managerPassword: PW }), 'مال روز بستهٔ')
 eq('چک دیروز همچنان پاس‌شده', pay(chqYId ?? -1)?.chequeStatus, 'CLEARED')
 await throwsWith('پاس کردن چک با تاریخ پاس دیروز بدون رمز ⇒ رد',
   () => salesService.setChequeStatus({ id: chqTodayId, status: 'CLEARED', clearedAtJalali: yesterday, destination: 'MANAGER', userId }), 'رمز')
 await throwsWith('پاس کردن با تاریخ دیروز با رمز ولی بدون دلیل ⇒ رد',
-  () => salesService.setChequeStatus({ id: chqTodayId, status: 'CLEARED', clearedAtJalali: yesterday, destination: 'MANAGER', userId, managerPassword: PW }), 'دوره')
+  () => salesService.setChequeStatus({ id: chqTodayId, status: 'CLEARED', clearedAtJalali: yesterday, destination: 'MANAGER', userId, managerPassword: PW }), 'مال روز بستهٔ')
 eq('چک دوم همچنان در جریان', pay(chqTodayId ?? -1)?.chequeStatus, 'PENDING')
 await throwsWith('پاس کردن امروز بدون رمز ⇒ رد',
   () => salesService.setChequeStatus({ id: chqTodayId, status: 'CLEARED', destination: 'MANAGER', userId }), 'رمز')

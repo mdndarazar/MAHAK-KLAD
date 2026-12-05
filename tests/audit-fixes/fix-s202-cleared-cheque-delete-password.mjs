@@ -83,9 +83,15 @@ await salesService.setChequeStatus({
 })
 eq('مانده بعد از پاس ۷۰۰ صفر نیست — نقد ۱۰۰ + چک ۷۰۰ از ۱۰۰۰', await remainingOf(sale.id), 200)
 
-console.log('\n۱) چک در جریان بدون رمز باطل می‌شود (رگرسیون)')
-await salesService.deletePayment({ id: pendingPay.payment.id, userId, reason: 'ثبت اشتباه' })
-eq('چک در جریان باطل شد', pay(pendingPay.payment.id)?.voidedAt != null, true)
+console.log('\n۱) چک در جریان بدون رمز رد می‌شود (بند ۴-۷۹) / با رمز ثبت می‌شود (رگرسیون)')
+await rejects(
+  'ابطال چک در جریان بدون رمز رد می‌شود',
+  () => salesService.deletePayment({ id: pendingPay.payment.id, userId, reason: 'ثبت اشتباه' }),
+  'رمز'
+)
+eq('چک در جریان بدون رمز باطل نشد', pay(pendingPay.payment.id)?.voidedAt ?? null, null)
+await salesService.deletePayment({ id: pendingPay.payment.id, userId, reason: 'ثبت اشتباه', managerPassword: PW })
+eq('چک در جریان با رمز باطل شد', pay(pendingPay.payment.id)?.voidedAt != null, true)
 eq('مانده بعد از ابطال در جریان همان ۲۰۰ است', await remainingOf(sale.id), 200)
 
 console.log('\n۲) چک پاس‌شده بدون رمز / رمز غلط')

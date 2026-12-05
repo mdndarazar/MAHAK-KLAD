@@ -74,8 +74,15 @@ export const IPC = {
   saleOverpayCredit: 'sale:overpay:credit',
   /** تغییر وضعیت یک چک: پاس شد / برگشت خورد / در جریان */
   saleChequeStatus: 'sale:cheque:status',
-  /** مورد ۶ — جایگزینی اتمیک چک با مبلغ دقیق (رمز پنل نسیه) */
+  /**
+   * مورد ۶ / بند ۴-۷۹ — جایگزینی اتمیک چک (با چک تازه یا با نقد/کارت)، با
+   * قاعدهٔ مبلغ «کمترِ چک قدیمی و بدهی آزاد» (رمز پنل نسیه)
+   */
   saleChequeReplace: 'sale:cheque:replace',
+  /** بند ۴-۸۰ — «تسویهٔ چک»: پول نقد/کارت امروز جای کاغذ (رمز پنل نسیه) */
+  saleChequeSettle: 'sale:cheque:settle',
+  /** بند ۴-۸۰ — «بستن چک»: وصل پرداخت‌های جدا ثبت‌شده به چک برگشتیِ باز (بدون پول تازه) */
+  saleChequeClose: 'sale:cheque:close',
   /** فهرست چک‌های ثبت‌شده (سررسید، وضعیت، فاکتور) */
   saleChequeList: 'sale:cheque:list',
   /**
@@ -85,6 +92,8 @@ export const IPC = {
    */
   /** محاسبهٔ read-only پشتوانهٔ واقعی مابه‌التفاوت تعویض */
   saleExchangePreview: 'sale:exchange:preview',
+  /** دفتر آزمون ۴-۷۸ — پیش‌نمایش فقط‌خوانندهٔ «خلاصهٔ برگشت» (چهار خط + چک‌ها) */
+  saleReturnPreview: 'sale:return:preview',
   /** ثبت یک تعویض: برگشت اقلام + فروش اقلام جایگزین در یک تراکنش */
   saleExchangeCreate: 'sale:exchange:create',
   /** فهرست تعویض‌های یک بازه با جزئیات کامل (تب «تعویض کالا» گزارشات) */
@@ -103,6 +112,8 @@ export const IPC = {
   printDebtPayment: 'print:debtPayment',
   /** HTML همان فیش برای تست/پیش‌نمایش (بدون چاپ) */
   printDebtPaymentPreviewHtml: 'print:debtPaymentPreviewHtml',
+  /** دفتر آزمون ۴-۸۷ — چاپ حرارتی صورت‌حساب بدهکار (پشت قفل «نسیه») */
+  printDebtorStatement: 'print:debtorStatement',
   /** بند ۱۶ — ثبت موجودی اول صندوق / برداشت / واریز وسط شیفت */
   cashboxMovementAdd: 'cashbox:movement:add',
   /** فهرست گردش‌های نقدی یک شیفت یا بازه */
@@ -152,6 +163,14 @@ export const IPC = {
   creditDeliveryConfirm: 'credit:delivery:confirm',
   /** First print of a pending return/exchange credit; never activates it. */
   creditDeliveryPrint: 'credit:delivery:print',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — چاپ دوباره‌ی گواهی به دست فروشنده: یک بار، همان شیفت، با دلیل؛ بی پنجره و با چاپگر گواهی */
+  creditSellerReprint: 'credit:seller-reprint',
+  /** تب «چاپ دوباره» در مدیریت اعتبار (فقط خواندن) و «دیدم» مدیر */
+  creditSellerReprints: 'credit:seller-reprints',
+  creditSellerReprintsSeen: 'credit:seller-reprints:seen',
+  /** چاپگر گواهی اعتبار (`credit.certificatePrinter`)؛ نام‌های مجازی پذیرفته نمی‌شوند */
+  creditCertificatePrinterGet: 'credit:certificate-printer:get',
+  creditCertificatePrinterSet: 'credit:certificate-printer:set',
   /** تولید گروهی (۱ تا هزاران) با Batch Insert و سنجش ظرفیت کد */
   creditBulkIssue: 'credit:bulk:issue',
   /** فهرست دسته‌های تولید گروهی (مبنای چاپ دسته‌ای) */
@@ -198,6 +217,21 @@ export const IPC = {
   creditSamplePrint: 'credit:samplePrint',
   /** فهرست فاکتورهای نسیه (تسویه‌نشده/جزئی) + تسویه‌های نسیه‌ی بازه‌های قبل */
   saleCreditList: 'sale:credit:list',
+  /** دفتر آزمون ۴-۸۷ — صورت‌حساب همهٔ فاکتورهای یک بدهکار (فقط خواندنی) */
+  debtorStatement: 'sale:debtor:statement',
+  /** دفتر آزمون ۴-۸۸ — «آخرین نام و ماندهٔ این شماره» برای خط زرد (فقط‌خواندنی، بدون قفل — TL-D30) */
+  debtorSummary: 'sale:debtor:summary',
+  /**
+   * دفتر آزمون ۴-۸۹ — پیامک بدهی (فقط دستی): status | preview | send.
+   * پشت قفل «ثبت پرداختی» (همان دو مکانی که این دکمه‌ها را دارند).
+   */
+  debtorSms: 'sms:debt:sms',
+  /**
+   * دفتر آزمون ۴-۹۰ — فهرست واریزهای حساب مدیر (فقط‌خواندنی) و تیک
+   * «با پیامک بانک دیده شد». هر دو پشت همان قفل «گزارشات فروش».
+   */
+  managerDepositList: 'report:managerDeposits:list',
+  managerDepositSetSeen: 'report:managerDeposits:setSeen',
   saleReportSummary: 'sale:report:summary',
   /** ردیف‌های آماده‌ی جدول «سرجمع فروش» + جمع‌ها */
   saleReportRows: 'sale:report:rows',
@@ -243,6 +277,8 @@ export const IPC = {
   // خرید
   purchaseCreate: 'purchase:create',
   purchaseUpdate: 'purchase:update',
+  /** دفتر آزمون ۴-۱۱۸ — ابطال فاکتور خرید (رمز «ثبت فاکتور خرید» + دلیل اجباری) */
+  purchaseVoid: 'purchase:void',
   purchaseList: 'purchase:list',
   purchaseGet: 'purchase:get',
   purchaseNextNo: 'purchase:nextNo',
@@ -325,6 +361,8 @@ export const IPC = {
   custodyDiscrepancyExport: 'custody:discrepancy:export',
 
   custodyOpen: 'custody:open',
+  /** ۴-۲۰ — باز کردن اضطراری مدیر (فقط مدیر، فقط وقتی صندوق بسته است). */
+  custodyManagerEmergencyOpen: 'custody:manager-emergency-open',
   /** PIN-authenticated recovery of orphan Shift rows created before custody. */
   custodyLegacyRecover: 'custody:legacy:recover',
   /** Manager-only append-only review note for recovery evidence. */
@@ -481,6 +519,8 @@ export const IPC = {
    */
   managerPanelLocks: 'manager:panel:locks',
   managerPanelLocksSet: 'manager:panel:locks:set',
+  /** دفتر آزمون ۴-۵۳: باز کردن فوری قفل رمز اشتباه (رمز تایپی مدیر) */
+  managerPasswordLocksClear: 'manager:password:locks:clear',
 
   // عوارض و مالیات / حق سرویس بر اساس دسته‌بندی کالا (اسکوپ‌دار: pos | wholesale)
   chargesGet: 'charges:get',
@@ -557,6 +597,8 @@ export const IPC = {
   backupConfigSave: 'system:backup:config:save',
   /** انتخاب پوشه‌ی بکاپ خودکار با پنجره‌ی ویندوز (مورد ۶) */
   backupPickDir: 'system:backup:pickDir',
+  /** ۴-۱۳۵ — حجم پایگاه، حجم بکاپ‌ها و جای خالی دیسک (خط تنظیمات) */
+  backupStats: 'system:backup:stats',
 
   // سبک‌سازی و نگهداری دیتابیس
   dbStats: 'system:db:stats',
@@ -639,6 +681,8 @@ export const IPC = {
   stockCountGet: 'stockCount:get',
   /** بند ۴-ب — گزارش «مغایرت نیازمند بررسی» */
   stockCountDiscrepancy: 'stockCount:discrepancy',
+  /** دفتر آزمون ۴-۱۱۶ — «ثبت مازاد» کنار ردیف مغایرت (رمز «اصلاح دستی موجودی») */
+  stockCountSurplus: 'stockCount:surplus',
 
   /** بند ۵ — خواندن/نوشتن تنظیمات یادآوری انبارگردانی + وضعیت «امروز موعد است؟» */
   stocktakeScheduleGet: 'stocktake:schedule:get',
@@ -646,9 +690,12 @@ export const IPC = {
   stocktakeDue: 'stocktake:due',
   stocktakeDismiss: 'stocktake:dismiss',
 
-  /** یادآوری نسیه/چک سررسیدشده (هشدار قرمز بالای صفحه، قابل بستن) */
+  /** یادآوری نسیه/چک سررسیدشده (ردیف چیپ‌ها زیر نوار بالا، هر کدام با ✕) */
   debtReminderDue: 'debtReminder:due',
   debtReminderDismiss: 'debtReminder:dismiss',
+  /** دفتر آزمون ۴-۸۳ — خواندن و گذاشتن/عوض کردن «موعد پرداخت نسیه» (AuditLog، بدون رمز) */
+  debtDueGet: 'debt:due:get',
+  debtDueSet: 'debt:due:set',
 
   /** بند ۲ — فهرست کارمندان برای فیلتر «انتخاب کارمند (یا همه‌ی کارمندان)» */
   staffList: 'staff:list',
@@ -755,5 +802,58 @@ export const IPC = {
   /** دفتر انصراف‌ها («لغو ۱۱») */
   smsOptOutList: 'sms:optOut:list',
   smsOptOutAdd: 'sms:optOut:add',
-  smsOptOutRemove: 'sms:optOut:remove'
+  smsOptOutRemove: 'sms:optOut:remove',
+
+  // -------------------------------------------------------------------------
+  // طرح ۱۴۰۵ · موردهای ۱۳ و ۱۵ — پیام‌رسان تلگرام و بله (معماری §۴-۱). فقط از پنجرهٔ اصلی
+  // برنامه؛ هر تغییر با رمز تایپی مدیر (دستهٔ ۱). کلید ربات هرگز از main برنمی‌گردد.
+  // -------------------------------------------------------------------------
+  messengerStatus: 'messenger:status',
+  messengerSaveBot: 'messenger:bot:save',
+  messengerRemoveBot: 'messenger:bot:remove',
+  messengerSetEnabled: 'messenger:enabled',
+  messengerSetOptions: 'messenger:options',
+  messengerPairStart: 'messenger:pair:start',
+  messengerPairConfirm: 'messenger:pair:confirm',
+  messengerPairCancel: 'messenger:pair:cancel',
+  messengerRecipientUpdate: 'messenger:recipient:update',
+  messengerRecipientRemove: 'messenger:recipient:remove',
+  messengerTest: 'messenger:test',
+  messengerResetVault: 'messenger:vault:reset',
+  /** مرحلهٔ ۶ (§۴-۱-ب): «پاسخ ربات به دکمه‌ها» و اجازهٔ تأیید هر گیرنده؛ هر دو رمز تایپی مدیر */
+  messengerSetBotButtons: 'messenger:bot-buttons',
+  messengerRecipientApprove: 'messenger:recipient:approve',
+  // طرح ۱۴۰۵ — دروازهٔ مرکزی قفل‌ها (§۳-۷، §۳-۱۳، §۳-۱۷)
+  gateUnlock: 'gate:unlock',
+  gateCloseAll: 'gate:close-all',
+  lockDurationsGet: 'lock-durations:get',
+  lockDurationsSet: 'lock-durations:set',
+  // مرحلهٔ ۶ — کدهای یک‌بارمصرف (§۳-۱۵) و مجوز زمان‌بندی‌شده (§۳-۱۶)
+  locksRedeemCode: 'locks:redeem-code',
+  locksCodesStatus: 'locks:codes:status',
+  locksCodesCreate: 'locks:codes:create',
+  locksCodesRevoke: 'locks:codes:revoke',
+  locksCodesUnlock: 'locks:codes:unlock',
+  scheduledGrantsList: 'scheduled-grants:list',
+  scheduledGrantsCreate: 'scheduled-grants:create',
+  scheduledGrantsCancel: 'scheduled-grants:cancel',
+  // مرحلهٔ ۶ — کدهای بازیابی توقف اضطراری (§۴-۸)؛ فقط پنجرهٔ اصلی، ساخت و باطل کردن با رمز تایپی مدیر
+  recoveryCodesStatus: 'remote-recovery-codes:status',
+  recoveryCodesCreate: 'remote-recovery-codes:create',
+  recoveryCodesRevoke: 'remote-recovery-codes:revoke',
+  // مرحلهٔ ۸ — «صفر کردن برنامه» (§۴-۲): پیش‌نمایش (فقط خواندن)، اجرا (قفل کار `system.factory-reset`) و باز شدن دوباره
+  factoryResetPreview: 'system:factory-reset:preview',
+  factoryResetRun: 'system:factory-reset:run',
+  factoryResetRelaunch: 'system:factory-reset:relaunch',
+
+  // دستهٔ۱۰ — صندوق فرعی (۴-۱۴۵): جفت‌سازی، فهرست، پول خرد، «قطع این صندوق» و وضعیت دروازه
+  terminalPairBegin: 'terminal:pairBegin',
+  terminalList: 'terminal:list',
+  terminalSetFloat: 'terminal:setFloat',
+  terminalRevoke: 'terminal:revoke',
+  terminalGatewayStatus: 'terminal:gatewayStatus',
+  // سمت صندوق فرعی (۴-۱۴۳/۷-۷): جفت‌سازی با صندوق اصلی، وضعیت و پاک‌کردن
+  terminalPairWithMain: 'terminal:pairWithMain',
+  terminalClientStatus: 'terminal:clientStatus',
+  terminalClientForget: 'terminal:clientForget'
 } as const
