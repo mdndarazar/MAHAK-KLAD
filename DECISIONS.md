@@ -2495,3 +2495,24 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
   ۲. `terminalAllowlist.ts`: جدول کانال‌ها `sale:create` (نوشتن) — هر کانال/فیلدِ ناشناخته ⇒ رد؛ قواعد ۴-۱۴۳: `RULE:allowPartial/debtor/issuedAtJalali/deductInventory/orderType/wholesaleDiscountPercent/warehousePlan/destination/paymentKind` با شاخص تزریقیِ نوعِ روش پرداخت (نقد/کارت از دفتر اصلی). فیلدهای ممنوعِ شناخته در فهرست‌اند تا رد با پیام RULE گزارش شود نه FIELD.
   ۳. `terminalSender.ts`: فرستندهٔ مجازی — کانالِ ثبت‌شده به همان دسته‌کارِ IPC اصلی می‌سپارد؛ کانال‌های نوشتن از صفِ یکتای نوشتن عبور می‌کنند.
 - **سنجش:** آزمون تازهٔ `plan1405-4-143-terminal-allowlist.mjs` ⇐ **۵/۵**؛ `plan1405-4-145-terminal-registry.mjs` با تست گواهی ⇐ **۱۱/۱۱**؛ `npm run typecheck` ⇐ **۰**؛ esbuild تکی ۶/۶؛ `redline --batch 10` ⇐ ۰. رگرسیون کامل پس از این بند گزارش می‌شود.
+
+## TL-D45 — دستهٔ ۱۰: گام ۱۰-۲ب — دروازهٔ HTTPS صندوق فرعی (۲۰۲۶-۱۲-۰۵)
+
+- **`terminalGateway.ts`**: سرور HTTPS با همان گواهی `terminalCert`؛ سه مسیر:
+  `GET /ping` (اسکن پورت، بدون رمز)، `POST /pair` (جفت‌سازی ⇒ رجیستری؛ در پاسخِ
+  موفق `cert` می‌آید تا صندوق فرعی پین کند — همان قرارداد ۷-۱)، `POST /call`
+  (`{number,keyHash,channel,payload}` ⇒ تأیید کلید ۴۰۱، allowlist ۴۰۰، سپس
+  `dispatchTerminal` = همان دسته‌کار IPC اصلی).
+- **پورت**: اولین پورت آزاد از `[24731, 24732, 24733]` (هر دو طرف همین فهرست را
+  می‌دانند؛ `port:0` برای آزمون). بدنهٔ بیش از ۱ مگابایت ⇒ 413 (بدون انباشت).
+- **«وصل» (۴-۱۴۷/۳)**: صندوقی که در ۹۰ ثانیهٔ اخیر درخواستِ تأییدشده داشته باشد؛
+  با هر `/call` موفق + ضربان heartbeat سنجیده می‌شود؛ شمارش ⇐ روشن/خاموشِ
+  `terminalWriteQueue`. بستنِ دروازه همه را صفر می‌کند.
+- **پشتیبانی**: خطای سرور پس از listen شنونده دارد (بدون سقوط برنامه)؛ فقط POST
+  روی `/pair` و `/call`، بقیه 404.
+- **سنجش**: آزمون تازهٔ `plan1405-4-145-terminal-gateway.mjs` ⇐ **۵/۵** (ping؛
+  fingerprint256ِ TLS = فایل گواهی؛ WRONG_CODE/شماره+cert؛ 401/CHANNEL/RULE؛
+  اجرای دسته‌کار با همان payload؛ روشن/خاموشیِ «وصل» با TTL؛ 413؛ بستن)؛
+  سه تست دستهٔ۱۰ با هم ۱۱+۵+۵ سبز؛ `typecheck` ⇐ **۰**؛ esbuild تکی ۱/۱؛
+  `redline --batch 10` ⇐ ۰ (پروندهٔ تازه با الگوی پوشهٔ terminal). رگرسیون کامل
+  پس از این بند گزارش می‌شود.
