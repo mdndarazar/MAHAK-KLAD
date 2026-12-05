@@ -90,6 +90,8 @@ import { registerTerminalChannel } from '../services/terminal/terminalSender'
 import { terminalRegistry } from '../services/terminal/terminalRegistry'
 import { runningTerminalGateway } from '../services/terminal/terminalGateway'
 import { terminalConnectedCount } from '../services/terminal/terminalWriteQueue'
+// حالت صندوق فرعی (۴-۱۴۳/۷-۷): وصل‌شدنِ این رایانه به برنامهٔ اصلی
+import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, forgetTerminalClient } from '../terminalClient/terminalClient'
 import { clearGateTickets } from '../services/locks/tickets'
 import { gateAction, gateSession } from '../services/locks/gate'
 import { registerLockHandlers } from '../services/locks/lockIpc'
@@ -135,6 +137,15 @@ function handle<T>(channel: string, fn: (payload: any) => Promise<T> | T) {
   ipcMain.handle(channel, async (event: IpcMainInvokeEvent, payload: any) => {
     try {
       const owner = sessionOwnerOf(event)
+      /**
+       * حالت صندوق فرعی (۴-۱۴۳): کانال‌های allowlist به **برنامهٔ اصلی** می‌روند
+       * (همان هندلر، همان قفل‌ها و همان قواعد آنجا اجرا می‌شوند)؛ بقیهٔ کانال‌ها
+       * مثل امروز در همین رایانه اجرا می‌شوند (پنلِ فروشِ تکی در UI آن‌ها را
+       * نشان نمی‌دهد). owner همچنان سنجیده می‌شود تا چرخهٔ نشستِ پنجره درست بماند.
+       */
+      if (terminalChannelKind(channel) && isTerminalMode()) {
+        return { ok: true, data: stripBigInts(await callTerminal(channel, payload), channel) }
+      }
       /**
        * همه‌ی gateهای قدیمی داخل همین context اجرا می‌شوند؛ بنابراین بدون
        * تغییر تک‌تک سرویس‌ها، `assertPanelUnlocked` فقط نشست پنجره‌ی درخواست
@@ -2247,5 +2258,13 @@ export function registerIpcHandlers(): void {
       url: gateway?.url ?? null,
       connected: terminalConnectedCount()
     }
+  })
+  // سمت صندوق فرعی: جفت‌سازی با صندوق اصلی و مدیریتِ وصل (۷-۷)
+  handle(IPC.terminalPairWithMain, (p) =>
+    pairWithMain({ host: String(p?.host ?? ''), port: Number(p?.port), code: String(p?.code ?? '') }))
+  handle(IPC.terminalClientStatus, () => terminalClientStatus())
+  handle(IPC.terminalClientForget, () => {
+    forgetTerminalClient()
+    return { forgotten: true }
   })
 }

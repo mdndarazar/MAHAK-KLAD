@@ -94,10 +94,30 @@ function validateSale(p: Record<string, unknown>, ctx: AllowContext): AllowResul
   return { ok: true }
 }
 
+/** اعتبارسنجِ سادهٔ «فقط همین فیلدها» برای کانال‌های خواندنی. */
+function validateFields(allowed: readonly string[]) {
+  return (p: Record<string, unknown>): AllowResult => {
+    for (const key of Object.keys(p)) {
+      if (!allowed.includes(key)) return fail(`FIELD:${key}`)
+    }
+    return { ok: true }
+  }
+}
+
 export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
-  'sale:create': { kind: 'write', validate: validateSale }
-  // افزوده‌های بعدیِ دستهٔ۱۰: sale:return, sale:exchange, product:read,
-  // report:today, gate:lock, print:create …
+  'sale:create': { kind: 'write', validate: validateSale },
+  // خواندنی‌های پنل فروش (۴-۱۴۳: جست‌وجوی کالا/بارکد، مشتری، روش‌های پرداخت،
+  // وضعیت نشست/حضورانت/قفل دوره، تخفیف‌های فعال — همه از دادهٔ برنامهٔ اصلی)
+  'variant:byBarcode': { kind: 'read', validate: validateFields(['barcode']) },
+  'payment:methods': { kind: 'read', validate: validateFields([]) },
+  'shift:current': { kind: 'read', validate: validateFields([]) },
+  'custody:status': { kind: 'read', validate: validateFields([]) },
+  'custody:staff:list': { kind: 'read', validate: validateFields([]) },
+  'customer:byPhone': { kind: 'read', validate: validateFields(['phone']) },
+  'priceAdjust:activeDiscounts': { kind: 'read', validate: validateFields(['variantIds']) },
+  'sale:periodLock:status': { kind: 'read', validate: validateFields(['at', 'atJalali']) }
+  // افزوده‌های بعدیِ دستهٔ۱۰: sale:return, sale:exchange, report:today,
+  // gate:lock, print:create …
 }
 
 export function validateTerminalRequest(

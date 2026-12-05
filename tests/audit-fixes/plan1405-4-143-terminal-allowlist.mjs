@@ -47,8 +47,10 @@ const err = (r) => {
 }
 
 test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', () => {
-  assert.deepEqual(Object.keys(TERMINAL_CHANNELS), ['sale:create'])
+  // فروش + خواندنی‌های پنل فروش (گام ۱۰-۴)؛ هر چیز دیگری CHANNEL.
+  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 9)
   assert.equal(terminalChannelKind('sale:create'), 'write')
+  assert.equal(terminalChannelKind('variant:byBarcode'), 'read')
   assert.equal(terminalChannelKind('sale:delete'), null)
   assert.equal(err(validateTerminalRequest('sale:delete', {})), 'CHANNEL')
   assert.equal(err(validateTerminalRequest('sale:create', null)), 'PAYLOAD')

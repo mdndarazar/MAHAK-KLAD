@@ -2548,3 +2548,29 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
 می‌خواست ⇒ با تبِ تازه ۱۴ شد (انتظار به‌روز و کامنت خورد؛ بودجهٔ ۱۰ در batches[10]).
 پس از رفع: هر سه تست ⇐ سبز، typecheck ⇐ ۰، redline ⇐ ۰؛ رگرسیون کامل دوباره اجرا
 شد و پایه‌برابر بود.
+
+## TL-D47 — دستهٔ ۱۰: گام ۱۰-۴ — «حالت صندوق فرعی»: کلاینتِ وصل‌شونده (۲۰۲۶-۱۲-۰۵)
+
+- **`src/main/terminalClient/terminalClient.ts`:**
+  - جفت‌سازی `pairWithMain({host, port, code})`: کلید تصادفی ۳۲ بایتی ⇒ `/pair`.
+    نخستین تماس بدون زنجیرهٔ اعتماد است، اما **گواهیِ TLS با `cert`ِ همان پاسخ
+    یکی‌سنجیده می‌شود** (DER برابر) و همان برای همیشه پین می‌شود؛ سپس همهٔ تماس‌ها
+    با `ca: [cert]` و بدون بررسی نام میزبان (هویت = خودِ گواهی؛ پین با عوضِ IP
+    دستگاه اصلی نمی‌افتد — SAN هم دارد ولی تکیه به پین است).
+  - `callTerminal`: ارسال `{number, keyHash, channel, payload ?? {}}`؛ خطاها فارسی
+    (قطع شبکه/کد غلط/ردِ دروازه با همان کد FIELD:/RULE:).
+  - `isTerminalMode` = وجود `terminal-config.json` در userData؛ `terminalClientStatus`
+    و `forgetTerminalClient` (تجدید جفت‌سازی).
+- **کانال‌های تازه:** `terminal:pairWithMain/clientStatus/clientForget` + **۸ خواندنیِ
+  پنل فروش** در allowlist (`variant:byBarcode`, `payment:methods`, `shift:current`,
+  `custody:status`, `custody:staff:list`, `customer:byPhone`,
+  `priceAdjustActiveDiscounts`, `sale:periodLock:status`) — همه kind=read با
+  «فقط فیلدهای خودشان».
+- **`handle()`:** در حالت صندوق فرعی، کانال‌های allowlist به‌جای اجرای محلی به
+  دروازهٔ صندوق اصلی می‌روند (`callTerminal`)؛ بقیهٔ کانال‌ها محلی می‌مانند (پنلِ
+  فروشِ تکی در UI بعداً آن‌ها را پنهان می‌کند — ثبت در گام‌های UI).
+- **سنجش:** آزمون تازهٔ `plan1405-4-145-terminal-client.mjs` ⇐ **۴/۴** (پین/فایل/
+  حالت؛ اجرای نوشتن و خواندنی‌ها؛ FIELD:hack و CHANNEL فارسی؛ قطع دروازه ⇒ پیام
+  فارسی؛ forget ⇒ حالت اصلی و جفت‌سازی دوباره)؛ `plan1405-4-143` با ۹ کانال ⇐ ۵/۵؛
+  چهار تست دستهٔ۱۰ ⇐ ۱۱+۵+۵+۴ سبز؛ `fix-s151c`/`fix-s139` (بوت ipc) ⇐ ۰؛
+  typecheck ⇐ ۰؛ esbuild ۴/۴؛ redline ⇐ ۰. رگرسیون کامل پس از این بند گزارش می‌شود.

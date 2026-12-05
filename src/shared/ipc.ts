@@ -851,5 +851,9 @@ export const IPC = {
   terminalList: 'terminal:list',
   terminalSetFloat: 'terminal:setFloat',
   terminalRevoke: 'terminal:revoke',
-  terminalGatewayStatus: 'terminal:gatewayStatus'
+  terminalGatewayStatus: 'terminal:gatewayStatus',
+  // سمت صندوق فرعی (۴-۱۴۳/۷-۷): جفت‌سازی با صندوق اصلی، وضعیت و پاک‌کردن
+  terminalPairWithMain: 'terminal:pairWithMain',
+  terminalClientStatus: 'terminal:clientStatus',
+  terminalClientForget: 'terminal:clientForget'
 } as const
