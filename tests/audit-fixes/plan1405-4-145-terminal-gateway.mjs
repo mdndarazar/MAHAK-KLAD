@@ -28,6 +28,7 @@ process.env.HARNESS_DB = join(ROOT, 'shop.db')
 const { createTerminalRegistry } = await import(
   '../../src/main/services/terminal/terminalRegistry.ts'
 )
+const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const {
   startTerminalGateway,
   terminalGatewayFetch,
@@ -104,7 +105,8 @@ test('/call: کلید/کانال/فیلد، سپس اجرای همان دسته�
     number: 1,
     keyHash: KEY,
     channel: 'sale:delete',
-    payload: {}
+    payload: {},
+    version: APP_VERSION
   })
   assert.equal(noChannel.status, 400)
   assert.equal(noChannel.json.error, 'CHANNEL')
@@ -113,7 +115,8 @@ test('/call: کلید/کانال/فیلد، سپس اجرای همان دسته�
     number: 1,
     keyHash: KEY,
     channel: 'sale:create',
-    payload: { lines: [], payments: [], issuedAtJalali: '1405/09/06' }
+    payload: { lines: [], payments: [], issuedAtJalali: '1405/09/06' },
+    version: APP_VERSION
   })
   assert.equal(forbidden.status, 400)
   assert.equal(forbidden.json.error, 'RULE:issuedAtJalali')
@@ -129,7 +132,8 @@ test('/call: کلید/کانال/فیلد، سپس اجرای همان دسته�
       number: 1,
       keyHash: KEY,
       channel: 'sale:create',
-      payload
+      payload,
+      version: APP_VERSION
     })
     assert.equal(ok.status, 200)
     assert.deepEqual(ok.json, { ok: true, data: { id: 7 } })

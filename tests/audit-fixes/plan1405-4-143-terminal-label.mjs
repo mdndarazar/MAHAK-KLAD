@@ -37,6 +37,7 @@ const { prisma } = await import('../../src/main/db/client.ts')
 const { parseTerminalLine, auditPageToEvents, emptyLookups } = await import(
   '../../src/main/services/cloud/messenger/messengerEvents.ts'
 )
+const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const { createTerminalRegistry } = await import(
   '../../src/main/services/terminal/terminalRegistry.ts'
 )
@@ -130,7 +131,8 @@ test('دروازه: /call شمارهٔ جفت‌سازی‌شده را به disp
       number: 1,
       keyHash: KEY,
       channel: 'shift:current',
-      payload: {}
+      payload: {},
+      version: APP_VERSION
     })
     assert.equal(res.status, 200)
     assert.equal(seenNumber, 1, 'شمارهٔ صندوقِ جفت‌سازی‌شده به بافت رسید')

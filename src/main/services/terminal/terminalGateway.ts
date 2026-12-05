@@ -22,6 +22,8 @@ import type { AddressInfo } from 'node:net'
 import { ensureTerminalCert } from './terminalCert'
 import { validateTerminalRequest, type AllowContext } from './terminalAllowlist'
 import { dispatchTerminal } from './terminalSender'
+import { startTerminalDiscovery, type RunningDiscovery } from './terminalDiscovery'
+import { APP_VERSION } from '@shared/appVersion'
 import { setTerminalConnected, terminalConnectedCount } from './terminalWriteQueue'
 import { terminalRegistry, type TerminalRegistry } from './terminalRegistry'
 
@@ -42,11 +44,17 @@ export interface TerminalGatewayOptions {
   heartbeatMs?: number
   /** قواعدِ فیلدِ پرداخت (نقد/کارت فقط) — دفتر اصلی هنگام راه‌اندازی تزریق می‌کند. */
   allowCtx?: AllowContext
+  /** نسخهٔ ساخت (۴-۱۴۸)؛ پیش‌فرض `APP_VERSION`. آزمونها ناهمگونی را با این می‌سازند. */
+  version?: string
+  /** پورتِ UDP کشف؛ ۰ = پورتِ تصادفیِ سیستم (آزمون). پیش‌فرض `TERMINAL_DISCOVERY_PORT` یا 47470. */
+  discoveryPort?: number
 }
 
 export interface RunningTerminalGateway {
   port: number
   url: string
+  /** پورتِ UDP کشف (۴-۱۴۸)؛ null اگر کشف بالا نیامده باشد. */
+  discoveryPort?: number
   close(): Promise<void>
 }
 
@@ -88,6 +96,7 @@ export async function startTerminalGateway(
   const registry = opts.registry ?? terminalRegistry()
   const now = opts.now ?? Date.now
   const allowCtx: AllowContext = opts.allowCtx ?? {}
+  const appVersion = opts.version ?? APP_VERSION
   const cert = await ensureTerminalCert(opts.certDir)
 
   /** شماره ⇐ زمانِ آخرین درخواستِ تأییدشده. */
@@ -163,7 +172,7 @@ export async function startTerminalGateway(
         return
       }
       // صندوق فرعی همین گواهی را پین می‌کند (۷-۱).
-      send(res, 200, { ...result, cert: cert.cert })
+      send(res, 200, { ...result, cert: cert.cert, version: appVersion })
       return
     }
 
@@ -172,6 +181,12 @@ export async function startTerminalGateway(
     const keyHash = body?.keyHash
     if (typeof number !== 'number' || !registry.verifyKey(number, keyHash)) {
       send(res, 401, { ok: false, error: 'UNAUTHORIZED' })
+      return
+    }
+    // ۴-۱۴۸ (بخش ۷-۵): نسخهٔ یکسان — ناهم‌خوانی ⇐ ردِ همهٔ کانالها جز وضعیت
+    // (/ping و پاسخ بالا)؛ کلاینت پیام فارسیِ خودش را نشان می‌دهد.
+    if (body?.version !== appVersion) {
+      send(res, 409, { ok: false, error: 'VERSION_MISMATCH', version: appVersion })
       return
     }
     const channel = body?.channel
@@ -262,11 +277,27 @@ export async function startTerminalGateway(
   interval?.unref?.()
 
   const actualPort = (server.address() as AddressInfo).port
+
+  // ۴-۱۴۸ — «پیدا کردن برنامهٔ اصلی»: کشف UDP کنارِ دروازه؛ شکستِ نرم (پورتِ
+  // اشغال) نباید فروش را بیندازد.
+  let discovery: RunningDiscovery | null = null
+  try {
+    discovery = await startTerminalDiscovery({
+      tcpPort: actualPort,
+      udpPort: opts.discoveryPort,
+      version: appVersion
+    })
+  } catch (e) {
+    console.error('[terminal] کشفِ برنامهٔ اصلی بالا نیامد (فروش بی‌تأثیر)', e)
+  }
+
   const gateway: RunningTerminalGateway = {
     port: actualPort,
     url: `https://127.0.0.1:${actualPort}`,
+    discoveryPort: discovery?.udpPort,
     close: async () => {
       if (interval) clearInterval(interval)
+      if (discovery) await discovery.close().catch(() => {})
       lastSeen.clear()
       setTerminalConnected(-terminalConnectedCount())
       await new Promise<void>((resolve) => server.close(() => resolve()))

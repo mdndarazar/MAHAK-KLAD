@@ -15,6 +15,7 @@
  *   صندوق اصلی فرستاده به پنل فروش می‌رسد.
  */
 import { createHash, randomBytes, X509Certificate } from 'node:crypto'
+import { APP_VERSION } from '@shared/appVersion'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request as httpsRequest } from 'node:https'
 import { dirname, join } from 'node:path'
@@ -44,7 +45,9 @@ const REASON_TEXT: Record<string, string> = {
   TOO_LARGE: 'درخواست بزرگ‌تر از حد مجاز است.',
   DISPATCH: 'اجرای کار در صندوق اصلی شکست خورد.',
   INTERNAL: 'خطای داخلی در برنامهٔ اصلی.',
-  IDEMPOTENCY_MISMATCH: 'همان کلید درخواست برای درخواستِ دیگری آمد؛ هر درخواست کلید خودش را دارد.'
+  IDEMPOTENCY_MISMATCH: 'همان کلید درخواست برای درخواستِ دیگری آمد؛ هر درخواست کلید خودش را دارد.',
+  VERSION_MISMATCH:
+    'نسخهٔ این صندوق با برنامهٔ اصلی فرق دارد؛ همان نسخهٔ برنامهٔ اصلی را روی این رایانه نصب کنید.'
 }
 
 const configPath = (): string => join(app.getPath('userData'), 'terminal-config.json')
@@ -269,7 +272,9 @@ export async function callTerminal(channel: string, payload: unknown): Promise<a
         keyHash: cfg.keyHash,
         channel,
         payload: payload ?? {},
-        requestKey
+        requestKey,
+        // ۴-۱۴۸ — نسخهٔ یکسان در هر دست دادن؛ دروازهٔ ناهم‌خوان را همین رد می‌کند.
+        version: APP_VERSION
       },
       rejectUnauthorized: true,
       ca: [cfg.cert]

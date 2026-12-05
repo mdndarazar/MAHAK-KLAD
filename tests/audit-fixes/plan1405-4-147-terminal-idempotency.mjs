@@ -26,6 +26,7 @@ const ROOT = mkdtempSync(join(tmpdir(), 'mahak-plan1405-4-147-'))
 process.env.HARNESS_DIR = ROOT
 process.env.HARNESS_DB = join(ROOT, 'shop.db')
 
+const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const { createTerminalRegistry } = await import(
   '../../src/main/services/terminal/terminalRegistry.ts'
 )
@@ -56,7 +57,8 @@ const withKey = (requestKey, payload = SALE) => ({
   keyHash: KEY,
   channel: 'sale:create',
   payload,
-  requestKey
+  requestKey,
+  version: APP_VERSION
 })
 
 test('آماده‌سازی: جفت‌سازی + دسته‌کارِ شمارش‌دار', async () => {
