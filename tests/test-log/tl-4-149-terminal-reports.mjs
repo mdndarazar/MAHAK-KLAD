@@ -39,6 +39,10 @@ const S = seed.insert('Shift', {
   openedAt: now - 3_600_000,
   userId: U
 })
+// «امروز»ِ گزارش = بازهٔ شمسیِ همین روز؛ نیمه‌شبِ تهران `now − ۳۰ دقیقه` ممکن
+// است بیفتد دیروز ⇒ همیشه حداقل یک دقیقه بعد از آغاز همین روز.
+const { jalaliStartOfDay } = await import('@shared/jalali')
+const issuedInToday = Math.max(now - 1_800_000, jalaliStartOfDay(today).getTime() + 60_000)
 const invoice = (receiptNo) =>
   seed.insert('SaleInvoice', {
     grandTotal: 100_000,
@@ -48,7 +52,7 @@ const invoice = (receiptNo) =>
     receiptNo,
     shiftId: S,
     userId: U,
-    issuedAt: now - 1_800_000,
+    issuedAt: issuedInToday,
     issuedAtJalali: today
   })
 

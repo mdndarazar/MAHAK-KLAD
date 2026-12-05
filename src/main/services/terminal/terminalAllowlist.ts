@@ -337,6 +337,13 @@ export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
   'credit:seller-reprint': {
     kind: 'write',
     validate: validateFields(['id', 'reasonCode', 'explanation'])
+  },
+  // رسیدِ HTML برای چاپ روی چاپگرِ خودِ صندوق فرعی (مورد ۸/۹ — ساخت با اصلی،
+  // چاپ محلی با print:htmlLocal که در فهرست نیست). مالکیت سند همان چکِ
+  // print:invoice است (فقط سندهای همان صندوق).
+  'print:invoiceHtml': {
+    kind: 'read',
+    validate: validateFields(['invoiceId', 'paidTotal', 'profile'])
   }
   // افزوده‌های بعدیِ دستهٔ۱۰: report:today, gate:lock, print:create …
 }

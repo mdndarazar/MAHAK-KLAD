@@ -146,3 +146,46 @@ export async function printWith(
   }
   return 'DONE'
 }
+
+
+/**
+ * طرح ۱۴۰۵ · مورد ۸/۹ — چاپ رسید فاکتور با توجه به حالت همین دستگاه.
+ *
+ *  • **صندوق فرعی:** رسید را برنامهٔ اصلی می‌سازد (`print:invoiceHtml` از راه
+ *    دروازه — مالکیت سند همان چکِ `print:invoice`) و چاپ روی چاپگرِ **همین**
+ *    رایانه می‌رود (`print:htmlLocal` — محلی است و در فهرست مجاز دروازه نیست)؛
+ *  • **اصلی:** همان `print:invoice` بدون هیچ تغییری («خاموش ⇐ ۰ تفاوت»).
+ *
+ * حالت هر بار از `terminal:clientStatus` (خواندن فایل محلی) می‌آید؛ کش ندارد
+ * تا بعد از «فراموش کردن جفت‌سازی» بی‌درنگ درست شود.
+ */
+export async function printInvoiceRouted(input: {
+  invoiceId: number
+  copies?: number
+  silent?: boolean
+  deviceName?: string
+  paidTotal?: number | null
+  profile?: 'RETAIL' | 'WHOLESALE'
+}): Promise<{ copies: number }> {
+  let mode: 'main' | 'terminal' = 'main'
+  try {
+    const st = await call<{ mode: 'main' | 'terminal' }>(CH.terminalClientStatus, {})
+    if (st?.mode === 'terminal') mode = 'terminal'
+  } catch {
+    /* بدون پاسخ ⇒ حالت اصلی؛ خودِ چاپ خطا می‌دهد */
+  }
+  if (mode === 'terminal') {
+    const { html } = await call<{ html: string }>(CH.printInvoiceHtml, {
+      invoiceId: input.invoiceId,
+      paidTotal: input.paidTotal ?? null,
+      profile: input.profile
+    })
+    return call(CH.printHtmlLocal, {
+      html,
+      deviceName: input.deviceName,
+      silent: input.silent,
+      copies: input.copies
+    })
+  }
+  return call(CH.printInvoice, input)
+}

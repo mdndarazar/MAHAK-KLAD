@@ -37,7 +37,8 @@ export async function terminalDocumentOwnershipError(
   channel: string,
   payload: Record<string, unknown>
 ): Promise<string | null> {
-  if (channel === 'print:invoice') {
+  // print:invoiceHtml همان قاعدهٔ print:invoice (مورد ۸/۹ — رسیدِ چاپِ محلی).
+  if (channel === 'print:invoice' || channel === 'print:invoiceHtml') {
     const invoiceId = Number(payload?.invoiceId)
     if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0) return 'OWNERSHIP'
     if (!(await auditHasLabel(invoiceId, number))) return 'OWNERSHIP'

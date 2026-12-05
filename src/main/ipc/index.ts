@@ -1545,6 +1545,21 @@ export function registerIpcHandlers(): void {
    * تنظیمات، پس رسید چاپی همیشه با فاکتور ثبت‌شده مو‌به‌مو یکی است.
    */
   handle(IPC.printInvoice, (p) => printService.printInvoice(p))
+  /**
+   * طرح ۱۴۰۵ · مورد ۸/۹ — رسیدِ فاکتور به‌صورت HTML (برای صندوق فرعی: ساخت
+   * با اصلی، چاپ محلی با `print:htmlLocal`). مالکیت سند در دروازه (همان چکِ
+   * `print:invoice`) سنجیده می‌شود.
+   */
+  handle(IPC.printInvoiceHtml, (p) =>
+    printService.invoiceHtml(
+      Number(p?.invoiceId),
+      undefined,
+      p?.paidTotal ?? null,
+      p?.profile === 'WHOLESALE' ? 'WHOLESALE' : 'RETAIL'
+    ).then((html) => ({ html }))
+  )
+  /** چاپ HTML آماده روی چاپگر همین رایانه — فقط محلی (در دروازه نیست). */
+  handle(IPC.printHtmlLocal, (p) => printService.printHtmlLocal(p as any))
   /** پیش‌نمایش زنده‌ی قالب رسید در پنل تنظیمات (فقط HTML، بدون چاپ) */
   handle(IPC.printPreviewHtml, (p) => printService.previewHtml(p ?? {}))
   /** پیش‌نمایش زنده‌ی لیبل در پنل تنظیمات (فقط HTML، بدون چاپ) */

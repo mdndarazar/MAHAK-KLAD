@@ -558,6 +558,46 @@ export const printService = {
   },
 
   /**
+   * طرح ۱۴۰۵ · مورد ۸/۹ (۴-۱۴۸) — چاپِ HTMLِ آماده روی چاپگرِ **همین** رایانه.
+   *
+   * صندوق فرعی رسید را از راه `print:invoiceHtml` (دروازهٔ اصلی) می‌گیرد و با
+   * همین متد روی چاپگر خودش چاپ می‌کند؛ قالب/چاپگر/سیاست از تنظیماتِ همین
+   * دستگاه خوانده می‌شود، پس «همان کد چاپ» امروز دست‌نخورده می‌ماند.
+   */
+  async printHtmlLocal(input: {
+    html: string
+    deviceName?: string
+    silent?: boolean
+    copies?: number
+  }): Promise<{ copies: number }> {
+    const html = String(input.html ?? '')
+    if (!html.trim()) throw new BusinessError('متن رسید برای چاپ خالی است.')
+    const tpl = await settingsService.receiptTemplate()
+    const spec = receiptPageSpec(tpl, 'RETAIL')
+    const pageSize = { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm }
+    const deviceName = await receiptTargetDevice({
+      requestedDeviceName: input.deviceName,
+      tpl,
+      profile: 'RETAIL'
+    })
+    const copies = Math.min(Math.max(Math.round(input.copies ?? tpl.copies ?? 1), 1), 5)
+    for (let i = 0; i < copies; i++) {
+      await printMaybeRaw({
+        method: tpl.printMethod,
+        html,
+        deviceName,
+        silent: input.silent ?? true,
+        copies: 1,
+        pageSize,
+        rawDpi: tpl.rawDpi,
+        rawInvert: tpl.rawInvert,
+        cutMode: tpl.cutMode
+      })
+    }
+    return { copies }
+  },
+
+  /**
    * =========================================================================
    * «سند تعویض کالا» (بخش ۶) — داده‌ی چاپ، مستقیم از دیتابیس.
    *

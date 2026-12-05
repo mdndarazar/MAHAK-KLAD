@@ -338,8 +338,8 @@ console.log('\n— ۵) ساختاری: مسیرهای چاپ فاکتور اند
   const tpl = readSrc('src/main/print/templates.ts')
 
   // دفتر آزمون ۴-۸۷ — مسیر چاپ حرارتی صورت‌حساب بدهکار (+۱ روی هر شمارش؛ بند در §۶ همین پرونده‌های PrintService/templates را می‌گوید)
-  check('چهار تابع چاپ فاکتور و سند اعتبار «مثل فاکتور» (۴-۹۳) در PrintService از receiptPageSpec می‌گیرند', countOf(svc, 'receiptPageSpec(tpl'), 6)
-  check('هر شش فراخوانی (با صورت‌حساب بدهکار ۴-۸۷ و سند اعتبار «مثل فاکتور») pageSize را به printHtml می‌دهند', countOf(svc, 'heightSafetyMm: tpl.heightSafetyMm'), 6)
+  check('چهار تابع چاپ فاکتور و سند اعتبار «مثل فاکتور» (۴-۹۳) در PrintService از receiptPageSpec می‌گیرند', countOf(svc, 'receiptPageSpec(tpl'), 7)
+  check('هر شش فراخوانی (با صورت‌حساب بدهکار ۴-۸۷ و سند اعتبار «مثل فاکتور») pageSize را به printHtml می‌دهند', countOf(svc, 'heightSafetyMm: tpl.heightSafetyMm'), 7)
   /**
    * ⚠️ عدد در فاز ۶ عمداً از ۱ به ۲ رفت: طبق جدول بخش ۲.۲ طرح، «خلاصه‌ی حرارتی»
    * (بستن صندوق/سرجمع فروش) هم باید عرض کاغذ را اعلام کند. عدد ثابت می‌ماند تا

@@ -297,7 +297,7 @@ console.log('\n— ۵) ساختاری: سیم‌کشی main و renderer')
    * استفاده می‌کند؛ پس `receiptTargetDevice` فقط برای مسیرهای رسید/سند بدهی است:
    * ۱ تعریف + ۶ استفاده: فاکتور، تعویض، برگشت، بدهی، صورت‌حساب بدهکار (۴-۸۷) و سند اعتبار «مثل فاکتور» (۴-۹۳).
    */
-  check('چهار مسیر رسید/سند بدهی و سند اعتبار «مثل فاکتور» (۴-۹۳) از receiptTargetDevice استفاده می‌کنند', (svc.match(/receiptTargetDevice\(/g) || []).length, 7)
+  check('چهار مسیر رسید/سند بدهی و سند اعتبار «مثل فاکتور» (۴-۹۳) از receiptTargetDevice استفاده می‌کنند', (svc.match(/receiptTargetDevice\(/g) || []).length, 8)
   check(
     'دیگر هیچ مسیری نام چاپگر را خام از renderer نمی‌گیرد (فاز ۶ جایگزینی را کامل کرد)',
     (svc.match(/deviceName: input\.deviceName \|\| tpl\.printerName \|\| undefined/g) || []).length,

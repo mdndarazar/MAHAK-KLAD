@@ -2790,3 +2790,41 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
 - **تست:** `tests/test-log/tl-4-148-connection-printer.mjs` ⇐ **۲/۲**
   (`pairFormError` و `connectionChipText` از `secondaryMode.ts` — توابع خالص
   در `.ts`‌اند چون هارنس `.tsx` را مستقیم بارگذاری نمی‌کند). `typecheck` ⇐ ۰.
+
+## TL-D57 — دستهٔ ۱۰: چاپ رسید روی چاپگر خودِ صندوق فرعی (مورد ۸/۹) (2026-12-05)
+
+- **قرارداد:** «رسید را برنامهٔ اصلی می‌سازد، چاپ با همان کد روی چاپگر خودِ
+  صندوق» (۴-۱۳۸/۴-۱۴۳). دو کانالِ تازه:
+  - `print:invoiceHtml` (**در فهرست مجاز**، kind=read، فیلدهای
+    invoiceId/paidTotal/profile): `PrintService.invoiceHtml` همانِ چاپ؛ مالکیت
+    سند همان چکِ `print:invoice` (خطِ دقیق `صندوق: N`)؛
+  - `print:htmlLocal` (**عمداً خارج از فهرست** ⇒ در دروازه CHANNEL): چاپِ HTMLِ
+    آماده با قالب/چاپگرِ همین دستگاه (`PrintService.printHtmlLocal`).
+- **مسیر renderer:** `printInvoiceRouted` در `printFlow.ts` — حالت هر بار از
+  `terminalClientStatus` (بدون کش)؛ فرعی ⇐ HTML از اصلی + چاپ محلی؛ اصلی ⇐
+  همان `print:invoice` بدون تغییر. هر دو جای `call(CH.printInvoice)` در `Pos.tsx`
+  (چاپ خودکار و دکمهٔ «چاپ/چاپ دوباره») از همین مسیر می‌روند؛ پیام «چاپ نشد» و
+  دکمهٔ چاپ دوبارهِ امروز («فیش شماره…») همان است.
+- **سنجش:** تازه `plan1405-4-148-terminal-receipt-html.mjs` ⇐ **۴/۴** (گردانندهٔ
+  واقعیِ `invoiceHtml` در دروازه: سندِ همان صندوق ⇐ 200 با HTML؛ سندِ دیگر ⇐
+  403 OWNERSHIP؛ بدون invoiceId ⇐ 403؛ فیلد ناشناخته ⇐ 400 FIELD؛
+  `print:htmlLocal` ⇐ CHANNEL). allowlist-۱۴۳ ⇐ **۷/۷** با ۱۶ کانال.
+  `typecheck` ⇐ ۰؛ `check:syntax` ⇐ 361 OK؛ redline ⇐ ۰ (بودجهٔ `printFlow.ts`
+  60 در batches[10]).
+
+## TL-D58 — دستهٔ ۱۰: اصلاحِ شمارش‌های ساختاری چاپ + پری دیسک + لبهٔ نیمه‌شب (2026-12-06)
+
+- **شمارش‌های ساختاریِ `fix-s222`** با `printHtmlLocal` (TL-D57) یکی زیاد شدند
+  (خودِ کد درست است؛ شمارنده‌ها دقیق‌اند): phase1 `receiptPageSpec`/`pageSize`
+  6⇒7 و `heightSafetyMm` 6⇒7؛ phase3 `receiptTargetDevice` 7⇒8؛ diagnose
+  `printMaybeRaw` `[4,2,6]`⇒`[4,2,7]`. هر سه تست ⇐ سبز.
+- **پری دیسکِ اجراهای رگرسیون** (`/` تا ۹۸٪، پوشه‌های `mahak-fix-s98-*`):
+  سه شکستِ بی‌ربط (factory-reset، backup-integrity، messenger-loopback) با
+  آزادسازی `/tmp` خودبه‌خود سبز شدند — پاک‌سازیِ `/tmp/mahak-*` و لاگهای
+  رگرسیونهای پیشین همیشه پیش از شکستِ ناشناخته.
+- **لبهٔ نیمه‌شبِ تهران در `tl-4-149`:** `issuedAt: now − ۳۰ دقیقه` حوالی
+  ۰۰:۰۰ به «دیروز» می‌افتاد و گزارشِ «امروز» خالی می‌شد (علتِ سه شکستِ
+  آن تست در رگرسیونِ ساعت ۰۰:۲۸). اصلاح: `max(now − ۳۰ دقیقه، آغازِ همین روز +
+  یک دقیقه)` — همیشه داخلِ بازه.
+- **جمع:** `reg-term-20` ⇐ af 676=571/105، tl 99=98/1 (تنها شکست شناخته‌شده)،
+  audit/mgmt/sms/legacy پایه‌برابر، TYPECHECK_OK؛ typecheck/redline ⇐ ۰.

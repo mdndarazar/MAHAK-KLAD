@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { call, CH, GATE_REQUIRED_EVENT } from '../lib/api'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
-import { printWith } from '../lib/printFlow'
+import { printInvoiceRouted, printWith } from '../lib/printFlow'
 import { isUnknownPrintMessage } from '../lib/printErrors'
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner'
 import { useHotkeys } from '../hooks/useHotkeys'
@@ -951,7 +951,9 @@ export default function Pos() {
          * فاز ۳ — از مسیر مشترک `printWith` (انصراف = لغو قطعی و بی‌صدا).
          */
         const res = await printWith('INVOICE', (deviceName, opts) =>
-          call(CH.printInvoice, { invoiceId, deviceName, silent: opts?.silent })
+          // مورد ۸/۹: در حالت فرعی رسید را اصلی می‌سازد و چاپ روی چاپگر همین
+          // رایانه می‌رود؛ در حالت اصلی همان print:invoice بدون تغییر.
+          printInvoiceRouted({ invoiceId, deviceName, silent: opts?.silent })
         )
         if (res === 'CANCELLED') return
         setLast((p) => (p && p.id === invoiceId ? { ...p, printed: true } : p))
@@ -1363,7 +1365,7 @@ export default function Pos() {
              * هیچ چاپی انجام نمی‌شود — بدون خطا و بدون خراب‌کردن فاکتور.
              */
             const res = await printWith('INVOICE', (deviceName, opts) =>
-              call(CH.printInvoice, { invoiceId: inv.id, deviceName, silent: opts?.silent })
+              printInvoiceRouted({ invoiceId: inv.id, deviceName, silent: opts?.silent })
             )
             if (res === 'DONE') printed = true
             else printNote = ' (چاپ انجام نشد؛ فاکتور ثبت شد و در گزارشات فروش هست)'
