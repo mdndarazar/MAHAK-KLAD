@@ -107,10 +107,14 @@ test('جدول allowlist: خواندنی‌ها فقط فیلدهای خودشا
   for (const ch of ['variant:byBarcode', 'payment:methods', 'shift:current', 'custody:status', 'custody:staff:list', 'customer:byPhone', 'priceAdjust:activeDiscounts', 'sale:periodLock:status']) {
     assert.equal(TERMINAL_CHANNELS[ch]?.kind, 'read', ch)
   }
-  assert.equal(validateTerminalRequest('customer:byPhone', { phone: '0912' }).ok, true)
-  assert.equal(validateTerminalRequest('customer:byPhone', { phone: '0912', x: 1 }).ok, false)
-  assert.equal(validateTerminalRequest('shift:current', {}).ok, true)
-  assert.equal(validateTerminalRequest('sale:create', { lines: [], payments: [], debtor: {} }).ok, false)
+  // validateTerminalRequest از گام ۱۰-۵(ب) ناهمگام است (ctx دیتابیسی).
+  assert.equal((await validateTerminalRequest('customer:byPhone', { phone: '0912' })).ok, true)
+  assert.equal((await validateTerminalRequest('customer:byPhone', { phone: '0912', x: 1 })).ok, false)
+  assert.equal((await validateTerminalRequest('shift:current', {})).ok, true)
+  assert.equal(
+    (await validateTerminalRequest('sale:create', { lines: [], payments: [], debtor: {} })).ok,
+    false
+  )
 })
 
 test('قطع دروازه ⇒ پیام فارسی ارتباط؛ فراموشی ⇒ حالت صندوق اصلی', async () => {

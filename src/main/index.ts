@@ -226,8 +226,17 @@ app.whenReady().then(async () => {
 
   // دستهٔ۱۰ — دروازهٔ صندوق فرعی (۴-۱۴۵): با بوت برنامه بالا می‌آید؛ شلوغیِ پورت
   // یا خطای دیگر نباید فروشگاه را بخواباند (وضعیت در تنظیمات → صندوق‌های فرعی).
+  // allowCtx: قاعدهٔ «پول فقط نقد/کارت» (۴-۱۴۳ — نه نسیه، نه چک) از دیتابیسِ
+  // همان دستگاه خوانده می‌شود.
   try {
-    await startTerminalGateway()
+    await startTerminalGateway({
+      allowCtx: {
+        isAllowedPaymentMethod: async (methodId: number) => {
+          const m = await prisma.paymentMethod.findUnique({ where: { id: methodId } })
+          return m !== null && (m.kind === 'CASH' || m.kind === 'CARD')
+        }
+      }
+    })
   } catch (e) {
     console.error('[terminal] دروازهٔ صندوق فرعی بالا نیامد', e)
   }

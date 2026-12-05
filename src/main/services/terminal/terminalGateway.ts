@@ -20,7 +20,7 @@ import { createServer, request as httpsRequest, type Server as HttpsServer } fro
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { ensureTerminalCert } from './terminalCert'
-import { validateTerminalRequest } from './terminalAllowlist'
+import { validateTerminalRequest, type AllowContext } from './terminalAllowlist'
 import { dispatchTerminal } from './terminalSender'
 import { setTerminalConnected, terminalConnectedCount } from './terminalWriteQueue'
 import { terminalRegistry, type TerminalRegistry } from './terminalRegistry'
@@ -40,6 +40,8 @@ export interface TerminalGatewayOptions {
   now?: () => number
   /** هر چند میلی‌ثانیه «وصل»ها دوباره سنجیده شوند؛ ۰ = خاموش (تست دستی). */
   heartbeatMs?: number
+  /** قواعدِ فیلدِ پرداخت (نقد/کارت فقط) — دفتر اصلی هنگام راه‌اندازی تزریق می‌کند. */
+  allowCtx?: AllowContext
 }
 
 export interface RunningTerminalGateway {
@@ -85,6 +87,7 @@ export async function startTerminalGateway(
   if (running) return running
   const registry = opts.registry ?? terminalRegistry()
   const now = opts.now ?? Date.now
+  const allowCtx: AllowContext = opts.allowCtx ?? {}
   const cert = await ensureTerminalCert(opts.certDir)
 
   /** شماره ⇐ زمانِ آخرین درخواستِ تأییدشده. */
@@ -178,7 +181,7 @@ export async function startTerminalGateway(
     }
 
     const processCall = async (): Promise<{ status: number; body: any }> => {
-      const allowed = validateTerminalRequest(channel, body?.payload)
+      const allowed = await validateTerminalRequest(channel, body?.payload, allowCtx)
       if (!allowed.ok) return { status: 400, body: { ok: false, error: allowed.error } }
       try {
         const data = await dispatchTerminal(channel, body?.payload)

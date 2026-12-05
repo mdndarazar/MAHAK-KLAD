@@ -2,13 +2,17 @@
  * طرح ۱۴۰۵ · مورد ۴-۱۴۳ (و ۷-۳/۷-۴) — فهرست مجازِ کانال/فیلد صندوق فرعی و
  * فرستندهٔ مجازی.
  *
- *  ۱) فقط کانال‌های ثبت‌شده؛ `sale:create` از نوع نوشتن است؛ بقیه ⇒ CHANNEL.
+ *  ۱) فقط کانال‌های ثبت‌شده (۱۳: فروش + ۸ خواندنیِ پنل + برگشت/تعویض و
+ *     پیش‌نمایشهایشان)؛ نوع کانال برای صف نوشتن؛ بقیه ⇒ CHANNEL.
  *  ۲) فیلد ناشناخته ⇒ رد (`FIELD:<name>`)؛ payload غیرشیء ⇒ PAYLOAD.
  *  ۳) قواعد بند ۴-۱۴۳: بدون نسیه (`allowPartial`)، بدون `debtor`، بدون تاریخِ
  *     دلخواه (`issuedAtJalali`)، موجودی همیشه کم شود (`deductInventory`)، فقط
  *     داخلی/پیک، بدون عمده/`warehousePlan`، پول فقط کشو و کارتخوان (ردِ مقصد
  *     «به حساب مدیر» و ردِ روشِ ناکارتخوان با شاخص تزریقی).
- *  ۴) فرستنده: بدون ثبت ⇒ خطای روشن؛ کانال ثبت‌شده اجرا می‌شود؛ نوشتنِ
+ *  ۴) برگشت/تعویض (۴-۱۴۳ — «بدون نسیه و چک»): نرمال پذیرفته؛ `CARD_TO_CARD`
+ *     (کارِ مدیر)، چکِ مابه‌التفاوت، رمزها و قدرتهای تأیید رد؛ methodIdِ
+ *     ناکارتخوان با شاخص تزریقی رد.
+ *  ۵) فرستنده: بدون ثبت ⇒ خطای روشن؛ کانال ثبت‌شده اجرا می‌شود؛ نوشتنِ
  *     کانالِ نوشتن از صفِ یکتای نوشتن عبور می‌کند (صف روشن/خاموش).
  *
  *     node --import ./test/harness/register.mjs tests/audit-fixes/plan1405-4-143-terminal-allowlist.mjs
@@ -46,64 +50,172 @@ const err = (r) => {
   return r.error
 }
 
-test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', () => {
-  // فروش + خواندنی‌های پنل فروش (گام ۱۰-۴)؛ هر چیز دیگری CHANNEL.
-  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 9)
+test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', async () => {
+  // فروش + ۸ خواندنیِ پنل + برگشت/تعویض + دو پیش‌نمایش = ۱۳؛ هر چیز دیگری CHANNEL.
+  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 13)
   assert.equal(terminalChannelKind('sale:create'), 'write')
+  assert.equal(terminalChannelKind('sale:return'), 'write')
+  assert.equal(terminalChannelKind('sale:exchange:create'), 'write')
+  assert.equal(terminalChannelKind('sale:return:preview'), 'read')
   assert.equal(terminalChannelKind('variant:byBarcode'), 'read')
   assert.equal(terminalChannelKind('sale:delete'), null)
-  assert.equal(err(validateTerminalRequest('sale:delete', {})), 'CHANNEL')
-  assert.equal(err(validateTerminalRequest('sale:create', null)), 'PAYLOAD')
-  assert.equal(err(validateTerminalRequest('sale:create', [1, 2])), 'PAYLOAD')
-  assert.equal(validateTerminalRequest('sale:create', okSale).ok, true)
+  assert.equal(err(await validateTerminalRequest('sale:delete', {})), 'CHANNEL')
+  assert.equal(err(await validateTerminalRequest('sale:create', null)), 'PAYLOAD')
+  assert.equal(err(await validateTerminalRequest('sale:create', [1, 2])), 'PAYLOAD')
+  assert.equal((await validateTerminalRequest('sale:create', okSale)).ok, true)
 })
 
-test('فیلد ناشناخته در فروش ⇒ رد با نام فیلد', () => {
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ issuedAtJalaliHack: 1 }))), 'FIELD:issuedAtJalaliHack')
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ panelPasswordX: 'x' }))), 'FIELD:panelPasswordX')
-  assert.equal(validateTerminalRequest('sale:create', sale({ note: 'قفسه ۳' })).ok, true)
+test('فیلد ناشناخته در فروش ⇒ رد با نام فیلد', async () => {
+  assert.equal(
+    err(await validateTerminalRequest('sale:create', sale({ issuedAtJalaliHack: 1 }))),
+    'FIELD:issuedAtJalaliHack'
+  )
+  assert.equal(
+    err(await validateTerminalRequest('sale:create', sale({ panelPasswordX: 'x' }))),
+    'FIELD:panelPasswordX'
+  )
+  assert.equal((await validateTerminalRequest('sale:create', sale({ note: 'قفسه ۳' }))).ok, true)
 })
 
-test('قواعد ۴-۱۴۳: نسیه/بدهکار/تاریخ/موجودی/عمده/انبار مرکزی', () => {
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ allowPartial: true }))), 'RULE:allowPartial')
-  assert.equal(validateTerminalRequest('sale:create', sale({ allowPartial: false })).ok, true)
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ debtor: { firstName: 'x' } }))), 'RULE:debtor')
-  assert.equal(validateTerminalRequest('sale:create', sale({ debtor: null })).ok, true)
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ issuedAtJalali: '1405/09/06' }))), 'RULE:issuedAtJalali')
-  assert.equal(validateTerminalRequest('sale:create', sale({ issuedAtJalali: '' })).ok, true)
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ deductInventory: false }))), 'RULE:deductInventory')
-  assert.equal(validateTerminalRequest('sale:create', sale({ deductInventory: true })).ok, true)
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ orderType: 'WHOLESALE' }))), 'RULE:orderType')
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ orderType: 'PHONE' }))), 'RULE:orderType')
-  assert.equal(validateTerminalRequest('sale:create', sale({ orderType: 'INTERNAL' })).ok, true)
-  assert.equal(validateTerminalRequest('sale:create', sale({ orderType: 'DELIVERY' })).ok, true)
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ wholesaleDiscountPercent: 10 }))), 'RULE:wholesaleDiscountPercent')
-  assert.equal(err(validateTerminalRequest('sale:create', sale({ warehousePlan: [{}] }))), 'RULE:warehousePlan')
+test('قواعد ۴-۱۴۳: نسیه/بدهکار/تاریخ/موجودی/عمده/انبار مرکزی', async () => {
+  const v = (p, ctx) => validateTerminalRequest('sale:create', sale(p), ctx)
+  assert.equal(err(await v({ allowPartial: true })), 'RULE:allowPartial')
+  assert.equal((await v({ allowPartial: false })).ok, true)
+  assert.equal(err(await v({ debtor: { firstName: 'x' } })), 'RULE:debtor')
+  assert.equal((await v({ debtor: null })).ok, true)
+  assert.equal(err(await v({ issuedAtJalali: '1405/09/06' })), 'RULE:issuedAtJalali')
+  assert.equal((await v({ issuedAtJalali: '' })).ok, true)
+  assert.equal(err(await v({ deductInventory: false })), 'RULE:deductInventory')
+  assert.equal((await v({ deductInventory: true })).ok, true)
+  assert.equal(err(await v({ orderType: 'WHOLESALE' })), 'RULE:orderType')
+  assert.equal(err(await v({ orderType: 'PHONE' })), 'RULE:orderType')
+  assert.equal((await v({ orderType: 'INTERNAL' })).ok, true)
+  assert.equal((await v({ orderType: 'DELIVERY' })).ok, true)
+  assert.equal(err(await v({ wholesaleDiscountPercent: 10 })), 'RULE:wholesaleDiscountPercent')
+  assert.equal(err(await v({ warehousePlan: [{}] })), 'RULE:warehousePlan')
 })
 
-test('پول فقط کشو و کارتخوان: مقصد مدیر و روشِ ناکارتخوان', () => {
-  const paid = (pay) => sale({ payments: [pay] })
-  assert.equal(err(validateTerminalRequest('sale:create', paid({ methodId: 1, amount: 1000, destination: 'MANAGER' }))), 'RULE:destination')
-  const noKindCheck = validateTerminalRequest('sale:create', paid({ methodId: 7, amount: 1000 }))
+test('پول فقط کشو و کارتخوان: مقصد مدیر و روشِ ناکارتخوان', async () => {
+  const paid = (pay, ctx) => validateTerminalRequest('sale:create', sale({ payments: [pay] }), ctx)
+  assert.equal(
+    err(await paid({ methodId: 1, amount: 1000, destination: 'MANAGER' })),
+    'RULE:destination'
+  )
+  const noKindCheck = await paid({ methodId: 7, amount: 1000 })
   assert.equal(noKindCheck.ok, true, 'بدون شاخص تزریقی فقط ساختار سنجیده می‌شود')
-  const cardOk = validateTerminalRequest(
-    'sale:create',
-    paid({ methodId: 7, amount: 1000 }),
+  const cardOk = await paid(
+    { methodId: 7, amount: 1000 },
     { isAllowedPaymentMethod: (id) => id === 7 || id === 2 }
   )
   assert.equal(cardOk.ok, true)
-  const credit = validateTerminalRequest(
-    'sale:create',
-    paid({ methodId: 9, amount: 1000 }),
+  const credit = await paid(
+    { methodId: 9, amount: 1000 },
     { isAllowedPaymentMethod: (id) => id === 7 || id === 2 }
   )
   assert.equal(err(credit), 'RULE:paymentKind')
-  const cheque = validateTerminalRequest(
-    'sale:create',
-    sale({ payments: [{ methodId: 3, amount: 500 }] }),
+  const cheque = await paid(
+    { methodId: 3, amount: 500 },
     { isAllowedPaymentMethod: (id) => id !== 3 }
   )
   assert.equal(err(cheque), 'RULE:paymentKind')
+})
+
+test('برگشت (۴-۱۴۳): حالتِ نرمال، بدون نسیه/چک و بدون قدرتهای مدیری', async () => {
+  const v = (p, ctx) => validateTerminalRequest('sale:return', p, ctx)
+  // حالتِ نرمالِ UI: فاکتور + قلمها + روشِ نقد/بارکد اعتبار.
+  assert.equal(
+    (await v({
+      invoiceId: 12,
+      full: false,
+      lines: [{ saleItemId: 3, qty: 1 }],
+      refundMethod: 'CASH',
+      refundDecision: 'METHOD',
+      refundAmount: 50000
+    })).ok,
+    true
+  )
+  assert.equal((await v({ invoiceId: 12, full: true, refundMethod: 'STORE_CREDIT' })).ok, true)
+  assert.equal((await v({ invoiceId: 12, full: true, refundMethod: 'NONE', refundDecision: 'DECLINED' })).ok, true)
+  // کارت‌به‌کارت بازپرداخت = کارِ مدیر.
+  assert.equal(err(await v({ invoiceId: 1, refundMethod: 'CARD_TO_CARD' })), 'RULE:refundMethod')
+  // قدرتهای تأیید و رمزها.
+  assert.equal(err(await v({ invoiceId: 1, force: true })), 'RULE:force')
+  assert.equal(err(await v({ invoiceId: 1, allowRemoved: true })), 'RULE:allowRemoved')
+  assert.equal(err(await v({ invoiceId: 1, managerFullRefund: true })), 'RULE:managerFullRefund')
+  assert.equal(err(await v({ invoiceId: 1, managerPassword: 'x' })), 'RULE:managerPassword')
+  assert.equal(err(await v({ invoiceId: 1, afterDeadlineReason: 'دلیل' })), 'RULE:afterDeadlineReason')
+  assert.equal(err(await v({ invoiceId: 1, confirmOverpay: true })), 'RULE:confirmOverpay')
+  assert.equal(err(await v({ invoiceId: 1, cardPosOverride: {} })), 'RULE:cardPosOverride')
+  // فیلدِ ناشناخته.
+  assert.equal(err(await v({ invoiceId: 1, hack: 1 })), 'FIELD:hack')
+  // پیش‌نمایش: فقط همان سه ورودی.
+  assert.equal(
+    (await validateTerminalRequest('sale:return:preview', { invoiceId: 5, full: true, lines: [] })).ok,
+    true
+  )
+  assert.equal(
+    err(await validateTerminalRequest('sale:return:preview', { invoiceId: 5, force: true })),
+    'FIELD:force'
+  )
+})
+
+test('تعویض (۴-۱۴۳): بدون چکِ مابه‌التفاوت و بدون رمزهای مدیری', async () => {
+  const v = (p, ctx) => validateTerminalRequest('sale:exchange:create', p, ctx)
+  // حالتِ نرمالِ UI.
+  const normal = {
+    invoiceId: 21,
+    lines: [{ saleItemId: 4, qty: 1 }],
+    replacements: [{ variantId: 9, qty: 1, unitPrice: 1000, discount: 0, tax: 0 }],
+    invoiceTax: 0,
+    serviceCharge: 0,
+    expectedSettlementDiff: 0,
+    idempotencyKey: 'k1',
+    requestIdempotencyKey: 'r1',
+    discountTransferOption: 'NO',
+    expectedDiscountTransferAmount: 0,
+    methodId: null
+  }
+  assert.equal((await v({ ...normal })).ok, true)
+  // پرداختِ مابه‌التفاوت فقط با نقد/کارت (شاخص تزریقی).
+  const withPay = { ...normal, methodId: 7 }
+  assert.equal(
+    (await v(withPay, { isAllowedPaymentMethod: (id) => id === 7 || id === 2 })).ok,
+    true
+  )
+  assert.equal(
+    err(await v(withPay, { isAllowedPaymentMethod: (id) => id !== 7 })),
+    'RULE:paymentKind'
+  )
+  // چکِ مابه‌التفاوت و رمزها و قدرتها.
+  assert.equal(err(await v({ ...normal, chequeNo: '123' })), 'RULE:chequeNo')
+  assert.equal(err(await v({ ...normal, dueDateJalali: '1405/10/01' })), 'RULE:dueDateJalali')
+  assert.equal(err(await v({ ...normal, managerPassword: 'x' })), 'RULE:managerPassword')
+  assert.equal(err(await v({ ...normal, force: true })), 'RULE:force')
+  assert.equal(err(await v({ ...normal, refundMode: 'CARD_TO_CARD' })), 'RULE:refundMode')
+  assert.equal(
+    err(await v({ ...normal, payments: [{ methodId: 7, amount: 100, destination: 'MANAGER' }] })),
+    'RULE:destination'
+  )
+  assert.equal(err(await v({ ...normal, hack: 1 })), 'FIELD:hack')
+  // پیش‌نمایشِ تعویض: فهرستِ خودش.
+  assert.equal(
+    (await validateTerminalRequest('sale:exchange:preview', {
+      invoiceId: 21,
+      lines: [],
+      replacements: [],
+      invoiceTax: 0,
+      serviceCharge: 0,
+      discountTransferOption: 'NO',
+      refundAmount: 0
+    })).ok,
+    true
+  )
+  assert.equal(
+    err(
+      await validateTerminalRequest('sale:exchange:preview', { invoiceId: 21, chequeNo: '1' })
+    ),
+    'FIELD:chequeNo'
+  )
 })
 
 test('فرستنده: ثبت/اجرا/خطا و عبورِ نوشتن از صف', async () => {

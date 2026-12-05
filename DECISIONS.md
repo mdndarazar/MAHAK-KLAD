@@ -2601,3 +2601,31 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
   همان پورت ⇒ **همان کلید** در بدنٔ درخواستِ دوم (T3)؛ پاسخِ رسیده ⇒ کلید صفر؛
   سبدِ دیگر ⇒ کلیدِ دیگر. `typecheck` ⇐ ۰؛ esbuild ۳/۳؛ redline ⇐ ۰؛ تست‌های
   کلاینت/دروازه/allowlist بدون تغییر سبز.
+
+## TL-D49 — دستهٔ ۱۰: گام ۱۰-۵ (ب) — برگشت/تعویض با قیدِ «بدون نسیه و چک» (بند ۴-۱۴۳) (2026-12-05)
+
+- **۴ کانالِ تازه** در allowlist (جمع: ۱۳): `sale:return` و `sale:exchange:create`
+  (نوشتن) + `sale:return:preview` و `sale:exchange:preview` (خواندنی با فهرستِ
+  فیلدهای خودشان).
+- **قرارداد «بدون نسیه و چک»:**
+  - بازپرداختِ برگشت فقط `CASH/CARD/STORE_CREDIT/NONE`؛ **`CARD_TO_CARD` رد**
+    (جلسهٔ ۱۷: درخواستِ انتقالِ معلقِ کارِ مدیر تا «پرداخت شد» در پنل قفل‌دار).
+  - چکِ مابه‌التفاوتِ تعویض (`chequeNo/bankName/dueDateJalali`) رد.
+  - methodIdهای پرداختِ مابه‌التفاوت (تکی و split) فقط **نقد/کارت**اند:
+    `ctx.isAllowedPaymentMethod` حالا در مسیرِ واقعیِ دروازه **تزریق می‌شود**
+    (`index.ts` با `prisma.paymentMethod.kind ∈ {CASH,CARD}`) — قبلاً فقط در
+    آزمون‌ها وجود داشت و قاعدهٔ «پول فقط کشو/کارتخوان» در production اجرا
+    نمی‌شد. `AllowContext`/`validate` ناهمگام شد (`Promise<AllowResult>`) چون
+    prisma async است.
+  - قدرتهای تأیید و رمزها رد: `force/allowRemoved/managerFullRefund/
+    confirmOverpay/overpayAsCredit/managerPassword/overrideReason/
+    afterDeadlineReason/overpayManagerPassword/cardPosOverride/managerPasswordِ
+    تعویض/storeCreditManagerPassword` — فیلدهای *شناخته‌شدهٔ ممنوع* در فهرست
+    می‌مانند تا با `RULE:` (نه `FIELD:`) گزارش شوند — همان قرارداد `SALE_FIELDS`.
+- **پوششِ UI:** payload عادیِ `SalesReturn.tsx` (با `|| undefined` کلیدهای خالی
+  را حذف می‌کند) دقیقاً همین فهرستها را می‌پوشاند؛ مسیرهای قفل/رمز/اضافه‌دریافتِ
+  UI با `RULE:` رد می‌شوند ⇒ چنین برگشت/تعویضی باید از صندوق اصلی انجام شود.
+- **سنجش:** `plan1405-4-143` بازنویسی ⇐ **۷/۷** (۱۳ کانال؛ نرمالِ برگشت و
+  تعویض؛ CARD_TO_CARD/چک/رمزها/قدرتها رد؛ پیش‌نمایشها؛ paymentKind با شاخصِ
+  تزریقی)؛ دروازه ۵/۵ و idempotency ۴/۴ بدون تغییر سبز؛ `typecheck` ⇐ ۰؛
+  esbuild ۵/۵؛ redline ⇐ ۰. رگرسیون کامل پس از این بند گزارش می‌شود.
