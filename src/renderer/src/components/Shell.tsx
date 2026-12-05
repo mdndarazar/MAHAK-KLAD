@@ -1,6 +1,12 @@
-import { Outlet, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useHotkeys } from '../hooks/useHotkeys'
 import { ROUTE_BY_SHORTCUT } from '../lib/shortcuts'
+import {
+  navForMode,
+  secondaryChipTitle,
+  shortcutAllowedForMode,
+  type ClientMode
+} from '../lib/secondaryMode'
 import { faDigits, money, toJalaliDate, toJalaliDateTime } from '@shared/jalali'
 import { call, CH } from '../lib/api'
 import { useManagerSession } from '../hooks/useManagerSession'
@@ -153,9 +159,66 @@ const NAV = [
 
 export default function Shell() {
   const nav = useNavigate()
+  const location = useLocation()
   const { isManager, panels, ready, securityError, isLoggingOut, logout, idleMs, idleLeftMs } = useManagerSession()
   const [now, setNow] = useState(new Date())
   const [exitError, setExitError] = useState<string | null>(null)
+
+  /**
+   * دستهٔ ۱۰ — «حالت صندوق فرعی» (۴-۱۴۳/۴-۱۴۵): حالت از `terminal:clientStatus`
+   * (همان فایل پیکربندیِ جفت‌سازی) خوانده می‌شود؛ در حالت فرعی فقط «پنل فروش»
+   * دیده می‌شود و نشانِ اتصال با نام همان صندوق در نوار بالا می‌آید. اتصال با
+   * ضربانِ ۳۰ ثانیه‌ایِ یک کانالِ خواندنیِ مجاز (`shift:current`) سنجیده می‌شود —
+   * از راه خودِ دروازه؛ پس قطعیِ شبکه/اصلی همان «قطع» را نشان می‌دهد.
+   */
+  const [clientMode, setClientMode] = useState<ClientMode>('main')
+  const [clientNumber, setClientNumber] = useState<number | null>(null)
+  const [mainOnline, setMainOnline] = useState<boolean | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<{ mode: ClientMode; config: { number: number } | null }>(
+          CH.terminalClientStatus,
+          {}
+        )
+        if (!alive) return
+        setClientMode(st?.mode === 'terminal' ? 'terminal' : 'main')
+        setClientNumber(st?.config?.number ?? null)
+      } catch {
+        /* بدون خطا در نوار؛ حالت اصلی می‌ماند */
+      }
+    }
+    void load()
+    return () => {
+      alive = false
+    }
+  }, [])
+  useEffect(() => {
+    if (clientMode !== 'terminal') {
+      setMainOnline(null)
+      return
+    }
+    let alive = true
+    const check = async () => {
+      try {
+        await call(CH.shiftCurrent, {})
+        if (alive) setMainOnline(true)
+      } catch {
+        if (alive) setMainOnline(false)
+      }
+    }
+    void check()
+    const timer = window.setInterval(() => void check(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [clientMode])
+  // در حالت فرعی صفحهٔ اصلی (داشبورد محلی) معنا ندارد؛ همان پنل فروش باز می‌شود.
+  useEffect(() => {
+    if (clientMode === 'terminal' && location.pathname === '/') nav('/pos', { replace: true })
+  }, [clientMode, location.pathname, nav])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000)
@@ -173,7 +236,7 @@ export default function Shell() {
     }
   }
 
-  // میان‌برهای سراسری محک: F2..F11
+  // میان‌برهای سراسری محک: F2..F11 — در حالت صندوق فرعی فقط F2 (پنل فروش).
   const map = useMemo(
     () =>
       Object.fromEntries(
@@ -181,11 +244,12 @@ export default function Shell() {
           key,
           () => {
             if (isAnyModalOpen()) return
+            if (!shortcutAllowedForMode(clientMode, route)) return
             nav(route)
           }
         ])
       ),
-    [nav]
+    [nav, clientMode]
   )
   useHotkeys(map)
 
@@ -243,13 +307,15 @@ export default function Shell() {
   return (
     <div className="h-full flex flex-col">
       <header className="h-11 min-h-11 bg-brand text-white flex items-center gap-2 px-3 shadow overflow-hidden" dir="rtl">
-        {/* عملیات پایه هرگز فشرده یا پنهان نمی‌شود. */}
-        <button className="font-bold shrink-0 whitespace-nowrap" onClick={() => nav('/')}>صفحه اصلی</button>
+        {/* عملیات پایه هرگز فشرده یا پنهان نمی‌شود (در حالت فرعی: پنل فروش خانه است). */}
+        {clientMode === 'terminal' ? null : (
+          <button className="font-bold shrink-0 whitespace-nowrap" onClick={() => nav('/')}>صفحه اصلی</button>
+        )}
 
         {/* فقط این بخش اجازه اسکرول افقی دارد؛ گروه وضعیت و خروج همیشه ثابت می‌ماند. */}
         <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden flex items-center gap-2 [scrollbar-width:thin]">
           <nav className="flex items-center gap-1 text-xs whitespace-nowrap shrink-0">
-            {NAV.map((item) => (
+            {navForMode(clientMode, NAV).map((item) => (
               <button
                 key={item.to}
                 className="px-2 py-1 rounded hover:bg-white/20 whitespace-nowrap"
@@ -262,9 +328,29 @@ export default function Shell() {
             ))}
           </nav>
           <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-            <StocktakeReminderChip />
-            <ShiftSessionChip />
-            <CustodyChip showSetup={false} />
+            {/* ۴-۱۴۵ — نشانِ اتصال با نام همان صندوق؛ قطعی ⇐ 🔴 و پیام روشن. */}
+            {clientMode === 'terminal' ? (
+              <span
+                className="text-xs px-2 py-1 rounded bg-white/15 font-bold whitespace-nowrap"
+                role="status"
+                title={
+                  mainOnline === null
+                    ? 'در حال سنجش اتصال به صندوق اصلی…'
+                    : mainOnline
+                      ? 'اتصال به صندوق اصلی برقرار است؛ فروش از راه همان درگاه ثبت می‌شود.'
+                      : 'اتصال به صندوق اصلی قطع است؛ تا وصل نشود فروش ثبت نمی‌شود.'
+                }
+              >
+                {mainOnline === null ? '…' : mainOnline ? '🟢' : '🔴'} {secondaryChipTitle(clientNumber)}
+              </span>
+            ) : null}
+            {clientMode === 'terminal' ? null : (
+              <>
+                <StocktakeReminderChip />
+                <ShiftSessionChip />
+                <CustodyChip showSetup={false} />
+              </>
+            )}
           </div>
         </div>
 
@@ -273,11 +359,11 @@ export default function Shell() {
           <span className="text-[11px] opacity-90 whitespace-nowrap hidden 2xl:inline">{toJalaliDateTime(now)}</span>
         </div>
       </header>
-      <ShiftEndBar now={now} />
-      <StaleUncountedBar />
-      <AutoConsolidateBar />
+      {clientMode === 'terminal' ? null : <ShiftEndBar now={now} />}
+      {clientMode === 'terminal' ? null : <StaleUncountedBar />}
+      {clientMode === 'terminal' ? null : <AutoConsolidateBar />}
       {exitError ? <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs">{exitError}</div> : null}
-      <DebtReminderBanner />
+      {clientMode === 'terminal' ? null : <DebtReminderBanner />}
       <PrinterPickerHost />
       <GateUnlockDialog />
       <main className="flex-1 overflow-auto p-3">
