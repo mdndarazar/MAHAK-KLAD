@@ -65,6 +65,35 @@ export function noteGateMethod(method: GateMethodRecord | null): void {
 }
 
 /**
+ * برچسب صندوق فرعی (۴-۱۴۳ — «برچسب صندوق روی اسناد»؛ T6/T10): شمارهٔ صندوقِ
+ * فرستنده در `runWithTerminalNumber` می‌نشیند و `withTerminalLabel` هنگام نوشتن
+ * ردیفِ AuditLog یک خط ثابت `صندوق: N` به `note` می‌افزاید — همان الگوی خطِ
+ * روشِ تأیید؛ پیام‌رسان همین خط را می‌خواند («هر پیام ربات با نام صندوق»).
+ * فقط `dispatchTerminal` (مسیرِ دروازه) این بافت را می‌سازد؛ فراخوانیِ IPCِ
+ * اصلی بی‌برچسب می‌ماند (صندوق اصلی نام خودش را ندارد).
+ */
+const terminalStore = new AsyncLocalStorage<number>()
+
+export function runWithTerminalNumber<T>(number: number | null | undefined, fn: () => T): T {
+  if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0) return fn()
+  return terminalStore.run(number, fn)
+}
+
+/** شمارهٔ صندوقِ فرعیِ همین فراخوانی؛ صندوق اصلی/بیرون از مسیر ⇒ null. */
+export function currentTerminalNumber(): number | null {
+  return terminalStore.getStore() ?? null
+}
+
+/** خط ثابت `صندوق: N` کنار خطِ روشِ تأیید؛ `ACCESS_EVENT` خودش داده دارد. */
+export function withTerminalLabel(action: string, note: string | null | undefined): string | null {
+  const number = terminalStore.getStore()
+  const base = note ?? null
+  if (!number || action === 'ACCESS_EVENT') return base
+  const line = `صندوق: ${number}`
+  return base ? `${base}\n${line}` : line
+}
+
+/**
  * `AuditService` هنگام نوشتن ردیف: اگر در همین فراخوانی دروازه با روشی تازه باز شده، یک خط ثابت به
  * `note` افزوده می‌شود (پیام‌رسان فقط همین خط را می‌خواند). ردیف‌های `ACCESS_EVENT` خودشان داده دارند.
  */

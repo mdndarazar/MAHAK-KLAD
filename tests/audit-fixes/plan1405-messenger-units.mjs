@@ -48,8 +48,12 @@ test('the messenger never reads phone, credit code, barcode or return-code colum
   // شمارنده ۳ ⇐ ۵ (۴-۱۱۱): دو خوانندهٔ تازه فقط «شامل‌شدنِ برچسب» را می‌سنجدند —
   // برچسب «بی رمز، قاعدهٔ مالک» روی CLOSED_PERIOD_OVERRIDE و برچسب «سیستم (تجمیع
   // خودکار)» روی CONSOLIDATE برای پیام 📦؛ متن خام در پیام کپی نمی‌شود.
-  assert.deepEqual(uses, ['.note', '.note', '.note', '.note', '.note'], 'only parseMethodLine(row.note) — method line, 4-52 approval route, fixed-start 4-142 reader, 4-111 backdated-label check, 4-111 auto-consolidation label check — read the note column')
+  // شمارنده ۵ ⇐ ۶ (۴-۱۴۳): خوانندهٔ تازه فقط خط ثابت «صندوق: N» (برچسب صندوق
+  // فرعی روی پیام ربات — T8) را از note می‌خواند؛ همان قراردادِ خطِ روشِ تأیید و
+  // متن خام همچنان کپی نمی‌شود.
+  assert.deepEqual(uses, ['.note', '.note', '.note', '.note', '.note', '.note'], 'only parseMethodLine(row.note) — method line, 4-52 approval route, fixed-start 4-142 reader, 4-111 backdated-label check, 4-111 auto-consolidation label check, 4-143 terminal label line — read the note column')
   assert.match(ev, /parseMethodLine\(row\.note\)/)
+  assert.match(ev, /parseTerminalLine\(row\.note\)/)
   for (const f of ['src/main/services/cloud/messenger/messengerEngine.ts', 'src/main/services/cloud/messenger/messengerFormat.ts', 'src/main/services/cloud/messenger/messengerSummary.ts']) {
     assert.equal(/\.note\b/.test(read(f)), false, `${f} reads note`)
   }

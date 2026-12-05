@@ -2629,3 +2629,32 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
   تعویض؛ CARD_TO_CARD/چک/رمزها/قدرتها رد؛ پیش‌نمایشها؛ paymentKind با شاخصِ
   تزریقی)؛ دروازه ۵/۵ و idempotency ۴/۴ بدون تغییر سبز؛ `typecheck` ⇐ ۰؛
   esbuild ۵/۵؛ redline ⇐ ۰. رگرسیون کامل پس از این بند گزارش می‌شود.
+
+## TL-D50 — دستهٔ ۱۰: گام ۱۰-۵ (ج) — برچسب صندوق روی اسناد و پیام ربات (۴-۱۴۳ · T6/T8/T10) (2026-12-05)
+
+- **قرارداد:** هر ثبتِ از مسیرِ دروازه (صندوق فرعی) باید نامِ صندوق را داشته باشد؛
+  T10 در `terminal-scenarios.mjs` دقیقاً این را می‌سنجد: ردیفهای `AuditLog`ِ
+  برگشت/تعویض باید با regex `/صندوق: ?[۰-۹0-9]/` خوانده شوند؛ T8 می‌خواهد هر
+  پیامِ ربات هم نام صندوق را داشته باشد.
+- **پیاده‌سازی (الگوی خطِ روشِ تأیید §۳-۹):**
+  - `callContext.ts` (باقطع leaf): `runWithTerminalNumber` با
+    `AsyncLocalStorage<number>` + `currentTerminalNumber` + `withTerminalLabel`
+    که خط ثابت `صندوق: N` را به note می‌افزاید (غیر از `ACCESS_EVENT`).
+  - `terminalSender.dispatchTerminal(channel, payload, terminalNumber?)`: شماره
+    در **بافتِ اجرا** می‌نشیند (نه enqueue)؛ `terminalGateway` شمارهٔ ثابتِ
+    جفت‌سازی‌شده را پاس می‌دهد؛ مسیر IPCِ اصلی بدون شماره می‌ماند ⇒ صندوق اصلی
+    برچسب ندارد.
+  - `AuditService` (دو جای نوشتن): `withTerminalLabel(action,
+    withGateMethodNote(...))`.
+  - پیام ربات: `parseTerminalLine(note)` (خط ثابت، ارقام فارسی/لاتین) +
+    `withTerminalNews` که خط `صندوق: N` را زیرِ همان رویدادِ `auditPageToEvents`
+    می‌گذارد — متنِ آزادِ note همچنان هرگز کپی نمی‌شود.
+- **نگهبانِ note:** `plan1405-messenger-units` شمارندهٔ خوانندگانِ `.note` را
+  ۵ ⇐ ۶ کرد (خوانندهٔ تازه فقط خط ثابتِ برچسب) — با همان قراردادِ مجوزِ قبلیِ
+  ۴-۱۱۱؛ پیامِ نگهبان به خوانندهٔ تازه اشاره می‌کند.
+- **سنجش:** آزمون تازه `plan1405-4-143-terminal-label.mjs` ⇐ **۴/۴**: بافت و
+  خطِ ثابت؛ dispatch ⇐ ردیفِ واقعیِ AuditLog با `صندوق: 2` و بدونِ آن برای
+  null؛ `parseTerminalLine` + رویدادِ پیام با `صندوق: ۲` و بدونِ کپیِ متنِ آزاد؛
+  `/call` شمارهٔ جفت‌سازی‌شده ⇐ بافتِ handler. messenger-units ⇐ ۱۱/۱۱؛
+  s151c-gates/s139 ⇐ ۰؛ typecheck ⇐ ۰؛ esbuild ۶/۶؛ redline ⇐ ۰. رگرسیون
+  کامل پس از این بند گزارش می‌شود.

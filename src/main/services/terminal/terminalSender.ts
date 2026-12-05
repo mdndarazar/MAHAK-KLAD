@@ -11,6 +11,7 @@
  */
 import { enqueueWrite } from './terminalWriteQueue'
 import { terminalChannelKind } from './terminalAllowlist'
+import { runWithTerminalNumber } from '../locks/callContext'
 
 export type TerminalHandler = (payload: any) => Promise<any> | any
 
@@ -29,11 +30,21 @@ export function terminalHandlerChannels(): string[] {
   return [...handlers.keys()]
 }
 
-export async function dispatchTerminal(channel: string, payload: unknown): Promise<any> {
+/**
+ * `terminalNumber` — شمارهٔ صندوقِ فرستنده (۴-۱۴۳ — برچسب صندوق روی اسناد و
+ * پیام ربات): داخل بافتِ اجرا می‌نشیند تا هر ردیفِ AuditLogِ همین فراخوانی
+ * خطِ ثابت `صندوق: N` بگیرد.
+ */
+export async function dispatchTerminal(
+  channel: string,
+  payload: unknown,
+  terminalNumber?: number | null
+): Promise<any> {
   const kind = terminalChannelKind(channel)
   if (!kind) throw new Error(`کانال ناشناخته: ${channel}`)
   const handler = handlers.get(channel)
   if (!handler) throw new Error(`کانال ثبت‌نشده: ${channel}`)
-  const run = (): Promise<any> | any => handler(payload)
+  const run = (): Promise<any> | any =>
+    runWithTerminalNumber(terminalNumber, () => handler(payload))
   return kind === 'write' ? await enqueueWrite(run) : await run()
 }

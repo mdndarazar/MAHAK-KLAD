@@ -321,6 +321,28 @@ export function parseMethodLine(note: string | null): { method: GateMethodKey; n
 const NEWS_METHODS: ReadonlySet<GateMethodKey> = new Set<GateMethodKey>(['SENSITIVE_CODE', 'OTHER_CODE', 'REMOTE_GRANT'])
 
 /**
+ * خط ثابت «صندوق: N» (۴-۱۴۳ — برچسب صندوق؛ T6/T10) از `note`؛ بقیهٔ `note`
+ * خوانده نمی‌شود. همان الگوی `parseMethodLine`: پیام ربات هیچ متنِ آزادِ note را
+ * عیناً نمی‌فرستد، فقط این خط ثابت را — «هر پیام ربات با نام صندوق» (T8).
+ */
+export function parseTerminalLine(note: string | null): number | null {
+  if (!note) return null
+  for (const line of note.split('\n')) {
+    const m = /^صندوق: ?([۰-۹0-9]{1,6})$/.exec(line.trim())
+    if (m) return Number(m[1].replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))))
+  }
+  return null
+}
+
+/** خط «صندوق: N» زیرِ همان رویداد (کنار خطِ روشِ تأیید). */
+function withTerminalNews(row: AuditRowLite, events: MessengerEvent[]): MessengerEvent[] {
+  const number = parseTerminalLine(row.note)
+  if (!number || !events.length) return events
+  const [first, ...rest] = events
+  return [{ ...first, lines: [...first.lines, `صندوق: ${faDigits(number)}`] }, ...rest]
+}
+
+/**
  * دفتر آزمون ۴-۱۴۲ — تبدیل خودکار یک‌بارهٔ تنظیمات «عوارض و مالیات» و «حق سرویس» (`migrateChargeKey` در
  * `SettingsService.ts`): سند بی کاربر، `entity` برابر `Setting` و یادداشتی که با همین آغاز ثابت شروع می‌شود.
  * مثل خط «روش تأیید» فقط همین آغاز خوانده می‌شود؛ نام تنظیم فقط اگر دقیقاً یکی از چهار عنوان ثابت باشد.
@@ -495,7 +517,7 @@ export function auditPageToEvents(rows: readonly AuditRowLite[], ctx: EventConte
     } else {
       events = mapRow(row, ctx, h, state)
     }
-    out.push(...withMethodNews(row, events, ctx, h))
+    out.push(...withTerminalNews(row, withMethodNews(row, events, ctx, h)))
   }
   return out
 }

@@ -184,7 +184,8 @@ export async function startTerminalGateway(
       const allowed = await validateTerminalRequest(channel, body?.payload, allowCtx)
       if (!allowed.ok) return { status: 400, body: { ok: false, error: allowed.error } }
       try {
-        const data = await dispatchTerminal(channel, body?.payload)
+        // شمارهٔ صندوق همراهِ اجرا می‌رود تا برچسب `صندوق: N` روی اسناد و پیامها بنشیند (۴-۱۴۳).
+        const data = await dispatchTerminal(channel, body?.payload, number)
         lastSeen.set(number, now())
         syncConnected()
         return { status: 200, body: { ok: true, data } }
