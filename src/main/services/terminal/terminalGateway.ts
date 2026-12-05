@@ -15,6 +15,7 @@
  * با تغییر همین شمارش، صفِ یکتای نوشتن روشن/خاموش می‌شود (۴-۱۴۷/۳). پورت:
  * اولین پورت آزاد از فهرست کاندیداها (هر دو طرف همین فهرست را می‌دانند).
  */
+import { createHash } from 'node:crypto'
 import { createServer, request as httpsRequest, type Server as HttpsServer } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -88,6 +89,27 @@ export async function startTerminalGateway(
 
   /** شماره ⇐ زمانِ آخرین درخواستِ تأییدشده. */
   const lastSeen = new Map<number, number>()
+
+  /**
+   * ۴-۱۴۷ (مهم‌ترین بند) و سناریوی T3 — کلیدِ درخواست:
+   * همان کلید با همان کانال و همان payload ⇒ **همان پاسخِ ذخیره‌شده** (فاکتورِ
+   * دوباره ساخته نمی‌شود)؛ همان کلید با درخواستِ دیگر ⇒ `IDEMPOTENCY_MISMATCH`.
+   * ورودیِ هم‌زمان هم با promise در جدول می‌نشیند تا دو تماسِ هم‌زمان فقط یک بار
+   * اجرا شوند. جدول در حافظهٔ دروازه است (با برنامهٔ اصلی می‌آید و می‌رود).
+   */
+  interface IdemEntry {
+    channel: string
+    fingerprint: string
+    at: number
+    promise: Promise<{ status: number; body: any }>
+  }
+  const idem = new Map<string, IdemEntry>()
+  const IDEM_TTL_MS = 15 * 60 * 1000
+  const fingerprintOf = (payload: unknown): string =>
+    createHash('sha256').update(JSON.stringify(payload ?? null)).digest('hex')
+  const pruneIdem = (t: number): void => {
+    for (const [k, v] of idem) if (t - v.at > IDEM_TTL_MS) idem.delete(k)
+  }
   const syncConnected = (): void => {
     const t = now()
     let live = 0
@@ -154,20 +176,55 @@ export async function startTerminalGateway(
       send(res, 400, { ok: false, error: 'CHANNEL' })
       return
     }
-    const allowed = validateTerminalRequest(channel, body?.payload)
-    if (!allowed.ok) {
-      send(res, 400, { ok: false, error: allowed.error })
+
+    const processCall = async (): Promise<{ status: number; body: any }> => {
+      const allowed = validateTerminalRequest(channel, body?.payload)
+      if (!allowed.ok) return { status: 400, body: { ok: false, error: allowed.error } }
+      try {
+        const data = await dispatchTerminal(channel, body?.payload)
+        lastSeen.set(number, now())
+        syncConnected()
+        return { status: 200, body: { ok: true, data } }
+      } catch (err: any) {
+        console.error(`[terminal] dispatch ${channel} failed`, err)
+        return { status: 500, body: { ok: false, error: 'DISPATCH', message: String(err?.message ?? err) } }
+      }
+    }
+
+    const requestKey =
+      typeof body?.requestKey === 'string' && /^[0-9a-f]{64}$/i.test(body.requestKey)
+        ? body.requestKey.toLowerCase()
+        : null
+    if (requestKey) {
+      pruneIdem(now())
+      const hit = idem.get(requestKey)
+      if (hit) {
+        if (hit.channel !== channel || hit.fingerprint !== fingerprintOf(body?.payload)) {
+          send(res, 400, { ok: false, error: 'IDEMPOTENCY_MISMATCH' })
+          return
+        }
+        const replay = await hit.promise
+        send(res, replay.status, replay.body)
+        return
+      }
+      const entry: IdemEntry = {
+        channel,
+        fingerprint: fingerprintOf(body?.payload),
+        at: now(),
+        promise: processCall()
+      }
+      idem.set(requestKey, entry)
+      if (idem.size > 5000) {
+        const oldest = idem.keys().next().value
+        if (oldest) idem.delete(oldest)
+      }
+      const result = await entry.promise
+      send(res, result.status, result.body)
       return
     }
-    try {
-      const data = await dispatchTerminal(channel, body?.payload)
-      lastSeen.set(number, now())
-      syncConnected()
-      send(res, 200, { ok: true, data })
-    } catch (err: any) {
-      console.error(`[terminal] dispatch ${channel} failed`, err)
-      send(res, 500, { ok: false, error: 'DISPATCH', message: String(err?.message ?? err) })
-    }
+
+    const result = await processCall()
+    send(res, result.status, result.body)
   }
 
   const candidates = opts.port !== undefined ? [opts.port] : TERMINAL_PORT_CANDIDATES

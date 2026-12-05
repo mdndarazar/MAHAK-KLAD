@@ -14,7 +14,7 @@
  * - خطاها همیشه فارسی‌اند: قطع شبکه، کد غلط، ردِ دروازه — همان پیامی که
  *   صندوق اصلی فرستاده به پنل فروش می‌رسد.
  */
-import { randomBytes, X509Certificate } from 'node:crypto'
+import { createHash, randomBytes, X509Certificate } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request as httpsRequest } from 'node:https'
 import { dirname, join } from 'node:path'
@@ -43,7 +43,8 @@ const REASON_TEXT: Record<string, string> = {
   NOT_FOUND: 'مسیر دروازه پیدا نشد.',
   TOO_LARGE: 'درخواست بزرگ‌تر از حد مجاز است.',
   DISPATCH: 'اجرای کار در صندوق اصلی شکست خورد.',
-  INTERNAL: 'خطای داخلی در برنامهٔ اصلی.'
+  INTERNAL: 'خطای داخلی در برنامهٔ اصلی.',
+  IDEMPOTENCY_MISMATCH: 'همان کلید درخواست برای درخواستِ دیگری آمد؛ هر درخواست کلید خودش را دارد.'
 }
 
 const configPath = (): string => join(app.getPath('userData'), 'terminal-config.json')
@@ -236,23 +237,49 @@ export async function pairWithMain(input: {
   return { number: cfg.number, changeFloat: Number(res.json.changeFloat ?? 0) }
 }
 
+/**
+ * کلیدِ پایدارِ تلاشِ شبکه‌ای (۴-۱۴۷ و T3): اگر پاسخِ یک درخواست هرگز نرسید
+ * (قطعی شبکه)، همان درخواستِ بعدی با **همان کلید** می‌رود تا صندوق اصلی فاکتورِ
+ * دوم نسازد؛ پاسخِ رسیده (هر نوع) این کلید را تمام می‌کند.
+ */
+let pendingRetry: { channel: string; fp: string; key: string } | null = null
+const fingerprintOf = (payload: unknown): string =>
+  createHash('sha256').update(JSON.stringify(payload ?? null)).digest('hex')
+
+/** فقط برای آزمون‌ها. */
+export function __pendingTerminalRetryForTest(): { channel: string; fp: string; key: string } | null {
+  return pendingRetry ? { ...pendingRetry } : null
+}
+
 /** فراخوانی یک کانالِ مجاز روی دروازهٔ صندوق اصلی (با پینِ گواهی). */
 export async function callTerminal(channel: string, payload: unknown): Promise<any> {
   const cfg = loadConfig()
   if (!cfg) throw new Error('این رایانه هنوز با صندوق اصلی جفت‌سازی نشده است.')
+  const fp = fingerprintOf(payload)
+  const reuse = pendingRetry !== null && pendingRetry.channel === channel && pendingRetry.fp === fp
+  const requestKey = reuse && pendingRetry ? pendingRetry.key : randomBytes(32).toString('hex')
   let res: TlsResponse
   try {
     res = await tlsRequest({
       host: cfg.host,
       port: cfg.port,
       path: '/call',
-      body: { number: cfg.number, keyHash: cfg.keyHash, channel, payload: payload ?? {} },
+      body: {
+        number: cfg.number,
+        keyHash: cfg.keyHash,
+        channel,
+        payload: payload ?? {},
+        requestKey
+      },
       rejectUnauthorized: true,
       ca: [cfg.cert]
     })
   } catch (e) {
+    // پاسخ نرسید ⇒ همین کلید برای تلاشِ بعدی نگه داشته می‌شود (T3).
+    pendingRetry = { channel, fp, key: requestKey }
     throw networkError(e)
   }
+  pendingRetry = null
   if (res.status === 200 && res.json?.ok === true) return res.json.data
   const message = typeof res.json?.message === 'string' && res.json.message ? res.json.message : ''
   const reason = String(res.json?.error ?? '')
@@ -271,4 +298,5 @@ export function forgetTerminalClient(): void {
     /* فایل نبود یا پاک نشد؛ کش در هر حال صفر می‌شود */
   }
   configCache = null
+  pendingRetry = null
 }
