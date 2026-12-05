@@ -28,17 +28,23 @@
   "package-lock.json",
   "electron.vite.config.ts",
   "src/renderer/src/main.tsx",
-  "tools/redline-plan-1405.mjs",
-  "tools/redline-check.mjs"
+  "tools/redline-check.mjs",
+  "test/harness/hooks.mjs",
+  "test/harness/prismaLite.mjs",
+  "test/harness/register.mjs",
+  "test/harness/schema.mjs",
+  "test/harness/seed.mjs",
+  "test/harness/stubs/bwipjs.mjs",
+  "test/harness/stubs/electronUpdater.mjs",
+  "test/harness/stubs/jalaali.mjs",
+  "test/harness/stubs/prismaClient.mjs"
  ],
  "pinPrefixes": [
   "prisma/migrations/",
-  "test/harness/",
   ".github/"
  ],
  "pinsBatches1to9": [
-  "src/preload/index.ts",
-  "src/main/index.ts"
+  "src/preload/index.ts"
  ],
  "frozen1405": [
   "src/main/services/MergeService.ts",
@@ -72,7 +78,11 @@
   "^src/main/services/DebtorStatementService\\.ts$",
   "^src/renderer/src/components/(?:[^/]+/)?[^/]+\\.tsx?$",
   "^src/renderer/src/lib/openPayments\\.ts$",
-  "^src/shared/customerCard\\.ts$"
+  "^src/shared/customerCard\\.ts$",
+  "^tests/audit-fixes/plan1405-[^/]+$",
+  "^src/main/services/AutoConsolidateService\\.ts$",
+  "^src/shared/autoConsolidate\\.ts$",
+  "^src/shared/custodyCountLedger\\.ts$"
  ],
  "batches": {
   "1": {
@@ -83,7 +93,7 @@
     "src/main/services/SalesService.ts": 20,
     "src/main/services/accountingReport.ts": 20,
     "src/main/services/CashboxService.ts": 20,
-    "src/main/services/MergeService.ts": 20,
+    "src/main/services/MergeService.ts": 56,
     "src/main/services/CardTransferService.ts": 20,
     "src/main/services/management/ProfitService.ts": 20,
     "src/main/services/CustodyService.ts": 20,
@@ -213,7 +223,7 @@
     "tests/audit/audit-s142b-cheque-method-gate.mjs": null,
     "tests/audit/audit-s172-stale-observations-verify.mjs": null,
     "tests/audit-fixes/plan1405-remote-grants.mjs": 20,
-    "tests/audit-fixes/remote-panels-desktop.mjs": 2,
+    "tests/audit-fixes/remote-panels-desktop.mjs": 5,
     "src/main/services/RemoteGrantRegistry.ts": 46,
     "src/main/services/cloud/experimentalHubChild.ts": 2,
     "src/main/services/cloud/experimentalHubSupervisor.ts": 2,
@@ -223,7 +233,7 @@
     "tests/audit-fixes/plan1405-phone-reports.mjs": 6,
     "src/main/services/cloud/messenger/messengerRuntime.ts": 2,
     "src/main/services/locks/tickets.ts": 40,
-    "src/main/services/locks/gate.ts": 12,
+    "src/main/services/locks/gate.ts": 15,
     "src/main/services/locks/scheduledGrantsRuntime.ts": 14,
     "src/main/services/cloud/messenger/messengerEngine.ts": 48,
     "src/main/services/cloud/messenger/messengerIpc.ts": 12,
@@ -236,11 +246,11 @@
     "tests/audit-fixes/fix-s186-review-high2.mjs": 2,
     "tests/plan-1405/golden-financial-baseline.txt": 16,
     "docs/audit/bot-scenarios.mjs": 6,
-    "docs/audit/cash-close-scenarios.mjs": 4,
-    "docs/audit/day-boundary-scenarios.mjs": 2,
-    "docs/audit/volume-scenarios.mjs": 2,
-    "docs/audit/year-scenarios.mjs": 4,
-    "tests/plan-1405/gate-callsite-inventory.json": 4,
+    "docs/audit/cash-close-scenarios.mjs": 83,
+    "docs/audit/day-boundary-scenarios.mjs": 185,
+    "docs/audit/volume-scenarios.mjs": 18,
+    "docs/audit/year-scenarios.mjs": 36,
+    "tests/plan-1405/gate-callsite-inventory.json": 11,
     "tests/audit-fixes/fix-s179-fraud-actor-duplicate-cheque.mjs": 1,
     "src/renderer/src/pages/SalesReturn.tsx": 27,
     "src/renderer/src/components/CardTransferPanel.tsx": 8,
@@ -332,8 +342,8 @@
   "6": {
    "files": {
     "src/main/services/CustodyService.ts": 240,
-    "src/main/services/ShiftService.ts": 80,
-    "src/renderer/src/pages/CashClose.tsx": 30,
+    "src/main/services/ShiftService.ts": 160,
+    "src/renderer/src/pages/CashClose.tsx": 52,
     "src/main/services/CashboxService.ts": 40,
     "src/main/services/cloud/phoneReportCatalog.ts": null,
     "src/main/services/cloud/phoneReportSource.ts": null,
@@ -359,9 +369,9 @@
   },
   "7": {
    "files": {
-    "src/main/services/PeriodLockService.ts": 80,
+    "src/main/services/PeriodLockService.ts": 124,
     "src/renderer/src/pages/SalesInvoice.tsx": 40,
-    "src/main/services/SalesService.ts": 40,
+    "src/main/services/SalesService.ts": 532,
     "src/renderer/src/pages/Pos.tsx": 20,
     "src/renderer/src/pages/Consolidation.tsx": null,
     "src/main/services/cloud/messenger/messengerEvents.ts": null,
@@ -371,12 +381,13 @@
     "src/renderer/src/components/GateUnlockDialog.tsx": null,
     "src/renderer/src/components/RemoteRequestBox.tsx": null,
     "src/renderer/src/components/InvoicePaymentsModal.tsx": null,
-    "src/main/services/autoConsolidation.ts (تازه)": null
+    "src/main/services/autoConsolidation.ts (تازه)": null,
+    "src/main/index.ts": 8
    }
   },
   "8": {
    "files": {
-    "src/main/services/CustodyService.ts": 40,
+    "src/main/services/CustodyService.ts": 197,
     "src/main/services/cloud/messenger/messengerBot.ts": null,
     "src/renderer/src/pages/Consolidation.tsx": null,
     "src/renderer/src/components/MessengerSettings.tsx": null,
@@ -390,13 +401,14 @@
     "src/main/services/cloud/messenger/messengerEvents.ts": null,
     "src/main/services/cloud/messenger/messengerSummary.ts": null,
     "src/renderer/src/components/CustodyChip.tsx": null,
-    "src/main/services/cloud/messenger/messengerVault.ts": null
+    "src/main/services/cloud/messenger/messengerVault.ts": null,
+    "tools/redline-plan-1405.mjs": 15
    }
   },
   "9": {
    "files": {
-    "src/main/services/PurchaseService.ts": 200,
-    "src/main/services/StockCountService.ts": 120,
+    "src/main/services/PurchaseService.ts": 314,
+    "src/main/services/StockCountService.ts": 210,
     "src/renderer/src/pages/Settings.tsx": null,
     "src/main/services/BackupService.ts": null,
     "src/main/ipc/index.ts": null,
@@ -420,7 +432,35 @@
     "src/renderer/src/pages/CreditManagement.tsx": null,
     "src/main/services/cloud/messenger/messengerEvents.ts": null,
     "src/renderer/src/components/FactoryResetSection.tsx": null,
-    "tests/plan-1405/golden-financial-baseline.txt": null
+    "tests/plan-1405/golden-financial-baseline.txt": null,
+    "test/harness/stubs/electron.mjs": 5,
+    "docs/audit/modules-scenarios.mjs": 62,
+    "docs/audit/woo-sms-scenarios.mjs": 34,
+    "src/main/ipc/remoteAuth.ts": 11,
+    "src/main/services/cloud/phoneReports.ts": 24,
+    "src/main/services/CustodyAggregateService.ts": 72,
+    "src/main/services/locks/callContext.ts": 4,
+    "src/shared/remoteAuthChannels.ts": 2,
+    "test/acceptance-src-session46.mjs": 7,
+    "tests/audit-fixes/fix-financial-global-credit-return-integration.mjs": 52,
+    "tests/audit-fixes/fix-s136-payment-period-lock.mjs": 12,
+    "tests/audit-fixes/fix-s144-card-transfer-adjust-gate.mjs": 2,
+    "tests/audit-fixes/fix-s162-c-integrated-chain.mjs": 10,
+    "tests/audit-fixes/fix-s163-c-integrated-ext.mjs": 19,
+    "tests/audit-fixes/fix-s165-edit-qty-price-reference.mjs": 2,
+    "tests/audit-fixes/fix-s197-exchange-nasiyeh-cash-refund.mjs": 44,
+    "tests/audit-fixes/fix-s199-exchange-return-parent-debt.mjs": 31,
+    "tests/audit-fixes/fix-s223-item11-stock-loss-classification.mjs": 3,
+    "tests/audit-fixes/fix-s307-session-required-code.mjs": 8,
+    "tests/audit-fixes/fix-s60-exchange-debt.mjs": 6,
+    "tests/audit/audit-s136-period-lock-verify.mjs": 2,
+    "tests/test-log/tl-4-114-day-price.mjs": 11,
+    "tests/test-log/tl-4-31-repeatable.mjs": 10,
+    "tests/test-log/tl-4-32-kind-help.mjs": 2,
+    "tests/test-log/tl-4-40-amount-separators.mjs": 5,
+    "tests/test-log/tl-4-47-scheduled-multi.mjs": 2,
+    "tests/test-log/tl-4-7-legacy-recovery-history.mjs": 2,
+    "tests/test-log/tl-4-81-lock-hints.mjs": 5
    }
   }
  },
@@ -452,6 +492,7 @@
   "api.ts and SalesInvoice.tsx for 4-114 (batch 4)": "Owner permission 2026-11-29 (TL-D28): tl-b4-4-114-files ⇒ yes-both. SalesInvoice.tsx (frozen file, separate permission per the item) gets the same day-price refresh as Pos.tsx for rows without a manual price; src/renderer/src/lib/api.ts (outside the batch list, cap 4 = the two changed lines) lets call() take an optional quietGates list so a «price below the reference» refusal does not open the global lock window when the page handles it (POS always; wholesale only without manual rows); if nothing changed, the page dispatches the same event itself, so today's window still opens.",
   "SalesService.ts budget 560 and four test-log/allowlist files (batch 5)": "Owner permission 2026-11-29 (TL-D37, 4-78): SalesService.ts batch-5 entry 400 ⇒ 560 (cumulative batches 1/4/5: 500 ⇒ 660) because 4-78 adds the read-only return-funding preview (previewReturnFunding), the four-line exchange preview fields and the bounced-cheque flag to that file (actual 611 changed lines vs base cc079c3 before the bump). Also declares four files that earlier sessions already changed but never listed (redline reports the same four at their own commits, e.g. b59fa24): tests/test-log/expected-diffs/batch-5.md (+11), tests/test-log/tl-4-25-48-73-79-80-catalog.mjs (+2), tests/test-log/tl-4-33-bot-reports.mjs (+4/-1) and tools/test-log-allowlist.json itself (+12/-6 before this entry) — null budgets (no line cap); they match the newFiles patterns but appear as modified-existing against the campaign base.",
   "SalesService.ts budget 1200, credit-cheque tool + fix-s202 + two new test files (batch 5)": "Owner permission 2026-11-29 (TL-D38, ۴-۷۹ و ۴-۸۰): SalesService.ts batch-5 entry 560 ⇒ 1200 (cumulative batches 1/4/5: 660 ⇒ 1300) because 4-79/4-80 add replaceCheque's cash path and amount rule, deletePayment's cheque.void-pending gate, settleCheque and closeCheque, chequeReportWhere's two special filters and the new addPayment message (actual 1268 changed lines vs base cc079c3). docs/audit/credit-cheque-scenarios.mjs gets a 150-line budget (+102/−1: part F, the ten P4 «تسویهٔ چک» scenarios plus normalize/summary lines) and tests/audit-fixes/fix-s202-cleared-cheque-delete-password.mjs a 30-line budget (+9/−3: passwordless void of an in-flight cheque now refuses). newFiles gains the pattern for the two new band tests plan1405-4-79-cheque-replace-rules.mjs and plan1405-4-80-cheque-settle.mjs. The six existing-test edits of the trial run (password-fields 98⇒102, fix-s223 item6 lower-amount, golden baseline line 227, fix-s202 section 1, tl-4-78-print-history-tool deletePayment password, tl-catalog skip for cheque.void-pending/cheque.settle) were listed in the owner ask_user of this band; the user answered «ادامه بده» with the recommended option (all six).",
-  "plan1405-4-83 + openPayments + tl-4-57 entry (batch 5)": "Owner permission 2026-11-29 (TL-D39, ۴-۸۳): newFiles gains the pattern for tests/audit-fixes/plan1405-4-83-debt-due-chips.mjs (merged into the 4-79/4-80 alternation) and for src/renderer/src/lib/openPayments.ts (the new lib the chip banner uses to hand an invoice id to the payments window); DebtDuePicker.tsx already matched the components pattern. tests/test-log/tl-4-57-wholesale-debtor.mjs enters batches[5].files with a null budget because the owner-ordered due-date row sits inside the wholesale debtor box (owner doc «درست زیر کادر کد ملی»), so the test's extracted view entry needed the DebtDuePicker import and static debtDue/setDebtDue consts (+4 lines; four boxes, messages and calls unchanged, test 5/5 green). DECISIONS TL-D39 carries the decision."
+  "plan1405-4-83 + openPayments + tl-4-57 entry (batch 5)": "Owner permission 2026-11-29 (TL-D39, ۴-۸۳): newFiles gains the pattern for tests/audit-fixes/plan1405-4-83-debt-due-chips.mjs (merged into the 4-79/4-80 alternation) and for src/renderer/src/lib/openPayments.ts (the new lib the chip banner uses to hand an invoice id to the payments window); DebtDuePicker.tsx already matched the components pattern. tests/test-log/tl-4-57-wholesale-debtor.mjs enters batches[5].files with a null budget because the owner-ordered due-date row sits inside the wholesale debtor box (owner doc «درست زیر کادر کد ملی»), so the test's extracted view entry needed the DebtDuePicker import and static debtDue/setDebtDue consts (+4 lines; four boxes, messages and calls unchanged, test 5/5 green). DECISIONS TL-D39 carries the decision.",
+  "redline-test-log batch 9 closure (2026-12-05)": "Owner permission 2026-12-05 (TL-D41): closing `redline-test-log --batch 9 --base cc079c3` in one visible change. Batches 6-8 never closed this guard, so their accumulated churn plus batch 9’s is allowed here. Budget raises to the actual changed lines (base cc079c3): batch3 cash-close-scenarios 4⇒83, day-boundary 2⇒185, volume 2⇒18, year 4⇒36, gate.ts 12⇒15, remote-panels-desktop 2⇒5, gate-callsite-inventory 4⇒11; batch1 MergeService 20⇒56; batch6 ShiftService 80⇒160, CashClose.tsx 30⇒52; batch7 PeriodLockService 80⇒124, SalesService 40⇒532 (cumulative 1340⇒1832); batch8 CustodyService 40⇒197 (cumulative 320⇒477); batch9 PurchaseService 200⇒314, StockCountService 120⇒210. Three owner-documented changes were unpinned: src/main/index.ts (4-111 startAutoConsolidate wiring, +8) → batches[7] budget 8; test/harness/stubs/electron.mjs (4-106 relaunch/exit stubs, +4/−1) → prefix test/harness/ replaced by exact pins for the other nine harness files, electron.mjs → batches[9] budget 5; tools/redline-plan-1405.mjs (df89c30 ALLOWED_EXISTING opening, +14/−1, owner-approved in DECISIONS 2026-12-04) → batches[8] budget 15. 27 existing files changed by batches 6-9 without list entries enter batches[9] with their actual line budgets. newFiles gains ^tests/audit-fixes/plan1405-[^/]+$ (16 band tests of batches 6-7), src/main/services/AutoConsolidateService.ts, src/shared/autoConsolidate.ts and src/shared/custodyCountLedger.ts. DECISIONS TL-D41 carries the decision."
  }
 }
