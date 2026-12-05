@@ -343,7 +343,7 @@ export async function countInvoicesAlreadyInProgram(file: string): Promise<numbe
     let lastId = 0
     for (;;) {
       const rows: Row[] = await prisma
-        .$queryRawUnsafe(
+        .$queryRawUnsafe<Row[]>(
           `SELECT "id", "issuedAt", "grandTotal" FROM "SaleInvoice" WHERE "id" > ? ORDER BY "id" ASC LIMIT 5000`,
           lastId
         )
@@ -358,7 +358,7 @@ export async function countInvoicesAlreadyInProgram(file: string): Promise<numbe
     let srcLastId = 0
     for (;;) {
       const rows: Row[] = await src
-        .$queryRawUnsafe(
+        .$queryRawUnsafe<Row[]>(
           `SELECT "id", "issuedAt", "grandTotal" FROM "SaleInvoice" WHERE "id" > ? ORDER BY "id" ASC LIMIT 5000`,
           srcLastId
         )

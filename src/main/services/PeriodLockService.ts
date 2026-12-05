@@ -150,7 +150,7 @@ export const periodLockService = {
       cashSessionId: session?.id ?? null,
       consolidationId: consolidation?.id ?? null,
       /** ۴-۴۱ (ب): سندِ تجمیعِ امروز (اگر هست) — برای خط زردِ صفحهٔ فروش، حتی وقتی `locked=false`. */
-      todayConsolidation: todayConsolidation
+      todayConsolidation: todayConsolidation?.finalizedAt
         ? { id: todayConsolidation.id, finalizedAt: todayConsolidation.finalizedAt.toISOString() }
         : null
     }

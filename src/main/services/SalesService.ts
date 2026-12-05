@@ -12542,6 +12542,9 @@ export const salesService = {
         returnedAtJalali: true,
         userId: true,
         shiftId: true,
+        /** گیت اثر مالی (بند ۴-۷۰ الف) بازپرداخت و روش آن را می‌خواند؛ بدون این دو ردیف همیشه «بدون اثر پولی» می‌دید. */
+        refundAmount: true,
+        refundMethod: true,
         exchangeReceiptNo: true
       }
     })

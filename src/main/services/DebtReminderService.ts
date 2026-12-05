@@ -144,8 +144,9 @@ interface InvoiceRow {
   id: number
   receiptNo: number
   issuedAtJalali: string | null
-  grandTotal: string | number
-  paidTotal: string | number
+  /** ستون‌های پولِ پریسما `bigint`اند؛ `string | number` برای ردیف‌های کهنهٔ متنی می‌ماند. */
+  grandTotal: string | number | bigint
+  paidTotal: string | number | bigint
   voidedAt: Date | string | null
   status: string
   orderType: string
@@ -157,7 +158,7 @@ interface InvoiceRow {
 interface PayRow {
   id: number
   invoiceId: number
-  amount: string | number
+  amount: string | number | bigint
   kind: string
   chequeStatus: string | null
   bankName: string | null
