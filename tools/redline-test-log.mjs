@@ -23,12 +23,12 @@ for (let i = 0; i < args.length; i++) {
   if (args[i] === '--batch' && /^[0-9]+$/.test(args[i + 1] ?? '')) batch = Number(args[++i])
   else if (args[i] === '--base' && /^[0-9a-f]{7,40}$/i.test(args[i + 1] ?? '')) baseArg = args[++i]
   else {
-    console.error('Usage: node tools/redline-test-log.mjs --batch <1-9> [--base <commit-SHA>]')
+    console.error('Usage: node tools/redline-test-log.mjs --batch <1-10> [--base <commit-SHA>]')
     process.exit(2)
   }
 }
-if (batch == null || batch < 1 || batch > 9) {
-  console.error('Usage: node tools/redline-test-log.mjs --batch <1-9> [--base <commit-SHA>]')
+if (batch == null || batch < 1 || batch > 10) {
+  console.error('Usage: node tools/redline-test-log.mjs --batch <1-10> [--base <commit-SHA>]')
   process.exit(2)
 }
 
