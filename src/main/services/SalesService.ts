@@ -194,6 +194,7 @@ import type {
   PeriodLockStatus
 } from '@shared/types'
 import type { Prisma } from '@prisma/client'
+import { terminalScopeIdFilter } from './terminal/terminalReportScope'
 
 /** هر `IN` گزارش حداکثر ۵۰۰ شناسه داشته باشد؛ سقف امن برای SQLite و Prisma. */
 const REPORT_IN_CHUNK = 500
@@ -1275,6 +1276,26 @@ export function channelOrderTypeFilter(channels?: readonly string[] | null): { i
  * (`SalesLedger.ts`) دقیقاً همان `where` گزارش را مصرف کند. اگر فیلترها دوباره
  * جایی نوشته می‌شدند، تب جزئیات می‌توانست با تب سرجمع واگرا شود.
  */
+/**
+ * ۴-۱۴۹ — قیدِ «گزارش صندوق‌ها» (بخش ۷-۶): فقط وقتی `terminalScope` آمده باشد
+ * `where.id` را تنگ می‌کند؛ `summary` از `reportRows` می‌آید پس سرجمع همراهِ
+ * ردیفهاست و «همه کنار هم» (بدون فیلد) برابرِ گزارشات فروش می‌ماند.
+ */
+async function applyTerminalScope(where: Prisma.SaleInvoiceWhereInput, f: SaleReportFilter): Promise<void> {
+  const scope = f.terminalScope
+  if (scope === undefined || scope === null) return
+  const from = f.from ? new Date(f.from) : f.fromJalali ? jalaliStartOfDay(f.fromJalali) : undefined
+  const to = f.to ? new Date(f.to) : f.toJalali ? jalaliEndOfDay(f.toJalali) : undefined
+  const ids = await terminalScopeIdFilter(scope, { from, to })
+  if (!ids) return
+  const cur = (where.id ?? {}) as { in?: number[]; notIn?: number[] }
+  if ('in' in ids) {
+    const set = new Set(ids.in)
+    where.id = { ...cur, in: cur.in ? cur.in.filter((x) => set.has(x)) : ids.in }
+  } else {
+    where.id = { ...cur, notIn: cur.notIn ? [...new Set([...cur.notIn, ...ids.notIn])] : ids.notIn }
+  }
+}
 export function saleWhere(f: SaleReportFilter): Prisma.SaleInvoiceWhereInput {
   const explicitFrom = f.from ? new Date(f.from) : f.fromJalali ? jalaliStartOfDay(f.fromJalali) : undefined
   const explicitTo = f.to ? new Date(f.to) : f.toJalali ? jalaliEndOfDay(f.toJalali) : undefined
@@ -7764,6 +7785,7 @@ export const salesService = {
    */
   async reportRows(filter: SaleReportFilter = {}): Promise<SaleReportResult> {
     const where = saleWhere(filter)
+    await applyTerminalScope(where, filter)
     const warnings: string[] = []
 
     // ---- بازه‌ی مؤثر: همیشه resolve می‌شود (بند ۲-۴) ----
@@ -8055,6 +8077,7 @@ export const salesService = {
   /** «جزئیات فروش»: هر ردیف = یک قلم فروخته‌شده. */
   async reportItems(filter: SaleReportFilter = {}): Promise<PagedRows<SaleItemReportRow>> {
     const where = saleWhere(filter)
+    await applyTerminalScope(where, filter)
     /**
      * نشست ۱۸۴ · بند ۴-۲۷ — بازه‌ی خودِ *رویدادِ برگشت*.
      * ستون «برگشتی» باید فقط برگشت‌هایی را بشمارد که در همین بازه رخ داده‌اند،

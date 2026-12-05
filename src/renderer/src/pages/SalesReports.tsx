@@ -740,6 +740,25 @@ export default function SalesReports() {
     channels: [...filters.channels]
   }))
   const [loadedReportKey, setLoadedReportKey] = useState<string | null>(null)
+  /** ۴-۱۴۹ — فهرست «گزارش صندوق‌ها» فقط وقتی جفت‌سازی‌ای در کار بوده (۷-۶). */
+  const [terminalScopeOptions, setTerminalScopeOptions] = useState<{ number: number }[]>([])
+  const [hasPairedTerminal, setHasPairedTerminal] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const l = await call<{ terminals: { number: number }[]; everPaired: boolean }>(CH.terminalList)
+        if (!alive) return
+        setTerminalScopeOptions((l?.terminals ?? []).map((t) => ({ number: t.number })))
+        setHasPairedTerminal(!!l?.everPaired)
+      } catch {
+        /* گزارش بدون فهرست صندوقها هم باز میشود */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
   const [byShift, setByShift] = useState(false)
   const [busy, setBusy] = useState(false)
   const [printBusy, setPrintBusy] = useState(false)
@@ -942,7 +961,17 @@ export default function SalesReports() {
             ...f
           })
         )
-      setAppliedFilters({ ...filters, channels: [...filters.channels] })
+      setAppliedFilters({
+        ...filters,
+        channels: [...filters.channels],
+        // ۴-۱۴۹ — انتخابِ صندوق با دکمهٔ بالای صفحه می‌آید و با «اعمالِ فیلتر»
+        // (تغییر تاریخ و…) پاک نمی‌شود: همان قرارداد «ماندن برای روزهای گذشته».
+        ...('terminalScope' in overrides
+          ? { terminalScope: overrides.terminalScope as number | 'MAIN' | undefined }
+          : appliedFilters.terminalScope !== undefined
+            ? { terminalScope: appliedFilters.terminalScope }
+            : {})
+      })
       setLoadedReportKey(requestedReportKey)
     } catch (e: any) {
       setErr(e.message)
@@ -2404,6 +2433,41 @@ export default function SalesReports() {
         * گزارش (جزئیات فروش، سرجمع فروش، برگشت از فروش، تعویض کالا و نسیه) اثر
         * می‌گذارند و تغییرشان گزارش را در لحظه تازه می‌کند.
         */}
+      {hasPairedTerminal && (
+        <div className="flex flex-wrap items-center gap-2 pb-2 text-sm" data-testid="terminal-report-scope">
+          <span className="font-bold">گزارش صندوق‌ها:</span>
+          <button
+            className={`btn ${appliedFilters.terminalScope === undefined ? 'btn-primary' : ''}`}
+            onClick={() => {
+              setFilters((p) => ({ ...p, terminalScope: undefined }))
+              void load({ terminalScope: undefined })
+            }}
+          >
+            همه کنار هم
+          </button>
+          <button
+            className={`btn ${appliedFilters.terminalScope === 'MAIN' ? 'btn-primary' : ''}`}
+            onClick={() => {
+              setFilters((p) => ({ ...p, terminalScope: 'MAIN' }))
+              void load({ terminalScope: 'MAIN' })
+            }}
+          >
+            صندوق اصلی
+          </button>
+          {terminalScopeOptions.map((t) => (
+            <button
+              key={t.number}
+              className={`btn ${appliedFilters.terminalScope === t.number ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setFilters((p) => ({ ...p, terminalScope: t.number }))
+                void load({ terminalScope: t.number })
+              }}
+            >
+              صندوق {faDigits(t.number)}
+            </button>
+          ))}
+        </div>
+      )}
       <ReportFilterBar value={filters} onChange={setFilters} onSubmit={() => void load()} busy={busy} showChannels>
         {/*
           ---------------------- بند ۵: نوار برشِ نامرئی ----------------------
