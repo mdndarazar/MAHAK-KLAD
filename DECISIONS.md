@@ -2859,3 +2859,20 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
 - **گیت پایانی:** typecheck ⇐ ۰ · redline ⇐ ۰ · رگرسیون کامل `reg-term-20`
   (پایه‌برابر: af 676=571/105، tl 99=98/1، TYPECHECK_OK) · آخرین CI سبز
   `47571136915`.
+
+## TL-D60 — کمپین تستِ بارکدِ اعتبارِ خرید (مالکیت/چاپ/نقد) — ۲۰۲۶-۱۱-۲۹
+
+- **فایل:** `tests/audit-fixes/deep-e2e-credit-barcode-ownership-100.mjs` — ۱۰۰ سناریوی
+  A-I (زنجیره، خرج/نقد، چاپ و بازچاپِ گواهی، بازیِ مهاجم، سناریوی جامع) با
+  هارنسِ checkpoint/mutationSignature/expectNoCashout؛ خروجی
+  `reports/credit-barcode-ownership-100.{md,json}`.
+- **نتیجه:** `100 scenario · PASS=100 · FAIL=0 · FINDING=0` (پایهٔ اجرا:
+  `deep-e2e-100`=100/100، `plan1405-credit-print-seller`=84/84).
+- **رفتارهای ثبت‌شده (سیاستِ فعلیِ سیستم، نه باگ):** نقدکردنِ کالای
+  تمام‌بارکدی پذیرفته میشود ولی ۰ نقد/۰ کارت خارج میکند؛ برگشتِ منبعِ USED
+  جانشین میسازد نه `usedAmount=0`؛ ارزشِ رسمیِ بازگشتِ فرزندِ تعویض =
+  قیمتِ قلمِ منبع منهای سهمِ بارکدِ پرداختشده؛ درخواستِ کد بیش از سقفِ فاکتور
+  رد میشود نه کاپِ خاموش.
+- **allowlist (§9-3):** الگوی `^tests/audit-fixes/deep-e2e-credit-barcode-ownership-100\.mjs$`
+  به `tools/test-log-allowlist.json:newFiles` افزوده شد — مجوزِ همین دفتر
+  (کمپین با درخواستِ مالک)؛ redline `--batch 10 --base cc079c3` ⇐ ۰.
