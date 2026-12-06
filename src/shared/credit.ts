@@ -23,6 +23,7 @@
 
 import { toNumberRial } from './money'
 import { isPastTehranExpiryDate } from './tehranTime'
+import { faDigits, money } from './jalali'
 
 // ---------------------------------------------------------------------------
 // ۱) نوع اعتبار (§۲ سند مرجع)
@@ -473,6 +474,54 @@ export function effectiveStatus(c: CreditCore, now: Date | number = Date.now()):
 }
 
 /**
+ * دفتر آزمون ۴-۱۰۰ — مصرف کارت‌های هر دستهٔ تولید گروهی (ستون‌های جدول «دسته‌ها»).
+ * «مصرف‌شده»: کارتی که دست‌کم یک بار خرج شده و جمع مبلغ خرج‌شده. «مانده» و «۷ روز تا
+ * انقضا»: فقط کارتی که همین حالا قابل مصرف است (همان `effectiveStatus` و
+ * `REDEEMABLE_STATUSES`)؛ «۷ روز تا انقضا» همان «روز مانده»ِ فهرست کارت‌ها تا ۷ است
+ * (`daysLeft`). «منقضی»: کارتی که وضعیت مؤثرش «منقضی» است. کارت بایگانی‌شده در مانده،
+ * منقضی و انقضای نزدیک شمرده نمی‌شود.
+ */
+export interface CreditBatchUsage {
+  usedCards: number
+  usedAmount: number
+  remainingAmount: number
+  expiredCards: number
+  expiringSoonCards: number
+}
+export function creditBatchUsage(
+  cards: readonly { batchId?: unknown; amount?: unknown; usedAmount?: unknown; usedCount?: unknown; status?: unknown; expiresAt?: Date | string | null; deletedAt?: unknown }[],
+  now: Date | number = Date.now()
+): (batchId: number) => CreditBatchUsage {
+  const zero = (): CreditBatchUsage => ({ usedCards: 0, usedAmount: 0, remainingAmount: 0, expiredCards: 0, expiringSoonCards: 0 })
+  const byBatch = new Map<number, CreditBatchUsage>()
+  const soon = (now instanceof Date ? now.getTime() : now) + 7 * 86_400_000
+  for (const row of cards) {
+    const id = Number(row.batchId)
+    if (!Number.isSafeInteger(id) || id <= 0) continue
+    const u = byBatch.get(id) ?? zero()
+    const c: CreditCore = {
+      amount: toNumberRial((row.amount ?? 0) as Parameters<typeof toNumberRial>[0]),
+      usedAmount: toNumberRial((row.usedAmount ?? 0) as Parameters<typeof toNumberRial>[0]),
+      usedCount: Number(row.usedCount ?? 0) || 0,
+      status: String(row.status ?? ''),
+      expiresAt: row.expiresAt ?? null
+    }
+    const used = Math.max(0, c.usedAmount ?? 0)
+    if (used > 0 || (c.usedCount ?? 0) > 0) u.usedCards++
+    u.usedAmount += used
+    if (row.deletedAt == null) {
+      const status = effectiveStatus(c, now)
+      if (REDEEMABLE_STATUSES.includes(status)) {
+        u.remainingAmount += remainingOf(c)
+        if ((c.expiresAt == null ? NaN : new Date(c.expiresAt).getTime()) <= soon) u.expiringSoonCards++
+      } else if (status === CreditStatus.EXPIRED) u.expiredCards++
+    }
+    byBatch.set(id, u)
+  }
+  return (batchId) => ({ ...(byBatch.get(Number(batchId)) ?? zero()) })
+}
+
+/**
  * وضعیت بعدی، بعد از یک مصرف موفق — قلبِ سیاستِ مصرف اعتبار (§۴).
  *
  *   • کوپن تک‌مصرف واقعی (`multiUse = false` و `carryRemainder = false`): با
@@ -657,6 +706,18 @@ export interface RedeemDecision {
 }
 
 /**
+ * دفتر آزمون ۴-۹۸ — هشدار «آخرین دفعهٔ مجاز»: همین خرید کارت را می‌بندد (همان
+ * قاعدهٔ `statusAfterRedeem`) و مانده‌ای روی آن می‌ماند که دیگر قابل استفاده
+ * نیست. فقط یادداشت پیش‌نمایش است؛ مبلغ، دفعات و ثبت فروش همان.
+ * `left = null` ⇐ همان جمله بی مبلغ (وقتی سهم واقعی صفحه با پیش‌نمایش فرق دارد).
+ */
+const CREDIT_LAST_USE_NOTE_HEAD = 'این آخرین دفعهٔ مجاز این کارت است؛'
+export function creditLastUseNote(left: number | null): string {
+  return `${CREDIT_LAST_USE_NOTE_HEAD} ${left == null ? 'باقی‌ماندهٔ آن' : `${money(left)} ریال باقی‌مانده`} بعد از این خرید قابل استفاده نیست.`
+}
+export const isCreditLastUseNote = (note: string): boolean => String(note ?? '').startsWith(CREDIT_LAST_USE_NOTE_HEAD)
+
+/**
  * ⚠️ این تابع «همه‌ی شرط‌ها را با هم» چک می‌کند، نه یکی‌یکی (§۴ سند مرجع):
  * وضعیت، تاریخ انقضا، مبلغ باقی‌مانده، دفعات باقی‌مانده، محدودیت کالا/دسته،
  * حداقل مبلغ خرید، سقف هر تراکنش، و قفل مشتری.
@@ -723,9 +784,10 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
   // ---- حداقل مبلغ خرید (§۱۸) ----
   const minPurchase = Math.max(0, Math.round(Number(c.minPurchase ?? 0) || 0))
   const invoiceTotal = Math.max(0, Math.round(Number(ctx.invoiceTotal ?? ctx.applicable) || 0))
+  // دفتر آزمون ۴-۹۹ (TL-D27) — عدد فارسی با جداکننده؛ «دست‌کم»، چون مبلغ برابر پذیرفته می‌شود
   if (minPurchase > 0 && invoiceTotal < minPurchase)
     return fail(
-      `این اعتبار حداقل مبلغ خرید دارد: جمع فاکتور باید از ${minPurchase} ریال بیشتر باشد (جمع فعلی ${invoiceTotal} ریال).`
+      `این اعتبار حداقل مبلغ خرید دارد: جمع فاکتور باید دست‌کم ${money(minPurchase)} ریال باشد (جمع فعلی ${money(invoiceTotal)} ریال).`
     )
 
   // ---- محدودیت کالا/دسته (§۱۸) ----
@@ -743,7 +805,7 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
       if (eligibility.eligibleTotal < cap) {
         cap = eligibility.eligibleTotal
         notes.push(
-          `این اعتبار فقط روی ${eligibility.eligibleVariantIds.length} قلم از اقلام این فاکتور قابل استفاده است، پس حداکثر تا ${cap} ریال جذب می‌شود.`
+          `این اعتبار فقط روی ${faDigits(eligibility.eligibleVariantIds.length)} قلم از اقلام این فاکتور قابل استفاده است، پس حداکثر تا ${money(cap)} ریال جذب می‌شود.`
         )
       }
     }
@@ -753,7 +815,7 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
   const perTx = Math.max(0, Math.round(Number(c.maxPerTransaction ?? 0) || 0))
   if (perTx > 0 && perTx < cap) {
     cap = perTx
-    notes.push(`سقف مصرف این اعتبار در هر تراکنش ${perTx} ریال است.`)
+    notes.push(`سقف مصرف این اعتبار در هر خرید ${money(perTx)} ریال است.`)
   }
 
   // ---- مبلغ درخواستی کاربر ----
@@ -775,6 +837,8 @@ export function decideRedeem(c: CreditCore, ctx: RedeemContext): RedeemDecision 
       eligibility
     )
 
+  // دفتر آزمون ۴-۹۸ — فقط هشدار: یک‌بارمصرفِ بی حفظ مانده، یا آخرین دفعهٔ چندباره، و مانده‌ای که می‌سوزد
+  if (applied < remaining && (c.multiUse === true ? usesLeft <= 1 : c.carryRemainder === false)) notes.push(creditLastUseNote(remaining - applied))
   return { ok: true, applied, error: null, notes, remainingBefore: remaining, usesLeft, eligibility }
 }
 
@@ -824,7 +888,7 @@ export interface CreditReminderSettings {
 }
 
 /** اندازه‌ی کاغذ سند اعتبار (§۱۳) — از همان تنظیمات قالب چاپ استفاده می‌شود. */
-export const CreditPaper = { A4: 'A4', A5: 'A5', A6: 'A6', T80: 'T80', T58: 'T58', CUSTOM: 'CUSTOM' } as const
+export const CreditPaper = { A4: 'A4', A5: 'A5', A6: 'A6', T80: 'T80', T58: 'T58', CUSTOM: 'CUSTOM', LIKE_INVOICE: 'LIKE_INVOICE' } as const
 export type CreditPaper = (typeof CreditPaper)[keyof typeof CreditPaper]
 
 export const CREDIT_PAPER_LABELS: Record<string, string> = {
@@ -833,7 +897,9 @@ export const CREDIT_PAPER_LABELS: Record<string, string> = {
   A6: 'A6 (۱۰۵×۱۴۸ میلی‌متر)',
   T80: 'رسید حرارتی ۸۰ میلی‌متر',
   T58: 'رسید حرارتی ۵۸ میلی‌متر',
-  CUSTOM: 'اندازه‌ی سفارشی'
+  CUSTOM: 'اندازه‌ی سفارشی',
+  // دفتر آزمون ۴-۹۳ — عرض، حاشیه و قلم از قالب فاکتور؛ چاپگر، روش چاپ و برش فاکتور
+  LIKE_INVOICE: 'مثل فاکتور (همان کاغذ، قلم و چاپگر فاکتور)'
 }
 
 /** ابعاد میلی‌متری هر اندازه (رسید حرارتی: ارتفاع آزاد ⇒ auto). */
@@ -850,6 +916,7 @@ export function creditPaperSize(
     case CreditPaper.A6:
       return { widthMm: 105, heightMm: 148 }
     case CreditPaper.T80:
+    case CreditPaper.LIKE_INVOICE:
       return { widthMm: 80, heightMm: null }
     case CreditPaper.T58:
       return { widthMm: 58, heightMm: null }

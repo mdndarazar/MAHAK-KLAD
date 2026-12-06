@@ -22,6 +22,7 @@ import {
   noteCreditCodeFailure,
   noteCreditCodeSuccess
 } from './AuthService'
+import { gateAction, gateSession } from './locks/gate'
 import {
   AuditAction,
   PaymentKind,
@@ -64,6 +65,7 @@ import {
   CREDIT_MARK_PRINTED_NONE,
   CREDIT_ORDER_BY,
   CREDIT_PRINT_SELECT,
+  creditBatchUsage,
   creditSearchPlan,
   creditSearchWhere,
   creditStatusWhere,
@@ -189,13 +191,26 @@ export function creditWithSharedLineageAllowance(credit: any, lineage: any): { c
   const issuedAmount = toNumberRial(lineage?.issuedAmount ?? credit?.amount ?? 0)
   const sharedUsedAmount = toNumberRial(lineage?.usedAmount ?? credit?.usedAmount ?? 0)
   const remaining = Math.min(localRemaining, Math.max(0, issuedAmount - sharedUsedAmount))
+  /**
+   * TL-D61 — جانشینِ برگشتی (`returnId != null`) کوپنِ تازهٔ خانواده است:
+   * شمارندهٔ «دفعات» خودش را دارد (و `statusAfterRedeem` پس از مصرفِ همان یک بار
+   * خودش میبنددش). سایه انداختنِ `lineage.usedCount` روی جانشین باعث میشد
+   * برگشتِ جزئیِ یک کوپنِ تک‌مصرف، ماندهٔ برگشتیِ سالم را غیرقابل خرج کند
+   * (پولِ مشتری گیر میکرد). بودجهٔ «مبلغ» همچنان کاملاً مشترک است:
+   * `remaining = min(ماندهٔ ردیف، issuedAmount − usedAmount خانواده)`.
+   * ردیفهای بدون `returnId` (ریشه و بارکدهای صادرشدهٔ مستقیم) مثل قبل از
+   * شمارندهٔ خانواده سایه میگیرند تا سقفِ مشترک `maxUses` پابرجا بماند.
+   */
+  const isReturnDescendant = credit?.returnId != null
   return {
     remaining,
     credit: {
       ...credit,
       amount: sharedUsedAmount + remaining,
       usedAmount: sharedUsedAmount,
-      usedCount: lineage?.usedCount ?? credit?.usedCount ?? 0,
+      usedCount: isReturnDescendant
+        ? Math.max(0, Math.round(Number(credit?.usedCount ?? 0)))
+        : (lineage?.usedCount ?? credit?.usedCount ?? 0),
       maxUses: lineage?.maxUses ?? credit?.maxUses ?? 1,
       multiUse: lineage?.multiUse ?? credit?.multiUse ?? false,
       carryRemainder: lineage?.carryRemainder ?? credit?.carryRemainder ?? true
@@ -222,9 +237,11 @@ export async function adjustStoreCreditLineageUsage(
   const nextCount = usedCount + useDelta
   if (!Number.isSafeInteger(nextAmount) || nextAmount < 0 || nextAmount > issuedAmount || !Number.isSafeInteger(nextCount) || nextCount < 0)
     throw new BusinessError(`سهم مشترک اعتبار #${lineageId} پس از تغییر از موجودی ریشه فراتر می‌رود؛ عملیات متوقف شد.`)
-  const usageLimitApplies = lineage.multiUse === true || lineage.carryRemainder === false
-  if (useDelta > 0 && usageLimitApplies && nextCount > Math.max(1, Number(lineage.maxUses ?? 1)))
-    throw new BusinessError(`دفعات مجاز lineage اعتبار #${lineageId} تمام شده است؛ هیچ مصرف/ابطالی ثبت نشد.`)
+  // TL-D61 — سقفِ «دفعات» دیگر اینجا شکسته نمیشود: برای ردیفهای ریشه/صادراتِ
+  // مستقیم، `decideRedeem` با همین شمارندهٔ خانواده پیش از اینجا میبنددش
+  // (بدون تغییر پیام «دفعات مجاز …»)؛ و برای جانشینهای برگشتی، +۱ِ اینجا
+  // باید پذیرفته شود تا ماندهٔ برگشتیِ سالم قابل خرج بماند. گاردهای
+  // «منفی نشود» و «از issuedAmount فراتر نرود» و CAS سر جای خودشاناند.
   const changed = await (client as any).storeCreditLineage.updateMany({
     where: { id: lineageId, usedAmount: lineage.usedAmount, usedCount: lineage.usedCount },
     data: { usedAmount: nextAmount, usedCount: nextCount }
@@ -701,6 +718,21 @@ export async function linesForInvoice(client: Client, invoiceId: number): Promis
       lineTotal: Math.max(0, toNumberRial(i.lineTotal))
     }
   })
+}
+
+/** دفتر آزمون ۴-۹۵ — ردیف‌های پیش‌نمایش با دستهٔ هر کالا و همهٔ نیاکانش از پایگاه داده، همان قاعدهٔ `linesForInvoice` در ثبت (نه از صفحه). */
+export async function cartLinesFromDb(client: Client, lines: CreditCartLine[]): Promise<CreditCartLine[]> {
+  if (!lines.length) return []
+  const catOf = new Map<number, number | null>()
+  for (const ids of chunkIds(lines.map((l) => Number(l.variantId))))
+    for (const v of await client.productVariant.findMany({ where: { id: { in: ids } }, select: { id: true, product: { select: { categoryId: true } } } }))
+      catOf.set(Number(v.id), (v as { product: { categoryId: number | null } | null }).product?.categoryId ?? null)
+  try {
+    const parentOf = categoryParentMap((await client.category.findMany({ select: { id: true, parentId: true } })) as Array<{ id: number; parentId: number | null }>)
+    return lines.map((l) => ({ ...l, categoryId: catOf.get(Number(l.variantId)) ?? null, categoryPath: categoryAncestryPath(catOf.get(Number(l.variantId)) ?? null, parentOf) }))
+  } catch (error) {
+    throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ محدودهٔ اعتبار قابل بررسی نیست.'))
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1209,9 +1241,9 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
   if (!rows.length)
     rows = await client.storeCredit.findMany({ where: { legacyCode: code, deletedAt: null }, orderBy: CREDIT_ORDER_BY.codeLookup })
   if (!rows.length)
-    throw new BusinessError(
+    throw Object.assign(new BusinessError(
       `اعتباری با کد «${code}» پیدا نشد. کد را دوباره وارد کنید یا بارکد روی سند اعتبار را اسکن کنید.`
-    )
+    ), { creditCodeNotFound: true }) // ۴-۶۹: فقط همین «پیدا نشد» در قفل ورود کد شمرده می‌شود
 
   const now = Date.now()
   const usable = rows.find((r) => {
@@ -1234,14 +1266,26 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
 }
 
 /**
+ * ۴-۶۹ — پیام‌های قفل همین مسیر «کد اعتبار» می‌گویند، نه «رمز» (فروشنده رمزی نزده است). متن و منطق قفل رمزها در
+ * `AuthService.ts` دست نمی‌خورد؛ این‌جا فقط همان پیام برای گیت کد اعتبار بازنویسی می‌شود.
+ */
+function creditCodeLockText(message: string): string {
+  return message
+    .replace(/رمز اشتباه بود و (.+?) بار پشت‌سرهم اشتباه وارد شده است\./, 'کد اعتبار $1 بار پشت‌سرهم اشتباه وارد شد.')
+    .replace(/به‌دلیل ورود رمز اشتباه، تا (.+?) دیگر امکان ورود رمز وجود ندارد\./, 'تا $1 دیگر ورود کد اعتبار بسته است؛ فروش با نقد و کارت ادامه دارد.')
+    .replace('حتی رمز درست هم', 'حتی کد درست هم')
+    .replace('بعد از آن ورود رمز برای', 'بعد از آن ورود کد اعتبار برای')
+}
+
+/**
  * ⚠️ نقطه‌ی اعمال «Rate Limit + قفل موقت» ورود کد اعتبار (§۸).
  *
  * **همیشه بیرون از تراکنش** صدا زده می‌شود (قاعده‌ی ثبت‌شده‌ی جلسه ۲۰: نوشتن با
  * کلاینت سراسری وسط تراکنشِ باز = بن‌بست SQLite). کارش:
  *   ۱) اگر گیت قفل است، همان‌جا با پیام فارسی و زمان باقی‌مانده متوقف می‌کند.
  *   ۲) کد را *فقط جست‌وجو* می‌کند (هیچ چیزی مصرف نمی‌شود).
- *   ۳) کد اشتباه/غیرقابل‌استفاده ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار،
- *      قفل موقت روی همان `AuthLockout`). کد درست ⇒ شمارنده صفر می‌شود.
+ *   ۳) کد ناموجود (حدس) ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار، قفل موقت روی همان
+ *      `AuthLockout`)؛ بارکد واقعیِ غیرقابل‌استفاده فقط پیام خودش (۴-۶۹). کد درست ⇒ شمارنده صفر می‌شود.
  *
  * پس حدس‌زدن کد (brute-force) دقیقاً مثل حدس‌زدن رمز دوم پنل‌ها قفل می‌خورد،
  * بدون این‌که سیستم Rate Limit دومی ساخته شود.
@@ -1250,14 +1294,24 @@ export async function guardCreditCode(rawCode: string, userId?: number | null): 
   // RE-AUDIT-HIGH-01: check، lookup و افزایش شمارنده باید یک تلاش سری باشند؛
   // جدا بودن این سه await به درخواست‌های هم‌زمان اجازه می‌داد failCount را گم کنند.
   return withCreditCodeGateAttempt(async () => {
-    await assertCreditCodeGateOpen()
+    await assertCreditCodeGateOpen().catch((e) => { throw e instanceof BusinessError ? new BusinessError(creditCodeLockText(e.message)) : e })
     try {
       const row = await findRedeemable(prisma, rawCode)
       await noteCreditCodeSuccess()
       return row
     } catch (e) {
       const base = e instanceof BusinessError ? e.message : 'کد اعتبار پیدا نشد.'
-      const message = await noteCreditCodeFailure(base)
+      /**
+       * ۴-۶۹ — فقط کدی که اصلاً در برنامه نیست (حدس) یک تلاش ناموفق است؛ بارکد واقعیِ خرج‌شده، منقضی، باطل یا معلق فقط
+       * پیام خودش را می‌دهد و شمارنده را نه زیاد می‌کند نه صفر. ۴-۷۵ — کدِ ناموجودِ کوتاه‌تر از کوتاه‌ترین کد ممکن (کد
+       * نیمه‌کاره) «کد کامل نیست» است و شمرده نمی‌شود. سابقهٔ «تلاش ناموفق» برای همه مثل امروز ثبت می‌شود.
+       */
+      const guess = (e as { creditCodeNotFound?: boolean })?.creditCodeNotFound === true
+      const message = !guess
+        ? base
+        : normalizeCreditCode(rawCode).length < MIN_CREDIT_CODE_LENGTH
+          ? `کد کامل نیست: کد اعتبار دست‌کم ${faDigits(MIN_CREDIT_CODE_LENGTH)} نویسه دارد. کد را کامل بنویسید یا بارکد را اسکن کنید.`
+          : creditCodeLockText(await noteCreditCodeFailure(base))
       await audit(prisma, {
         action: AuditAction.CREDIT_REDEEM_BLOCKED,
         entity: 'StoreCredit',
@@ -1889,7 +1943,7 @@ async function managerChange(
    * می‌پذیرد. تعریف خودِ رمزها و تغییر قفل ماژول‌ها همچنان رمز مدیر می‌خواهد.
    */
   // نشست ۱۸۴ — پاک کردن بدهی فروشگاه؛ خاموش بودن قفل ماژول نباید دورش بزند.
-  await assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, input.actionTitle)
+  await gateAction('credit.void', () => assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, input.actionTitle))
   const reason = requireReason(input.reason, input.actionTitle)
 
   return prisma.$transaction(async (tx) => {
@@ -2287,7 +2341,7 @@ export async function deleteCredit(input: {
   userId?: number | null
 }): Promise<{ mode: 'DELETED' | 'ARCHIVED'; code: string }> {
   assertCreditId(input.id) // نشست ۱۶۰ · Y7 — پیش از رمز
-  await assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, 'حذف اعتبار خرید')
+  await gateAction('credit.delete', () => assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, 'حذف اعتبار خرید'))
   const reason = requireReason(input.reason, 'حذف اعتبار خرید')
 
   return prisma.$transaction(async (tx) => {
@@ -2376,7 +2430,7 @@ async function insertCreditRows(
   }
 }
 
-export interface BulkIssueInput {
+export interface BulkIssueInput extends Pick<IssueCreditInput, 'holderNationalId' | 'holderAddress' | 'holderAgent' | 'holderNote' | 'overrideReason'> {
   /** نشست ۱۴۳ · بند ۴-۲۹ — رمز مدیر اجباری برای تولید گروهی. */
   managerPassword?: string | null
   count: number
@@ -2456,7 +2510,7 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
    * و پیش از ساخت Batch. بیرون از هر تراکنش صدا زده می‌شود (قفل رمز با کلاینت سراسری).
    */
   // نشست ۱۸۴ · بند ۴-۲۹ — تولید گروهی عملاً «پول چاپ کردن» است؛ هیچ‌وقت بی‌رمز نه.
-  await assertPanelPasswordStrict(PANEL_KEYS.creditBulkIssue, input.managerPassword, 'تولید گروهی اعتبار خرید')
+  await gateAction('credit.bulk-issue', () => assertPanelPasswordStrict(PANEL_KEYS.creditBulkIssue, input.managerPassword, 'تولید گروهی اعتبار خرید'))
   const prefix = prefixFor(settings, source, input.prefix)
   const space = await assertCodeSpace(prisma, {
     count,
@@ -2559,7 +2613,7 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     multiUse: rules.multiUse,
     carryRemainder: rules.carryRemainder,
     settingsOverride: rules.override,
-    overrideReason: null,
+    overrideReason: trimOrNull(input.overrideReason), // دفتر آزمون ۴-۹۷ — دلیل و چهار فیلد دارنده مثل صدور تکی
     issuedDays: rules.days ?? null,
     restrictScope: scope,
     restrictCategoryIdsJson: cats.length ? JSON.stringify(cats) : null,
@@ -2571,6 +2625,10 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     customerName: trimOrNull(input.customerName),
     holderCompany: trimOrNull(input.holderCompany),
     holderPhone: trimOrNull(input.holderPhone),
+    holderNationalId: trimOrNull(input.holderNationalId),
+    holderAddress: trimOrNull(input.holderAddress),
+    holderAgent: trimOrNull(input.holderAgent),
+    holderNote: trimOrNull(input.holderNote),
     batchId: batchRow.id,
     prefix: prefix || null,
     note: trimOrNull(input.note),
@@ -2636,7 +2694,8 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
       }),
       note:
         `تولید گروهی ${faDigits(n)} اعتبار ${money(amountEach)} ریالی (جمع ${money(n * amountEach)} ریال)` +
-        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '')
+        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '') +
+        (rules.override ? ` · با استثنا${trimOrNull(input.overrideReason) ? `: ${trimOrNull(input.overrideReason)}` : ''}` : '')
     })
     return batchRow
   }, BULK_TX)
@@ -3006,7 +3065,7 @@ export const storeCreditService = {
     sourceId?: unknown
     sourceSubKind?: unknown
   } = {}): Promise<ManagerStoreCreditCodeReveal> {
-    assertManagerSession('نمایش کد اعتبار خرید')
+    await gateSession('credit.code-reveal', () => assertManagerSession('نمایش کد اعتبار خرید'))
 
     const sourceId = assertCreditId(input.sourceId)
     const sourceSubKind = String(input.sourceSubKind ?? '')
@@ -3080,7 +3139,7 @@ export const storeCreditService = {
     const decision = decideRedeem(shared.credit, {
       applicable: Math.min(shared.remaining, Math.max(0, Math.round(Number(input.applicable ?? shared.remaining) || 0))),
       invoiceTotal: input.invoiceTotal == null ? undefined : Math.max(0, Math.round(Number(input.invoiceTotal) || 0)),
-      lines: input.lines ?? [],
+      lines: await cartLinesFromDb(prisma, input.lines ?? []),
       customerId: input.customerId ?? null,
       requested: input.requested ?? null
     })
@@ -3403,6 +3462,8 @@ export const storeCreditService = {
       take: page.take,
       skip: page.skip
     })
+    // دفتر آزمون ۴-۱۰۰ (TL-D24) — مصرف کارت‌های همین دسته‌ها، فقط خواندنی
+    const usageOf = creditBatchUsage(rows.length ? await prisma.storeCredit.findMany({ where: { batchId: { in: rows.map((b) => b.id) } }, select: { batchId: true, amount: true, usedAmount: true, usedCount: true, status: true, expiresAt: true, deletedAt: true } }) : [])
     const shaped = rows.map((b) => ({
       id: b.id,
       title: b.title,
@@ -3413,7 +3474,8 @@ export const storeCreditService = {
       createdAtTime: b.createdAtTime,
       lengthGrown: b.lengthGrown === true,
       source: b.source,
-      note: b.note ?? null
+      note: b.note ?? null,
+      ...usageOf(b.id)
     }))
     return attachPagedRows(shaped, page, 'دسته')
   },
@@ -3546,7 +3608,7 @@ export const storeCreditService = {
      * `assertPanelPassword` اگر قفل ماژول خاموش بود بدون هیچ رمزی رد می‌کرد،
      * یعنی فروشنده می‌توانست برای خودش اعتبار میلیونی صادر کند.
      */
-    await assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input.managerPassword, 'صدور دستی اعتبار خرید')
+    await gateAction('credit.issue-manual', () => assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input.managerPassword, 'صدور دستی اعتبار خرید'))
     const settings = await readCreditSettings(prisma)
     /**
      * AUDIT-S143-01 (AUDIT-D76) — فیلدهای «فقط سرور» از payload رندرر حذف می‌شوند: issuedAt (تاریخ صدور گذشته

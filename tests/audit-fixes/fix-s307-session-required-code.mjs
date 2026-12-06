@@ -102,9 +102,11 @@ let staleShiftId = null
   const r = await ipc(IPC.saleCreate, {})
   eq('ج) نشست جامانده رد می‌شود', r.ok, false)
   eq("ج) code دقیقاً 'SESSION_REQUIRED' است", r.code, 'SESSION_REQUIRED')
-  truthy('ج) دلیل «هنوز باز و شمرده‌نشده» در پیام است', /هنوز باز و پولش شمرده نشده/.test(String(r.error)))
-  truthy('ج) تاریخ روز قبل در پیام است', String(r.error).includes(faDigits(yesterday)))
-  truthy('ج) نام کارمند نشست جامانده در پیام است', String(r.error).includes('کارمند دیروز'))
+  // ۴-۱۰۲ — نشست جامانده با نخستین کار خودکار بسته می‌شود؛ دیگر پیام/رمز جامانده نیست
+  truthy('ج) پیام «کارمند نامعلوم» نشست امروز است (بجای پیام جامانده)', /معلوم نیست پشت صندوق کیست/.test(String(r.error)))
+  const staleRow = db.$harness.db.prepare('SELECT closedAt, note FROM "Shift" WHERE id = ?').get(staleShiftId)
+  truthy('ج) نشست جامانده خودکار بسته شد', staleRow.closedAt != null)
+  truthy('ج) یادداشت «نشست خالی روز قبل خودکار بسته شد» ثبت شد', staleRow.note === 'نشست خالی روز قبل خودکار بسته شد')
   truthy('ج) پیام قدیمیِ ژنریک نیست (s188 متفاوت می‌ماند)', !/ثبت یا تغییر پرداخت، ابتدا/.test(String(r.error)))
   db.$harness.db.prepare('UPDATE "Shift" SET closedAt = ? WHERE id = ?').run(Date.now(), staleShiftId)
 }

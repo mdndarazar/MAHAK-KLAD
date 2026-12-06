@@ -2,9 +2,12 @@ import type { Prisma } from '@prisma/client'
 import { createHash } from 'node:crypto'
 import { prisma } from '../db/client'
 import { custodyService, type CustodyFence } from './CustodyService'
+// ۴-۱۰۲ — `expected` برای نقد مورد انتظارِ پیام «نشست دیروز شمرده نشد» (استفاده فقط داخل متدها)
+import { cashboxService } from './CashboxService'
 import { audit, auditOrThrow } from './AuditService'
 import { BusinessError } from '../errors'
 import { assertManagerPassword, assertPanelPasswordStrict } from './AuthService'
+import { gateAction } from './locks/gate'
 import {
   toJalaliDate,
   jalaliToday,
@@ -198,6 +201,32 @@ async function staleSummaryOf(client: Client, row: ShiftRowLite | null): Promise
     userId: row.userId,
     userName
   }
+}
+
+/** ۴-۱۰۲ — یادداشت‌های بستن خودکار نشست جامانده (تک‌منبع status و سابقه). */
+const AUTO_CLOSE_EMPTY_NOTE = 'نشست خالی روز قبل خودکار بسته شد'
+const AUTO_CLOSE_UNCOUNTED_NOTE = 'بسته‌شده، شمرده‌نشده'
+
+/**
+ * ۴-۱۰۲ — آیا نشست جامانده سندی دارد؟ (فاکتور، پرداختِ در بازه، برگشت، گردش
+ * صندوق، تجمیع، بستن صندوق، کارت‌به‌کارت). پرداخت با `createdAt` نشست سنجیده
+ * می‌شود تا «وصول نسیه»ِ فاکتورِ روزهای قبل هم سندِ همین نشست باشد.
+ */
+async function staleSessionHasDocs(
+  client: Client,
+  row: { id: number; openedAt: Date; closedAt: Date | null }
+): Promise<{ total: number; cashSessions: number }> {
+  const to = row.closedAt ?? new Date()
+  const [invoices, payments, returns, movements, consolidations, cashSessions, cardTransfers] = await Promise.all([
+    client.saleInvoice.count({ where: { shiftId: row.id } }),
+    client.payment.count({ where: { createdAt: { gte: row.openedAt, lte: to } } }),
+    client.saleReturn.count({ where: { returnedAt: { gte: row.openedAt, lte: to } } }),
+    client.cashMovement.count({ where: { shiftId: row.id } }),
+    client.consolidation.count({ where: { shiftId: row.id } }),
+    client.cashSession.count({ where: { shiftId: row.id } }),
+    client.cardTransferRequest.count({ where: { shiftId: row.id } })
+  ])
+  return { total: invoices + payments + returns + movements + consolidations + cashSessions + cardTransfers, cashSessions }
 }
 
 /** ساختار مینیمال ردیف نشست برای محاسبه‌ی اضافه‌کاری (فاز ۲ نشست ۳۱۰). */
@@ -655,11 +684,21 @@ export const shiftService = {
      * می‌ساخت ⇒ دو نشست باز هم‌زمان، پول دیشب شمرده نمی‌شد.
      */
     const leftover = await this.anyOpenShift(client)
-    if (leftover)
-      throw new BusinessError(
-        `نشست «${sessionLabelOf(leftover.name, leftover.sessionSeq)}» از ${faDigits(leftover.dayJalali)} هنوز باز است و بسته نشده. ` +
-          'قبل از شروع کار امروز باید آن نشست را ببندید (شمارش صندوق) تا دو نشست هم‌زمان باز نماند.'
-      )
+    if (leftover) {
+      /**
+       * ۴-۱۰۲ — نخستین کار روز تازه: نشست جامانده خودکار بسته می‌شود (خالی ⇐
+       * سکوت؛ دارای سند ⇐ «شمرده‌نشده») و نشست امروز مثل همیشه ساخته می‌شود.
+       * در حضانت یا وقتی اضافه‌کاری شب هنوز ممکن است، resolve بی‌اثر است و
+       * رفتار امروز (خطا) دست‌نخورده می‌ماند.
+       */
+      const resolved = await this.resolveStaleSession(client)
+      const stillOpen = resolved ? null : await this.anyOpenShift(client)
+      if (stillOpen)
+        throw new BusinessError(
+          `نشست «${sessionLabelOf(stillOpen.name, stillOpen.sessionSeq)}» از ${faDigits(stillOpen.dayJalali)} هنوز باز است و بسته نشده. ` +
+            'قبل از شروع کار امروز باید آن نشست را ببندید (شمارش صندوق) تا دو نشست هم‌زمان باز نماند.'
+        )
+    }
     return this.createSession(client, { mode: 'AUTO', day: opts.day, actorId: opts.userId ?? null })
   },
 
@@ -714,7 +753,7 @@ export const shiftService = {
   async status(): Promise<ShiftStatusInfo> {
     const open = await this.openShift(prisma)
     if (open) {
-      return { state: open.userId == null ? 'STAFF_PENDING' : 'OK', shift: await this.info(open.id) }
+      return { state: open.userId == null ? 'STAFF_PENDING' : 'OK', shift: await this.info(open.id), uncounted: await this.uncountedSummary() }
     }
     const anyOpen = await this.anyOpenShift(prisma)
     const stale = await staleSummaryOf(prisma, anyOpen)
@@ -724,9 +763,95 @@ export const shiftService = {
        * تا پیام SESSION_REQUIRED و چیپ گزینه‌ی «اعلام اضافه‌کاری» را نشان دهند.
        */
       const ot = overtimeEligibility(anyOpen, await shiftSettings(prisma), await this.officialNow(prisma))
-      return { state: 'STALE', stale, overtimeUntilLabel: ot ? overtimeClockLabel(ot.until) : null }
+      return { state: 'STALE', stale, overtimeUntilLabel: ot ? overtimeClockLabel(ot.until) : null, uncounted: await this.uncountedSummary() }
     }
-    return { state: 'NONE' }
+    return { state: 'NONE', uncounted: await this.uncountedSummary() }
+  },
+
+  /** ۴-۱۰۲ — آخرین نشستِ بسته‌شدهٔ «شمرده‌نشده» که هنوز F10 نخورده (خط زرد). */
+  async uncountedSummary(): Promise<ShiftStaleOpen | null> {
+    try {
+      const rows = await prisma.shift.findMany({
+        where: { closedAt: { not: null }, note: AUTO_CLOSE_UNCOUNTED_NOTE },
+        orderBy: { id: 'desc' },
+        take: 10
+      })
+      for (const row of rows) {
+        // با ثبت F10 همان نشست (CashSession) خط زرد می‌افتد؛ یادداشت برای سابقه می‌ماند.
+        const counted = await prisma.cashSession.count({ where: { shiftId: row.id } })
+        if (counted) continue
+        const summary = await staleSummaryOf(prisma, row)
+        if (summary) return summary
+      }
+      return null
+    } catch {
+      return null
+    }
+  },
+
+  /**
+   * ۴-۱۰۲ — بستن خودکار «نشست جامانده» با نخستین کار روز تازه (فقط بی‌حضانت).
+   *
+   * • خالی (هیچ سندی) ⇐ بستن بی‌صدا با یک خط سابقه؛ بی پیام و بی رمز.
+   * • دارای سند ⇐ بستن «بی‌شمارش» + یادداشت «بسته‌شده، شمرده‌نشده» + پیام
+   *   «⚠️ نشست دیروز شمرده نشد» + خط زرد تا وقتی F10 آن را بشمارد.
+   * • نشستِ از قبل شمرده‌شده (CashSession دارد) فقط بسته می‌شود، بدون علامت.
+   * • حضانت ⇐ بی‌اثر (باز کردن صندوق با رمز و شمارش همان می‌ماند)؛ پنجرهٔ
+   *   اضافه‌کاریِ اعلام‌نشدهٔ شب (نشست ۳۱۰) ⇐ بی‌اثر — انتخاب با کارمند می‌ماند.
+   * `status()` خالص می‌ماند (پایهٔ «اعلام اضافه‌کاری»)؛ فقط خواندن `uncounted`
+   * به آن اضافه شده است. صدازننده‌ها: `withSessionActor` و `ensureCurrent`.
+   */
+  async resolveStaleSession(
+    client: Client = prisma
+  ): Promise<{ shiftId: number; empty: boolean; expectedCash: number | null } | null> {
+    if (await custodyService.isGoverned()) return null
+    if (await this.openShift(client)) return null
+    const leftover = await this.anyOpenShift(client)
+    if (!leftover || !leftover.dayJalali || leftover.dayJalali === jalaliToday()) return null
+    try {
+      const ot = overtimeEligibility(leftover, await shiftSettings(client), await this.officialNow(client))
+      if (ot) return null
+    } catch {
+      return null // تنظیمات خراب ⇒ رفتار امروز دست‌نخورده
+    }
+    const docs = await staleSessionHasDocs(client, leftover)
+    const empty = docs.total === 0
+    const alreadyCounted = docs.cashSessions > 0
+    const note = empty ? AUTO_CLOSE_EMPTY_NOTE : alreadyCounted ? null : AUTO_CLOSE_UNCOUNTED_NOTE
+    const changed = await client.shift.updateMany({
+      where: { id: leftover.id, closedAt: null },
+      data: { closedAt: new Date(), ...(note ? { note } : {}) }
+    })
+    if (changed.count !== 1) return null // هم‌زمان بسته شد
+    /** نقد مورد انتظار همان فرمول بستن صندوق، با پنجرهٔ نشستِ بسته‌شده — برای پیام. */
+    let expectedCash: number | null = null
+    if (!empty && !alreadyCounted) {
+      try {
+        const preview = (await cashboxService.expected({ shiftId: leftover.id })) as { expectedCash?: number | null }
+        expectedCash = preview.expectedCash ?? null
+      } catch {
+        expectedCash = null
+      }
+    }
+    await auditOrThrow(client, {
+      action: AuditAction.SHIFT_CLOSE,
+      entity: 'Shift',
+      entityId: leftover.id,
+      userId: leftover.userId,
+      after: JSON.stringify({
+        session: sessionLabelOf(leftover.name, leftover.sessionSeq),
+        name: leftover.name,
+        number: leftover.number,
+        dayJalali: leftover.dayJalali,
+        ...(empty ? { autoClosedEmpty: true } : alreadyCounted ? {} : { autoUncounted: true, expectedCash })
+      }),
+      note: empty
+        ? AUTO_CLOSE_EMPTY_NOTE
+        : alreadyCounted
+          ? 'نشست جامانده خودکار بسته شد (شمارش ثبت شده)'
+          : 'نشست دیروز بی‌شمارش بسته شد؛ شمرده نشد'
+    })
+    return { shiftId: leftover.id, empty, expectedCash }
   },
 
   /**
@@ -822,11 +947,11 @@ export const shiftService = {
        * برمی‌گرداند؛ یعنی نشست جامانده‌ی دیشب فقط با یک دلیل سه‌حرفی و بدون
        * هیچ رمزی بسته می‌شد و پول آن شیفت بی‌شمارش می‌ماند.
        */
-      await assertPanelPasswordStrict(
+      await gateAction('shift.close-stale-session', () => assertPanelPasswordStrict(
         PANEL_KEYS.cashClose,
         input.managerPassword,
         `بستن نشست جامانده‌ی ${faDigits(initialOpen!.dayJalali)} و باز کردن نشست تازه`
-      )
+      ))
     }
     if (initialForced) {
       if (requestedReason.length < 3)
@@ -839,7 +964,7 @@ export const shiftService = {
        * با قفل خاموش، نسخه‌ی معمولی `OPEN` می‌داد و هر کسی می‌توانست نشست
        * همکارش را ببندد و صندوقش را به نام خودش باز کند.
        */
-      await assertPanelPasswordStrict(PANEL_KEYS.cashClose, input.managerPassword, 'تعویض اجباری کارمند نشست')
+      await gateAction('shift.force-staff-change', () => assertPanelPasswordStrict(PANEL_KEYS.cashClose, input.managerPassword, 'تعویض اجباری کارمند نشست'))
     }
 
     /**
@@ -1118,17 +1243,27 @@ export const shiftService = {
    * سیستمی حضانت هم actor همان ردیف Shift را صریح پاس می‌دهند، پس این قاعده یک
    * منبع واحد برای هر دو مسیر است.
    */
-  assertClosingActor(
-    shift: { id: number; userId: number | null },
+  async assertClosingActor(
+    shift: { id: number; userId: number | null; closedAt?: Date | null },
     actorId: number | null | undefined,
     operation: string
-  ): number {
-    if (actorId == null || shift.userId == null || actorId !== shift.userId)
+  ): Promise<number> {
+    if (actorId == null || shift.userId == null || actorId !== shift.userId) {
+      /**
+       * ۴-۱۰۲ — نشستِ بستهٔ گذشته: مدیر هم مجاز است (شمارش بعدیِ نشست دیروز با
+       * F10 توسط کارمند خودش یا مدیر، بی تعویض اجباری). مالکیت نشستِ باز همان
+       *‌طور سخت‌گیرانه می‌ماند.
+       */
+      if (actorId != null && shift.closedAt != null) {
+        const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { role: true } })
+        if (actor?.role === 'MANAGER') return actorId
+      }
       throw new BusinessError(
         `برای ${operation} فقط کارمندِ ثبت‌شده برای همان نشست مجاز است. ` +
           'نشست انتخاب‌شده متعلق به کاربر جاری نیست؛ از نشست خودتان یا روند رسمی تحویل صندوق استفاده کنید.',
         'SHIFT_OWNERSHIP_REQUIRED'
       )
+    }
     return actorId
   },
 
@@ -1153,7 +1288,7 @@ export const shiftService = {
         )} بسته شده است.`
       )
 
-    const actorId = this.assertClosingActor(shift, input.userId, 'بستن نشست')
+    const actorId = await this.assertClosingActor(shift, input.userId, 'بستن نشست')
     const changed = await tx.shift.updateMany({
       // تطبیق actor دوباره داخل CAS می‌آید تا تغییر هم‌زمان کارمند، حتی بین read
       // و update، نتواند مرز مالکیت را دور بزند.

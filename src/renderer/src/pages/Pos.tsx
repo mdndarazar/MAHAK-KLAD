@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { call, CH } from '../lib/api'
+import { call, CH, GATE_REQUIRED_EVENT } from '../lib/api'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
-import { printWith } from '../lib/printFlow'
+import { printInvoiceRouted, printWith } from '../lib/printFlow'
 import { isUnknownPrintMessage } from '../lib/printErrors'
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner'
 import { useHotkeys } from '../hooks/useHotkeys'
@@ -16,16 +16,17 @@ import { useCharges } from '../hooks/useCharges'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { ColGroup, ResizableHeaderCells, useResizableColumns } from '../components/ResizableColumns'
 import { money, faDigits, parseGroupedInteger } from '@shared/jalali'
-import { normalizeCreditCode } from '@shared/credit'
+import { isCreditLastUseNote, normalizeCreditCode } from '@shared/credit'
 import { digitsOnly, groupThousands } from '../lib/moneyInput'
 import { withFreshSale, type SaleDefaults } from '@shared/receipt'
 import { describeChargeRule } from '@shared/charges'
 import { describeDiscountPolicy, discountCeilingFor, fixedDiscountFor, scaleLineDiscounts } from '@shared/priceAdjust'
 import ManagerGate from '../components/ManagerGate'
-import { CENTRAL_WITHDRAW_GATE, PANEL_KEYS } from '@shared/panels'
+import { CENTRAL_WITHDRAW_GATE, PANEL_KEYS, lockName } from '@shared/panels'
 import type { ActiveDiscountInfo, CartLine, ShiftInfo, StoreCreditSafeRow } from '@shared/types'
 import {
   creditCartCoverage,
+  creditLastUseLines,
   isLineExcluded,
   newIdempotencyKey,
   posPreviewPayload,
@@ -35,6 +36,8 @@ import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 
 /** کار الف — کادر مشترک «مقصد پول» (بدون پیش‌فرض) */
 import PaymentDestinationBox from '../components/PaymentDestinationBox'
+import DebtorPhoneHint from '../components/DebtorPhoneHint'
+import DebtDuePicker from '../components/DebtDuePicker'
 import { allowedDestinationsFor, paymentDestinationLabel, PaymentDestination } from '@shared/enums'
 
 /** جلسه ۵۲ · مرحله ۳ — پنجره‌ی «از کدام انبار کسر شود؟» و لایه‌ی خالصِ همان جلسه ۵۱ */
@@ -128,6 +131,13 @@ interface LastInvoice {
   remaining?: number
   settled?: boolean
 }
+
+/** دفتر آزمون ۴-۵۲ — عبور تخفیف از سقف: همان پنجرهٔ استانداردِ بازِ قفل (پیام + 🔑 مثل قیمت مرجع). */
+const OVERCAP_GATE = 'sales.discount-over-cap'
+/** دفتر آزمون ۴-۱۱۴ — رد «قیمت کمتر از قیمت مرجع» و متن خط زرد تغییر قیمت روز (پنل فروش و فاکتور عمده یکی). */
+const PRICE_GATE = 'sales.price-below-reference'
+const priceChangeNote = (name: string, from: number, to: number, saleStart: boolean) =>
+  saleStart ? `قیمت «${name}» با شروع حراج از ${money(from)} به ${money(to)} ریال رسید.` : `قیمت «${name}» از ${money(from)} به ${money(to)} ریال تغییر کرد؛ مبلغ تازه را از مشتری بگیرید.`
 
 /**
  * ===================== پنل فروش تکی (POS) =====================
@@ -251,6 +261,7 @@ export default function Pos() {
   const [printEnabled, setPrintEnabled] = useState(settings.sale.printEnabled !== false)
   /** هشدار کمبود موجودی فاکتور ثبت‌شده (مورد ۳) — مانع صدور فاکتور نیست */
   const [warn, setWarn] = useState<string | null>(null)
+  const [priceNotes, setPriceNotes] = useState<string[]>([])
   const [shift, setShift] = useState<ShiftInfo | null>(null)
   const [last, setLast] = useState<LastInvoice | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -343,6 +354,8 @@ export default function Pos() {
   const [debtorLast, setDebtorLast] = useState('')
   const [debtorPhone, setDebtorPhone] = useState('')
   const [debtorNationalId, setDebtorNationalId] = useState('')
+  /** دفتر آزمون ۴-۸۳ — «موعد پرداخت» اختیاری نسیه؛ پس از ثبت، جدا ذخیره می‌شود. */
+  const [debtDue, setDebtDue] = useState<string | null>(null)
   const searchRef = useRef<VariantSearchBoxHandle>(null)
   const lastScan = useRef<{ code: string; at: number }>({ code: '', at: 0 })
 
@@ -412,7 +425,7 @@ export default function Pos() {
   const togglePrintEnabled = useCallback(
     async (next: boolean) => {
       if (printNeedPw && !printPw.trim()) {
-        setErr('برای روشن/خاموش کردن چاپ فاکتور، رمز مدیر (یا رمز دوم همین گزینه) را در کادر کنار آن وارد کنید.')
+        setErr(`برای روشن/خاموش کردن چاپ فاکتور، رمز مدیر (یا رمز دوم/سوم «${lockName(PANEL_KEYS.posPrintToggle)}») را در کادر کنار آن وارد کنید.`)
         return
       }
       setPrintEnabled(next) // نمایش فوری
@@ -784,10 +797,11 @@ export default function Pos() {
     () =>
       creditCartCoverage({
         lines: creditLines,
-        excludedVariantIds: creditPlan.excludedVariantIds,
+        // دفتر آزمون ۴-۹۶ (TL-D24) — فقط از پیش‌نمایشِ پذیرفته؛ بی بارکد یا با کارتِ ردشده هیچ قلمی «خارج از دامنه» نیست
+        excludedVariantIds: creditRowsForPlan.some((row) => row.preview?.ok) ? creditPlan.excludedVariantIds : [],
         scopeLabel: creditInfo?.restrictScopeLabel ?? null
       }),
-    [creditLines, creditPlan.excludedVariantIds, creditInfo]
+    [creditLines, creditRowsForPlan, creditPlan.excludedVariantIds, creditInfo]
   )
 
   /** نقدی/کارتی که *واقعاً* باید از مشتری گرفته شود: قابل پرداخت منهای اعتبار. */
@@ -875,8 +889,9 @@ export default function Pos() {
    * مبلغ پرداختی واردشده. در حالت عادی (تیک نسیه خاموش) همیشه صفر است.
    */
   const creditRemaining = useMemo(
-    () => (creditMode ? Math.max(0, cashDue - Math.min(Math.max(0, Math.round(creditPaid || 0)), cashDue)) : 0),
-    [creditMode, creditPaid, cashDue]
+    // ۴-۵۶: با پرداخت ترکیبی، مبلغ «همین حالا» = نقد + کارت
+    () => (creditMode ? Math.max(0, cashDue - Math.min(Math.max(0, Math.round((splitPayment ? splitTotal ?? 0 : creditPaid) || 0)), cashDue)) : 0),
+    [creditMode, creditPaid, cashDue, splitPayment, splitTotal]
   )
   /**
    * مورد ۷ — شرط «بدهکار شناسایی‌شده»: نام و نام خانوادگی و شماره‌ای که
@@ -884,7 +899,6 @@ export default function Pos() {
    */
   const debtorPhoneDigits = (debtorPhone.match(/[0-9۰-۹]/g) ?? []).length
   const debtorReady = debtorFirst.trim().length > 0 && debtorLast.trim().length > 0 && debtorPhoneDigits >= 8
-
 
   /**
    * هشدار زودهنگام کمبود موجودی، همان لحظه‌ی اسکن/انتخاب کالا (مورد ۳).
@@ -937,7 +951,9 @@ export default function Pos() {
          * فاز ۳ — از مسیر مشترک `printWith` (انصراف = لغو قطعی و بی‌صدا).
          */
         const res = await printWith('INVOICE', (deviceName, opts) =>
-          call(CH.printInvoice, { invoiceId, deviceName, silent: opts?.silent })
+          // مورد ۸/۹: در حالت فرعی رسید را اصلی می‌سازد و چاپ روی چاپگر همین
+          // رایانه می‌رود؛ در حالت اصلی همان print:invoice بدون تغییر.
+          printInvoiceRouted({ invoiceId, deviceName, silent: opts?.silent })
         )
         if (res === 'CANCELLED') return
         setLast((p) => (p && p.id === invoiceId ? { ...p, printed: true } : p))
@@ -1055,6 +1071,17 @@ export default function Pos() {
     return () => window.removeEventListener('mahak:shift-changed', onChanged)
   }, [])
 
+  /** دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت؛ پنل فروش قیمت دستی ندارد، پس همهٔ ردیف‌ها «دست‌نخورده»اند. */
+  const refreshCartPrices = useCallback(async (): Promise<string[]> => {
+    const fresh = await Promise.all(lines.map((l) => (l.barcode ? call<any>(CH.variantByBarcode, { barcode: l.barcode }).catch(() => null) : null)))
+    const changed = lines.flatMap((l, i) => { const p = fresh[i]?.id === l.variantId ? Math.round(Number(fresh[i].salePrice) || 0) : 0; return p > 0 && p !== l.unitPrice ? [{ ...l, to: p }] : [] })
+    if (!changed.length) return []
+    const onSale = new Set((await call<ActiveDiscountInfo[]>(CH.priceAdjustActiveDiscounts, { variantIds: changed.map((c) => c.variantId) }).catch(() => [])).map((r) => r.variantId))
+    const to = new Map(changed.map((c) => [c.variantId, c.to]))
+    setLines((prev) => prev.map((l) => (to.has(l.variantId) ? { ...l, unitPrice: to.get(l.variantId)! } : l)))
+    return changed.map((c) => priceChangeNote(c.name, c.unitPrice, c.to, c.to < c.unitPrice && onSale.has(c.variantId)))
+  }, [lines])
+
   const settle = useCallback(
     async (methodKey: string) => {
       if (busy) return
@@ -1065,7 +1092,6 @@ export default function Pos() {
       const cardMethod = directPaymentMethods.find((m) => m.id === splitCardMethodId) ?? directPaymentMethods.find((m) => m.kind === 'CARD')
       if (!isSplit && !method) return setErr('روش پرداخت پیدا نشد')
       if (isSplit && (!cashMethod || !cardMethod)) return setErr('برای پرداخت ترکیبی باید یک روش نقدی و یک روش کارتی فعال باشد.')
-      if (isSplit && creditMode) return setErr('پرداخت ترکیبی نقد + کارت با نسیه/پرداخت جزئی هم‌زمان نیست؛ ابتدا مبلغ کامل را تسویه کنید.')
       if (custodyGoverned && saleOperatorMode === 'OPERATOR_PIN' && (!saleOperatorUserId || !saleOperatorPassword.trim()))
         return setErr('برای ثبت فروش توسط اپراتور دیگر، نام اپراتور و رمز شخصی حضانت او را وارد کنید.')
       if (custodyGoverned && saleOperatorMode === 'MANAGER_SESSION' && !isManager)
@@ -1076,6 +1102,10 @@ export default function Pos() {
       setSessionReady(false)
       sessionBlockedRef.current = false
       try {
+        // دفتر آزمون ۴-۱۱۴ — قیمت عوض‌شده ⇐ یکی‌سازی و خط زرد؛ فروشنده دوباره «پرداخت» می‌زند (بی رمز و بی پنجرهٔ قفل)
+        const repriced = await refreshCartPrices()
+        setPriceNotes(repriced)
+        if (repriced.length) return
         const pendingCreditLookups = [
           ...(creditCode.trim() && creditCheckedCode !== normalizeCreditCode(creditCode)
             ? [{ id: 'primary', code: creditCode }]
@@ -1122,7 +1152,10 @@ export default function Pos() {
         if (isSplit && ((splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0))
           return setErr('پرداخت ترکیبی باید یک سهم نقدیِ مثبت و یک سهم کارتیِ مثبت داشته باشد.')
         const paidNow = isSplit ? splitTotal! : creditMode ? Math.min(Math.max(0, Math.round(creditPaid || 0)), cashDue) : cashDue
-        if (isSplit && splitTotal !== cashDue)
+        // ۴-۵۶: «جمع دقیقاً کل» فقط با نسیهٔ خاموش؛ با نسیه کمتر از کل بدهی می‌شود (بیشتر از کل هرگز)
+        if (isSplit && creditMode && splitTotal! > cashDue)
+          return setErr(`جمع نقد و کارت از قابل پرداخت (${money(cashDue)} ریال) بیشتر است؛ اکنون ${money(splitTotal!)} ریال است.`)
+        if (isSplit && !creditMode && splitTotal !== cashDue)
           return setErr(`جمع نقد و کارت باید دقیقاً ${money(cashDue)} ریال باشد؛ اکنون ${money(splitTotal!)} ریال است.`)
         /**
          * مورد ۷ — اگر همین فاکتور بدهی دارد، هویت بدهکار قبل از هر تماسی
@@ -1162,9 +1195,10 @@ export default function Pos() {
           discount: lineDiscountOf(l),
           tax: totals.taxPerLine[i] ?? 0
         }))
+        // ۴-۶۹: بارکدی که «بررسی» همین الان رد کرده دوباره فرستاده و شمرده نمی‌شود (پیام ردش کنار همان کادر می‌ماند)
         const allCreditInputs = [
-          ...(creditCode.trim() ? [{ id: 'primary', code: creditCode }] : []),
-          ...creditMore.filter((row) => row.code.trim()).map((row) => ({ id: row.id, code: row.code }))
+          ...(creditCode.trim() && !(creditErr && !creditInfo) ? [{ id: 'primary', code: creditCode }] : []),
+          ...creditMore.filter((row) => row.code.trim() && !(row.error && !row.info)).map((row) => ({ id: row.id, code: row.code }))
         ]
         const normalizedCreditCounts = new Map<string, number>()
         for (const row of allCreditInputs) {
@@ -1220,6 +1254,8 @@ export default function Pos() {
             : {}),
           // بخش ۷: پرداختی جزئی یا هیچ پرداختی (نسیه‌ی کامل)
           splitPayment: isSplit || undefined,
+          // ۴-۵۶: کسری ترکیبی فقط با نسیهٔ روشن و پرچم صریح هسته (همراه بدهکار بالا)
+          allowPartial: isSplit && saleDebt > 0 ? true : undefined,
           payments: isSplit
             ? [
                 { methodId: cashMethod!.id, amount: splitCashAmount!, destination: 'CASH' },
@@ -1281,13 +1317,23 @@ export default function Pos() {
               }
             : requestBasePayload
           try {
-            inv = await call<any>(CH.saleCreate, payload)
+            inv = await call<any>(CH.saleCreate, payload, { quietGates: [PRICE_GATE, OVERCAP_GATE] })
             planNote = picked ? planShortLine(picked.plan, (id) => nameOfVariant(id), faDigits) : null
             break
           } catch (e: any) {
             if (picked && isStalePlanMessage(e) && attempt < MAX_STALE_RETRY) {
               setErr(e.message)
               continue
+            }
+            // دفتر آزمون ۴-۵۲ — تخفیف بیش از سقف: پنجرهٔ «تأیید مدیر (رمز)» با همان پیامِ گیت؛
+            // پیامِ خودِ فاکتور هم از catch بیرونی روی صفحهٔ POS می‌ماند.
+            if (e?.code === `GATE_REQUIRED:${OVERCAP_GATE}`)
+              window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: OVERCAP_GATE, message: e.message } }))
+            // ۴-۱۱۴ — قیمت درست همین لحظه عوض شده بود: همان یکی‌سازی به‌جای پنجره؛ اگر چیزی عوض نشده بود، پنجرهٔ امروز
+            if (e?.code === `GATE_REQUIRED:${PRICE_GATE}`) {
+              const notes = await refreshCartPrices()
+              if (notes.length) return void setPriceNotes(notes)
+              window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: PRICE_GATE, message: e.message } }))
             }
             throw e
           }
@@ -1319,7 +1365,7 @@ export default function Pos() {
              * هیچ چاپی انجام نمی‌شود — بدون خطا و بدون خراب‌کردن فاکتور.
              */
             const res = await printWith('INVOICE', (deviceName, opts) =>
-              call(CH.printInvoice, { invoiceId: inv.id, deviceName, silent: opts?.silent })
+              printInvoiceRouted({ invoiceId: inv.id, deviceName, silent: opts?.silent })
             )
             if (res === 'DONE') printed = true
             else printNote = ' (چاپ انجام نشد؛ فاکتور ثبت شد و در گزارشات فروش هست)'
@@ -1355,6 +1401,7 @@ export default function Pos() {
           settled: inv.settled !== false
         })
         setLines([])
+        setPriceNotes([])
         setInvoiceDiscount(0)
         setDiscountPercent(0)
         setFixedDiscountOn(false)
@@ -1401,6 +1448,18 @@ export default function Pos() {
               : '') +
             printNote
         )
+        /**
+         * دفتر آزمون ۴-۸۳ — موعد پرداخت: جدا از ثبت فروش، با شمارهٔ فاکتورِ همین
+         * لحظه (AuditLog). نوشتنِ نشدن فروش را خراب نمی‌کند؛ فقط پیام کوچک.
+         */
+        if (debtDue && (inv.remaining ?? 0) > 0) {
+          try {
+            await call(CH.debtDueSet, { invoiceId: inv.id, dueJalali: debtDue })
+          } catch {
+            notify('موعد ذخیره نشد؛ در پنجرهٔ پرداختی‌ها بگذارید.')
+          }
+        }
+        setDebtDue(null)
         searchRef.current?.clear()
         searchRef.current?.focus()
         call<ShiftInfo | null>(CH.shiftCurrent, {})
@@ -1442,7 +1501,7 @@ export default function Pos() {
       autoCentral,
       printEnabled,
       creditCode,
-      creditInfo,
+      creditInfo, creditErr,
       creditMore,
       creditCheckedCode,
       creditPlan,
@@ -1463,12 +1522,14 @@ export default function Pos() {
       debtorLast,
       debtorPhone,
       debtorNationalId,
-      settings.receipt.autoPrint
+      settings.receipt.autoPrint,
+      refreshCartPrices
     ]
   )
 
   const clearCart = useCallback(() => {
     setLines([])
+    setPriceNotes([])
     setInvoiceDiscount(0)
     setDiscountPercent(0)
     setFixedDiscountOn(false)
@@ -1572,9 +1633,37 @@ export default function Pos() {
    */
   const itemCols = useResizableColumns('pos-items', POS_ITEM_HEADERS.length + 1)
 
+  /**
+   * ۴-۴۱ (ب) — خط آگاهی «امروز یک بار تجمیع شده»: از `sale:periodLock:status.todayConsolidation`.
+   * فقط نمایش است؛ فروشِ بعد از لحظهٔ تجمیع آزاد است و در تجمیع بعدی حساب می‌شود.
+   */
+  const [consolidatedToday, setConsolidatedToday] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, {})
+        if (alive) setConsolidatedToday(!!st?.todayConsolidation)
+      } catch {
+        /* فقط آگاهی؛ بی‌صدا */
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
   return (
     <div className="grid grid-cols-12 gap-3 h-full">
       <section className="col-span-9 flex flex-col gap-2">
+        {consolidatedToday && (
+          <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+            امروز یک بار تجمیع شده؛ این فروش در تجمیع بعدی حساب می‌شود.
+          </div>
+        )}
         <div className="bg-white rounded shadow p-2 flex gap-2 items-center flex-wrap">
           <span className="font-bold">پنل فروش</span>
           {shift && (
@@ -1686,7 +1775,7 @@ export default function Pos() {
                   void lookupCredit(creditCode)
                 }
               }}
-              title="هر بارکد جداگانه بررسی می‌شود. اعتبار pooled در سطح کل فاکتور است و بین کالاها تقسیم نمی‌شود."
+              title="هر بارکد جداگانه بررسی می‌شود. اعتبار تجمیعی در سطح کل فاکتور است و بین کالاها تقسیم نمی‌شود."
             />
             <button className="btn py-1" onClick={() => void lookupCredit(creditCode)} disabled={creditBusy || !creditCode.trim()}>
               {creditBusy ? '…' : 'بررسی'}
@@ -1747,10 +1836,14 @@ export default function Pos() {
           {creditCoverage.message && (
             <span className="kbd text-amber-900 font-bold whitespace-pre-line basis-full">{creditCoverage.message}</span>
           )}
-          {creditPlan.notes.map((t) => (
+          {creditPlan.notes.filter((t) => !isCreditLastUseNote(t)).map((t) => (
             <span className="kbd text-slate-700 whitespace-pre-line basis-full" key={t}>
               • {t}
             </span>
+          ))}
+          {/* دفتر آزمون ۴-۹۸ — خط زرد «آخرین دفعهٔ مجاز» فقط برای بارکدی که این خرید از آن خرج می‌کند */}
+          {creditLastUseLines(creditRowsForPlan, creditPlan.appliedById).map((t, i) => (
+            <span className="kbd text-amber-900 font-bold whitespace-pre-line basis-full" key={`lu${i}`}>{t}</span>
           ))}
           {customerHint && <span className="kbd">{customerHint}</span>}
           <span className="kbd ms-auto">خالی بگذارید = فاکتور برای «مشتری عمومی» ثبت می‌شود</span>
@@ -1877,7 +1970,7 @@ export default function Pos() {
                   <td
                     title={`عوارض این دسته: ${describeChargeRule(rule.tax)} · حق سرویس: ${describeChargeRule(
                       rule.service
-                    )} — این عدد فقط از تنظیمات دسته‌بندی می‌آید و دستی قابل تغییر نیست (بند ۲).`}
+                    )} — این عدد فقط از تنظیمات دسته‌بندی می‌آید و دستی قابل تغییر نیست.`}
                   >
                     {money(lineTax)}
                   </td>
@@ -1975,6 +2068,8 @@ export default function Pos() {
           </div>
         )}
 
+        {/* دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت عوض شده بود */}
+        {priceNotes.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line">{priceNotes.join('\n')}</div>}
         {/* هشدار زودهنگام: هنوز فاکتور ثبت نشده، فقط کمبود موجودی سبد را می‌گوید */}
         {shortageNotice && (
           <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line">
@@ -2216,6 +2311,7 @@ export default function Pos() {
                     {operatorStaff.map((staff) => <option key={staff.id} value={staff.id}>{staff.name} ({staff.role === 'MANAGER' ? 'مدیر' : 'صندوقدار'})</option>)}
                   </select>
                   <PasswordField
+                    typedOnly
                     value={saleOperatorPassword}
                     placeholder="رمز شخصی حضانت اپراتور — فقط برای همین فروش"
                     onChange={(event) => setSaleOperatorPassword(event.target.value)}
@@ -2367,7 +2463,7 @@ export default function Pos() {
             </span>
           </label>
           {printNeedPw && (
-            <div className="mt-1 max-w-xs" title="رمز مدیر یا رمز دوم همین گزینه؛ بعد از هر تلاش پاک می‌شود">
+            <div className="mt-1 max-w-xs" title={`رمز مدیر یا رمز دوم/سوم «${lockName(PANEL_KEYS.posPrintToggle)}»؛ بعد از هر تلاش پاک می‌شود`}>
               <PasswordField
                 value={printPw}
                 placeholder="رمز تغییر چاپ فاکتور"
@@ -2404,6 +2500,9 @@ export default function Pos() {
           </label>
           {creditMode ? (
             <>
+              {splitPayment ? (
+                <div className="kbd leading-6">پرداخت ترکیبی روشن است: مبلغ همین حالا = نقد + کارت پایین؛ هرچه از قابل پرداخت کمتر باشد، نسیه می‌شود.</div>
+              ) : <>
               <label className="block">
                 <div className="kbd">مبلغ پرداختی (همین حالا)</div>
                 <input
@@ -2427,6 +2526,7 @@ export default function Pos() {
                   نصف
                 </button>
               </div>
+              </>}
               <div className="flex justify-between font-bold text-amber-900 border-t pt-1">
                 <span>بدهی باقی‌مانده</span>
                 <b>{money(creditRemaining)} ریال</b>
@@ -2480,6 +2580,20 @@ export default function Pos() {
                       />
                     </label>
                   </div>
+                  {/* دفتر آزمون ۴-۸۳ — موعد پرداخت اختیاری؛ درست زیر کادر «کد ملی» (مالک ۴-۸۳)؛ پس از ثبتِ فروش جدا ذخیره می‌شود */}
+                  <DebtDuePicker value={debtDue} onChange={setDebtDue} />
+                  {/* دفتر آزمون ۴-۸۸ — خط زرد زیر کادر: فاکتورهای باز همین شماره + هشدار سقف نسیه (کامپوننت مشترک هر دو پنل) */}
+                  <DebtorPhoneHint
+                    phone={debtorPhone}
+                    invoiceCredit={creditRemaining}
+                    capRial={settings.sale.debtCapRial ?? 0}
+                    first={debtorFirst}
+                    last={debtorLast}
+                    onFill={(f, l) => {
+                      if (f) setDebtorFirst(f)
+                      if (l) setDebtorLast(l)
+                    }}
+                  />
                   <div className="kbd leading-6">
                     {debtorReady
                       ? 'این مشخصات فقط روی همین فاکتور ثبت می‌شود و کارت مشتری سراسری نمی‌سازد.'
@@ -2496,7 +2610,7 @@ export default function Pos() {
                 پولی که به حساب مدیر رفته.
                 ================================================================
               */}
-              {creditPaid > 0 ? (
+              {creditPaid > 0 && !splitPayment ? (
                 <div className="space-y-1">
                   <PaymentDestinationBox
                     value={creditDestination}
@@ -2527,7 +2641,7 @@ export default function Pos() {
 
         <div className="order-3 space-y-2">
           <label className="flex items-center gap-2 font-bold cursor-pointer rounded border px-2 py-1.5">
-            <input type="checkbox" className="w-4 h-4" checked={splitPayment} onChange={(e) => setSplitPayment(e.target.checked)} disabled={creditMode} />
+            <input type="checkbox" className="w-4 h-4" checked={splitPayment} onChange={(e) => setSplitPayment(e.target.checked)} />
             پرداخت ترکیبی نقد + کارت
           </label>
           {splitPayment && (
@@ -2570,12 +2684,15 @@ export default function Pos() {
                   </select>
                 </label>
               </div>
-              <div className="kbd">جمع: {money(splitTotal ?? 0)} ریال · قابل پرداخت: {money(cashDue)} ریال</div>
+              <div className="kbd">
+                جمع: {money(splitTotal ?? 0)} ریال · قابل پرداخت: {money(cashDue)} ریال
+                {creditMode && splitTotal != null && splitTotal < cashDue ? ` · نسیه: ${money(cashDue - splitTotal)} ریال` : ''}
+              </div>
               <div className="flex gap-2">
                 <button className="btn" onClick={() => setSplitCard(String(Math.max(0, cashDue - (splitCashAmount ?? 0))))}>باقی را کارت کن</button>
                 <button
                   className="btn btn-primary"
-                  disabled={busy || splitTotal == null || splitTotal !== cashDue || (splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0}
+                  disabled={busy || splitTotal == null || (creditMode ? splitTotal > cashDue : splitTotal !== cashDue) || (splitCashAmount ?? 0) <= 0 || (splitCardAmount ?? 0) <= 0}
                   onClick={() => void settle('__SPLIT__')}
                 >
                   ثبت نقد + کارت

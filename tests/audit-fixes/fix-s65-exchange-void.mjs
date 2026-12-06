@@ -117,7 +117,7 @@ const lockedVoid = await safe('رمز مدیر ابطال تعویض را مجا
 )
 truthy('ابطال تعویض با رمز، هر دو سند را باطل می‌کند', lockedVoid?.voided === true && lockedVoid?.exchangeVoided === true)
 /** باقی تست، اثرهای مالی را جداگانه می‌سنجد؛ مدیر عمداً قفل را برای setup آن‌ها خاموش کرده است. */
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 
 // ===========================================================================
 console.log('\n۱) نسیه‌ی پرداخت‌نشده ۱٬۰۰۰، تعویض قلم ۶۰۰ با کالای ۲۰۰ ⇒ ۴۰۰ کاهش بدهی ⇒ ابطال کل گراف')
@@ -213,7 +213,7 @@ eq('ردیف «رسیدگی مدیر»', reviewRows(exE?.returnId ?? -1), 1)
 
 // ===========================================================================
 console.log('\n۶) روی خودِ سند تعویض برگشت ثبت شده ⇒ ابطال ناممکن')
-const F = await safe('نسیه‌ی ۱٬۰۰۰', () => twoItems(0))
+const F = await safe('پرداخت‌شده‌ی ۱٬۰۰۰ (۴-۷۷: تعویضِ نقدی برگشت دارد؛ نسیه/چکی ندارد)', () => twoItems(1000))
 const exF = await safe('تعویض ۶۰۰ با ۲۰۰', () => exchange(F.inv.id, F.items[0].id, variant(200), 'CASH'))
 const exItems = itemsOf(exF?.exchangeInvoiceId ?? -1)
 await safe('برگشت کالای جایگزین از سند تعویض', () => salesService.createReturn({ invoiceId: exF.exchangeInvoiceId, full: false, lines: [{ saleItemId: exItems[0].id, qty: 1 }], refundMethod: 'STORE_CREDIT', refundAmount: 200, userId }))

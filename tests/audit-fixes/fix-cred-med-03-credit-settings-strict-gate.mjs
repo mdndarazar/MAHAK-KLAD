@@ -47,7 +47,7 @@ try {
 } catch (e) {
   error = String(e?.message ?? e)
 }
-check('قفل ظاهریِ خاموش، ذخیره‌ی بی‌رمز را مجاز نکرد', /همیشه رمز/.test(error ?? ''))
+check('قفل ظاهریِ خاموش، ذخیره‌ی بی‌رمز را مجاز نکرد', /قفل جدا دارد/.test(error ?? ''))
 check(
   'رد بی‌رمز هیچ تنظیم یا Audit تازه‌ای نساخت',
   (await db.setting.findUnique({ where: { key: SETTING_KEYS.creditSettings } }))?.value === storedBefore?.value &&

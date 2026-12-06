@@ -24,17 +24,23 @@ import JalaliDateInput from '../components/JalaliDateInput'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { useCharges } from '../hooks/useCharges'
 import { faDigits, money, jalaliToday, isValidJalaliDate, parseGroupedInteger } from '@shared/jalali'
+import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/customerCard'
 import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
 import InvoiceFinanceBadge from '../components/returns/InvoiceFinanceBadge'
+import ReturnFundingSummary, { chequeFate, chequeStatusLabel, type FundingPreview } from '../components/returns/ReturnFundingSummary'
+import ReturnChequeStage from '../components/returns/ReturnChequeStage'
 import SmartSettlementPanel from '../components/returns/SmartSettlementPanel'
 import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import CardPosOverrideDialog from '../components/returns/CardPosOverrideDialog'
 import { useReturnGuidance } from '../hooks/useReturnGuidance'
 import { usePanelLock, usePanelOpen } from '../hooks/usePanelLocks'
 import { useManagerSession } from '../hooks/useManagerSession'
-import { PANEL_KEYS } from '@shared/panels'
+import { PANEL_KEYS, lockName } from '@shared/panels'
+import OneTimeCodeBox from '../components/OneTimeCodeBox'
+import { RemoteRequestBox } from '../components/RemoteRequestBox'
+import { remoteImplementationReady } from '@shared/remoteAuthChannels'
 
 /**
  * ===================== برگشت از فروش و تعویض کالا =====================
@@ -176,7 +182,7 @@ const EXCHANGE_REFUND_CHOICES: { value: 'CASH' | 'CARD' | 'STORE_CREDIT' | 'CARD
   { value: 'CASH', title: 'بازپرداخت نقدی', hint: 'پول از کشوی صندوق بیرون می‌رود (یک بازپرداخت واقعی ثبت می‌شود).' },
   { value: 'CARD', title: 'بازپرداخت کارتی', hint: 'به کارت مشتری برگشت؛ از کشو پولی بیرون نمی‌رود.' },
   { value: 'STORE_CREDIT', title: 'صدور اعتبار خرید', hint: 'بارکد یک‌بارمصرف صادر می‌شود؛ اثر نقدی صفر.' },
-  { value: 'CARD_TO_CARD', title: 'کارت‌به‌کارت توسط مدیر', hint: 'پرداخت فوری انجام نمی‌شود؛ درخواست پرداخت برای تایید مدیر ثبت می‌شود.' }
+  { value: 'CARD_TO_CARD', title: 'کارت‌به‌کارت توسط مدیر', hint: 'پرداخت فوری انجام نمی‌شود؛ درخواست پرداخت برای تأیید مدیر ثبت می‌شود.' }
 ]
 
 /** نشست ۲ · C1 — ارزش برگشت هر قلم، دقیقاً همان فرمول main (سهم واقعی پرداختی مشتری) */
@@ -202,6 +208,8 @@ export default function SalesReturn() {
   const [qty, setQty] = useState<QtyMap>({})
   const [allowRemoved, setAllowRemoved] = useState(false)
   const [note, setNote] = useState('')
+  /** دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت؛ کنار متن قرمز و هنگام باز شدن قفل اجباری است. */
+  const [deadlineReason, setDeadlineReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [printing, setPrinting] = useState(false)
   const printingRef = useRef(false)
@@ -215,11 +223,18 @@ export default function SalesReturn() {
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReference, setRefundReference] = useState('')
   const [refundNote, setRefundNote] = useState('')
+  /** دفتر آزمون ۴-۳۴ — شمارهٔ کارت مشتری برای «کارت‌به‌کارت مدیر» (۱۶ رقم؛ خالی مجاز با هشدار). */
+  const [customerCard, setCustomerCard] = useState('')
+  const customerCardDigits = normalizeCustomerCardNumber(customerCard)
+  const customerCardInvalid = customerCard.trim() !== '' && !isValidCustomerCardNumber(customerCardDigits)
   const [managerFullRefund, setManagerFullRefund] = useState(false)
   const [fullRefundPw, setFullRefundPw] = useState('')
   const [fullRefundReason, setFullRefundReason] = useState('')
   /** نتیجه‌ی برگشت ساده‌ی تازه ثبت‌شده — برای دکمه‌ی «چاپ رسید برگشت» (بند ۱۳) */
   const [retResult, setRetResult] = useState<any | null>(null)
+  // دفتر آزمون ۴-۷۸ — آخرین پیش‌نمایش فقط‌خوانندهٔ خلاصهٔ برگشت (برای نمایش پس از ثبت هم نگه داشته می‌شود)
+  const [returnPreview, setReturnPreview] = useState<FundingPreview | null>(null)
+  const [stageClosed, setStageClosed] = useState(false)
   /** نشست ۱۸۹ · بند ۴-۳۵ — فلو چهارمرحله‌ای اضافه‌دریافت ساخته‌شده با برگشت */
   const [overpayFlow, setOverpayFlow] = useState<OverpayFlowState | null>(null)
   const [overpayReq, setOverpayReq] = useState<OverpayRequest>({})
@@ -422,7 +437,9 @@ export default function SalesReturn() {
     const password = correctionUnlockPassword.trim()
     if (!request) return
     if (!password) {
-      setCorrectionUnlockError('برای باز کردن قفل این عملیات، رمز مدیر یا رمز دوم/سوم همین بخش را وارد کنید.')
+      setCorrectionUnlockError(
+        `برای باز کردن قفل این عملیات، رمز مدیر یا رمز دوم/سوم «${lockName(PANEL_KEYS.salesReturnCorrection)}» را وارد کنید (یا کد یک‌بارمصرف یا مجوز راه دور).`
+      )
       return
     }
     setCorrectionUnlockBusy(true)
@@ -439,6 +456,19 @@ export default function SalesReturn() {
       setCorrectionUnlockBusy(false)
     }
   }
+  /**
+   * دفتر آزمون ۴-۸۱: اگر قفل «اصلاح و ابطال برگشت / تعویض» با «کد یک‌بارمصرف» یا «درخواست مجوز از مدیر» همین پنجره باز شد،
+   * همان عملیات انتخاب‌شده ادامه می‌یابد؛ راه رمز مثل پیش خودش ادامه می‌دهد.
+   */
+  useEffect(() => {
+    if (!correctionOpen || !correctionUnlockRequest || correctionUnlockBusy) return
+    const request = correctionUnlockRequest
+    setCorrectionUnlockRequest(null)
+    setCorrectionUnlockPassword('')
+    setCorrectionUnlockError(null)
+    launchReturnCorrectionAction(request)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [correctionOpen])
 
   const printIssuedOverpayCredit = async (credit: any | null, opts?: { reprintPassword?: string }) => {
     if (overpayCreditPrinting) return
@@ -591,8 +621,10 @@ export default function SalesReturn() {
 
   const items = lookup?.items ?? []
   const deadlineBlocked = !!lookup && (lookup.expiryState === 'EXPIRED' || lookup.expiryState === 'UNPROVEN')
+  // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» روی فاکتور چکی/نسیه: پیام + غیرفعال، پیش از انتخاب کالا.
+  const singleReturnBlocked = !!lookup?.singleReturnBlock
   /** وضعیت فاکتور و مهلت هر دو در main هم دوباره بررسی می‌شوند؛ UI فقط زودتر هشدار می‌دهد. */
-  const lookupLocked = !!lookup && (!isReturnableStatus(lookup.status) || deadlineBlocked)
+  const lookupLocked = !!lookup && (!isReturnableStatus(lookup.status) || deadlineBlocked) || singleReturnBlocked
   const lookupExpiryLabel = !lookup
     ? '—'
     : lookup.expiryState === 'VALID'
@@ -638,7 +670,7 @@ export default function SalesReturn() {
           qty: l.qty
         }))
       ),
-    [exChargeHook, reps]
+    [exChargeHook.compute, reps]
   )
   const exTotals = useMemo(() => {
     const goods = reps.reduce((s, l) => s + l.unitPrice * l.qty, 0)
@@ -699,6 +731,40 @@ export default function SalesReturn() {
       window.clearTimeout(timer)
     }
   }, [exchangeMode, lookup, selected, qty, reps, exCharges, exScope, discountTransferOption, exRefundPayoutAmount])
+
+  const exchangeSummaryPreview: FundingPreview | null =
+    exchangeMode && exFundingPreview?.ok === true
+      ? {
+          ok: true,
+          returnTotal: Math.max(0, Math.round(Number(exFundingPreview.returnTotal ?? 0) - Number(exFundingPreview.exchangeTotal ?? 0))),
+          fourLines: exFundingPreview.fourLines,
+          cheques: exFundingPreview.cheques,
+          payments: exFundingPreview.payments,
+          creditGap: exFundingPreview.creditGap
+        }
+      : null
+
+  /** دفتر آزمون ۴-۷۸ — بلوک خلاصهٔ چهارخطی برای برگهٔ برگشت (از همان پیش‌نمایش). */
+  const returnPrintSummary = useMemo(() => {
+    const p = exchangeMode ? null : returnPreview
+    if (!p?.ok || !p.fourLines) return undefined
+    const family = (p.cheques ?? []).filter((c) => c.status === 'PENDING' || c.status === 'BOUNCED')
+    const cleared = p.projection?.clearedChequeTotal ?? 0
+    return {
+      value: p.returnTotal ?? 0,
+      ...p.fourLines,
+      cheques: family.map((c) => ({
+        chequeNo: c.chequeNo,
+        amount: c.amount,
+        statusLabel: chequeStatusLabel(c.status),
+        fate: chequeFate(p, c.id)
+      })),
+      note:
+        p.fourLines.money > 0 && cleared > 0
+          ? `${money(cleared)} ریال از این پول با چک به حساب مدیر رفته بود؛ می‌توانید «کارت‌به‌کارت توسط مدیر» را بزنید.`
+          : null
+    }
+  }, [returnPreview, exchangeMode])
 
   const exSettlementDiff = exFundingPreview?.ok === true
     ? Math.round(Number(exFundingPreview.effectiveDiff ?? exTotals.diff))
@@ -808,6 +874,32 @@ export default function SalesReturn() {
     [items, qty]
   )
 
+  /**
+   * دفتر آزمون ۴-۷۸ — پیش‌نمایش خلاصهٔ برگشت (فقط‌خواندنی، همان الگوی پیش‌نمایش
+   * تعویض). در حالت تعویض همان چهارخط از `sale:exchange:preview` می‌آید.
+   */
+  useEffect(() => {
+    if (exchangeMode || !lookup || !selected.length) {
+      setReturnPreview(null)
+      return
+    }
+    let alive = true
+    setReturnPreview(null)
+    const timer = window.setTimeout(() => {
+      call<any>(CH.saleReturnPreview, {
+        invoiceId: lookup.invoiceId,
+        full: isFull,
+        lines: selected.map((item) => ({ saleItemId: item.saleItemId, qty: qty[item.saleItemId] ?? 0 }))
+      })
+        .then((p) => alive && setReturnPreview(p))
+        .catch((e: any) => alive && setReturnPreview({ ok: false, error: String(e?.message ?? e) }))
+    }, 180)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [exchangeMode, lookup, selected, qty, isFull])
+
   const setQtyFor = (i: ReturnLookupItem, v: number) =>
     setQty((p) => ({ ...p, [i.saleItemId]: Math.max(0, Math.min(Math.round(v || 0), i.remainingQty)) }))
 
@@ -850,6 +942,9 @@ export default function SalesReturn() {
             removedSelected.map((i) => `• ${i.name}`).join('\n') +
             '\nبرگشت خودکار انجام نمی‌شود. برای ثبت برگشت این قلم(ها)، گزینه‌ی «رسیدگی دستی» را تیک بزنید.'
         )
+      // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت را می‌گیرد؛ خالی با هشدار می‌گذرد.
+      if (refundMethod === 'CARD_TO_CARD' && customerCardInvalid)
+        return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
       setBusy(true)
       try {
         const res = await call<any>(CH.saleReturn, {
@@ -866,6 +961,7 @@ export default function SalesReturn() {
           managerFullRefund: managerFullRefund || undefined,
           refundReference: refundReference.trim() || undefined,
           refundNote: refundNote.trim() || undefined,
+          customerCardNumber: refundMethod === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
           cardPosOverride: refundMethod === 'CARD' ? cardPosOverride : undefined,
           // رمز دریافت‌شده در دیالوگ اضافه‌دریافت فقط مجوز سقف صدور اعتبار است؛
           // آن را با رمز قفل دوره/بازپرداخت کامل یکی نمی‌کنیم.
@@ -873,11 +969,14 @@ export default function SalesReturn() {
           overpayManagerPassword: req.managerPassword || undefined,
           // ---- بند ۱۷: فقط وقتی دوره بسته است و کاربر رمز/دلیل داده ----
           managerPassword: (managerFullRefund ? fullRefundPw : lockPw).trim() || undefined,
-          overrideReason: (managerFullRefund ? fullRefundReason : lockReason).trim() || undefined
+          overrideReason: (managerFullRefund ? fullRefundReason : lockReason).trim() || undefined,
+          // دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت (کنار متن قرمز)؛ سرور بدون آن قفل را باز نمی‌کند.
+          afterDeadlineReason: deadlineReason.trim() || undefined
         })
         setOverpayFlow(null)
         setOverpayReq({})
         setRetResult(res)
+        setStageClosed(false)
         setLockNeeded(false)
         setLockPw('')
         setLockReason('')
@@ -996,6 +1095,9 @@ export default function SalesReturn() {
             removedSelected.map((i) => `• ${i.name}`).join('\n') +
             '\nبرای ثبت تعویض این قلم(ها)، گزینه‌ی «رسیدگی دستی» را تیک بزنید.'
         )
+      // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت تعویض را می‌گیرد؛ خالی با هشدار می‌گذرد.
+      if (exRefundMode === 'CARD_TO_CARD' && customerCardInvalid)
+        return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
       setBusy(true)
       try {
         const requestLines = selected.map((i) => ({ saleItemId: i.saleItemId, qty: qty[i.saleItemId] ?? 0 }))
@@ -1024,6 +1126,7 @@ export default function SalesReturn() {
           refundMode: exSettlementDiff < 0 ? exRefundMode : undefined,
           exchangeSettlementDecision: exSettlementDiff < 0 ? (exRefundMode ? 'METHOD' : 'UNSELECTED') : undefined,
           refundAmount: exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') ? requestedPayout : undefined,
+          customerCardNumber: exRefundMode === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
           cardPosOverride: exRefundMode === 'CARD' ? cardPosOverride : undefined
         })
         if (exchangeRequestSignatureRef.current !== requestSignature) exchangeRequestKeyRef.current = null
@@ -1073,7 +1176,9 @@ export default function SalesReturn() {
             // مجوز قیمت/دوره از گیت اختصاصی سقف اعتبار جداست.
             managerPassword: (priceOverrideOn ? managerPw.trim() : lockPw.trim()) || undefined,
             storeCreditManagerPassword: creditLimitPw.trim() || undefined,
-            overrideReason: lockReason.trim() || undefined
+            overrideReason: lockReason.trim() || undefined,
+            // دفتر آزمون ۴-۴۸ — دلیل باز کردن مهلت/کد برگشت در مسیر تعویض (همان قفل).
+            afterDeadlineReason: deadlineReason.trim() || undefined
           }
         )
         setExResult(res)
@@ -1159,14 +1264,14 @@ export default function SalesReturn() {
    * بازپرداخت**). رسید برگشت عمداً کد قابل‌مصرف ندارد؛ گواهی بارکد جدا چاپ
    * می‌شود و چاپ آن نیز به‌تنهایی تحویل/فعال‌سازی اعتبار نیست.
    */
-  const printReturn = useCallback(async (returnId: number) => {
+  const printReturn = useCallback(async (returnId: number, summary?: any) => {
     if (printingRef.current) return
     printingRef.current = true
     setPrinting(true)
     try {
       /** فاز ۳ — مسیر مشترک چاپ؛ انصراف = لغو قطعی و بی‌صدا. */
       const res = await printWith('INVOICE', (deviceName, opts) =>
-        call(CH.printReturn, { returnId, deviceName, silent: opts?.silent })
+        call(CH.printReturn, { returnId, deviceName, silent: opts?.silent, summary })
       )
       if (res === 'CANCELLED') return
       flash('رسید برگشت از فروش برای چاپ فرستاده شد')
@@ -1365,6 +1470,7 @@ export default function SalesReturn() {
     setRefundAmount('')
     setRefundReference('')
     setRefundNote('')
+    setCustomerCard('')
     setExRefundMode(null)
     setDiscountTransferOption(null)
     setExCreditCode('')
@@ -1485,7 +1591,7 @@ export default function SalesReturn() {
           <div className="flex flex-wrap gap-2 items-end">
             <label>
               <div className="kbd">رمز مدیر</div>
-              <input type="password" className="inp w-40" dir="ltr" value={lockPw} onChange={(e) => setLockPw(e.target.value)} />
+              <PasswordField className="inp w-40" dir="ltr" value={lockPw} onChange={(e) => setLockPw(e.target.value)} />
             </label>
             <label className="flex-1 min-w-[240px]">
               <div className="kbd">دلیل ثبت در دوره‌ی بسته (اجباری)</div>
@@ -1505,7 +1611,7 @@ export default function SalesReturn() {
           <div className="flex flex-wrap gap-2 items-end">
             <label>
               <div className="kbd">رمز مدیر برای سقف اعتبار</div>
-              <input type="password" className="inp w-40" dir="ltr" value={creditLimitPw} onChange={(e) => setCreditLimitPw(e.target.value)} />
+              <PasswordField className="inp w-40" dir="ltr" value={creditLimitPw} onChange={(e) => setCreditLimitPw(e.target.value)} />
             </label>
             <button className="btn" onClick={() => { setCreditLimitNeeded(false); setCreditLimitPw('') }}>انصراف</button>
           </div>
@@ -1555,12 +1661,26 @@ export default function SalesReturn() {
               {money(retResult.cardTransfer.amount)} ریال · در انتظار پرداخت مدیر
             </span>
           )}
-          <button className="btn btn-primary" onClick={() => void printReturn(retResult.id)} disabled={printing}>
+          <button className="btn btn-primary" onClick={() => void printReturn(retResult.id, returnPrintSummary)} disabled={printing}>
             {printing ? 'در حال چاپ…' : 'چاپ رسید برگشت'}
           </button>
           <button className="btn ms-auto" onClick={() => setRetResult(null)}>
             بستن
           </button>
+          {/* دفتر آزمون ۴-۷۸ — همان خلاصه با نتیجهٔ نهایی + مرحلهٔ چک (فقط اگر چک درگیر باشد) */}
+          <div className="w-full">
+            <ReturnFundingSummary mode="return" preview={returnPreview} />
+          </div>
+          {!stageClosed && (
+            <div className="w-full">
+              <ReturnChequeStage
+                invoiceId={retResult.invoiceId}
+                result={retResult}
+                preview={returnPreview}
+                onClose={() => setStageClosed(true)}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -1679,6 +1799,14 @@ export default function SalesReturn() {
               />
             </div>
           </div>
+
+          {/* دفتر آزمون ۴-۴۹ — هشدار همان لحظهٔ جست‌وجو، پیش از وارد کردن اقلام؛ فقط نمایش.
+              برگشت/تعویض بی‌کد از همان دروازهٔ ۴-۴۸ با مجوز و دلیل می‌گذرد. */}
+          {lookup.codeState === 'NOT_ISSUED' && (
+            <div className="bg-amber-50 border-2 border-amber-500 rounded px-3 py-2 text-amber-900 font-bold">
+              این فاکتور کد برگشت ندارد (هنگام صدور، کد فاکتور عمده خاموش بوده). برگشت و تعویض آن فقط با مجوز ممکن است.
+            </div>
+          )}
 
           {!lookup.deductInventory && (
             <div className="bg-amber-50 border-2 border-amber-400 rounded px-3 py-2">
@@ -1809,6 +1937,14 @@ export default function SalesReturn() {
             </table>
           </div>
 
+          {/* دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی برگشت، پیش از ثبت، زیر کالاهای انتخاب‌شده */}
+          {!retResult && (
+            <ReturnFundingSummary
+              mode={exchangeMode ? 'exchange' : 'return'}
+              preview={exchangeMode ? exchangeSummaryPreview : returnPreview}
+            />
+          )}
+
           {/* ---------------- کالای جایگزین (بخش ۶) ---------------- */}
           {exchangeMode && (
             <div className="bg-white rounded shadow p-2 space-y-2">
@@ -1862,8 +1998,7 @@ export default function SalesReturn() {
                   <>
                     <label>
                       <div className="kbd">رمز مدیر</div>
-                      <input
-                        type="password"
+                      <PasswordField
                         className="inp w-40"
                         dir="ltr"
                         value={managerPw}
@@ -1933,7 +2068,7 @@ export default function SalesReturn() {
                             title={
                               priceOverrideOn
                                 ? `قیمت واقعی این کالا ${money(l.realPrice)} ریال است؛ تغییرش با رمز مدیر ثبت و در سابقه ضبط می‌شود`
-                                : 'قیمت از خودِ کالا خوانده می‌شود (بند ۱۸). برای تغییر دستی، قفل بالای همین بخش را با رمز مدیر باز کنید.'
+                                : 'قیمت از خودِ کالا خوانده می‌شود. برای تغییر دستی، قفل بالای همین بخش را با رمز مدیر باز کنید.'
                             }
                           />
                           {l.unitPrice !== l.realPrice && (
@@ -2164,6 +2299,26 @@ export default function SalesReturn() {
                         </label>
                       ))}
                     </div>
+                    {exRefundMode === 'CARD_TO_CARD' && (
+                      <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
+                        <div className="kbd font-bold">شمارهٔ کارت مشتری (۱۶ رقم — برای «کارت‌به‌کارت مدیر»)</div>
+                        <input
+                          className="inp w-64"
+                          dir="ltr"
+                          inputMode="numeric"
+                          value={customerCard}
+                          onChange={(e) => setCustomerCard(e.target.value)}
+                          placeholder="۶۰۳۷ ۹۹… یا 603799… (ارقام فارسی هم)"
+                        />
+                        {customerCardInvalid ? (
+                          <div className="kbd text-rose-700">شمارهٔ کارت درست نیست؛ ۱۶ رقم با بررسی درستی لازم است — ثبت متوقف می‌شود.</div>
+                        ) : customerCardDigits ? (
+                          <div className="kbd text-emerald-700">شماره ثبت می‌شود: {faDigits(customerCardDigits)} — فقط در یادداشت درخواست و پنل/گزارش کارت‌به‌کارت مدیر دیده می‌شود.</div>
+                        ) : (
+                          <div className="kbd text-amber-700">خالی بماند: ثبت انجام می‌شود ولی هشدار — مدیر شماره‌ای برای انجام کارت‌به‌کارت نخواهد داشت.</div>
+                        )}
+                      </div>
+                    )}
                     {(exRefundMode === 'CASH' || exRefundMode === 'CARD') && (
                       <div className="mt-2 rounded border border-emerald-200 bg-emerald-50 p-2 space-y-1">
                         <label className="block font-bold" htmlFor="exchange-payout-amount">
@@ -2454,6 +2609,26 @@ export default function SalesReturn() {
                       <input className="inp w-48" dir="ltr" value={refundReference} onChange={(e) => setRefundReference(e.target.value)} />
                     </label>
                   )}
+                  {refundMethod === 'CARD_TO_CARD' && (
+                    <label className="flex-1 min-w-[260px]">
+                      <div className="kbd">شمارهٔ کارت مشتری (۱۶ رقم — برای «کارت‌به‌کارت مدیر»)</div>
+                      <input
+                        className="inp w-64"
+                        dir="ltr"
+                        inputMode="numeric"
+                        value={customerCard}
+                        onChange={(e) => setCustomerCard(e.target.value)}
+                        placeholder="۶۰۳۷ ۹۹… یا 603799… (ارقام فارسی هم)"
+                      />
+                      {customerCardInvalid ? (
+                        <span className="kbd block mt-1 text-rose-700">شمارهٔ کارت درست نیست؛ ۱۶ رقم با بررسی درستی لازم است — ثبت متوقف می‌شود.</span>
+                      ) : customerCardDigits ? (
+                        <span className="kbd block mt-1 text-emerald-700">شماره ثبت می‌شود: {faDigits(customerCardDigits)} — فقط در یادداشت درخواست و پنل/گزارش کارت‌به‌کارت مدیر دیده می‌شود.</span>
+                      ) : (
+                        <span className="kbd block mt-1 text-amber-700">خالی بماند: ثبت انجام می‌شود ولی هشدار — مدیر شماره‌ای برای انجام کارت‌به‌کارت نخواهد داشت.</span>
+                      )}
+                    </label>
+                  )}
                   <label className="flex-1 min-w-[200px]">
                     <div className="kbd">توضیح بازپرداخت (اختیاری)</div>
                     <input
@@ -2485,12 +2660,11 @@ export default function SalesReturn() {
                   onChange={(e) => setManagerFullRefund(e.target.checked)}
                 />
                 <span className="flex-1">
-                  <b className="text-rose-800">بازپرداخت مبلغ کامل، بدون کسر تخفیف، با تایید مدیر</b>
-                  <span className="kbd block">فقط مدیر با رمز و دلیل می‌تواند تخفیف را نادیده بگیرد؛ این رویداد در Audit ثبت می‌شود.</span>
+                  <b className="text-rose-800">بازپرداخت مبلغ کامل، بدون کسر تخفیف، با تأیید مدیر</b>
+                  <span className="kbd block">فقط مدیر با رمز و دلیل می‌تواند تخفیف را نادیده بگیرد؛ این رویداد در دفتر رویداد ثبت می‌شود.</span>
                   {managerFullRefund && (
                     <span className="flex flex-wrap gap-2 mt-2">
-                      <input
-                        type="password"
+                      <PasswordField
                         className="inp w-40"
                         dir="ltr"
                         placeholder="رمز مدیر"
@@ -2533,11 +2707,34 @@ export default function SalesReturn() {
                 رسیدگی دستی: کالای حذف‌شده از انبار هم برگشت بخورد
               </label>
             )}
+            {lookup && singleReturnBlocked && (
+              <div className="text-rose-700 font-bold">{lookup.singleReturnBlock}</div>
+            )}
             {lookup && deadlineBlocked && (
               <div className="text-rose-700 font-bold">
                 {lookup.expiryState === 'EXPIRED'
                   ? `مهلت برگشت تا پایان روز ${lookup.expiresAtJalali ? faDigits(lookup.expiresAtJalali) : 'ثبت‌شده'} به وقت تهران تمام شده است؛ برگشت و تعویض ثبت نمی‌شود.`
                   : 'مهلت کد در سابقه ثبت نشده است؛ برای جلوگیری از ثبت خارج از مهلت، برگشت و تعویض مسدود است.'}
+                {/* دفتر آزمون ۴-۴۸ — «باز کردن مهلت»: دلیل اجباری، بعد ثبت یا پنجرهٔ
+                    پنج راه (رمز/نشست، رمز دوم/سوم، کد یک‌بارمصرف، مجوز راه دور) باز می‌شود. */}
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-gray-800">
+                  <input
+                    className="input input-bordered input-sm"
+                    placeholder="دلیل باز کردن مهلت (اجباری، دست‌کم ۳ نویسه)"
+                    value={deadlineReason}
+                    onChange={(e) => setDeadlineReason(e.target.value)}
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-warning btn-sm"
+                    onClick={() => (exchangeMode ? void doExchange(false) : void doSubmit(false))}
+                    disabled={busy || lookupLocked || deadlineReason.trim().length < 3}
+                    title="برگشت/تعویض پس از مهلت فقط با یکی از راه‌های مجوز: رمز یا نشست مدیر، رمز دوم/سوم خود قفل، کد یک‌بارمصرف، یا مجوز راه دور"
+                  >
+                    باز کردن مهلت 🔑
+                  </button>
+                </div>
               </div>
             )}
             {lookup && !isReturnableStatus(lookup.status) && (
@@ -2611,7 +2808,7 @@ export default function SalesReturn() {
               مبلغ {money(history.reduce((s, r) => s + (r.cashRefundAmount ?? 0), 0))} ریال نقد از کشوی صندوق خارج شده است ·
               هر ردیف قابل ویرایش و حذف است (موجودی انبار خودکار اصلاح می‌شود)
               <div>
-                این فهرست فقط «برگشت ساده» را نشان می‌دهد؛ تعویض‌ها در تب «تعویض کالا»ی گزارشات فروش دیده می‌شوند (بند ۱۰).
+                این فهرست فقط «برگشت ساده» را نشان می‌دهد؛ تعویض‌ها در تب «تعویض کالا»ی گزارشات فروش دیده می‌شوند.
               </div>
             </div>
           </div>
@@ -2675,7 +2872,7 @@ export default function SalesReturn() {
                       className="text-brand"
                       onClick={() => void printReturn(r.id)}
                       disabled={rowBusy || printing}
-                      title="چاپ رسید مستقل همین برگشت (بند ۱۳)"
+                      title="چاپ رسید مستقل همین برگشت"
                     >
                       چاپ
                     </button>
@@ -2768,10 +2965,13 @@ export default function SalesReturn() {
                 }}
                 autoComplete="off"
                 autoFocus
-                placeholder="رمز مدیر یا رمز دوم/سوم این عملیات"
+                placeholder={`رمز مدیر یا رمز دوم/سوم «${lockName(PANEL_KEYS.salesReturnCorrection)}»`}
               />
             </label>
             {correctionUnlockError && <p className="text-red-600 whitespace-pre-line">{correctionUnlockError}</p>}
+            {/* دفتر آزمون ۴-۸۱: راه بی رمز همین قفل، مثل کادر قفل ماژول‌ها */}
+            <OneTimeCodeBox target={PANEL_KEYS.salesReturnCorrection} />
+            {remoteImplementationReady() && <RemoteRequestBox panel={PANEL_KEYS.salesReturnCorrection} />}
             <p className="kbd leading-6">
               پس از باز شدن قفل، فقط فرمِ عملیات انتخاب‌شده باز می‌شود. هنگام ثبت نهایی نیز کنترل‌های مالی و ثبت سابقهٔ سمت سرور برقرار می‌مانند.
             </p>
@@ -2844,7 +3044,7 @@ export default function SalesReturn() {
             </label>
             <label className="block">
               <span>رمز اصلاح جبرانی (در نصب تازه اجباری)</span>
-              <input type="password" dir="ltr" className="inp w-full" value={correctionAuthPassword} onChange={(e) => { setCorrectionAuthPassword(e.target.value); setCorrectionErr(null) }} placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال" />
+              <PasswordField dir="ltr" className="inp w-full" value={correctionAuthPassword} onChange={(e) => { setCorrectionAuthPassword(e.target.value); setCorrectionErr(null) }} placeholder="رمز مدیر یا رمز اختصاصی اصلاح/ابطال" />
             </label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="font-bold">تأیید شخصی مدیر — فقط روز بعد یا دوره‌ی بسته</p>
@@ -2888,8 +3088,7 @@ export default function SalesReturn() {
             </label>
             <label className="block">
               <span className="font-bold">رمز تأیید ابطال (در نصب تازه اجباری)</span>
-              <input
-                type="password"
+              <PasswordField
                 dir="ltr"
                 className="inp w-full"
                 value={voidAuthPassword}
@@ -2902,6 +3101,7 @@ export default function SalesReturn() {
               <span className="kbd block mt-1">
                 در روز جاری این فیلد فقط وقتی لازم است که مدیر قفل عملیات ابطال را روشن کرده باشد. رمز شخصیِ مدیرِ مشخص برای روزهای بعد یا دوره‌ی بسته در فیلدهای پایین وارد می‌شود.
               </span>
+              <span className="block mt-1 text-xs font-bold text-slate-600">رمز بخش «برگشت از فروش» را اینجا وارد کنید</span>
             </label>
             <div className="rounded border border-amber-300 bg-amber-50 p-2 space-y-2">
               <p className="text-sm font-bold text-amber-900">تأیید شخصی مدیر — فقط اصلاح دیرهنگام یا دوره‌ی بسته</p>

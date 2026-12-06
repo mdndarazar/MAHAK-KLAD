@@ -1,7 +1,7 @@
 /**
- * نشست ۱۹۹ — برگشت کالای جایگزین از سند تعویضِ نسیه، بدهی مادر را کم می‌کند.
- * نسیه ۱۰۰۰ (۶۰۰+۴۰۰) → تعویض ۶۰۰ با ۲۰۰ → برگشت همان ۲۰۰ (STORE_CREDIT→NONE)
- * ⇒ مانده مادر ۴۰۰، پل بسته.
+ * نشست ۱۹۹ + دفتر آزمون ۴-۷۷ — برگشت از سند تعویضِ نسیه دیگر ممکن نیست؛ بدهی مادر دست‌نخورده می‌ماند.
+ * نسیه ۱۰۰۰ (۶۰۰+۴۰۰) → تعویض ۶۰۰ با ۲۰۰ → تلاش برگشت همان ۲۰۰ ⇒ رد با پیام «تعویضِ فاکتور چکی یا نسیه»
+ * ⇒ مانده مادر ۶۰۰ (نه ۴۰۰)، پل بسته.
  *
  *     node --import ./test/harness/register.mjs tests/audit-fixes/fix-s199-exchange-return-parent-debt.mjs
  */
@@ -75,20 +75,23 @@ const ex = await safe('تعویض ۶۰۰ با ۲۰۰', () => salesService.create
 }))
 eq('بعد از تعویض مانده ۶۰۰', sale ? await remainingOf(sale.id) : -1, 600)
 
-const ret = await safe('برگشت کالای جایگزین ۲۰۰', () => salesService.createReturn({
-  invoiceId: ex.exchangeInvoiceId,
-  full: false,
-  lines: [{ saleItemId: itemsOf(ex.exchangeInvoiceId)[0].id, qty: 1 }],
-  refundMethod: RefundMethod.STORE_CREDIT,
-  refundAmount: 200,
-  userId, shiftId
-}))
-eq('روش NONE شد (نقدی در کار نبود)', String(seed.one('SELECT refundMethod FROM "SaleReturn" WHERE id = ?', ret?.id)?.refundMethod ?? ''), RefundMethod.NONE)
-eq('مانده مادر ۴۰۰ (نه ۶۰۰)', sale ? await remainingOf(sale.id) : -1, 400)
+let blockMsg = ''
+try {
+  await salesService.createReturn({
+    invoiceId: ex.exchangeInvoiceId,
+    full: false,
+    lines: [{ saleItemId: itemsOf(ex.exchangeInvoiceId)[0].id, qty: 1 }],
+    refundMethod: RefundMethod.STORE_CREDIT,
+    refundAmount: 200,
+    userId, shiftId
+  })
+} catch (e) { blockMsg = String(e?.message ?? e) }
+eq('برگشت رد شد (۴-۷۷: تعویضِ نسیه برگشت ندارد)', blockMsg.includes('تعویضِ فاکتور چکی یا نسیه'), true)
+eq('مانده مادر ۶۰۰ ماند (برگشتی ثبت نشد)', sale ? await remainingOf(sale.id) : -1, 600)
 
 const credit = await safe('فهرست نسیه', () => salesService.creditList({ fromJalali: today, toJalali: today, includeSettled: true }))
 const row = (credit?.rows ?? []).find((r) => r.id === sale?.id)
-eq('creditList مانده ۴۰۰', Number(row?.remaining ?? -1), 400)
+eq('creditList مانده ۶۰۰', Number(row?.remaining ?? -1), 600)
 
 const filter = { fromJalali: today, toJalali: today }
 const { statements } = await buildStatements({
