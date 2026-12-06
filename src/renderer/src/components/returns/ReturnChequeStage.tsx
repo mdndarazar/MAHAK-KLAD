@@ -181,6 +181,11 @@ export default function ReturnChequeStage({
               </li>
             ))}
           </ul>
+          <div className="kbd text-slate-700 border-t pt-1" data-testid="stage-transparent">
+            صورت شفاف: در هر سه گزینه، چک(های) فعلی کامل باطل و کاغذش به مشتری پس داده میشود؛ فقط بقیهٔ {money(remaining)} ریال فرق
+            میکند — «جایگزینی»: چکِ تازه به همین مبلغ میگیرید · «نقد یا کارت»: همین حالا جمع میشود و بدهی صفر میشود · «نسیه»:{' '}
+            {money(remaining)} ریال بدهی میماند. با «بعداً» چک میماند و فقط «نیاز به بازبینی» میخورد.
+          </div>
           <div className="flex flex-wrap items-end gap-2">
             <label>
               <div className="kbd">رمز مدیر</div>
@@ -229,6 +234,10 @@ export default function ReturnChequeStage({
               </li>
             ))}
           </ul>
+          <div className="kbd text-slate-700" data-testid="stage-zero-transparent">
+            صورت شفاف: بدهی صفر است؛ عودت این چک هیچ پولی جابهجا نمیکند و بازپرداختی در کار نیست — فقط کاغذ چک را به مشتری پس
+            میدهید.
+          </div>
           <div className="flex flex-wrap items-end gap-2">
             <label>
               <div className="kbd">رمز مدیر</div>

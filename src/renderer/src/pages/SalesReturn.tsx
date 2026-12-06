@@ -2584,6 +2584,8 @@ export default function SalesReturn() {
                   if (m !== 'CARD') setCardPosOverride(null)
                 }}
                 onCardPosLocked={() => setCardPosDialog(true)}
+                returnTotal={totals.amount}
+                paidTotal={lookup.paidTotal}
               />
               {refundMethod && refundMethod !== 'NONE' && (
                 <div className="flex flex-wrap gap-2 items-end">
