@@ -191,13 +191,26 @@ export function creditWithSharedLineageAllowance(credit: any, lineage: any): { c
   const issuedAmount = toNumberRial(lineage?.issuedAmount ?? credit?.amount ?? 0)
   const sharedUsedAmount = toNumberRial(lineage?.usedAmount ?? credit?.usedAmount ?? 0)
   const remaining = Math.min(localRemaining, Math.max(0, issuedAmount - sharedUsedAmount))
+  /**
+   * TL-D61 — جانشینِ برگشتی (`returnId != null`) کوپنِ تازهٔ خانواده است:
+   * شمارندهٔ «دفعات» خودش را دارد (و `statusAfterRedeem` پس از مصرفِ همان یک بار
+   * خودش میبنددش). سایه انداختنِ `lineage.usedCount` روی جانشین باعث میشد
+   * برگشتِ جزئیِ یک کوپنِ تک‌مصرف، ماندهٔ برگشتیِ سالم را غیرقابل خرج کند
+   * (پولِ مشتری گیر میکرد). بودجهٔ «مبلغ» همچنان کاملاً مشترک است:
+   * `remaining = min(ماندهٔ ردیف، issuedAmount − usedAmount خانواده)`.
+   * ردیفهای بدون `returnId` (ریشه و بارکدهای صادرشدهٔ مستقیم) مثل قبل از
+   * شمارندهٔ خانواده سایه میگیرند تا سقفِ مشترک `maxUses` پابرجا بماند.
+   */
+  const isReturnDescendant = credit?.returnId != null
   return {
     remaining,
     credit: {
       ...credit,
       amount: sharedUsedAmount + remaining,
       usedAmount: sharedUsedAmount,
-      usedCount: lineage?.usedCount ?? credit?.usedCount ?? 0,
+      usedCount: isReturnDescendant
+        ? Math.max(0, Math.round(Number(credit?.usedCount ?? 0)))
+        : (lineage?.usedCount ?? credit?.usedCount ?? 0),
       maxUses: lineage?.maxUses ?? credit?.maxUses ?? 1,
       multiUse: lineage?.multiUse ?? credit?.multiUse ?? false,
       carryRemainder: lineage?.carryRemainder ?? credit?.carryRemainder ?? true
@@ -224,9 +237,11 @@ export async function adjustStoreCreditLineageUsage(
   const nextCount = usedCount + useDelta
   if (!Number.isSafeInteger(nextAmount) || nextAmount < 0 || nextAmount > issuedAmount || !Number.isSafeInteger(nextCount) || nextCount < 0)
     throw new BusinessError(`سهم مشترک اعتبار #${lineageId} پس از تغییر از موجودی ریشه فراتر می‌رود؛ عملیات متوقف شد.`)
-  const usageLimitApplies = lineage.multiUse === true || lineage.carryRemainder === false
-  if (useDelta > 0 && usageLimitApplies && nextCount > Math.max(1, Number(lineage.maxUses ?? 1)))
-    throw new BusinessError(`دفعات مجاز lineage اعتبار #${lineageId} تمام شده است؛ هیچ مصرف/ابطالی ثبت نشد.`)
+  // TL-D61 — سقفِ «دفعات» دیگر اینجا شکسته نمیشود: برای ردیفهای ریشه/صادراتِ
+  // مستقیم، `decideRedeem` با همین شمارندهٔ خانواده پیش از اینجا میبنددش
+  // (بدون تغییر پیام «دفعات مجاز …»)؛ و برای جانشینهای برگشتی، +۱ِ اینجا
+  // باید پذیرفته شود تا ماندهٔ برگشتیِ سالم قابل خرج بماند. گاردهای
+  // «منفی نشود» و «از issuedAmount فراتر نرود» و CAS سر جای خودشاناند.
   const changed = await (client as any).storeCreditLineage.updateMany({
     where: { id: lineageId, usedAmount: lineage.usedAmount, usedCount: lineage.usedCount },
     data: { usedAmount: nextAmount, usedCount: nextCount }

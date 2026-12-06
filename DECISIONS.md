@@ -2876,3 +2876,47 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
 - **allowlist (§9-3):** الگوی `^tests/audit-fixes/deep-e2e-credit-barcode-ownership-100\.mjs$`
   به `tools/test-log-allowlist.json:newFiles` افزوده شد — مجوزِ همین دفتر
   (کمپین با درخواستِ مالک)؛ redline `--batch 10 --base cc079c3` ⇐ ۰.
+
+## TL-D61 — رفعِ قفلِ جانشینِ برگشتِ جزئی (بارکدِ تک‌مصرف) — ۲۰۲۶-۱۱-۲۹
+
+- **ریشه:** برگشتِ **کامل** منبعِ تک‌مصرف `usedCount` را صفر میکند؛ برگشتِ
+  **جزئی** فقط مبلغ را برمیگرداند و `lineage.usedCount=1` میماند. overlay
+  (`creditWithSharedLineageAllowance`) همان شمارنده را روی جانشینِ سالم
+  مینشاند ⇒ `decideRedeem` با `carryRemainder=false` میگفت «دفعات مجاز…» و
+  ماندهٔ برگشتیِ سالم (مثلاً ۱ میلیون از کوپنِ ۲ میلیونی) غیرقابل خرج میشد.
+- **اصلاح (۲ ویرایش در `src/main/services/StoreCreditService.ts`):**
+  (۱) در `creditWithSharedLineageAllowance` برای ردیفِ جانشین (`returnId != null`)
+  ورودیِ `usedCount` تصمیم از شمارندهٔ **خودِ ردیف** میآید — جانشین کوپنِ تازهٔ
+  خانواده است و سقفِ دفعاتِ خودش را دارد (`statusAfterRedeem` پس از همان یک
+  مصرف میبنددش)؛ بودجهٔ **مبلغ** همچنان کاملاً مشترک است:
+  `remaining = min(ماندهٔ ردیف، issuedAmount − usedAmount خانواده)`. ردیفهای
+  بدون `returnId` (ریشه و صادراتِ مستقیم) مثل قبل از `lineage.usedCount` سایه
+  میگیرند تا سقفِ مشترک `maxUses` پابرجا بماند. (۲) گاردِ `nextCount > maxUses`
+  در `adjustStoreCreditLineageUsage` حذف شد: برای غیر-جانشین همان `decideRedeem`
+  با همان اعداد پیش از آن میبنددش و برای جانشین، +۱ باید پذیرفته شود؛ گاردهای
+  «منفی نشود»، سقفِ `issuedAmount` و CAS سر جایشاناند.
+- **مسیر برگشت/ابطال دست نخورد:** آزادسازی فقط با معکوسِ کامل (`fullyRestoredUse`
+  /`fullyRestoredRedemptions`/`activeAmount === redemptionAmount`) — پس
+  `fix-r2-b02` بیتغییر سبز ماند (خط ۲۵۱ «برگشتِ جزئی تا معکوسِ کامل مجوز را
+  آزاد نمیکند» و نوۀ useLimited با پیام «دفعات مجاز»).
+- **`fix-chained` خط ۱۵۳ (با اجازهٔ مالک در همین نشست):** `spentBarcodeRetry`
+  بدون `debtor` طبق قواعدِ س۲۲۳/۴-۷۲ («فروشِ بدهی‌ساز بدون نام بدهکار رد
+  میشود») هرگز نمیتوانست برگردد؛ با الگوی `fix-s338.saleWithCredit` فیلد
+  `debtor` (هویتِ تستی) افزوده شد — ۳ خط توضیح + ۱ خط فیلد. محصول دست نخورد.
+  بودجهٔ `fix-chained` (۲۰) به `batches["10"].files` با درجِ رشته‌ای افزوده شد.
+- **سنجش:** پروبِ موقت (الف: برگشتِ کامل ⇒ جانشین ۲M قبول · ب: برگشتِ جزئی ۱M
+  ⇒ جانشین ۱M قبول) ✓ و حذف شد · `fix-chained` rc=0 با همهٔ بخشها (خط ۹۹،
+  `childESuccessors` [1M,1M]، `prematureSale`، ردِ بارکدِ مصرف‌شده با
+  `storeCreditApplied=0`، C2C، انتقالِ مدیر) · `fix-r2-b02` بیتغییر rc=0 ·
+  `scenario14` rc=0 · کمپین `deep-e2e-credit-barcode-ownership-100` = 100/100 ·
+  `deep-e2e-100-credit-exchange-chains` = 100/100 · `plan1405` = 84 PASS ·
+  پنج تستِ چاپ/تحویل همگی rc=0 · redline `--batch 10 --base cc079c3` ⇐ ۰.
+- **رگرسیون کامل `tools/run-regression.sh` (۲۰۲۶-۱۲-۰۶، ۱۵:۲۸–۱۵:۵۴Z، لاگ
+  `/tmp/reg-tld61.txt`):** af **677=573/104** (پایه 572/105 — تنها جابهجاییِ
+  `fix-chained` ⇐ PASS؛ فهرست FAIL فقط همان یک خط کم شد، صفر شکست جدید) ·
+  audit 84=67/17 · management 61=56/5 · sms 9=7/2 · test-log 99=98/1 · legacy
+  17=6/11 · esbuild 361 OK·0 · BUNDLE-OK×3 · گاردها عین پایه.
+  typecheck ⇐ `TYPECHECK_FAILED · 750 خطا` — **عینِ پایه** (750=750؛ diff فقط
+  جابهجاییِ شمارهخط +۱۵ در `StoreCreditService`؛ همه از `@prisma/client`
+  تولیدنشدهٔ محیطِ `npm ci --ignore-scripts` با TLS بسته — بدون هیچ خطای جدید؛
+  گیتِ واقعی typecheck همان CI است).
