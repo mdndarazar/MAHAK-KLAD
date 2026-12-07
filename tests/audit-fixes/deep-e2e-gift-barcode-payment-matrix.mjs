@@ -45,6 +45,8 @@
  *  H) تک قلمی (۵): اعمال/ردِ درست + زنجیرهٔ برگشت↔تعویض روی فاکتورِ qty=۲.
  *  I) چندبارکد (۴): دو بارکدِ یک دسته، بارکدِ دو دسته، جهنمیِ ۵ بارکدی،
  *     مصرفِ جزئی.
+ *  J) مقایسهٔ ۳ بارکدِ ALL (۱): همان داستانِ گرسنگی ولی با بارکدهای ALL —
+ *     برگشتِ کاملِ «بدون بازپرداخت» + چاپِ جدا + **آزمایشِ مصرفِ واقعی**.
  *
  *  قاعدهٔ کار: هیچ تغییری در کدِ محصول نمیشود؛ هر سناریو یا «قبولِ مرتب» یا
  *  «خطای BusinessErrorِ روشن» است — خطای دیگر = FAIL. یافتهها گزارش میشوند.
@@ -1103,6 +1105,57 @@ await run('I4 مصرفِ جزئیِ بارکد (درخواست ۱۵۰هزار ا
   assert.equal(n(out[pantsCode]?.amount), 150_000, 'دقیقاً ۱۵۰هزار')
   assert.equal(usableOf(pantsCode), 150_000, 'باقیماندهٔ ۱۵۰هزار ماند')
   pass('I4', '۱۵۰هزار مصرف + ۱۵۰هزار باقیمانده ✓')
+})
+
+
+// ═══════════════ گروه J — ۳ بارکدِ ALL: مقایسه با حالتِ دستهای (گرسنگی) ═══
+await run('J سه ALL (۳۰۰/۱۰۰/۵۰هزار) — فروشِ نسیهای + برگشتِ کامل + مصرفِ بارکدهای برگشتی', async () => {
+  const c1 = await issue({ amount: 300_000, restrictScope: 'ALL', note: 'J-all-pants' })
+  const c2 = await issue({ amount: 100_000, restrictScope: 'ALL', note: 'J-all-clothes' })
+  const c3 = await issue({ amount: 50_000, restrictScope: 'ALL', note: 'J-all-under' })
+  // فروشِ ۳ قلم (۳م) با هر سه بارکد و بدونِ نقد/کارت ⇒ نسیهٔ ۲٬۵۵۰٬۰۰۰
+  const res = await rawSale([line(V_PANTS), line(V_CLOTHES), line(V_UNDER)], {
+    codes: [c1, c2, c3], payments: [], debtorNeeded: true
+  })
+  const out = outcomesOf(res)
+  assert.equal(out[c1]?.status, 'APPLIED', 'ALL اول')
+  assert.equal(n(out[c1]?.amount), 300_000, 'سهم اول ۳۰۰هزار')
+  assert.equal(out[c2]?.status, 'APPLIED', 'ALL دوم')
+  assert.equal(n(out[c2]?.amount), 100_000, 'سهم دوم ۱۰۰هزار')
+  assert.equal(out[c3]?.status, 'APPLIED', 'ALL سوم')
+  assert.equal(n(out[c3]?.amount), 50_000, 'سهم سوم ۵۰هزار')
+  const invId = n(res.id)
+  assert.equal(await debtOf(invId), 2_550_000, 'نسیهٔ ۲٬۵۵۰٬۰۰۰')
+  // برگشتِ کاملِ هر سه قلم — چون نقد/کارتی در کار نیست ⇒ «بدون بازپرداخت»
+  const r = await returnLines(invId, [{ itemIndex: 0 }, { itemIndex: 1 }, { itemIndex: 2 }], {
+    full: true, estAsk: TOTAL3 - BAR_SUM, cashRecv: 0, cardRecv: 0, note: 'gift-mx J برگشت کامل'
+  })
+  assert.ok(n(r.ret.id), 'برگشتِ کامل باید ثبت شود')
+  assert.equal(r.pick.refundMethod, 'NONE', 'مسیر بدون بازپرداخت')
+  const rr = returnRow(n(r.ret.id))
+  assert.equal(money(rr.refundAmount), 0, 'هیچ پولی خارج نشد')
+  // (۱) چاپِ جدا: دقیقاً ۳ جانشین با همان مبالغِ اصلی
+  const succ = seed.rows('SELECT code, amount, "lineageId" FROM "StoreCredit" WHERE "returnId"=? ORDER BY amount DESC', n(r.ret.id))
+  assert.equal(succ.length, 3, `باید ۳ بارکدِ جدا چاپ شود — شد ${succ.length}`)
+  assert.deepEqual(succ.map((s) => n(s.amount)), [300_000, 100_000, 50_000],
+    `مبالغِ چاپشده باید ۳۰۰/۱۰۰/۵۰هزار باشد — شد ${JSON.stringify(succ.map((s) => n(s.amount)))}`)
+  // (۲) سهمِ کامل برگشت (مقایسه با دستهای: ۰/۵۰/۵۰)
+  assert.equal(usableOf(c1), 300_000, 'بارکدِ اول کامل برگشت')
+  assert.equal(usableOf(c2), 100_000, 'بارکدِ دوم کامل برگشت')
+  assert.equal(usableOf(c3), 50_000, 'بارکدِ سوم کامل برگشت')
+  // (۳) قابلِ مصرف؟ فروشِ تازه با هر سه بارکدِ برگشتی
+  const codesBack = succ.map((s) => s.code)
+  const res2 = await rawSale([line(V_PANTS)], {
+    codes: codesBack, payments: [{ methodId: cashId, amount: PANTS_PRICE - BAR_SUM, destination: 'CASH' }]
+  })
+  const out2 = outcomesOf(res2)
+  for (const [code, want] of [[codesBack[0], 300_000], [codesBack[1], 100_000], [codesBack[2], 50_000]]) {
+    assert.equal(out2[code]?.status, 'APPLIED', `بارکدِ برگشتی ${code} باید مصرف شود — ${out2[code]?.message ?? ''}`)
+    assert.equal(n(out2[code]?.amount), want, `سهمِ دقیقِ ${code}`)
+  }
+  assert.equal(cashReceivedOf(n(res2.id)), PANTS_PRICE - BAR_SUM, 'نقدِ فروشِ دوم ۱٬۵۵۰٬۰۰۰')
+  assert.equal(usableOf(c1) + usableOf(c2) + usableOf(c3), 0, 'هر سه مصرف شدند')
+  pass('J', `۳ بارکدِ ALL = ۴۵۰٬۰۰۰ کامل برگشت (۳۰۰/۱۰۰/۵۰) · ۳ چاپِ جدا · هر سه در فروشِ دوم APPLIED · نقد ۱٬۵۵۰٬۰۰۰`)
 })
 
 // ─────────────────────────────── جمع‌بندی ───────────────────────────────────
