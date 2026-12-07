@@ -123,16 +123,55 @@ export function planReturnCreditSources(input: {
     ...lines.filter((line) => !restricted.some((source) => returnCreditSourceMatchesLine(source, line))),
     ...lines.filter((line) => restricted.some((source) => returnCreditSourceMatchesLine(source, line)))
   ]
-  for (const line of debtOrder) {
-    const debt = Math.min(debtLeft, fundedByLine.get(line.saleItemId) ?? 0)
-    fundedByLine.set(line.saleItemId, (fundedByLine.get(line.saleItemId) ?? 0) - debt)
-    debtLeft -= debt
-    if (debtLeft === 0) break
-  }
-  if (debtLeft !== 0) throw new RangeError('Return debt reduction exceeds returned goods')
-
   const availableBySource = new Map(sources.map((source) =>
     [source.redemptionId, source.amount - (source.priorAmount ?? 0)]))
+
+  // Debt must not starve a restricted share on its own line (ledger ۴-۱۵۸).
+  // Simulate the restricted share walk on untouched lines first so every line
+  // learns how much value its own barcodes will claim back; debt then absorbs
+  // only the rest. When debt alone cannot fit, pass 2 lets it outrank the
+  // reservation, so plans that worked before keep working unchanged — only
+  // starvation shapes (debt deep enough to swallow a barcode-funded line)
+  // produce a different, fuller barcode restoration.
+  const reservedByLine = new Map<number, number>(lines.map((line) => [line.saleItemId, 0]))
+  {
+    const simFunded = new Map(fundedByLine)
+    for (const source of restricted) {
+      let remaining = availableBySource.get(source.redemptionId) ?? 0
+      for (const line of lines) {
+        if (!returnCreditSourceMatchesLine(source, line)) continue
+        const availableLine = simFunded.get(line.saleItemId) ?? 0
+        const amount = Math.min(remaining, availableLine)
+        if (amount <= 0) continue
+        simFunded.set(line.saleItemId, availableLine - amount)
+        reservedByLine.set(line.saleItemId, (reservedByLine.get(line.saleItemId) ?? 0) + amount)
+        remaining -= amount
+        if (remaining === 0) break
+      }
+    }
+  }
+  // Pass 1: debt only from value no restricted barcode will claim back.
+  for (const line of debtOrder) {
+    const lineFunded = fundedByLine.get(line.saleItemId) ?? 0
+    const absorbable = Math.max(0, lineFunded - (reservedByLine.get(line.saleItemId) ?? 0))
+    const debt = Math.min(debtLeft, absorbable)
+    if (debt > 0) {
+      fundedByLine.set(line.saleItemId, lineFunded - debt)
+      debtLeft -= debt
+    }
+    if (debtLeft === 0) break
+  }
+  // Pass 2: debt outranks the reservation when the two compete for value.
+  for (const line of debtOrder) {
+    if (debtLeft === 0) break
+    const lineFunded = fundedByLine.get(line.saleItemId) ?? 0
+    const debt = Math.min(debtLeft, lineFunded)
+    if (debt > 0) {
+      fundedByLine.set(line.saleItemId, lineFunded - debt)
+      debtLeft -= debt
+    }
+  }
+  if (debtLeft !== 0) throw new RangeError('Return debt reduction exceeds returned goods')
   const shares: ReturnCreditShare[] = []
   // Only the issuer-scoped exception is item-bound. Match it to eligible return
   // lines first, retaining the exact source/expiry/status identity.

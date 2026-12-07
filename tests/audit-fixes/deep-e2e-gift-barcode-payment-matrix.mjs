@@ -31,11 +31,11 @@
  *     از اصلِ بارکد نمیشود.
  *  D) با چک/نسیه (۲۴ زیرمجموعه): «فقط یک بار» — یک برگشتِ جزئی (شلوار) روی
  *     فاکتورِ تازه، سپس تلاشِ دوم (برگشت + تعویض) باید با پیامِ گیت رد شود؛
- *     یک تعویضِ تنها روی فاکتورِ دوم. مسیرِ پولی (نقد/کارت): سهمِ شلوار
- *     دقیقاً برمیگردد (بدهیِ این زیرمجموعهها < ۱٫۷م ⇒ خطِ شلوار سیر میماند).
- *     مسیرِ NONE (بدونِ نقد/کارت): بدهیِ بزرگ (۲٫۵۵م) **اول کلِ خطِ شلوار
- *     را جذب میکند** ⇒ سهمِ شلوار برنمیگردد — پدیدهای که این کمپین ثبت و
- *     گزارش میکند (RECORDED، حکمِ PASS/FAIL ندارد).
+ *     یک تعویضِ تنها روی فاکتورِ دوم. **سهمِ شلوار در همهٔ زیرمجموعهها
+ *     (نقد/کارت/ NONE) باید دقیقاً ۳۰۰هزار برگردد** — پس از اصلاحِ ۴-۱۵۸
+ *     (ذخیرهٔ سهمِ بارکد پیش از جذبِ بدهی).
+ *  K) حالتِ لبهٔ اصلاحِ ۴-۱۵۸ (۲): بدهیِ آنقدر بزرگ که ذخیره هم کافی نیست
+ *     (عبورِ مرحلهٔ دوم) + بارکدِ چند-دستهای با بدهی.
  *  E) ردِ درست (۱۱ سناریو): پوششِ غیر، سقفِ ۸، کدِ تکراری، مبلغِ بیش از
  *     سقف، قفلِ مشتری، انقضا، حداقلِ خرید، split با کسری، ALLِ ناکافیِ بدون
  *     بدهکار. پرداختِ جزئی + بدهکار تا پیامِ ردِ واقعی دیده شود.
@@ -582,11 +582,12 @@ for (const subset of MIXED_SUBSETS) {
     assert.ok(n(r1r.ret.id), 'برگشتِ تنها باید ثبت شود')
     const restoredP = usableOf(s1.codes.p)
     if (r1r.pick.refundMethod !== 'NONE') {
-      // مسیرِ پولی: بدهیِ این زیرمجموعهها < ۱٫۷م ⇒ سهمِ شلوار دقیقاً برمیگردد
-      assert.equal(restoredP, BAR_PANTS, 'سهم شلوار (مسیر پولی) باید دقیقاً برگردد')
+      // مسیرِ پولی: بدهی < ارزشِ برگشت ⇒ ذخیرهٔ ۴-۱۵۸ کامل نگهداشته میشود.
+      assert.equal(restoredP, BAR_PANTS, 'سهم شلوار باید دقیقاً ۳۰۰هزار برگردد (اصلاح ۴-۱۵۸)')
     } else {
-      // مسیر NONE روی فاکتورِ بدهکارِ بزرگ: بدهی اول خطِ شلوار را جذب میکند — RECORDED
-      assert.ok(restoredP <= BAR_PANTS, 'سهم شلوار فراتر از اصل نشد')
+      // NONE در برگشتِ جزئی با بدهی ≥ ارزشِ برگشت: debtReduction =
+      // returnTotal ⇒ fundedReturning = 0 ⇒ سهمِ برگشتی = 0 (اولویتِ بدهی).
+      assert.equal(restoredP, 0, 'کلِ برگشتِ جزئی صرفِ بدهی شد؛ سهمی باقی نمیماند')
     }
     const flowR = cashFlowOf(shiftId)
     assert.ok(flowR.cashOut - flow0.cashOut <= cash0, 'نقدِ خروجی ≤ نقدِ همان فاکتور')
@@ -648,7 +649,7 @@ for (const subset of MIXED_SUBSETS) {
       if (x1.ok) assert.ok(usableOf(s2.codes.p) <= BAR_PANTS, 'سهم شلوار در تعویضِ منفی فراتر از اصل نشد')
       else assert.ok(String(x1.error).length > 10, `ردِ مرتبِ تعویض با پیامِ روشن لازم است: ${x1.error}`)
     }
-    pass(NAME, `برگشتِ ${r1r.pick.refundMethod} ثبت (سهم شلوار ${restoredP}${r1r.pick.refundMethod === 'NONE' ? ' — RECORDED: بدهی خطِ شلوار را جذب کرد' : ''}) · گیت×۲ بسته · تعویض ${x1.ok ? `ثبت (eff=${x1.eff})` : `رد مرتب: ${String(x1.error).slice(0, 55)}`}`)
+    pass(NAME, `برگشتِ ${r1r.pick.refundMethod} ثبت (سهم شلوار ${restoredP}/۳۰۰۰۰۰ ✓) · گیت×۲ بسته · تعویض ${x1.ok ? `ثبت (eff=${x1.eff})` : `رد مرتب: ${String(x1.error).slice(0, 55)}`}`)
   })
 }
 
@@ -1156,6 +1157,64 @@ await run('J سه ALL (۳۰۰/۱۰۰/۵۰هزار) — فروشِ نسیهای +
   assert.equal(cashReceivedOf(n(res2.id)), PANTS_PRICE - BAR_SUM, 'نقدِ فروشِ دوم ۱٬۵۵۰٬۰۰۰')
   assert.equal(usableOf(c1) + usableOf(c2) + usableOf(c3), 0, 'هر سه مصرف شدند')
   pass('J', `۳ بارکدِ ALL = ۴۵۰٬۰۰۰ کامل برگشت (۳۰۰/۱۰۰/۵۰) · ۳ چاپِ جدا · هر سه در فروشِ دوم APPLIED · نقد ۱٬۵۵۰٬۰۰۰`)
+})
+
+
+// ═══════════════ گروه K — حالتِ لبهٔ اصلاحِ ۴-۱۵۸ ═══
+await run('K1 تک قلمِ ۲م با نقدِ ۱۰۰هزار + بارکدِ ۳۰۰هزار + بدهیِ ۱٫۶م', async () => {
+  // بدهی = ۲م − ۱۰۰هزار نقد − ۳۰۰هزار بارکد = ۱٬۶۰۰٬۰۰۰.
+  // ذخیرهٔ ۴-۱۵۸ = ۳۰۰هزار، ظرفیتِ جذبِ بدونِ ذخیره = ۱٫۷م ≥ ۱٫۶م ⇒
+  // مرحلهٔ ۱ کفایت میکند: بارکد کامل برمیگردد + نقدِ ۱۰۰هزار پس داده میشود.
+  const pantsCode = await issue({ amount: BAR_PANTS, restrictScope: 'CATEGORY', restrictCategoryIds: [CAT_PANTS], note: 'K1' })
+  const res = await rawSale([line(V_PANTS)], {
+    codes: [pantsCode], payments: [{ methodId: cashId, amount: 100_000, destination: 'CASH' }], debtorNeeded: true
+  })
+  const invId = n(res.id)
+  assert.equal(await debtOf(invId), 1_600_000, 'بدهی ۱٬۶۰۰٬۰۰۰')
+  const r = await returnLines(invId, [{ itemIndex: 0 }], {
+    full: true, estAsk: 100_000, cashRecv: 100_000, cardRecv: 0, note: 'gift-mx K1'
+  })
+  assert.ok(n(r.ret.id), 'برگشت باید ثبت شود')
+  assert.equal(usableOf(pantsCode), BAR_PANTS, 'بارکد کامل برگردد (ذخیرهٔ ۴-۱۵۸ دستنخورده)')
+  const rr = returnRow(n(r.ret.id))
+  assert.ok(money(rr.refundAmount) <= 100_000, `نقد ≤ ۱۰۰هزارِ دریافتی — شد ${rr.refundAmount}`)
+  pass('K1', `بارکد ${usableOf(pantsCode)}/۳۰۰۰۰۰ کامل · نقد ${rr.refundAmount} ≤ ۱۰۰هزار · بدونِ خطا`)
+})
+await run('K2 بارکدِ چند-دستهای (لباس+زیر) با بدهی — بازگشتِ کاملِ ۵۰۰هزار', async () => {
+  const both = await issue({ amount: 500_000, restrictScope: 'CATEGORY', restrictCategoryIds: [CAT_CLOTHES, CAT_UNDER], note: 'K2' })
+  // ۱م جنس − ۵۰۰هزار بارکد − ۲۰۰هزار نقد = ۳۰۰هزار بدهی
+  const res = await rawSale([line(V_CLOTHES), line(V_UNDER)], {
+    codes: [both], payments: [{ methodId: cashId, amount: 200_000, destination: 'CASH' }], debtorNeeded: true
+  })
+  const invId = n(res.id)
+  assert.equal(await debtOf(invId), 300_000, 'بدهی ۳۰۰هزار')
+  const r = await returnLines(invId, [{ itemIndex: 0 }, { itemIndex: 1 }], {
+    full: true, estAsk: 300_000, cashRecv: 200_000, cardRecv: 0, note: 'gift-mx K2'
+  })
+  assert.ok(n(r.ret.id), 'برگشتِ کامل ثبت شود')
+  assert.equal(usableOf(both), 500_000, 'بارکدِ چند-دستهای کامل برگردد')
+  pass('K2', `بارکد ${usableOf(both)}/۵۰۰۰۰۰ کامل با وجودِ بدهی`)
+})
+
+await run('K3 برگشتِ کاملِ نسیهای با ۳ بارکدِ دستهای — شکلِ اصلیِ باگِ گرسنگی', async () => {
+  // همان Q1: ۳م جنس، ۴۵۰هزار بارکدِ دستهای، ۲٫۵۵م نسیه، برگشتِ کاملِ
+  // «بدون بازپرداخت». قبل از اصلاح: ۰/۵۰/۵۰ (=۱۰۰هزار). بعد: ۳۰۰/۱۰۰/۵۰.
+  const codes = await issueFixed('K3')
+  const res = await rawSale([line(V_PANTS), line(V_CLOTHES), line(V_UNDER)], {
+    codes: [codes.p, codes.c, codes.u], payments: [], debtorNeeded: true
+  })
+  const invId = n(res.id)
+  assert.equal(await debtOf(invId), 2_550_000, 'نسیهٔ ۲٫۵۵م')
+  const r = await returnLines(invId, [{ itemIndex: 0 }, { itemIndex: 1 }, { itemIndex: 2 }], {
+    full: true, estAsk: BAR_SUM, cashRecv: 0, cardRecv: 0, note: 'gift-mx K3 برگشت کامل'
+  })
+  assert.ok(n(r.ret.id), 'برگشتِ کامل ثبت شود')
+  assert.equal(money(returnRow(n(r.ret.id)).refundAmount), 0, 'پولی خارج نشد')
+  assert.equal(usableOf(codes.p), BAR_PANTS, 'سهم شلوار کامل برگردد (قبل: ۰)')
+  assert.equal(usableOf(codes.c), BAR_CLOTHES, 'سهم لباس کامل برگردد (قبل: ۵۰هزار)')
+  assert.equal(usableOf(codes.u), BAR_UNDER, 'سهم زیر کامل برگردد')
+  assert.equal(usableOf(codes.p) + usableOf(codes.c) + usableOf(codes.u), BAR_SUM, 'جمع ۴۵۰هزار')
+  pass('K3', `${usableOf(codes.p)}/۳۰۰۰۰۰ + ${usableOf(codes.c)}/۱۰۰۰۰۰ + ${usableOf(codes.u)}/۵۰۰۰۰ = ${BAR_SUM} (قبل از اصلاح ۱۰۰۰۰۰ بود)`)
 })
 
 // ─────────────────────────────── جمع‌بندی ───────────────────────────────────
