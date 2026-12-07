@@ -2967,3 +2967,15 @@ S142-6 — سؤال: گیت نبودن رمز مدیر روی issueManual/bulkIs
   test-log **100=99/1** (+`tl-4-152` سبز؛ فقط `tl-4-6` مثل پایه) · legacy 17=6/11 ·
   esbuild 361 OK·0 · BUNDLE-OK×3 · گاردها عین پایه · typecheck ⇐
   `TYPECHECK_FAILED · 750 خطا` **عینِ پایه** (۷۵۰=۷۵۰؛ گیتِ واقعی typecheck همان CI).
+
+## TL-D63 — کمپینِ بارکدِ محدود/هدیه در برگشت و تعویض + ردیف ۴-۱۵۵ — ۲۰۲۶-۱۱-۲۹
+
+- **مصوبهٔ مالک («الف انجام بشه»):** ثبتِ ردیف `۴-۱۵۵` در `docs/OWNER-DEVICE-TESTS.md`،
+  افزودنِ الگوی `tests/audit-fixes/deep-e2e-credit-restrict-return-exchange.mjs` به
+  `newFiles` در `tools/test-log-allowlist.json` (طبقِ `_doc` همان فایل، ویرایشش فقط
+  با مجوزِ ثبتشده در همین دفتر مجاز است — همین ورودی مجوز است)، و commit/push روی
+  همین شاخه. گزینهٔ «ب» (اصلاحِ متنِ یادداشتِ منقضی در `SalesService.ts:5592`)
+  مطرح اما **اجرا نشده**.
+- **نتیجهٔ تست:** `node --import ./test/harness/register.mjs tests/audit-fixes/deep-e2e-credit-restrict-return-exchange.mjs`
+  ⇐ `rc=0 · ۵۸ سناریو · PASS=59 · FAIL=0`.
+- **بدونِ هیچ تغییرِ کدِ محصول:** فقط فایلِ تستِ جدید + دفتر + allowlist + همین ورودی.
