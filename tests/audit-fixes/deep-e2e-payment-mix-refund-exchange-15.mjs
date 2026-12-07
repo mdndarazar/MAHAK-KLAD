@@ -4,13 +4,15 @@
  *   node --import ./test/harness/register.mjs tests/audit-fixes/deep-e2e-payment-mix-refund-exchange-15.mjs
  *
  * هر ترکیب (۱۵ زیرمجموعهٔ نقد/کارت/چک/نسیه روی فاکتور ۲,۰۰۰,۰۰۰ = دو قلمِ
- * ۱,۰۰۰,۰۰۰) سه فاکتورِ تازه میزند:
+ * ۱,۰۰۰,۰۰۰) چهار فاکتورِ تازه میزند:
  *   R1 — برگشتِ «تک قلم» با مسیرِ امن (بدون بازپرداخت + دلیل): باید قبول شود؛
  *        انبار +۱، پولِ خروجی صفر، بدهی هرگز زیاد نمیشود.
  *   R2 — برگشتِ «چند قلم» (کامل) با مسیرِ پولی (نقد/کارت تا سقفِ دریافتی) یا
  *        مسیرِ امن وقتی پولِ واقعی نیست: قبول با سقفها، یا ردِ مرتب (BusinessError)؛
  *        هیچ خطای دیگری مجاز نیست.
  *   X1 — «تعویضِ تک قلم» با کالای هم‌قیمت (مازاد صفر): باید قبول شود؛ انبارها درست.
+ *   X2 — «تعویضِ چند قلم» (هر دو قلم با هم، دو کالای جایگزینِ هم‌قیمت): باید
+ *        قبول شود؛ هر چهار انبار (۲ برگشتی +۱، ۲ جایگزین −۱) و مازاد صفر.
  *   G  — گیتِ «فقط یک بار» برای ترکیبهای دارای چک/نسیه: برگشتِ دوم باید رد شود.
  *
  * قواعدِ پولِ سنجیدهشده در همهجا: خروجِ نقدِ ثبتی هرگز از نقدِ دریافتیِ همان
@@ -282,6 +284,36 @@ for (const combo of COMBOS) {
       record(combo.name, 'X1 تعویض تک قلم', 'PASS', `مازاد=${asNum(x.out?.diff ?? 0)}`)
     }
   }
+
+  // ---------------- X2: تعویضِ چند قلم (هر دو قلم با هم) با کالای هم‌قیمت ----------------
+  {
+    const { inv, vA, vB } = await buildInvoice(combo)
+    const items = itemsOf(inv.id)
+    const vNewA = variant(1_000_000)
+    const vNewB = variant(1_000_000)
+    const sA = stockOf(vA); const sB = stockOf(vB)
+    const sNA = stockOf(vNewA); const sNB = stockOf(vNewB)
+    const x = await asBusiness(() => salesService.createExchange({
+      userId, shiftId, invoiceId: inv.id,
+      lines: items.map((i) => ({ saleItemId: i.id, qty: 1 })),
+      replacements: [line(vNewA, 1_000_000), line(vNewB, 1_000_000)]
+    }))
+    if (!x.ok) {
+      record(combo.name, 'X2 تعویض چند قلم', 'FAIL', `رد شد: ${x.message}`)
+      fail(`${combo.name}/X2: تعویضِ هر دو قلمِ هم‌قیمت باید قبول شود — ${x.message}`)
+      continue
+    }
+    const problems = []
+    if (stockOf(vA) !== sA + 1 || stockOf(vB) !== sB + 1) problems.push('کالاهای برگشتی به انبار نرفت')
+    if (stockOf(vNewA) !== sNA - 1 || stockOf(vNewB) !== sNB - 1) problems.push('کالاهای جایگزین از انبار نرفت')
+    if (asNum(x.out?.diff ?? 0) !== 0) problems.push(`مازادِ صفر نشد: ${asNum(x.out?.diff)}`)
+    if (problems.length) {
+      record(combo.name, 'X2 تعویض چند قلم', 'FAIL', problems.join(' · '))
+      fail(`${combo.name}/X2: ${problems.join(' · ')}`)
+    } else {
+      record(combo.name, 'X2 تعویض چند قلم', 'PASS', 'هر چهار انبار درست · مازاد=0')
+    }
+  }
 }
 
 console.log('\n══ خلاصهٔ کمپین ۴-۱۵۳ ══')
@@ -289,4 +321,4 @@ const pass = results.filter((r) => r.verdict === 'PASS').length
 const failCount = results.filter((r) => r.verdict === 'FAIL').length
 console.log(`ترکیبها: ${COMBOS.length} · سناریوها: ${results.length} · PASS=${pass} · FAIL=${failCount}`)
 assert.equal(failCount, 0, `${failCount} سناریو شکست خورد`)
-console.log('PAY-MIX-15 PASS — هر ۱۵ ترکیبِ پرداخت با برگشت/تعویض بدون هیچ خرابکاری سبز شد.')
+console.log('PAY-MIX-15 PASS — هر ۱۵ ترکیبِ پرداخت با {برگشت تک/چند قلم، تعویض تک/چند قلم} + دروازهٔ یک‌بار بدون هیچ خرابکاری سبز شد.')
