@@ -154,18 +154,21 @@ console.log('\n— ۵) مسیر واقعی اعتبار خرید سالم')
 
 console.log('\n— ۶) صدور اعتبار اضافه‌دریافت: سقف available و «خالی = کل»')
 {
-  const inv = await salesService.create({ debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' },  userId: A, shiftId, lines: [line(v1)], payments: [] })
-  await salesService.addPayment({ invoiceId: inv.id, amount: 700_000, methodId: cash, destination: 'CASH', userId: A, confirmOverpay: true })
-  const over = await safe(() => ipc(IPC.saleOverpayCredit, { invoiceId: inv.id, amount: 200_001 }))
-  eq('۲۰۰٬۰۰۱ بیش از آزاد ۲۰۰٬۰۰۰ رد با پیام سقف', /اضافه‌دریافتِ آزاد فاکتور .* ۲۰۰٬۰۰۰ ریال است/.test(errOf(over) ?? ''), true)
+  // اضافه‌دریافتِ تازه فقط از مسیرِ برگشت با تأییدِ صریح ساخته می‌شود (مورد ۴ · نشست ۲۲۴)؛
+  // پرداختِ بیش از بدهی «در هیچ حالتی» مجاز نیست.
+  const inv = await salesService.create({ debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' },  userId: A, shiftId, lines: [line(v1)], payments: [{ methodId: cash, amount: 500_000, destination: 'CASH' }] })
+  const soldItem = seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?', inv.id)
+  await salesService.createReturn({ invoiceId: inv.id, userId: A, full: true, lines: [{ saleItemId: soldItem.id, qty: 1 }], refundMethod: 'NONE', confirmOverpay: true })
+  const over = await safe(() => ipc(IPC.saleOverpayCredit, { invoiceId: inv.id, amount: 500_001 }))
+  eq('۵۰۰٬۰۰۱ بیش از آزاد ۵۰۰٬۰۰۰ رد با پیام سقف', /اضافه‌دریافتِ آزاد فاکتور .* ۵۰۰٬۰۰۰ ریال است/.test(errOf(over) ?? ''), true)
   eq('هیچ اعتباری صادر نشد', seed.count('StoreCredit', 'sourceInvoiceId = ?', inv.id), 0)
   const part = await safe(() => salesService.overpayCreditIssue({ invoiceId: inv.id, amount: 50_000, userId: A }))
-  eq('۵۰٬۰۰۰ صادر و آزاد باقی ۱۵۰٬۰۰۰', [errOf(part), part?.available], [null, 150_000])
+  eq('۵۰٬۰۰۰ صادر و آزاد باقی ۴۵۰٬۰۰۰', [errOf(part), part?.available], [null, 450_000])
   const full = await safe(() => salesService.overpayCreditIssue({ invoiceId: inv.id, amount: '  ', userId: A }))
-  eq('مبلغ خالی = کل آزاد ۱۵۰٬۰۰۰', [errOf(full), full?.amount, full?.available], [null, 150_000, 0])
+  eq('مبلغ خالی = کل آزاد ۴۵۰٬۰۰۰', [errOf(full), full?.amount, full?.available], [null, 450_000, 0])
   const again = await safe(() => salesService.overpayCreditIssue({ invoiceId: inv.id, amount: '', userId: A }))
   eq('بعد از صدور کامل، خالی رد «آزاد ندارد»', /مبلغ اضافه‌ی دریافتیِ آزاد ندارد/.test(errOf(again) ?? ''), true)
-  eq('جمع اعتبار صادرشده = ۲۰۰٬۰۰۰', Number(seed.one('SELECT SUM(amount) s FROM "StoreCredit" WHERE sourceInvoiceId = ?', inv.id).s), 200_000)
+  eq('جمع اعتبار صادرشده = ۵۰۰٬۰۰۰', Number(seed.one('SELECT SUM(amount) s FROM "StoreCredit" WHERE sourceInvoiceId = ?', inv.id).s), 500_000)
 }
 
 console.log(`\nنتیجه: ${ok} موفق · ${bad} ناموفق`)

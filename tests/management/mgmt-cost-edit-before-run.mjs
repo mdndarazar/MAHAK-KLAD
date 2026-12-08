@@ -18,6 +18,7 @@ const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { costEngine } = await import('../../src/main/services/management/CostEngine.ts')
 const { profitService } = await import('../../src/main/services/management/ProfitService.ts')
 const { toJalaliDate } = await import('@shared/jalali')
+const { DEFAULT_MANAGER_PASSWORD } = await import('../../src/shared/receipt.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -95,15 +96,25 @@ const makeSale = async (lines, issuedAtJalali) => {
     payments: [{ methodId: cash, amount: total, destination: 'CASH' }]
   })
 }
-const editSale = async (sale, lines) =>
-  salesService.update({
+const editSale = async (sale, lines) => {
+  // گیتِ مصوب: کاهشِ جمعِ فاکتور نباید روی پرداختِ تمام‌شده اضافه‌دریافتِ تازه بسازد،
+  // و پرداخت از ویرایشِ اقلام عوض نمی‌شود (فقط پنجرهٔ پرداختی‌ها).
+  // پس در کاهش، اول پرداخت‌های زنده را باطل می‌کنیم، بعد اقلام را با keepPayments ویرایش می‌کنیم.
+  const newTotal = lines.reduce((sum, x) => sum + x.qty * x.unitPrice - (x.discount ?? 0) + (x.tax ?? 0), 0)
+  const live = sql.prepare('SELECT id FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL').all(sale.id)
+  const paid = Number(sql.prepare('SELECT COALESCE(SUM(amount),0) s FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL').get(sale.id).s)
+  if (paid > newTotal) {
+    for (const row of live)
+      await salesService.deletePayment({ id: Number(row.id), userId, reason: 'ویرایشِ کاهندهٔ فاکتور', managerPassword: DEFAULT_MANAGER_PASSWORD, overrideReason: 'ویرایشِ کاهندهٔ فاکتور' })
+  }
+  return salesService.update({
     id: sale.id,
     userId,
     shiftId,
     keepPayments: true,
-    confirmOverpay: true,
     lines
   })
+}
 
 // افزایش: فروش پایه پیش از خرید بعدی است؛ واحدهای اضافه روز ویرایش از لات/خرید تازه‌اند.
 buy(vIncrease, 1, 1_000_000, now - 3 * 86400_000)
