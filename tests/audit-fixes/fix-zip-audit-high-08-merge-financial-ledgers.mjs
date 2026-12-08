@@ -60,6 +60,13 @@ const source = new PrismaClient({ datasources: { db: { url: `file:${sourceFile}?
 // buildDatabase برای fixture ساختار نهایی را می‌سازد اما ledger migration ندارد.
 // آن را پیش از درج داده اجرا می‌کنیم تا MergeService همان مسیر واقعیِ backup
 // دارای migration ledger را ببیند، بدون این‌که migration بازتعریف جدول داده را لمس کند.
+// fixture با ساختارِ نهایی ساخته می‌شود (شامل trigger هایی که در تاریخِ واقعی
+// بعد از money_fields_to_bigint می‌آیند)؛ migration واقعی هنگام rebuild جدولها
+// با «no such table» روی همین trigger های جلوتر می‌شکند. برای شبیه‌سازیِ وضعیتِ
+// تاریخی، trigger های fixture قبل از ledger پاک می‌شوند و migration ها همان‌ها را
+// در نقطهٔ درستِ خودشان دوباره می‌سازند.
+for (const t of source.$queryRawUnsafe ? await source.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='trigger'") : [])
+  await source.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${t.name}"`)
 await applyMigrations(source, sourceFile, { touchFile: false })
 const sourceSeed = makeSeeder(source)
 const sourceUserId = sourceSeed.user('فروشنده بایگانی')

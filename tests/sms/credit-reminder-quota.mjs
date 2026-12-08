@@ -163,7 +163,8 @@ console.log('\n۵) تزریق فرستنده‌ی واقعی: یادآوری م�
   eq('صف پیامک پیام را پذیرفت', String(lastLog(credit.id).status), CreditReminderStatus.LOGGED)
   truthy('زمان تحویل ثبت شد', lastLog(credit.id).sentAt != null)
   eq('یک ردیف در صف نشست', outboxCount(), before + 1)
-  truthy('کد اعتبار در متن پیام است', String(res.text).includes(String(credit.code)), String(res.text).slice(0, 60))
+  // قاعدهٔ مصوب: credential داخل متن پیامک نمی‌رود — جای کد، علامتِ پنهان‌سازی می‌نشیند.
+truthy('کد اعتبار در متن پیام پنهان است', !String(res.text).includes(String(credit.code)) && String(res.text).includes('[کد اعتبار پنهان است]'), String(res.text).slice(0, 60))
 
   const row = sql.prepare('SELECT * FROM "SmsOutbox" ORDER BY id DESC LIMIT 1').get()
   eq('نوع رویداد', row.eventType, 'CREDIT_REMINDER')

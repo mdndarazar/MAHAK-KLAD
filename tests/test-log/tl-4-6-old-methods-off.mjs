@@ -91,6 +91,10 @@ test('«once»: later starts repeat nothing, and an old method someone turned ba
 test('merging a backup taken before the change pairs the methods by key: no new method, no «other» button comes back', async () => {
   assert.ok(backupBefore, 'a backup of the store before the change')
   const before = seed.rows('SELECT key, label, kind, isActive, sortOrder FROM "PaymentMethod" ORDER BY key')
+  // دفتر آزمون ۴-۱۰۵: ادغامِ فاکتورِ همین‌حالا-در-برنامه رد می‌شود (فروش دوباره
+  // شمرده می‌شد). این چک دربارهٔ جفت‌شدن روشها با کلید است؛ پس فاکتورِ برنامه
+  // عمداً از کلیدِ بکاپ (زمانِ صدور + مبلغ) خارج می‌شود تا ادغام قانونی باشد.
+  sql.prepare('UPDATE "SaleInvoice" SET issuedAt = ? WHERE id = ?').run('2000-01-01T00:00:00.000Z', Number(past.id))
   const r = await backupService.apply({ id: backupBefore.id, mode: 'merge', managerPassword: PW, userId })
   assert.equal(r.mode, 'merge')
   assert.equal(Number(r.report?.inserted?.PaymentMethod ?? 0), 0, 'every method of the backup found its key')

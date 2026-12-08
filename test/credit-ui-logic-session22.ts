@@ -14,9 +14,20 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'credit-ui-'))
-fs.writeFileSync(path.join(tmp, 'credit.ts'), fs.readFileSync('src/shared/credit.ts'))
+// credit.ts کپی‌شده importهای نسبیِ خودش (./money، ./tehranTime، ./jalali) را
+// به فایلِ واقعیِ ریپو وصل می‌کند تا ماژولِ موقت بدون node_modules هم اجرا شود.
+const realUrl = (rel: string) => pathToFileURL(path.resolve(rel)).href
+fs.writeFileSync(
+  path.join(tmp, 'credit.ts'),
+  fs.readFileSync('src/shared/credit.ts', 'utf8')
+    .replace(/from '\.\/money'/g, `from '${realUrl('src/shared/money.ts')}'`)
+    .replace(/from '\.\/tehranTime'/g, `from '${realUrl('src/shared/tehranTime.ts')}'`)
+    .replace(/from '\.\/jalali'/g, `from '${realUrl('src/shared/jalali.ts')}'`)
+    .replace(/from '\.\/credit'/g, `from '${realUrl('src/shared/credit.ts')}'`)
+)
 fs.writeFileSync(
   path.join(tmp, 'creditUi.ts'),
   fs.readFileSync('src/shared/creditUi.ts', 'utf8').replace(/from '\.\/credit'/g, "from './credit.ts'")

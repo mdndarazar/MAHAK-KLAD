@@ -570,7 +570,7 @@ section('بند ۹ · حذف برگشتِ معلق ⇒ بی‌حرکت انبا�
   eq('پیش‌فرض: کالا معلق است', stockOf(variantId), base)
 
   // نشست ۶۴ · بند ۴-۲۲ — «حذف» = ابطال با دلیل؛ سند با مهر باطل می‌ماند
-  const del = await salesService.returnDelete({ id: ret.id, userId, reason: 'ثبت اشتباه برگشت' })
+  const del = await salesService.returnDelete({ id: ret.id, userId, reason: 'ثبت اشتباه برگشت', managerPassword: PW })
   eq('حذف، هیچ چیزی از انبار کم نکرد (دو بار کم/اضافه نشد)', stockOf(variantId), base)
   eq('تعداد برگشت‌خورده‌ی گزارش حذف صفر است', del.reversedQty, 0)
   eq('سند برگشت باطل شد (نه حذف فیزیکی)', returnRow(ret.id)?.voidedAt != null, true)
@@ -597,7 +597,8 @@ section('بند ۱۰ · ویرایش برگشتِ معلق ⇒ درِ پشتی �
   const upd = await salesService.returnUpdate({
     id: ret.id,
     lines: [{ saleItemId: inv.items[0].id, qty: 1 }],
-    userId
+    userId,
+    managerPassword: PW
   })
   eq('مبلغ سند اصلاح شد', upd.total, UNIT)
   eq('ویرایش هیچ کالایی به موجودی قابل‌فروش برنگرداند', stockOf(variantId), base)
