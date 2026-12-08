@@ -322,7 +322,7 @@ for (let i = 0; i < 20; i++) {
       assert.equal(p2.discountTransfer, undefined, 'transferred discount cannot be treated as fresh historic discount')
       const x2 = await salesService.createExchange({ userId, shiftId, invoiceId: n(x1.exchangeInvoiceId),
         lines: [{ saleItemId: n(childItem.id), qty: 1 }], replacements: repl2,
-        expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: `dp20r10-chain${id}b-0001` })
+        methodId: cashId, expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: `dp20r10-chain${id}b-0001` })
       assert.equal(n(x2.discountTransferAmount), 0)
       assert.equal(seed.count('DiscountTransferEvent', 'sourceReturnId=? AND eventType=?', x2.returnId, 'TRANSFER'), 0)
       return { stages: 2, firstTransfer: d, secondTransfer: 0, childHistoricWindowReused: false }
