@@ -2201,8 +2201,30 @@ async function exchangeInvoiceFundingBuckets(
    * نمی‌شود؛ اگر بازگشت بی‌ارتباط با اعتبار باشد (ابطال فاکتور و…)، allocation
    * وجود ندارد و چیزی ساخته نمی‌شود.
    */
+  /**
+   * مالی۳ (زنجیرهٔ 27→15) — همان بازسازیِ نشست ۲۲۳، با یک گسترشِ کوچک: برگشتِ روی فاکتورِ
+   * **فرزند** (۲۷→۱۵) مصرفِ اعتبارِ **ریشه** را `reversedAt` میکند؛ allocation با `invoiceId`
+   * فاکتورِ فرزند ثبت میشود و بازسازیِ ریشه فقط با `invoiceId` خودِ ریشه آن سهم را دیگر
+   * پیدا نمیکرد ⇒ سطلِ CREDIT غایب ⇒ طرحِ تسویهِ ریشه ۲۰م «حقِ پول» میخواست در برابر ۱۵م
+   * وجهِ واقعی و fail-closed میشد. حالا مصرفهای **برگشتخوردهٔ همین فاکتور** هم (از روی
+   * `reversedAt` خودِ مصرفها) به OR اضافه میشوند؛ `knownCreditSources` مانعِ دوبارهشماری
+   * است، allocation فقط وقتی ساخته میشود که واقعاً اعتبار برگشته باشد (همان قراردادِ ۲۲۳)،
+   * و بازگشتِ بیارتباط (ابطال/لغو بدونِ بازگرداندن اعتبار) همچنان چیزی نمیسازد.
+   */
+  const reversedOnInvoice = await tx.storeCreditRedemption.findMany({
+    where: { invoiceId, reversedAt: { not: null } },
+    select: { id: true }
+  })
   const restoredCreditAllocations = await tx.creditReturnAllocation.findMany({
-    where: { invoiceId, creditRestored: true },
+    where: {
+      creditRestored: true,
+      OR: [
+        { invoiceId },
+          ...(reversedOnInvoice.length
+          ? [{ redemptionId: { in: reversedOnInvoice.map((row: { id: number }) => Number(row.id)) } }]
+          : [])
+      ]
+    },
     select: {
       redemptionId: true, amount: true, sourceCreditId: true,
       restoredCreditId: true, saleItemId: true

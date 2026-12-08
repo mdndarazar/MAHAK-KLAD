@@ -61,7 +61,7 @@ const credit = (code, amount, expiresAt) => seed.insert('StoreCredit', {
   multiUse: 0, carryRemainder: 1, status: 'ACTIVE', issuedAt: Date.now(),
   issuedAtJalali: today, expiresAt
 })
-const sale = ({ item, amount, creditCode, creditAmount, cashAmount, cardAmount = 0, key }) =>
+const sale = ({ item, amount, creditCode, creditAmount, cashAmount, cardAmount = 0, key, debtor }) =>
   salesService.create(attachVerifiedCustodySaleOperator({
     userId, shiftId, custodyFence: fence,
     lines: [{ variantId: item, qty: 1, unitPrice: amount, discount: 0, tax: 0 }],
@@ -72,7 +72,10 @@ const sale = ({ item, amount, creditCode, creditAmount, cashAmount, cardAmount =
     ...(creditCode ? {
       storeCreditCode: creditCode, storeCreditAmount: creditAmount,
       storeCreditIdempotencyKey: key
-    } : {})
+    } : {}),
+    // نشست ۲۲۳ · S223-D4 — هر بدهی باید هویت بدهکار داشته باشد؛ دو فروشِ
+    // «چک در انتظار» و «بدهیِ تعویض»ِ همین زنجیره نسیهاند و بدونِ هویت رد میشدند.
+    ...(debtor ? { debtor } : {})
   }, {
     custodyShiftId: fence.expectedShiftId,
     custodianUserId: fence.expectedActorUserId,
@@ -247,13 +250,13 @@ await salesService.create(attachVerifiedCustodySaleOperator({
   custodyShiftId: fence.expectedShiftId, custodianUserId: fence.expectedActorUserId,
   operatorKind: 'MANAGER_SESSION', operatorUserId: null, authMethod: 'MANAGER_SESSION'
 }))
-const pendingChequeSale = await sale({ item: variant(1_000_000), amount: 1_000_000, cashAmount: 0 })
+const pendingChequeSale = await sale({ item: variant(1_000_000), amount: 1_000_000, cashAmount: 0, debtor: { firstName: 'زنجیره', lastName: 'آزمون', phone: '09120000001' } })
 await salesService.addPayment({
   invoiceId: pendingChequeSale.id, amount: 1_000_000, kind: 'CHEQUE',
   chequeNo: 'CHAIN-PENDING-1', bankName: 'test', dueDateJalali: today,
   userId, custodyFence: fence
 })
-const unpaidOffsetSale = await sale({ item: variant(1_000_000), amount: 1_000_000, cashAmount: 0 })
+const unpaidOffsetSale = await sale({ item: variant(1_000_000), amount: 1_000_000, cashAmount: 0, debtor: { firstName: 'زنجیره', lastName: 'آزمون', phone: '09120000001' } })
 const offsetExchange = await exchange({
   userId, shiftId, invoiceId: unpaidOffsetSale.id,
   lines: [{ saleItemId: saleItem(unpaidOffsetSale.id), qty: 1 }],

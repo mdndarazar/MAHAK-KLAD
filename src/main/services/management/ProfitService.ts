@@ -9,7 +9,7 @@ import { costEngine } from './CostEngine'
 import { lastPurchaseUnit } from './replacement'
 import { toNumberRial } from '@shared/money'
 import { jalaliToday, jalaliStartOfDay, jalaliEndOfDay } from '@shared/jalali'
-import { normalizeJalaliYmd } from '@shared/jalaliBuckets'
+import { normalizeJalaliYmd, clampJalaliYmd } from '@shared/jalaliBuckets'
 import { categoryWithDescendants } from './categoryTree'
 import {
   shopReturnRatio,
@@ -53,8 +53,10 @@ export const profitService = {
     } = {}
   ) {
     const ran = await costEngine.run()
-    const from = normalizeJalaliYmd(filter.fromJalali) || jalaliToday()
-    const to = normalizeJalaliYmd(filter.toJalali) || jalaliToday()
+    // مالی۲ — نرمال، وگرنه روزِ نامعتبر به آخرِ همان ماه clamp، وگرنه امروز؛ قبلاً روزِ
+    // نامعتبر (۳۱ آبانِ ۳۰ روزه) مستقیم «امروز» میشد و بازهٔ ماه تا امروز کشیده میشد.
+    const from = normalizeJalaliYmd(filter.fromJalali) || clampJalaliYmd(filter.fromJalali) || jalaliToday()
+    const to = normalizeJalaliYmd(filter.toJalali) || clampJalaliYmd(filter.toJalali) || jalaliToday()
     if ((ran as any)?.busy) {
       return {
         fromJalali: from,

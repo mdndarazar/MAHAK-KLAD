@@ -3,11 +3,11 @@
   "sha256": {
     "equation": "7be68d3766be8504aff8b401537fe9bf45293ebfdb2e7a5b33e2e08df1db4163",
     "hints": "2c7f3477631ba8ed27c207b54c67cc381ad129686f6cc93d0c8b578f81879871",
-    "bridgeInputBlock": "37b75dd1b927c3c24009e0b0db1de10db79d3d7395f418ef9c274825a5a206f4"
+    "bridgeInputBlock": "f898da3454b07636f3bb787d47b5c3ffae883cbe89a6ce61be866c89a926fa0f"
   },
   "sliceLens": {
     "equation": 3582,
     "hints": 4299,
-    "bridgeInputBlock": 2828
+    "bridgeInputBlock": 3237
   }
 }
