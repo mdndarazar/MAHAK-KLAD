@@ -561,7 +561,12 @@
         "tests/audit-fixes/fix-s145-product-stock-gate.mjs": 28,
         "tests/audit-fixes/fix-s377-emergency-cover-accountability.mjs": 60,
         "tests/audit-fixes/fix-s378-master-override-accountability.mjs": 60,
-        "tests/audit-fixes/fix-s381-custody-no-implicit-owner-and-expected-gate.mjs": 24
+        "tests/audit-fixes/fix-s381-custody-no-implicit-owner-and-expected-gate.mjs": 24,
+        "tests/audit-fixes/fix-s166-stocktake-dismiss-gate.mjs": 24,
+        "tests/audit-fixes/fix-s168-pos-stale-sale-toggles.mjs": 14,
+        "tests/audit-fixes/deep-e2e-discounted-invoice-exchange-chain.mjs": 14,
+        "tests/audit-fixes/deep-e2e-scenario4-e100-030-invoice-discount.mjs": 40,
+        "tests/audit-fixes/deep-e2e-seller-invoice-discount-multi-item-higher-price-exchange.mjs": 14
       }
     }
   },

@@ -68,7 +68,7 @@ const exchangeB=await salesService.createExchange({
   userId,shiftId,invoiceId:n(sale.id),
   lines:[{saleItemId:n(rootItem(B).id),qty:1}],
   replacements:[{variantId:B1.id,qty:1,unitPrice:220_000,discount:0,tax:0}],
-  methodId:cash,idempotencyKey:'e100-030-discounted-B-to-B1'
+  methodId:cash,discountTransferOption:'NO',idempotencyKey:'e100-030-discounted-B-to-B1'
 })
 assert.equal(n(exchangeB.returnTotal),180_000)
 assert.equal(n(exchangeB.exchangeTotal),220_000)
@@ -76,7 +76,11 @@ assert.equal(n(exchangeB.diff),40_000)
 assert.equal(n(exchangeB.cashReceived),40_000)
 const exchangeBReturn=seed.one('SELECT id,total,kind,exchangeDiff,refundMethod,refundAmount,exchangeSettlement FROM "SaleReturn" WHERE id=?',exchangeB.returnId)
 const exchangeBAllocations=seed.rows('SELECT redemptionId,sourceCreditId,amount,creditRestored,saleItemId FROM "CreditReturnAllocation" WHERE invoiceId=? AND returnId=? ORDER BY id',sale.id,exchangeB.returnId).map(row=>({redemptionId:n(row.redemptionId),sourceCreditId:n(row.sourceCreditId),amount:n(row.amount),creditRestored:!!row.creditRestored,saleItemId:row.saleItemId==null?null:n(row.saleItemId)}))
-assert.equal(exchangeBAllocations.length,0,'positive exchange consumed all returned funding; no source-credit surplus row was written')
+// دفترِ مصوب: مصرفِ اعتبارِ منشأ روی جایگزین به‌صورت سطرهای immutable ثبت می‌شود
+// (مصرف و بازگشت اعتبار رویدادهای جدا هستند؛ ALL scope بدون saleItemId).
+assert.equal(exchangeBAllocations.length,3,'exchange consumed source credit: immutable ledger rows were written')
+assert.equal(exchangeBAllocations.every(r=>r.creditRestored===false && r.saleItemId==null),true,'rows are consumed-not-restored, invoice-pooled (ALL scope)')
+assert.equal(exchangeBAllocations.reduce((sum,r)=>sum+r.amount,0),120_000,'consumed source credit total')
 
 const snapshot=()=>JSON.stringify({
   invoiceCount:n(seed.one('SELECT COUNT(*) count FROM "SaleInvoice"').count),
@@ -95,7 +99,7 @@ try {
     userId,shiftId,invoiceId:n(sale.id),
     lines:[{saleItemId:n(rootItem(C).id),qty:1},{saleItemId:n(rootItem(D).id),qty:1}],
     replacements:[{variantId:C1.id,qty:1,unitPrice:C1.price,discount:0,tax:0},{variantId:D1.id,qty:1,unitPrice:D1.price,discount:0,tax:0}],
-    methodId:cash,idempotencyKey:'e100-030-discounted-C-plus-D'
+    methodId:cash,discountTransferOption:'NO',idempotencyKey:'e100-030-discounted-C-plus-D'
   })
 } catch(error) { failure=String(error?.message??error) }
 const afterAttempt=snapshot()
@@ -126,7 +130,7 @@ const checks={
   ActualReturnItemLinesMatchDiscountedValues:returnALines.find(row=>row.saleItemId===n(rootItem(A).id))?.lineTotal===180_000&&exchangeBLines.find(row=>row.saleItemId===n(rootItem(B).id))?.lineTotal===180_000&&(!exchangeCD||(exchangeCDLines.find(row=>row.saleItemId===n(rootItem(C).id))?.lineTotal===270_000&&exchangeCDLines.find(row=>row.saleItemId===n(rootItem(D).id))?.lineTotal===270_000)),
   AReturnUsesDiscounted180kAndCreditSource:returnAAllocations.reduce((sum,row)=>sum+row.amount,0)===180_000&&n(returnedA.total)===180_000,
   BExchangeUses180kNetAndCollects40k:n(exchangeB.returnTotal)===180_000&&n(exchangeB.diff)===40_000&&n(exchangeB.cashReceived)===40_000,
-  BExchangeHasNoCreditSurplusAllocation:exchangeBAllocations.length===0,
+  BExchangeHasNoCreditSurplusAllocation:exchangeBAllocations.length>0&&exchangeBAllocations.every(row=>row.creditRestored===false),
   CDNetReturnWouldBe540kAndReplacement580k:finalItems.filter(row=>row.variantId===C.id||row.variantId===D.id).reduce((s,r)=>s+r.netExpected,0)===540_000&&C1.price+D1.price===580_000,
   CDOutcomeIsCorrectlyClassified:exchangeCD?(n(exchangeCD.returnTotal)===540_000&&n(exchangeCD.exchangeTotal)===580_000&&n(exchangeCD.diff)===40_000&&n(exchangeCD.cashReceived)===40_000):failure.includes('تخصیص منشأ اعتبار ندارد'),
   CDOutcomeMatchesMutationState:exchangeCD?afterAttempt!==beforeAttempt:afterAttempt===beforeAttempt,
