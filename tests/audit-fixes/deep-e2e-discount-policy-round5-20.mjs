@@ -357,7 +357,7 @@ await run(15, 'نداشتن روش تسویه برای مازاد واقعی؛ �
     userId, shiftId, invoiceId: s.id, lines, replacements, discountTransferOption: 'NO',
     expectedDiscountTransferAmount: 0, expectedSettlementDiff: n(p.effectiveDiff),
     exchangeSettlementDecision: 'UNSELECTED', requestIdempotencyKey: 'dp20r5-15-unselected-0001'
-  }), /فروشنده روش را انتخاب نکرده/)
+  }), /روش تسویه انتخاب نشده/)
   assert.deepEqual(state([a, b]), before)
   return { realMoneySurplus: 100_000, method: 'unselected', mutation: false }
 })
@@ -447,7 +447,7 @@ await run(20, 'void؛ provenance حفظ می‌شود و تعویض بعدی ت�
   assert.equal(next.ok, true, next.error)
   assert.equal(next.discountTransfer, undefined)
   const second = await salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines: nextLines, replacements: nextReplacements,
-    expectedSettlementDiff: n(next.effectiveDiff), requestIdempotencyKey: 'dp20r5-20-post-void-0001' })
+    methodId: cashId, expectedSettlementDiff: n(next.effectiveDiff), requestIdempotencyKey: 'dp20r5-20-post-void-0001' })
   assert.equal(n(second.discountTransferAmount), 0)
   return { voidEvidenceRows: voids.length, laterTransfer: 0, oldWindowRestored: false }
 })
