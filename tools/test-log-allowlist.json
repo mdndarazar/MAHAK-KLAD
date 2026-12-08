@@ -558,7 +558,10 @@
         "tests/audit/audit-s140-session-actor-verify.mjs": 14,
         "tests/audit/audit-s145-inventory-purge-verify.mjs": 16,
         "tests/audit-fixes/fix-s144-inventory-product-integer-validation.mjs": 24,
-        "tests/audit-fixes/fix-s145-product-stock-gate.mjs": 28
+        "tests/audit-fixes/fix-s145-product-stock-gate.mjs": 28,
+        "tests/audit-fixes/fix-s377-emergency-cover-accountability.mjs": 60,
+        "tests/audit-fixes/fix-s378-master-override-accountability.mjs": 60,
+        "tests/audit-fixes/fix-s381-custody-no-implicit-owner-and-expected-gate.mjs": 24
       }
     }
   },

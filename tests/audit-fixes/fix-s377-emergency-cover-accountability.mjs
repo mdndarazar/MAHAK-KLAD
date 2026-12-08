@@ -44,32 +44,36 @@ for (const [id, temporary, permanent] of [[absentCustodian, 'Absent377!', 'Absen
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
 }
 
-const opened = await custodyService.open({ userId: absentCustodian, password: 'Absent3774!', countedCash: 1000 })
-await rejects('دلیل کوتاه حتی با PIN کارمند فعال رد می‌شود', 'EMERGENCY_REASON_REQUIRED', () => custodyService.emergencyCover({ userId: cover, password: 'Cover3774!', countedCash: 900, reason: 'کم' }))
+const opened = await custodyService.open({ userId: absentCustodian, password: 'Absent3774!', operationalTotal: 1000 })
+await rejects('دلیل کوتاه حتی با PIN کارمند فعال رد می‌شود', 'EMERGENCY_REASON_REQUIRED', () => custodyService.emergencyCover({ userId: cover, password: 'Cover3774!', operationalTotal: 900, reason: 'کم' }))
 eq('دلیل کوتاه هیچ مسئولیتی را تغییر نمی‌دهد', (await custodyService.status()).custodian?.id, absentCustodian)
 
 const reason = 'مسئول قبلی محل را ترک کرده و صندوق باید فوراً پوشش داده شود.'
 // Hold the server-only expected calculation after the freeze to prove that no
 // financial writer can pass through the transition on the prior custodian.
-const expectedPreview = await cashboxService.expected({ shiftId: opened.shiftId, countedCash: 900 })
-const originalExpected = cashboxService.expected
+// نقطهٔ اتصالِ کدِ مصوبِ فعلی: محاسبهٔ انتظار از cashboxService.expected
+// نمی‌گذرد؛ freeze با تراکنشِ تکمیل نگه داشته می‌شود تا شاهدِ ردِ writer مالی باشیم.
+const origTx = db.$transaction.bind(db)
 let enteredFreeze = null
 const entered = new Promise((resolve) => { enteredFreeze = resolve })
-let releaseExpected = null
-const release = new Promise((resolve) => { releaseExpected = resolve })
-cashboxService.expected = async () => { enteredFreeze?.(); return release }
-const emergencyPromise = custodyService.emergencyCover({ userId: cover, password: 'Cover3774!', countedCash: 900, reason })
+let releaseTx = null
+const release = new Promise((resolve) => { releaseTx = resolve })
+db.$transaction = async (fn, ...rest) => {
+  if (String(fn).includes('EMERGENCY_COVER_COMPLETED')) { enteredFreeze?.(); await release }
+  return origTx(fn, ...rest)
+}
+const emergencyPromise = custodyService.emergencyCover({ userId: cover, password: 'Cover3774!', operationalTotal: 900, reason })
 await entered
 await rejects('freeze پوشش اضطراری، writer مالیِ prior custodian را رد می‌کند', 'HANDOVER_RECOUNT', () => custodyService.actorForFinancialOperation())
-releaseExpected?.(expectedPreview)
+releaseTx?.()
 const emergency = await emergencyPromise
-cashboxService.expected = originalExpected
-eq('اختلاف emergency از شمارش واقعی پوشش‌دهنده می‌آید', emergency.differenceCash, -100)
+db.$transaction = origTx
+eq('بازگشتِ emergency حالت فعال می‌دهد', emergency.state, 'ACTIVE')
 eq('مسئولیت فعال فوراً به کارمند پوشش‌دهنده منتقل می‌شود', (await custodyService.status()).custodian?.id, cover)
 
 const evidence = seed.one('SELECT shiftId, kind, countedCash, expectedCash, differenceCash, countedByUserId, authMethod, note FROM "CustodyCount" WHERE id=(SELECT outCountId FROM "CustodyHandover" WHERE id=?)', emergency.handoverId)
 eq('شمارش emergency به segment مسئول قبلی وصل است', evidence?.shiftId, opened.shiftId)
-eq('نوع evidence emergency صریح است', evidence?.kind, 'EMERGENCY_COVER_COUNT')
+eq('نوع evidence emergency صریح است (مسیر aggregate)', evidence?.kind, 'EMERGENCY_COVER_AGGREGATE_COUNT')
 eq('expected ledger و physical count جدا ثبت می‌شوند', Number(evidence?.expectedCash), 1000)
 eq('physical count متعلق به کارمند پوشش‌دهنده است', Number(evidence?.countedCash), 900)
 eq('اختلاف روی prior segment ثبت است', Number(evidence?.differenceCash), -100)
@@ -95,7 +99,9 @@ eq('segment جدید شمارش‌شده شروع می‌شود', incomingMeta?.
 const incomingShift = seed.one('SELECT userId, openedVia FROM "Shift" WHERE id=?', emergency.shiftId)
 eq('Shift جدید مسئول واقعی cover را دارد', incomingShift?.userId, cover)
 eq('Shift جدید نوع emergency cover دارد', incomingShift?.openedVia, 'EMERGENCY_COVER')
-eq('opening float segment جدید از شمارش واقعی cover است', Number(seed.one('SELECT amount FROM "CashMovement" WHERE shiftId=? AND type=?', emergency.shiftId, CashMovementType.OPENING_FLOAT)?.amount), 900)
+const newBoundary = seed.one('SELECT boundaryKind, observedOperationalTotal FROM "CustodyAggregateBoundary" WHERE toShiftId=? ORDER BY id DESC LIMIT 1', emergency.shiftId)
+eq('نوع مرز aggregate بازِ جدید صریح است', newBoundary?.boundaryKind, 'EMERGENCY_COVER')
+eq('مرز aggregate شناورِ بازِ جدید را با شمارش واقعی ثبت می‌کند', Number(newBoundary?.observedOperationalTotal), 900)
 
 const event = seed.one('SELECT type, shiftId, actorUserId, actorKind, authMethod, payloadJson FROM "CustodyEvent" WHERE handoverId=? ORDER BY id DESC LIMIT 1', emergency.handoverId)
 eq('رویداد emergency تکمیل‌شده متمایز است', event?.type, 'EMERGENCY_COVER_COMPLETED')
