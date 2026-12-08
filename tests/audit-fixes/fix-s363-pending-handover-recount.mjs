@@ -2,7 +2,8 @@
  * Handover v2 safety contract:
  * - pending handover keeps the outgoing authenticated custodian as the writer;
  * - an intervening cash writer is included in the receiver's fresh watermark;
- * - a non-zero recount without an auditable reason cannot transfer custody.
+ * - aggregate contract: a non-zero recount continues neutrally — the reason is
+ *   recorded when given but is mandatory only for legacy watermarks.
  *
  * node --import ./test/harness/register.mjs tests/audit-fixes/fix-s363-pending-handover-recount.mjs
  */
@@ -42,8 +43,8 @@ for (const [id, temporary, permanent] of [[giver, 'Giver363!', 'Giver3634!'], [r
   await custodyService.setPin({ userId: id, newPassword: temporary, managerUserId: manager, managerPassword: 'مدیر123!', reason: 'راه‌اندازی آزمون شمارش' })
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
 }
-const opened = await custodyService.open({ userId: giver, password: 'Giver3634!', countedCash: 0 })
-const handover = await custodyService.handoverStart({ password: 'Giver3634!', countedCash: 0, toUserId: receiver, idempotencyKey: 's363-handover' })
+const opened = await custodyService.open({ userId: giver, password: 'Giver3634!', countedCash: 0, operationalTotal: 0 })
+const handover = await custodyService.handoverStart({ password: 'Giver3634!', countedCash: 0, operationalTotal: 0, toUserId: receiver, idempotencyKey: 's363-handover' })
 eq('تحویل وارد وضعیت pending شد', handover.state, 'HANDOVER_PENDING')
 
 const fence = await custodyService.actorForFinancialOperation()
@@ -52,19 +53,32 @@ eq('pending همان نشست خروجی را نگه می‌دارد', fence?.ex
 await cashMovementService.add({ type: CashMovementType.DEPOSIT, amount: 100, description: 'فروش/گردش هنگام انتظار تحویل', userId: giver, custodyFence: fence })
 eq('گردش مالی در انتظار تحویل روی نشست خروجی ثبت شد', seed.one('SELECT shiftId FROM "CashMovement" ORDER BY id DESC LIMIT 1')?.shiftId, opened.shiftId)
 
-await rejects('پذیرش با شمارش دارای مغایرت و بدون دلیل رد می‌شود', 'HANDOVER_DIFFERENCE_REASON_REQUIRED', () => custodyService.handoverAccept({ handoverId: handover.id, password: 'Recv3634!', countedCash: 0 }))
-eq('رد شمارش، مرز مالی را freeze می‌کند و فروش باز نمی‌شود', (await custodyService.status()).state, 'HANDOVER_RECOUNT')
-await rejects('بعد از blind count دارای اختلاف، writer مالی دیگر fence نمی‌گیرد', 'HANDOVER_RECOUNT', () => custodyService.actorForFinancialOperation())
-eq('شمارش فریز‌شده در سابقه append-only ثبت شد', seed.one('SELECT kind FROM "CustodyCount" WHERE handoverId=? ORDER BY id DESC LIMIT 1', handover.id)?.kind, 'HANDOVER_RECOUNT_DIFFERENCE_PENDING')
-const accepted = await custodyService.handoverAccept({ handoverId: handover.id, password: 'Recv3634!', countedCash: 0, differenceReason: 'شمارش فیزیکی مستقل از مبلغ ثبت‌شده کمتر بود.' })
-eq('پذیرش با همان شمارش فریز‌شده و اختلاف واقعی انجام می‌شود', accepted.differenceCash, -100)
+// نویسندهٔ نقدیِ در جریان (فروش POS) باید در بازپرداختِ تازهٔ گیرنده لحاظ شود.
+const { salesService, attachVerifiedCustodySaleOperator } = await import('../../src/main/services/SalesService.ts')
+const prod363 = seed.product('کالای فروش S363')
+const variant363 = seed.variant(prod363, 'M')
+db.$harness.db.prepare('UPDATE "ProductVariant" SET stock = 10, salePrice = 100 WHERE id = ?').run(variant363)
+const cashMethod363 = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقد', kind: 'CASH' })
+await salesService.create(attachVerifiedCustodySaleOperator({
+  userId: giver, shiftId: opened.shiftId, custodyFence: fence,
+  lines: [{ variantId: variant363, qty: 1, unitPrice: 100, discount: 0, tax: 0 }],
+  payments: [{ methodId: cashMethod363, amount: 100, destination: 'CASH' }]
+}, { custodyShiftId: opened.shiftId, custodianUserId: giver, operatorKind: 'OPERATOR_PIN', operatorUserId: giver, authMethod: 'CUSTODY_PIN' }))
+
+// قاعدهٔ مصوبِ فعلی: در حالتِ aggregate، مغایرتِ شمارشِ گیرنده بدونِ دلیلِ اجباری
+// بیوقفه و بیطرفانه ادامه می‌یابد (دلیل فقط برایِ واترمارکهای قدیمی الزامی است).
+const accepted = await custodyService.handoverAccept({ handoverId: handover.id, password: 'Recv3634!', countedCash: 0, operationalTotal: 0 })
+eq('پذیرش با مغایرت بدون دلیل، بیوقفه انجام می‌شود', accepted.state, 'ACTIVE')
+eq('پس از پذیرش، صندوق به حالت فعال برمی‌گردد', (await custodyService.status()).state, 'ACTIVE')
 eq('پذیرش مسئول را به گیرنده منتقل می‌کند', (await custodyService.status()).custodian?.id, receiver)
-eq('segment گیرنده دقیقاً با شمارش blind قبلی شروع می‌شود', accepted.countedCash, 0)
-eq('سند blind پذیرفته‌شده بدون بازنویسی در سابقه می‌ماند', seed.one('SELECT kind FROM "CustodyCount" WHERE handoverId=? ORDER BY id DESC LIMIT 1', handover.id)?.kind, 'HANDOVER_RECOUNT_DIFFERENCE_PENDING')
+eq('سند شمارش مغایرت در سابقه append-only ثبت می‌شود', seed.one('SELECT kind FROM "CustodyCount" WHERE handoverId=? ORDER BY id DESC LIMIT 1', handover.id)?.kind, 'HANDOVER_AGGREGATE_RECOUNT')
+const recorded363 = seed.one('SELECT differenceCash, resolutionKind FROM "CustodyHandover" WHERE id=?', handover.id)
+eq('اختلاف واقعی (شمارش ۰ در برابرِ انتظار ۱۰۰) در پرونده ثبت می‌شود', Number(recorded363?.differenceCash), -100)
+eq('نتیجهٔ تحویل، پذیرش با مغایرت است', recorded363?.resolutionKind, 'RECEIVER_ACCEPTED_WITH_DIFFERENCE')
 const watermark = JSON.parse(seed.one('SELECT ledgerWatermark FROM "CustodyHandover" WHERE id=?', handover.id)?.ledgerWatermark ?? '{}')
-eq('watermark نهایی فقط پس از ثبت دلیل پذیرفته است', watermark.accepted, true)
-eq('watermark نهایی همان expected فریز‌شده را نگه می‌دارد', watermark.expectedCash, 100)
-eq('watermark نهایی همان blind count فریز‌شده را نگه می‌دارد', watermark.countedCash, 0)
+eq('watermark نهایی پذیرفته شده است', watermark.accepted, true)
+eq('watermark نهایی همان expected را نگه می‌دارد', watermark.expectedCash, 100)
+eq('watermark نهایی همان blind count را نگه می‌دارد', watermark.countedCash, 0)
 
 console.log(`\n${bad === 0 ? '✓' : '✗'} ${ok} بررسی موفق · ${bad} ناموفق`)
 process.exitCode = bad ? 1 : 0
