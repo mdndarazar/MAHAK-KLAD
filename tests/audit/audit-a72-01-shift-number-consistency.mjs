@@ -37,7 +37,7 @@ const sale = (shift, when, jal, amount) => {
 // نسیه‌ی روز قبل که در نشست‌ها وصول می‌شود
 const old = seed.invoice({ grandTotal: 5_000_000 })
 db.prepare('UPDATE "SaleInvoice" SET issuedAt=?, issuedAtJalali=?, userId=? WHERE id=?').run(at('1405/02/20', 10).getTime(), '1405/02/20', u, old.id)
-const settle = (shift, when, jal, amount) => seed.insert('Payment', { invoiceId: old.id, methodId: cash, amount, kind: 'CASH', paidAt: when, paidAtJalali: jal, createdByUserId: u, createdShiftId: shift })
+const settle = (shift, when, jal, amount) => seed.insert('Payment', { invoiceId: old.id, seq: seed.count('Payment', '"invoiceId" = ?', old.id) + 1, methodId: cash, amount, kind: 'CASH', paidAt: when, paidAtJalali: jal, createdByUserId: u, createdShiftId: shift })
 sale(s2d1, at(D1, 9), D1, 100_000); settle(s2d1, at(D1, 9.5), D1, 10_000)
 sale(s2d2, at(D2, 9), D2, 200_000); settle(s2d2, at(D2, 9.5), D2, 20_000)
 // شیفت شب: فروش و وصول ساعت ۰۰:۳۰ روز بعد، با نشست روز اول

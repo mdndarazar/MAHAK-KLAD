@@ -28,7 +28,7 @@ const cash = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقدی', kind
 const chq = seed.insert('PaymentMethod', { key: 'CHEQUE', label: 'چک', kind: 'CUSTOM', isActive: 1, sortOrder: 2 })
 let no = 1220
 const inv = (status, total, paid, f) => seed.insert('SaleInvoice', { receiptNo: ++no, userId: A, shiftId: S, status, orderType: 'IN_STORE', grandTotal: total, goodsTotal: total, paidTotal: paid, discountTotal: 0, issuedAt: t(f), issuedAtJalali: today, deductInventory: 1 })
-const pay = (invoiceId, amount, f, extra = {}) => seed.insert('Payment', { invoiceId, methodId: cash, amount, kind: 'CASH', destination: 'CASH', paidAt: t(f), paidAtJalali: today, createdAt: t(f), createdShiftId: S, createdByUserId: A, ...extra })
+const pay = (invoiceId, amount, f, extra = {}) => seed.insert('Payment', { invoiceId, seq: seed.count('Payment', '"invoiceId" = ?', invoiceId) + 1, methodId: cash, amount, kind: 'CASH', destination: 'CASH', paidAt: t(f), paidAtJalali: today, createdAt: t(f), createdShiftId: S, createdByUserId: A, ...extra })
 const cheque = (invoiceId, amount, f, no) => pay(invoiceId, amount, f, { methodId: chq, kind: 'CHEQUE', chequeNo: no, chequeStatus: 'PENDING', destination: 'MANAGER', dueDate: t(f) })
 const ret = (invoiceId, amount, f) => seed.insert('SaleReturn', { invoiceId, kind: 'RETURN', userId: A, shiftId: S, returnedAt: t(f), returnedAtJalali: today, total: amount })
 

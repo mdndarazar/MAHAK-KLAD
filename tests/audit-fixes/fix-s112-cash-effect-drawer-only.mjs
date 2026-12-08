@@ -51,6 +51,7 @@ const chequeMethod = seed.insert('PaymentMethod', { key: 'CHEQUE', label: 'چک'
 const addClearedCheque = (amount, destination, no, hour) => {
   const paymentId = seed.insert('Payment', {
     invoiceId: invoice.id,
+    seq: seed.count('Payment', '"invoiceId" = ?', invoice.id) + 1,
     methodId: chequeMethod,
     amount,
     kind: 'CHEQUE',

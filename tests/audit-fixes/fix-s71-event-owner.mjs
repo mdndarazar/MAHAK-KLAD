@@ -52,6 +52,7 @@ db.prepare('UPDATE "SaleInvoice" SET issuedAt = ?, issuedAtJalali = ?, userId = 
 const cashMethod = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقد', kind: 'CASH' })
 seed.insert('Payment', {
   invoiceId: inv.id,
+  seq: 1,
   methodId: cashMethod,
   amount: 300_000,
   kind: 'CASH',
@@ -76,6 +77,7 @@ seed.insert('SaleReturn', {
 const chequeMethod = seed.insert('PaymentMethod', { key: 'CHEQUE', label: 'چک', kind: 'CUSTOM' })
 const chequeId = seed.insert('Payment', {
   invoiceId: inv.id,
+  seq: 2,
   methodId: chequeMethod,
   amount: 500_000,
   kind: 'CHEQUE',
