@@ -79,7 +79,8 @@ const saleTwo = async (label) => {
       { variantId: b, qty: 1, unitPrice: 500_000, discount: 0, tax: 0 }
     ],
     payments: [{ methodId: cash, amount: 900_000, destination: 'CASH' }],
-    confirmOverpay: false
+    confirmOverpay: false,
+    debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' }
   }))
 }
 
@@ -111,10 +112,14 @@ console.log('\n۲) با تأیید و روش NONE، اعتبارِ پشتوان�
 {
   const sale = await saleTwo('فروش ب ۹۰۰k از ۱M')
   if (sale) {
-    const ret = await safe('برگشت NONE با confirmOverpay', () => salesService.createReturn({
+    // اعتبارِ خودکار حذف شد (نشست ۲۲۳ · یافتهٔ ۱)؛ فقط با انتخابِ صریحِ
+    // overpayAsCredit و تأیید مدیر صادر می‌شود.
+    const ret = await safe('برگشت NONE با overpayAsCredit و رمز مدیر', () => salesService.createReturn({
       invoiceId: sale.id, full: false,
       lines: [{ saleItemId: itemsOf(sale.id)[0].id, qty: 1 }],
-      refundMethod: RefundMethod.NONE, confirmOverpay: true, userId, shiftId
+      refundMethod: RefundMethod.NONE, confirmOverpay: true,
+      overpayAsCredit: true, overpayManagerPassword: DEFAULT_MANAGER_PASSWORD,
+      userId, shiftId
     }))
     eq('overpayAmount برگشت', Number(ret?.overpayAmount ?? 0), 400_000)
     eq('invoiceOverpaid', Number(ret?.invoiceOverpaid ?? 0), 400_000)
@@ -188,15 +193,22 @@ console.log('\n۴ب) درخواست بالاتر از ارزش خودِ کالا
     await throwsWith(
       'بازپرداخت پایین‌تر بدون علت رد می‌شود',
       () => salesService.createReturn(returnInput),
-      'علت کاهش مبلغ'
+      'مبلغ بازپرداخت از حق امن کم‌تر است'
     )
     eq('رد بدون علت هیچ برگشتی ثبت نکرد', seed.count('SaleReturn', 'invoiceId = ?', lower.id), 0)
     const reason = 'مشتری خواست بخشی از مبلغ فعلاً نزد فروشگاه بماند'
-    const ret = await safe('بازپرداخت پایین‌ترِ ۲۰۰k با علت ثبت‌شده', () => salesService.createReturn({
-      ...returnInput, refundNote: reason
+    await throwsWith(
+      'بازپرداخت پایین‌ترِ ۲۰۰k حتی با علت رد می‌شود (S223-D2)',
+      () => salesService.createReturn({ ...returnInput, refundNote: reason }),
+      'مبلغ بازپرداخت از حق امن کم‌تر است'
+    )
+    eq('رد با علت هم هیچ برگشتی ثبت نکرد', seed.count('SaleReturn', 'invoiceId = ?', lower.id), 0)
+    // راهِ مصوب: مبلغِ دقیقاً برابرِ حق امن (خالی گذاشتن مبلغ) — علت روی سابقه می‌ماند.
+    const ret = await safe('برگشت با مبلغ امن و علت', () => salesService.createReturn({
+      ...returnInput, refundAmount: undefined, refundNote: reason
     }))
     const row = seed.one('SELECT refundAmount, refundNote FROM "SaleReturn" WHERE id = ?', ret?.id)
-    eq('مبلغ پایین‌تر ثبت شد', Number(row?.refundAmount ?? 0), 200_000)
+    eq('مبلغِ امنِ خودکار ثبت شد', Number(row?.refundAmount ?? 0), 400_000)
     eq('علت روی سابقهٔ برگشت ذخیره شد', row?.refundNote, reason)
     const report = await salesService.returnList({ fromJalali: today, toJalali: today })
     const reportRows = Array.isArray(report) ? report : report.rows
@@ -215,7 +227,8 @@ console.log('\n۵) بند ۴-۴: نسیهٔ هنوز بدهکار + نقد ⇒ �
       { variantId: a, qty: 1, unitPrice: 500_000, discount: 0, tax: 0 },
       { variantId: b, qty: 1, unitPrice: 500_000, discount: 0, tax: 0 }
     ],
-    payments: [{ methodId: cash, amount: 300_000, destination: 'CASH' }]
+    payments: [{ methodId: cash, amount: 300_000, destination: 'CASH' }],
+    debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' }
   }))
   if (sale) {
     const ret = await safe('برگشت نقد روی نسیه', () => salesService.createReturn({

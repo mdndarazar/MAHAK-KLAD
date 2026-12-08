@@ -61,15 +61,18 @@ const variant = (price) => {
 }
 const itemsOf = (invoiceId) => seed.rows('SELECT id, qty, lineTotal FROM "SaleInvoiceItem" WHERE invoiceId = ? ORDER BY id', invoiceId)
 const invRow = (id) => seed.one('SELECT paidTotal, settledAt FROM "SaleInvoice" WHERE id = ?', id)
-const payRows = (invoiceId) => seed.rows('SELECT id, amount, overpayAmount FROM "Payment" WHERE invoiceId = ? ORDER BY seq, id', invoiceId)
-const overpaySum = (invoiceId) => payRows(invoiceId).reduce((s, p) => s + Number(p.overpayAmount ?? 0), 0)
+const payRows = (invoiceId) => seed.rows('SELECT id, amount, overpayAmount, voidedAt FROM "Payment" WHERE invoiceId = ? ORDER BY seq, id', invoiceId)
+// معیارِ مصوب: جمع اضافه‌دریافت فقط روی پرداخت‌های زنده؛ ردیفِ باطل‌شده تاریخچه است.
+const overpaySum = (invoiceId) => payRows(invoiceId).filter((p) => p.voidedAt == null).reduce((s, p) => s + Number(p.overpayAmount ?? 0), 0)
 /** فاکتور دو قلمی ۶۰۰ + ۴۰۰ = ۱٬۰۰۰ با پرداخت اولیه‌ی دلخواه (نسیه) */
 const twoItemSale = async (paid) => {
   const a = variant(600); const b = variant(400)
   return salesService.create({
     userId, shiftId,
     lines: [{ variantId: a, qty: 1, unitPrice: 600, discount: 0, tax: 0 }, { variantId: b, qty: 1, unitPrice: 400, discount: 0, tax: 0 }],
-    payments: paid > 0 ? [{ methodId: cash, amount: paid, destination: 'CASH' }] : []
+    payments: paid > 0 ? [{ methodId: cash, amount: paid, destination: 'CASH' }] : [],
+    // فروشِ نسیه (کمتر از جمع کل) بدون نام/تلفن بدهکار ثبت نمی‌شود — گیتِ مصوب.
+    ...(paid < 1000 ? { debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' } } : {})
   })
 }
 const ret = (invoiceId, saleItemId, refundMethod = RefundMethod.NONE, refundAmount = undefined) =>
@@ -107,46 +110,64 @@ console.log('\n— C2/الف — مثال بک‌لاگ: فاکتور ۱٬۰۰۰
 console.log('\n— C2/ب — بازپرداخت نقدی فقط تا مازاد واقعی پس از برگشت محدود می‌شود')
 {
   // فاکتور ۱٬۰۰۰، پرداخت ۵۰۰، برگشت کالای ۶۰۰: پس از برگشت فقط ۱۰۰ اضافه
-  // پرداخت مانده است. درخواست ۵۰۰ نباید ۵۰۰ از صندوق خارج کند یا بدهی پنهان
-  // بسازد؛ قرارداد فعلی به همان ۱۰۰ امن محدودش می‌کند.
+  // پرداخت مانده است. درخواست ۵۰۰ رد می‌شود (باید دقیقاً برابر حق امن باشد)؛
+  // خالی گذاشتن مبلغ، همان ۱۰۰ امن را محاسبه و ثبت می‌کند.
   const inv = await twoItemSale(500)
-  const result = await safe('بازپرداخت نقدی با سقف تسویه', () => ret(inv.id, itemsOf(inv.id)[0].id, RefundMethod.CASH, 500))
+  await throwsWith(
+    'درخواست ۵۰۰ بالاتر از حق امن ۱۰۰ رد می‌شود',
+    () => ret(inv.id, itemsOf(inv.id)[0].id, RefundMethod.CASH, 500),
+    'ارزش رسمی اقلام انتخاب‌شده'
+  )
+  eq('درخواستِ بالاتر هیچ برگشتی ثبت نکرد', seed.count('SaleReturn', 'invoiceId = ?', inv.id), 0)
+  const result = await safe('بازپرداخت نقدی با مبلغِ امنِ خودکار', () => ret(inv.id, itemsOf(inv.id)[0].id, RefundMethod.CASH))
   eq('بازپرداخت نقدی فقط مازاد واقعی است', result?.refundAmount, 100)
   eq('فاکتور پس از برگشت و بازپرداختِ سقف‌دار بدهی ندارد', (await salesService.payments({ invoiceId: inv.id })).remaining, 0)
 }
-
 console.log('\n— C2/ج — برگشت کامل فاکتور نسیه‌ی پرداخت‌نشده ⇒ تسویه، از تب نسیه بیرون')
 {
   const inv = await twoItemSale(0)
   const it = itemsOf(inv.id)
-  await ret(inv.id, it[0].id)
-  await ret(inv.id, it[1].id)
+  // فاکتورِ نسیه فقط یک برگشت می‌پذیرد (گیتِ تک‌برگشت)؛ هر دو قلم در یک سند.
+  await salesService.createReturn({
+    invoiceId: inv.id, full: false,
+    lines: it.map((x) => ({ saleItemId: x.id, qty: x.qty })),
+    refundMethod: RefundMethod.NONE, userId
+  })
   eq('settledAt بعد از برگشت کامل پر شد', invRow(inv.id).settledAt != null, true)
   const list = await salesService.creditList({ fromJalali: today, toJalali: today })
   eq('در فهرست بدهکاران نیست', list.rows.some((r) => r.id === inv.id), false)
-  await throwsWith('برگشت دوباره بعد از برگشت کامل', () => ret(inv.id, it[0].id), 'قابل برگشت')
+  await throwsWith('برگشت دوباره بعد از برگشت کامل', () => ret(inv.id, it[0].id), 'دوباره ممکن نیست')
 }
 
-console.log('\n— C3/الف — ویرایش پرداخت ۲۵۰ ⇒ ۵۰: اضافه‌دریافت کاذب ۱۵۰ نمی‌ماند')
+console.log('\n— C3/الف — ویرایش پرداختِ دارای اضافه‌دریافتِ برگشتی: اضافه‌دریافت کاذب نمی‌ماند')
 {
+  // پرداختِ بیش از باقی‌مانده دیگر ممکن نیست؛ اضافه‌دریافت فقط از مسیر برگشتِ تأییدشده ساخته می‌شود.
   const inv = await twoItemSale(900)
-  const r = await pay(inv.id, 250, { confirmOverpay: true })
-  eq('اضافه‌دریافت لحظه‌ی ثبت', r.overpayAmount, 150)
+  await salesService.createReturn({
+    invoiceId: inv.id, full: false,
+    lines: [{ saleItemId: itemsOf(inv.id)[0].id, qty: 1 }],
+    refundMethod: RefundMethod.NONE, userId, confirmOverpay: true
+  })
+  eq('اضافه‌دریافت لحظهٔ ثبت', overpaySum(inv.id), 500)
+  const first = payRows(inv.id)[0]
   await salesService.updatePayment({
-    id: r.payment.id,
-    amount: 50,
+    id: first.id,
+    amount: 400,
     userId,
     managerPassword: DEFAULT_MANAGER_PASSWORD,
     overrideReason: 'اصلاح امن تستی پرداخت'
   })
-  eq('اضافه‌دریافت بعد از ویرایش به ۵۰', overpaySum(inv.id), 0)
-  eq('باقی‌مانده بعد از ویرایش', (await salesService.payments({ invoiceId: inv.id })).remaining, 50)
+  eq('اضافه‌دریافت بعد از ویرایش به ۴۰۰', overpaySum(inv.id), 0)
+  eq('باقی‌مانده بعد از ویرایش (تسویه)', (await salesService.payments({ invoiceId: inv.id })).remaining, 0)
 }
-
-console.log('\n— C3/ب — حذف پرداخت اول ⇒ اضافه‌دریافت پرداخت دوم بازسازی می‌شود')
+console.log('\n— C3/ب — حذف پرداختِ دارای اضافه‌دریافت ⇒ جمع صفر و دریافت بعدی سالم')
 {
   const inv = await twoItemSale(900)
-  const r = await pay(inv.id, 250, { confirmOverpay: true })
+  await salesService.createReturn({
+    invoiceId: inv.id, full: false,
+    lines: [{ saleItemId: itemsOf(inv.id)[0].id, qty: 1 }],
+    refundMethod: RefundMethod.NONE, userId, confirmOverpay: true
+  })
   const first = payRows(inv.id)[0]
   await salesService.deletePayment({
     id: first.id,
@@ -156,9 +177,9 @@ console.log('\n— C3/ب — حذف پرداخت اول ⇒ اضافه‌دری�
     overrideReason: 'ابطال امن تستی پرداخت'
   })
   eq('اضافه‌دریافت بعد از حذف پرداخت ۹۰۰', overpaySum(inv.id), 0)
-  eq('اضافه‌دریافت پرداخت ۲۵۰', Number(payRows(inv.id).find((p) => p.id === r.payment.id)?.overpayAmount), 0)
+  const r = await safe('دریافت ۲۵۰ پس از حذف', () => pay(inv.id, 250))
+  eq('اضافه‌دریافت پرداخت ۲۵۰', Number(payRows(inv.id).find((p) => p.id === r?.payment.id)?.overpayAmount ?? -1), 0)
 }
-
 console.log('\n— C3/ج — برگشت «بدون بازپرداخت» روی فاکتور تسویه‌شده ⇒ اضافه‌دریافت بی‌صدا نمی‌ماند')
 {
   const inv = await twoItemSale(1000)
@@ -181,7 +202,7 @@ console.log('\n— C4 — پل تطبیق: ردیف اضافه‌دریافت ب
   const row = s.bridge.rows.find((r) => r.key === 'overpayReceived')
   eq('ردیف overpayReceived وجود دارد', !!row, true)
   eq('علامت ردیف', row?.sign, -1)
-  const expected = seed.one('SELECT COALESCE(SUM(overpayAmount),0) AS s FROM "Payment" WHERE amount > 0').s
+  const expected = seed.one('SELECT COALESCE(SUM(overpayAmount),0) AS s FROM "Payment" WHERE amount > 0 AND voidedAt IS NULL').s
   eq('مبلغ ردیف = جمع واقعی اضافه‌دریافت‌ها', row?.amount, Number(expected))
   // نشست ۵۹ — بررسی «⚠️ ناتمام» نشست ۵۸ فعال و شمرده شد: ردیف‌های بازپرداخت (بند ۴-۵۴) اضافه و
   // ردیف غلط debtOnlyReturns(+) حذف شد، پس پل کل روز این فایل باید دقیقاً بسته شود.
