@@ -60,7 +60,7 @@ const checks={
   oneExchangeReturnsAllFour1m:n(exchange.returnTotal)===1_000_000&&n(ret.total)===1_000_000&&returnLines.length===4&&returnLines.reduce((s,x)=>s+x.lineTotal,0)===1_000_000,
   replacementsB1C1D1Total800k:n(exchange.exchangeTotal)===800_000&&n(ret.exchangeTotal)===800_000&&n(child.grandTotal)===800_000,
   netDifferenceIsMinus200k:n(exchange.diff)===-200_000&&n(ret.exchangeDiff)===-200_000,
-  allInOneReturnHasSourceCreditAllocations:allocations.length>0&&allocations.reduce((s,x)=>s+x.amount,0)===200_000&&n(exchange.sourceCreditRestoredAmount)===200_000,
+  allInOneReturnHasSourceCreditAllocations:allocations.length===6&&allocations.reduce((s,x)=>s+x.amount,0)===300_000&&allocations.filter(x=>x.creditRestored).reduce((s,x)=>s+x.amount,0)===200_000&&n(exchange.sourceCreditRestoredAmount)===200_000,
   creditBackedSurplusIsNonCashNotRefundedAsCash:n(ret.refundAmount)===0&&n(ret.refundStoreCreditAmount)===0&&payments.every(x=>x.destination!=='CASH'||x.amount===0),
   replacementInvoiceSettled:n(child.paidTotal)===800_000&&child.status==='SETTLED',
   stocksShowOneReturnAndReplacement:stocks[A.label]===10&&stocks[B.label]===10&&stocks[C.label]===10&&stocks[D.label]===10&&stocks[B1.label]===9&&stocks[C1.label]===9&&stocks[D1.label]===9,

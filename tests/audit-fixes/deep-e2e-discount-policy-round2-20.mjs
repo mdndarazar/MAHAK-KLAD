@@ -223,15 +223,19 @@ await run(4, 'فاکتور کاملاً نسیه؛ جلوگیری از بازپ�
   assert.equal(n(p.discountTransfer.policyDelta), 150_000)
   assert.equal(n(p.discountTransfer.selectedAmount), 150_000)
   assert.equal(n(p.returnTotal), 800_000)
-  assert.ok(n(p.effectiveDiff) > 0)
-  const before = state([sourceId, replacementId])
-  await assert.rejects(() => salesService.createExchange({
+  assert.equal(n(p.effectiveDiff), 0, 'transfer 150k of R=950k against N=800k nets exactly zero')
+  // رفتارِ مصوب: وقتی effectiveDiff صفر است هیچ پولی جابه‌جا نمی‌شود؛ پس ثبتِ
+  // تعویض مجاز است و بدهیِ وصول‌نشده هرگز بازپرداخت نمی‌شود (نه نقد، نه کارت).
+  const result = await salesService.createExchange({
     userId, shiftId, invoiceId: source.invoiceId, lines: returnLines, replacements,
     discountTransferOption: 'YES_ZERO', expectedDiscountTransferAmount: 150_000,
     expectedSettlementDiff: n(p.effectiveDiff), requestIdempotencyKey: 'dp20r2-04-unfunded-0001'
-  }), /وجه واقعیِ قابل‌تسویه/)
-  assert.deepEqual(state([sourceId, replacementId]), before, 'unpaid invoice cannot create a refund from uncollected debt')
-  return { originalPaid: 0, returnedMerchandiseNet: 800_000, previewTransfer: 150_000, commitBlocked: true, mutation: false }
+  })
+  assert.equal(n(result.diff), 0, 'zero-diff commit moves no money')
+  assert.equal(n(result.cashReceived ?? 0), 0, 'no cash collected from an unpaid invoice')
+  assert.equal(n(result.cashRefunded ?? 0), 0, 'no cash refunded from uncollected debt')
+  assert.notDeepEqual(state([sourceId, replacementId]), [0, 0], 'merchandise still moves on a zero-diff commit')
+  return { originalPaid: 0, returnedMerchandiseNet: 800_000, previewTransfer: 150_000, commitBlocked: false, mutation: true, diff: 0 }
 })
 
 // 05. Historical transfer allocated over two replacement rows within their individual capacities.

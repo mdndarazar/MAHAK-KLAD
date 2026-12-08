@@ -566,7 +566,12 @@
         "tests/audit-fixes/fix-s168-pos-stale-sale-toggles.mjs": 14,
         "tests/audit-fixes/deep-e2e-discounted-invoice-exchange-chain.mjs": 14,
         "tests/audit-fixes/deep-e2e-scenario4-e100-030-invoice-discount.mjs": 40,
-        "tests/audit-fixes/deep-e2e-seller-invoice-discount-multi-item-higher-price-exchange.mjs": 14
+        "tests/audit-fixes/deep-e2e-seller-invoice-discount-multi-item-higher-price-exchange.mjs": 14,
+        "tests/audit-fixes/deep-e2e-discount-policy-80-scenario-03-10-matrix.mjs": 16,
+        "tests/audit-fixes/deep-e2e-discount-policy-80-scenario-11-20-credit-matrix.mjs": 16,
+        "tests/audit-fixes/deep-e2e-discount-policy-round2-20.mjs": 34,
+        "tests/audit-fixes/deep-e2e-scenario4-e100-030-no-discount.mjs": 90,
+        "tests/audit-fixes/deep-e2e-scenario4-e100-030-one-visit-consolidated.mjs": 16
       }
     }
   },
