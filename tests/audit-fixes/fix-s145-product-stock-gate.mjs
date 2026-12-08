@@ -47,7 +47,10 @@ const { IPC } = await import('@shared/ipc')
 const { DEFAULT_MANAGER_PASSWORD: PW } = await import('@shared/receipt')
 const { jalaliToday } = await import('@shared/jalali')
 registerIpcHandlers()
-const ipc = (ch, payload) => handlers.get(ch)(null, payload)
+// IPC اکنون فقط درخواستِ پنجرهٔ معتبر را وارد گیت‌ها می‌کند؛ sender ساختگیِ زنده.
+electron.BrowserWindow.fromWebContents = () => ({ isDestroyed: () => false })
+const sender = { id: 8145, isDestroyed: () => false, once: () => {} }
+const ipc = (ch, payload) => handlers.get(ch)({ sender }, payload)
 
 let ok = 0
 let bad = 0
@@ -100,9 +103,9 @@ const variantRow = (patch = {}) => ({ id: vid, code: 'S145-1', barcode: 'B145-1'
 
 console.log('\n۱) اصلاح دستی موجودی (سرویس) بدون رمز / رمز غلط ⇒ رد فارسی، صفر حرکت')
 const m0 = movements(vid)
-await rejects('adjustStock بدون رمز', () => productService.adjustStock({ variantId: vid, newQty: 1, note: 'تست بی‌رمز' }), 'تأیید مدیر')
-await rejects('adjustStock رمز خالی', () => productService.adjustStock({ variantId: vid, newQty: 1, note: 'تست', managerPassword: '   ' }), 'تأیید مدیر')
-await rejects('adjustStock رمز غلط', () => productService.adjustStock({ variantId: vid, newQty: 1, note: 'تست', managerPassword: 'wrong-0000' }), 'رمز')
+await rejects('adjustStock بدون رمز', () => productService.adjustStock({ variantId: vid, newQty: 1, kind: 'DAMAGE', note: 'تست بی‌رمز' }), 'تأیید مدیر')
+await rejects('adjustStock رمز خالی', () => productService.adjustStock({ variantId: vid, newQty: 1, kind: 'DAMAGE', note: 'تست', managerPassword: '   ' }), 'تأیید مدیر')
+await rejects('adjustStock رمز غلط', () => productService.adjustStock({ variantId: vid, newQty: 1, kind: 'DAMAGE', note: 'تست', managerPassword: 'wrong-0000' }), 'رمز')
 eq('حرکت انبار پس از تلاش‌های بی‌مجوز', movements(vid), m0)
 eq('موجودی دست‌نخورده', stockOf(vid), 3)
 eq('Audit STOCK_ADJUST پس از تلاش‌های بی‌مجوز', auditCount('STOCK_ADJUST'), 0)
@@ -112,9 +115,9 @@ await rejects('موجودی ۲٫۵ با رمز درست', () => productService.a
 eq('حرکت انبار', movements(vid), m0)
 
 console.log('\n۳) IPC.stockAdjust: بدون رمز رد؛ با رمز ⇒ حرکت + Audit با actor نشست (نه userId ارسالی)')
-await ipcRejects('IPC.stockAdjust بدون رمز', IPC.stockAdjust, { variantId: vid, newQty: 1, note: 'IPC بی‌رمز' }, 'تأیید مدیر')
+await ipcRejects('IPC.stockAdjust بدون رمز', IPC.stockAdjust, { variantId: vid, newQty: 1, kind: 'DAMAGE', note: 'IPC بی‌رمز' }, 'تأیید مدیر')
 eq('حرکت انبار پس از IPC بی‌رمز', movements(vid), m0)
-await ipcOk('IPC.stockAdjust با رمز مدیر و userId جعلی', IPC.stockAdjust, { variantId: vid, newQty: 2, note: 'انبارگردانی ماهانه', userId: forged, managerPassword: PW })
+await ipcOk('IPC.stockAdjust با رمز مدیر و userId جعلی', IPC.stockAdjust, { variantId: vid, newQty: 2, kind: 'CORRECTION', note: 'انبارگردانی ماهانه', userId: forged, managerPassword: PW })
 eq('حرکت انبار تازه', movements(vid), m0 + 1)
 eq('موجودی پس از اصلاح', stockOf(vid), 2)
 let a = lastAudit('STOCK_ADJUST')
@@ -170,8 +173,8 @@ eq('واریانت تازه در تلاش ردشده ساخته نشد', seed.co
 
 console.log('\n۷) قفل پنل کالاها خاموش (سیاست مدیر، بند ۴-۳۹) ⇒ بدون رمز مجاز، scope «OPEN» در Audit')
 seed.setting('panel.locks', { products: false })
-await safe('adjustStock بدون رمز با قفل خاموش', () => productService.adjustStock({ variantId: vid, newQty: 6, note: 'قفل خاموش', userId: actor }))
-eq('موجودی', stockOf(vid), 6)
+await safe('adjustStock بدون رمز با قفل خاموش', () => productService.adjustStock({ variantId: vid, newQty: 4, kind: 'CORRECTION', note: 'قفل خاموش', userId: actor }))
+eq('موجودی', stockOf(vid), 4)
 truthy('scope «بدون قفل» در Audit ثبت شد', /تأیید: قفل پنل کالاها خاموش/.test(String(lastAudit('STOCK_ADJUST')?.note ?? '')))
 seed.setting('panel.locks', { products: true })
 

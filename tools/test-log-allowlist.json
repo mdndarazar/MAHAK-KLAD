@@ -555,7 +555,10 @@
         "tests/audit-fixes/fix-s169-variant-code-keep.mjs": 14,
         "tests/audit-fixes/fix-y13-settings-side-channels.mjs": 14,
         "tests/audit/audit-s128-archive-gate-ipc-verify.mjs": 14,
-        "tests/audit/audit-s140-session-actor-verify.mjs": 14
+        "tests/audit/audit-s140-session-actor-verify.mjs": 14,
+        "tests/audit/audit-s145-inventory-purge-verify.mjs": 16,
+        "tests/audit-fixes/fix-s144-inventory-product-integer-validation.mjs": 24,
+        "tests/audit-fixes/fix-s145-product-stock-gate.mjs": 28
       }
     }
   },

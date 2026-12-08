@@ -58,11 +58,11 @@ eq('موجودی همچنان ۳ و دو حرکت', [stockOf(vid), movs(vid)], [
 }
 
 console.log('\n۳) auditNote فقط در AuditLog، دفتر گردش همان توضیح کاربر')
-await productService.adjustStock({ variantId: vid, newQty: 10, note: 'شمارش دستی', managerPassword: PW })
+await productService.adjustStock({ variantId: vid, newQty: 1, kind: 'CORRECTION', note: 'شمارش دستی', managerPassword: PW })
 const lastMov = seed.one('SELECT note, delta FROM "StockMovement" WHERE variantId = ? ORDER BY id DESC LIMIT 1', vid)
 const lastAud = seed.one(`SELECT note FROM "AuditLog" WHERE action = 'STOCK_ADJUST' ORDER BY id DESC LIMIT 1`)
-eq('حرکت +۷ با یادداشت کاربر', [lastMov?.delta, lastMov?.note], [7, 'شمارش دستی'])
-eq('Audit: یادداشت + scope', lastAud?.note, 'شمارش دستی · تأیید: رمز مدیر')
+eq('حرکت −۲ (کاهش) با یادداشت کاربر', [lastMov?.delta, lastMov?.note], [-2, 'شمارش دستی'])
+eq('Audit: یادداشت + scope + علت صریح', lastAud?.note, 'شمارش دستی · تأیید: رمز مدیر · علت: اصلاح اشتباه')
 eq('assertStockInteger(۰, positive) رد', (() => { try { assertStockInteger(0, 'x', { positive: true }); return true } catch { return false } })(), false)
 
 console.log('\n۴) purge: کالایی که بین گیت و تراکنش بازگردانی شد نباید حذف شود')
