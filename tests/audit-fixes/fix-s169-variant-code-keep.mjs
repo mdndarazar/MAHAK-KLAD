@@ -32,7 +32,10 @@ const seed = makeSeeder(db)
 const { registerIpcHandlers } = await import('../../src/main/ipc/index.ts')
 const { IPC } = await import('@shared/ipc')
 registerIpcHandlers()
-const ipc = (ch, payload) => handlers.get(ch)(null, payload)
+// IPC اکنون فقط درخواستِ پنجرهٔ معتبر را وارد گیت‌ها می‌کند؛ sender ساختگیِ زنده.
+electron.BrowserWindow.fromWebContents = () => ({ isDestroyed: () => false })
+const sender = { id: 7105, isDestroyed: () => false, once: () => {} }
+const ipc = (ch, payload) => handlers.get(ch)({ sender }, payload)
 
 let ok = 0
 let bad = 0

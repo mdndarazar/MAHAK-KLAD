@@ -39,7 +39,10 @@ const receiptMod = await import('@shared/receipt')
 const { SETTING_KEYS, DEFAULT_MANAGER_PASSWORD: PW, DEFAULT_SALE_DEFAULTS } = receiptMod
 const { jalaliToday } = await import('@shared/jalali')
 registerIpcHandlers()
-const ipc = (ch, payload) => handlers.get(ch)(null, payload)
+// IPC اکنون فقط درخواستِ پنجرهٔ معتبر را وارد گیت‌ها می‌کند؛ sender ساختگیِ زنده.
+electron.BrowserWindow.fromWebContents = () => ({ isDestroyed: () => false })
+const sender = { id: 7104, isDestroyed: () => false, once: () => {} }
+const ipc = (ch, payload) => handlers.get(ch)({ sender }, payload)
 
 let ok = 0
 let bad = 0
