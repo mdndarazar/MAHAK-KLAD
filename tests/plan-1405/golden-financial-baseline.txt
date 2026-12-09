@@ -309,8 +309,8 @@ CashMovement (9) cols=id,amount,type,occurredAtJalali,shiftId,userId,description
   7|700000|RETURN_REFUND|1405/07/22|1|1|بازپرداخت نقدی برگشت سند 15 · فاکتور ۳۶|SaleReturn|15|
   8|700000|CASH_IN|1405/07/22|1|1|بازیافت نقدِ اصلاح برگشت ۱۵ · اصلاح ۱ · اصلاح جبرانی سناریوی طلایی؛ وجه برگشت|ReturnCorrection|1|
   9|1000000|RETURN_REFUND|1405/07/22|1|1|بازپرداخت نقدی برگشت سند 17 · فاکتور ۵|SaleReturn|17|
-CardTransferRequest (1) cols=id,kind,status,operationKind,returnId,sourceInvoiceId,sourceReceiptNo,exchangeInvoiceId,exchangeReceiptNo,invoiceTotal,returnTotal,amount,stockNote,userId,userName,shiftId,shiftName,createdAtJalali,paidAmount,paidAtJalali,paidMethod,paidByUserId,paidByUserName,paidShiftId,paidShiftName,cancelReason,stockReleasedQty,adjustsRequestId,adjustReason
-  1|REQUEST|PAID|RETURN|6|19|19|||400000|400000|400000|۱ عدد کالای برگشتی با تأیید پرداخت مدیر به موجودی قابل‌فروش برگشت|1|صندوق‌دار سناریوی طلایی|1|صبح|1405/07/22|400000|1405/07/22|MANAGER_CARD_TO_CARD|1|||||1||
+CardTransferRequest (1) cols=id,kind,status,operationKind,returnId,sourceInvoiceId,sourceReceiptNo,exchangeInvoiceId,exchangeReceiptNo,invoiceTotal,returnTotal,amount,stockNote,userId,userName,shiftId,shiftName,createdAtJalali,paidAmount,paidAtJalali,paidMethod,paidByUserId,paidByUserName,paidShiftId,paidShiftName,cancelReason,stockReleasedQty,adjustsRequestId,adjustReason,customerFullName,customerPhone,customerAccountNo
+  1|REQUEST|PAID|RETURN|6|19|19|||400000|400000|400000|۱ عدد کالای برگشتی با تأیید پرداخت مدیر به موجودی قابل‌فروش برگشت|1|صندوق‌دار سناریوی طلایی|1|صبح|1405/07/22|400000|1405/07/22|MANAGER_CARD_TO_CARD|1|||||1|||||
 StockMovement (62) cols=id,variantId,warehouseId,delta,state,refType,refId,consolidationId,lossKind
   1|1||-1|PENDING|SaleInvoice|1||
   2|2||-1|PENDING|SaleInvoice|2||

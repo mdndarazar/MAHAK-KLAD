@@ -735,6 +735,15 @@ export interface ReturnSaleInput {
    * فقط در یادداشتِ همان درخواست کارت‌به‌کارت ذخیره می‌شود؛ بدون ستون تازه.
    */
   customerCardNumber?: string | null
+  /**
+   * مشخصات مشتری برای پرداخت کارت‌به‌کارت مدیر (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹).
+   * در پاپاپِ ثبت برگشت با روش CARD_TO_CARD اجباریاند؛ در سرور هنگامِ ارائه بررسی
+   * قالب می‌شوند (نرم: نبودِ فیلد برای فراخوانیهای قدیمی رد نیست).
+   */
+  customerFullName?: string | null
+  customerPhone?: string | null
+  /** شماره حساب مقصد — اختیاری */
+  customerAccountNo?: string | null
   /** مهلت بارکد اعتبارِ صادرشده وقتی refundMethod = STORE_CREDIT */
   creditDays?: number | null
   /**
@@ -2188,6 +2197,11 @@ export interface ExchangeSaleInput {
    * می‌آید. فقط در یادداشتِ همان درخواست؛ بدون ستون تازه و بدون تغییر پول.
    */
   customerCardNumber?: string | null
+  /** مشخصات مشتری برای پرداخت کارت‌به‌کارت مدیر (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹)؛ بررسی قالب هنگام ارائه */
+  customerFullName?: string | null
+  customerPhone?: string | null
+  /** شماره حساب مقصد — اختیاری */
+  customerAccountNo?: string | null
   userId?: number | null
   /** تایید برگشت بیشتر از تعداد قابل برگشت */
   force?: boolean

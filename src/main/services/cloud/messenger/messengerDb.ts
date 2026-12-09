@@ -50,6 +50,27 @@ export interface BotCardTransferPage {
   /** درخواست‌های هنوز در انتظار که پیش از بازه ثبت شده‌اند */
   pendingBefore: { count: number; total: number }
 }
+/**
+ * دکمه‌های «پرداختهای باز» ربات (دستور مالک ۲۰۲۶-۱۲-۰۹): فقط PENDING، بدون
+ * ربط به تاریخ؛ هر پرداختی که هنوز نشده. مشخصات مشتری برای کپی در پیام مدیر.
+ */
+export interface BotPendingCardTransferRow {
+  id: number
+  status: string
+  operationKind: string
+  returnId: number
+  sourceReceiptNo: number | null
+  exchangeReceiptNo: number | null
+  amount: number
+  userName: string
+  createdAtJalali: string
+  createdAtTime: string
+  customerFullName: string | null
+  customerPhone: string | null
+  customerAccountNo: string | null
+  /** استخراج‌شده از یادداشت (دفتر ۴-۳۴) */
+  customerCard: string | null
+}
 /** دفتر آزمون ۴-۳۳ — «وضعیت الان»: صندوق دست کیست و شیفت‌های باز. */
 export interface BotCustodyNow {
   holder: { name: string; since: number; shiftName: string; scheduledEndAt: number | null } | null
@@ -473,6 +494,62 @@ export function createMessengerDb(client: Client = defaultPrisma) {
       pendingBefore: { count: pending.length, total: pending.reduce((sum: number, r: any) => sum + toNum(r.amount), 0) }
     }
   }
+  /**
+   * پرداختهای باز برای دکمههای ربات (دستور مالک ۲۰۲۶-۱۲-۰۹): فقط PENDING و
+   * بدون ربط به تاریخ — هر پرداختی که هنوز انجام نشده، از قدیمیترین.
+   */
+  async function botPendingCardTransfers(skip: number, take: number): Promise<{ total: number; rows: BotPendingCardTransferRow[] }> {
+    const where = { status: 'PENDING', kind: 'REQUEST' }
+    const total = await db.cardTransferRequest.count({ where })
+    const rows = await db.cardTransferRequest.findMany({
+      where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      skip: Math.max(0, skip), take: Math.max(1, Math.min(50, take)),
+      select: {
+        id: true, operationKind: true, returnId: true, sourceReceiptNo: true, exchangeReceiptNo: true,
+        amount: true, userName: true, createdAtJalali: true, createdAtTime: true,
+        customerFullName: true, customerPhone: true, customerAccountNo: true, note: true
+      }
+    })
+    return {
+      total: toNum(total),
+      rows: rows.map((r: any) => ({
+        id: toNum(r.id), status: 'PENDING', operationKind: String(r.operationKind ?? 'RETURN').slice(0, 20),
+        returnId: toNum(r.returnId),
+        sourceReceiptNo: r.sourceReceiptNo == null ? null : toNum(r.sourceReceiptNo),
+        exchangeReceiptNo: r.exchangeReceiptNo == null ? null : toNum(r.exchangeReceiptNo),
+        amount: toNum(r.amount), userName: String(r.userName ?? '').slice(0, 60),
+        createdAtJalali: String(r.createdAtJalali ?? '').slice(0, 16), createdAtTime: String(r.createdAtTime ?? '').slice(0, 8),
+        customerFullName: r.customerFullName == null ? null : String(r.customerFullName).slice(0, 120),
+        customerPhone: r.customerPhone == null ? null : String(r.customerPhone).slice(0, 20),
+        customerAccountNo: r.customerAccountNo == null ? null : String(r.customerAccountNo).slice(0, 34),
+        customerCard: extractCustomerCardNumber(r.note)
+      }))
+    }
+  }
+  /** یک درخواستِ مشخص برای نمای جزئیات دکمهای (بدون قید وضعیت — خودِ ربات وضعیت را میگوید). */
+  async function botCardTransferById(id: number): Promise<BotPendingCardTransferRow | null> {
+    const r = await db.cardTransferRequest.findUnique({
+      where: { id: Math.max(0, Math.trunc(Number(id) || 0)) },
+      select: {
+        id: true, kind: true, status: true, operationKind: true, returnId: true, sourceReceiptNo: true, exchangeReceiptNo: true,
+        amount: true, userName: true, createdAtJalali: true, createdAtTime: true,
+        customerFullName: true, customerPhone: true, customerAccountNo: true, note: true
+      }
+    })
+    if (!r || r.kind !== 'REQUEST') return null
+    return {
+      id: toNum(r.id), status: String(r.status ?? 'PENDING').slice(0, 20), operationKind: String(r.operationKind ?? 'RETURN').slice(0, 20),
+      returnId: toNum(r.returnId),
+      sourceReceiptNo: r.sourceReceiptNo == null ? null : toNum(r.sourceReceiptNo),
+      exchangeReceiptNo: r.exchangeReceiptNo == null ? null : toNum(r.exchangeReceiptNo),
+      amount: toNum(r.amount), userName: String(r.userName ?? '').slice(0, 60),
+      createdAtJalali: String(r.createdAtJalali ?? '').slice(0, 16), createdAtTime: String(r.createdAtTime ?? '').slice(0, 8),
+      customerFullName: r.customerFullName == null ? null : String(r.customerFullName).slice(0, 120),
+      customerPhone: r.customerPhone == null ? null : String(r.customerPhone).slice(0, 20),
+      customerAccountNo: r.customerAccountNo == null ? null : String(r.customerAccountNo).slice(0, 34),
+      customerCard: extractCustomerCardNumber(r.note)
+    }
+  }
   /** «وضعیت الان»: مسئول صندوق از وضعیت حضانت (شیفت فعال)، وگرنه شیفت‌های باز */
   async function botCustodyNow(at: number): Promise<BotCustodyNow> {
     const state = await db.custodyState.findUnique({ where: { key: 'MAIN' }, select: { state: true, activeShiftId: true } })
@@ -560,7 +637,7 @@ export function createMessengerDb(client: Client = defaultPrisma) {
     maxAuditId, auditAnchor, auditPage, maxCustodyEventId, custodyEventPage, maxCustodyCountId, custodyCountPage,
     fetchLookups, officialOffsetHours, cashDifferenceThreshold,
     auditRowsInRange, cashSessionsClosed, openShiftsAt, chequesDue, custodyFollowUp, custodyCountsLedger, custodyResolutionsDay, userNames,
-    botSaleLines, botDebtorNames, botReturnDocs, botCardTransfers, botCustodyNow, shiftReminderSegment
+    botSaleLines, botDebtorNames, botReturnDocs, botCardTransfers, botPendingCardTransfers, botCardTransferById, botCustodyNow, shiftReminderSegment
   }
 }
 export type MessengerDb = ReturnType<typeof createMessengerDb>

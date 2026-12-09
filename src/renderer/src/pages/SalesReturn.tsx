@@ -25,6 +25,8 @@ import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/Var
 import { useCharges } from '../hooks/useCharges'
 import { faDigits, money, jalaliToday, isValidJalaliDate, parseGroupedInteger } from '@shared/jalali'
 import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/customerCard'
+import { normalizeCustomerFullName, normalizeCustomerPhone, normalizeCustomerAccountNo } from '@shared/customerContact'
+import CustomerCardTransferDialog, { type CustomerCardDraft } from '../components/returns/CustomerCardTransferDialog'
 import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
@@ -227,6 +229,12 @@ export default function SalesReturn() {
   const [customerCard, setCustomerCard] = useState('')
   const customerCardDigits = normalizeCustomerCardNumber(customerCard)
   const customerCardInvalid = customerCard.trim() !== '' && !isValidCustomerCardNumber(customerCardDigits)
+  /** دستور مالک ۲۰۲۶-۱۲-۰۹ — پاپاپ فروشندهٔ «کارت‌به‌کارت مدیر»: نام/تلفن/حساب (کارت همین‌جاست). */
+  const [customerFullName, setCustomerFullName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerAccountNo, setCustomerAccountNo] = useState('')
+  const [c2cDialog, setC2cDialog] = useState(false)
+  const customerPhoneDigits = normalizeCustomerPhone(customerPhone)
   const [managerFullRefund, setManagerFullRefund] = useState(false)
   const [fullRefundPw, setFullRefundPw] = useState('')
   const [fullRefundReason, setFullRefundReason] = useState('')
@@ -945,6 +953,13 @@ export default function SalesReturn() {
       // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت را می‌گیرد؛ خالی با هشدار می‌گذرد.
       if (refundMethod === 'CARD_TO_CARD' && customerCardInvalid)
         return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
+      // دستور مالک ۲۰۲۶-۱۲-۰۹ — اجبار فقط در پاپاپ/ثبت فروشنده؛ سرور نرم میماند.
+      if (refundMethod === 'CARD_TO_CARD' && !normalizeCustomerFullName(customerFullName))
+        return setErr('نام و نام خانوادگی مشتری لازم است — پاپاپ «مشخصات مشتری» را پر کنید.')
+      if (refundMethod === 'CARD_TO_CARD' && !customerPhoneDigits)
+        return setErr('شماره تلفن مشتری لازم و درست است؛ موبایل ایران (09xxxxxxxxx) — ارقام فارسی هم پذیرفته می‌شود. (پاپاپ «مشخصات مشتری»)')
+      if (refundMethod === 'CARD_TO_CARD' && !isValidCustomerCardNumber(customerCardDigits))
+        return setErr('شماره کارت مشتری لازم است؛ ۱۶ رقم با بررسی درستی. (پاپاپ «مشخصات مشتری»)')
       setBusy(true)
       try {
         const res = await call<any>(CH.saleReturn, {
@@ -962,6 +977,9 @@ export default function SalesReturn() {
           refundReference: refundReference.trim() || undefined,
           refundNote: refundNote.trim() || undefined,
           customerCardNumber: refundMethod === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
+          customerFullName: refundMethod === 'CARD_TO_CARD' ? normalizeCustomerFullName(customerFullName) ?? undefined : undefined,
+          customerPhone: refundMethod === 'CARD_TO_CARD' && customerPhoneDigits ? customerPhoneDigits : undefined,
+          customerAccountNo: refundMethod === 'CARD_TO_CARD' ? normalizeCustomerAccountNo(customerAccountNo) ?? undefined : undefined,
           cardPosOverride: refundMethod === 'CARD' ? cardPosOverride : undefined,
           // رمز دریافت‌شده در دیالوگ اضافه‌دریافت فقط مجوز سقف صدور اعتبار است؛
           // آن را با رمز قفل دوره/بازپرداخت کامل یکی نمی‌کنیم.
@@ -1098,6 +1116,13 @@ export default function SalesReturn() {
       // دفتر آزمون ۴-۳۴ — شمارهٔ کارت نادرست جلوی ثبت تعویض را می‌گیرد؛ خالی با هشدار می‌گذرد.
       if (exRefundMode === 'CARD_TO_CARD' && customerCardInvalid)
         return setErr('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. (ارقام فارسی هم پذیرفته می‌شود)')
+      // دستور مالک ۲۰۲۶-۱۲-۰۹ — اجبار فقط در پاپاپ/ثبت فروشنده؛ سرور نرم میماند.
+      if (exRefundMode === 'CARD_TO_CARD' && !normalizeCustomerFullName(customerFullName))
+        return setErr('نام و نام خانوادگی مشتری لازم است — پاپاپ «مشخصات مشتری» را پر کنید.')
+      if (exRefundMode === 'CARD_TO_CARD' && !customerPhoneDigits)
+        return setErr('شماره تلفن مشتری لازم و درست است؛ موبایل ایران (09xxxxxxxxx) — ارقام فارسی هم پذیرفته می‌شود. (پاپاپ «مشخصات مشتری»)')
+      if (exRefundMode === 'CARD_TO_CARD' && !isValidCustomerCardNumber(customerCardDigits))
+        return setErr('شماره کارت مشتری لازم است؛ ۱۶ رقم با بررسی درستی. (پاپاپ «مشخصات مشتری»)')
       setBusy(true)
       try {
         const requestLines = selected.map((i) => ({ saleItemId: i.saleItemId, qty: qty[i.saleItemId] ?? 0 }))
@@ -1172,6 +1197,10 @@ export default function SalesReturn() {
             exchangeSettlementDecision: exSettlementDiff < 0 ? (exRefundMode ? 'METHOD' : 'UNSELECTED') : undefined,
             refundAmount:
               exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') ? requestedPayout : undefined,
+            customerCardNumber: exRefundMode === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
+            customerFullName: exRefundMode === 'CARD_TO_CARD' ? normalizeCustomerFullName(customerFullName) ?? undefined : undefined,
+            customerPhone: exRefundMode === 'CARD_TO_CARD' && customerPhoneDigits ? customerPhoneDigits : undefined,
+            customerAccountNo: exRefundMode === 'CARD_TO_CARD' ? normalizeCustomerAccountNo(customerAccountNo) ?? undefined : undefined,
             cardPosOverride: exRefundMode === 'CARD' ? cardPosOverride : undefined,
             // مجوز قیمت/دوره از گیت اختصاصی سقف اعتبار جداست.
             managerPassword: (priceOverrideOn ? managerPw.trim() : lockPw.trim()) || undefined,
@@ -2289,6 +2318,7 @@ export default function SalesReturn() {
                             checked={exRefundMode === c.value}
                             onChange={() => {
                               setExRefundMode(c.value)
+                              if (c.value === 'CARD_TO_CARD') setC2cDialog(true)
                               if (c.value !== 'CASH' && c.value !== 'CARD') setExRefundPayoutAmount('')
                             }}
                           />
@@ -2581,6 +2611,8 @@ export default function SalesReturn() {
                 selectedMethod={refundMethod}
                 onSelectMethod={(m) => {
                   setRefundMethod(m)
+                  // دستور مالک ۲۰۲۶-۱۲-۰۹: با انتخاب کارت‌به‌کارت، پاپاپ مشخصات مشتری همان لحظه باز میشود.
+                  if (m === 'CARD_TO_CARD') setC2cDialog(true)
                   if (m !== 'CARD') setCardPosOverride(null)
                 }}
                 onCardPosLocked={() => setCardPosDialog(true)}
@@ -2627,8 +2659,11 @@ export default function SalesReturn() {
                       ) : customerCardDigits ? (
                         <span className="kbd block mt-1 text-emerald-700">شماره ثبت می‌شود: {faDigits(customerCardDigits)} — فقط در یادداشت درخواست و پنل/گزارش کارت‌به‌کارت مدیر دیده می‌شود.</span>
                       ) : (
-                        <span className="kbd block mt-1 text-amber-700">خالی بماند: ثبت انجام می‌شود ولی هشدار — مدیر شماره‌ای برای انجام کارت‌به‌کارت نخواهد داشت.</span>
+                        <span className="kbd block mt-1 text-amber-700">برای ثبت، شمارهٔ کارت لازم است — پاپاپ «مشخصات مشتری» را باز کنید.</span>
                       )}
+                      <button type="button" className="btn text-xs mt-1" onClick={() => setC2cDialog(true)}>
+                        📝 مشخصات مشتری (نام/تلفن/حساب)
+                      </button>
                     </label>
                   )}
                   <label className="flex-1 min-w-[200px]">
@@ -3195,6 +3230,19 @@ export default function SalesReturn() {
       />
 
       {/* نشست ۳۱۹ — تأیید مدیر برای بازپرداخت کارتی (کارت‌خوان) */}
+      {/* دستور مالک ۲۰۲۶-۱۲-۰۹ — پاپاپ فروشندهٔ کارت‌به‌کارت مدیر (نام/تلفن/کارت اجباری، حساب اختیاری) */}
+      <CustomerCardTransferDialog
+        open={c2cDialog}
+        onClose={() => setC2cDialog(false)}
+        value={{ fullName: customerFullName, phone: customerPhone, card: customerCard, accountNo: customerAccountNo }}
+        onSave={(next: CustomerCardDraft) => {
+          setCustomerFullName(next.fullName)
+          setCustomerPhone(next.phone)
+          setCustomerCard(next.card)
+          setCustomerAccountNo(next.accountNo)
+        }}
+      />
+
       <CardPosOverrideDialog
         open={cardPosDialog}
         onClose={() => setCardPosDialog(false)}

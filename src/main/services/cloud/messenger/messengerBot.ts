@@ -39,7 +39,7 @@ import { faDigits, jalaliAddDays, toJalaliDate } from '@shared/jalali'
 import { LOCKED_PANELS, LOCK_KIND_SIGNS, LOCK_KIND_TITLES, lockKindOf, panelTitle } from '@shared/panels'
 import { PHONE_REPORTS, parsePhoneReportRequest, type PhoneField, type PhoneReportValue, type PhoneValue } from '../phoneReportCatalog'
 import type { BotApi, BotCallbackQuery, BotMessage, BotUpdate, InlineKeyboard } from './messengerAdapters'
-import type { BotCardTransferPage, BotCustodyNow, BotReturnDoc } from './messengerDb'
+import type { BotCardTransferPage, BotCustodyNow, BotPendingCardTransferRow, BotReturnDoc } from './messengerDb'
 import { chainLine, docLineText, type DocLineLite } from './messengerEvents'
 import { setGateApproverResolver } from '../../locks/tickets'
 import { fmtAt, fmtClock, formatMessage, itemLine, num, rial, scrubText, splitText } from './messengerFormat'
@@ -67,6 +67,13 @@ export interface BotRemote {
   minutesFor?(panel: string): number | null
   /** دفتر آزمون ۴-۳۱: «تعداد رایانه» برای کار «قابل تکرار» (۱ تا ۱۰۰۰)؛ کار دیگر یا ماژول ⇒ null */
   repeatFor?(panel: string): number | null
+  /**
+   * دکمهٔ «پرداخت شد» (دستور مالک ۲۰۲۶-۱۲-۰۹): همان `pay` پنل بدون رمز، با scope ربات.
+   * اختیاری مثل `minutesFor` تا آزمونهایی که پل ساختگی میسازند بیتأثیر بمانند؛ نبودش ⇒ OFF.
+   */
+  payCardTransfer?(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }): Promise<{
+    status: 'OK' | 'NOT_FOUND' | 'ALREADY' | 'OFF' | 'OVERPAID' | 'EXPIRED' | 'FAILED'; message?: string
+  }>
 }
 
 export interface BotContext {
@@ -104,6 +111,9 @@ export interface BotReportSources {
   debtorNames(invoiceIds: number[]): Promise<Map<number, string>>
   returnDocs(returnIds: number[]): Promise<Map<number, BotReturnDoc>>
   cardTransfers(fromDay: string, toDay: string, skip: number, take: number): Promise<BotCardTransferPage>
+  /** پرداختهای باز (دکمههای ربات — دستور مالک ۲۰۲۶-۱۲-۰۹): فقط PENDING، بی‌ربط به تاریخ */
+  cardTransferPending(skip: number, take: number): Promise<{ total: number; rows: BotPendingCardTransferRow[] }>
+  cardTransferById(id: number): Promise<BotPendingCardTransferRow | null>
   custodyNow(at: number): Promise<BotCustodyNow>
 }
 
@@ -254,6 +264,57 @@ export function botLockTitle(panel: string): string {
   if (entry?.category === 3) return `${entry.titleFa} (یک بار)`
   const def = LOCKED_PANELS.find((p) => p.key === panel)
   return def ? `${def.title}${def.tier === 'money' ? ' (پولی)' : ''}` : panelTitle(panel)
+}
+
+// ─────────────────────────────────────────────────────────── دکمههای «پرداختهای باز» (دستور مالک ۲۰۲۶-۱۲-۰۹)
+export interface CardTransferPayView {
+  id: number
+  status?: string
+  operationKind: string
+  returnId: number
+  sourceReceiptNo?: number | null
+  exchangeReceiptNo?: number | null
+  amount: number | string | null | undefined
+  userName?: string | null
+  createdAtJalali?: string | null
+  createdAtTime?: string | null
+  customerFullName?: string | null
+  customerPhone?: string | null
+  customerAccountNo?: string | null
+  customerCard?: string | null
+}
+
+/** دامنهٔ درخواست: برگشت یا تعویض (همان عبارتهای گزارش k). */
+export function cardTransferScopeLine(row: CardTransferPayView): string {
+  return row.operationKind === 'EXCHANGE'
+    ? `برای تعویض سند ${num(row.returnId)}${row.exchangeReceiptNo ? ` · فاکتور تعویض ${num(row.exchangeReceiptNo)}` : ''}`
+    : `برای برگشت سند ${num(row.returnId)}${row.sourceReceiptNo ? ` · فاکتور ${num(row.sourceReceiptNo)}` : ''}`
+}
+
+/**
+ * پیام «پرداخت شد»/«در انتظار» برای مدیر — کپیپذیر: تلفن/کارت/حساب در بلوک کد جدا
+ * (دستور مالک ۲۰۲۶-۱۲-۰۹: هر سه داخل پیام باشد). گیرندگان فقط گفتگوی خصوصیاند؛
+ * برخلاف گزارشها اینجا scrub نمیشود تا تلفنِ خواستهشده بماند.
+ */
+export function buildCardTransferPayText(row: CardTransferPayView, opts: { paid?: boolean } = {}): string {
+  const amount = row.amount == null ? '—' : rial(Number(row.amount))
+  const lines = [
+    opts.paid ? '✅ پرداخت شد — درخواست کارت‌به‌کارت مدیر' : '💳 درخواست کارت‌به‌کارت مدیر · در انتظار پرداخت',
+    cardTransferScopeLine(row),
+    `مبلغ: ${amount}${row.userName ? ` · فروشنده: ${row.userName}` : ''}`
+  ]
+  if (row.createdAtJalali)
+    lines.push(`ثبت: ${faDigits(row.createdAtJalali)}${row.createdAtTime ? ` ساعت ${faDigits(row.createdAtTime)}` : ''}`)
+  lines.push('')
+  if (row.customerFullName) lines.push(`👤 نام مشتری: ${row.customerFullName}`, '')
+  const block = (label: string, value?: string | null) => {
+    if (!value) return
+    lines.push(`${label}:`, '```', value, '```', '')
+  }
+  block('📞 تلفن مشتری', row.customerPhone)
+  block('💳 کارت مشتری', row.customerCard)
+  block('🏦 حساب مشتری', row.customerAccountNo)
+  return lines.join('\n').replace(/\n+$/, '')
 }
 
 export function createBotController(ctx: BotContext) {
@@ -597,9 +658,12 @@ export function createBotController(ctx: BotContext) {
     }
     const pageLine = built.hasMore || page > 0 ? [`صفحهٔ ${num(page + 1)}${built.pages ? ` از ${num(built.pages)}` : ''}`] : []
     const sub = page === 0 ? [`زمان گزارش: ${fmtAt(ctx.now(), await ctx.offsetHours())}`] : pageLine
-    const next = built.hasMore && page < MAX_PAGE
-      ? { inline_keyboard: [[{ text: 'صفحهٔ بعد ◀️', callback_data: `g:${key}:${day8(from)}:${day8(to)}:${page + 1}` }]] }
-      : undefined
+    const rows: Array<Array<{ text: string; callback_data: string }>> = []
+    if (built.hasMore && page < MAX_PAGE)
+      rows.push([{ text: 'صفحهٔ بعد ◀️', callback_data: `g:${key}:${day8(from)}:${day8(to)}:${page + 1}` }])
+    // دستور مالک ۲۰۲۶-۱۲-۰۹: زیر همین پیامِ گزارشِ کارت‌به‌کارت، دکمهٔ «پرداختهای باز» (متن گزارش دستنخورده).
+    if (key === 'k') rows.push([{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }])
+    const next = rows.length ? { inline_keyboard: rows } : undefined
     // دفتر آزمون ۴-۳۵: سرتیتر، خط زیرش، برچسب‌های نشانه‌دار و قلم‌های شماره‌دار (`formatMessage`)
     await sendLong(provider, r.chatId, formatMessage(`${REPORT_TITLES[key]} · ${rangeText(from, to)}`, [...sub, ...built.lines, ...(page === 0 ? pageLine : [])]), next)
   }
@@ -768,6 +832,117 @@ export function createBotController(ctx: BotContext) {
     void api.setMyCommands(BOT_COMMANDS).then((result) => { if (result.kind === 'ok') commandsSent.set(api, { at: ctx.now(), ok: true }) }).catch(() => undefined)
   }
 
+  // ── پرداختهای باز: فهرست/جزئیات/پرداخت با editMessageText روی یک پیام ──────
+  const CT_PAGE = 10
+  const safeEdit = async (provider: MessengerProvider, cq: BotCallbackQuery, text: string, keyboard?: InlineKeyboard): Promise<void> => {
+    try {
+      if (cq.message && Number.isSafeInteger(cq.message.chat?.id) && Number.isSafeInteger(cq.message.message_id))
+        await ctx.api(provider)?.editMessageText(cq.message.chat.id, cq.message.message_id, text, keyboard)
+    } catch (error) { ctx.log('bot edit failed', error) }
+  }
+  /** فهرست هر پرداختِ پرداختنشده، بی‌ربط به تاریخ — صفحه ۱۰تایی با شمارنده. */
+  async function showCardTransferList(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, page: number): Promise<void> {
+    if (!r.canViewReports) { await answer(provider, cq, NO_REPORTS); return }
+    await answer(provider, cq)
+    const back = (text: string) => safeEdit(provider, cq, text, { inline_keyboard: [[{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]] })
+    if (!ctx.reports?.cardTransferPending) { await back('فهرست پرداختها روی این رایانه در دسترس نیست.'); return }
+    const want = Number.isSafeInteger(page) && page > 0 ? page : 0
+    let data: { total: number; rows: BotPendingCardTransferRow[] }
+    try { data = await ctx.reports.cardTransferPending(want * CT_PAGE, CT_PAGE) }
+    catch (error) {
+      ctx.log('bot card-transfer list failed', error)
+      await back('فهرست پرداختها الان خوانده نشد؛ کمی بعد دوباره بزنید.')
+      return
+    }
+    const pages = Math.max(1, Math.ceil(data.total / CT_PAGE))
+    const cur = Math.min(want, pages - 1)
+    const lines: string[] = ['📋 پرداختهای باز کارت‌به‌کارت مدیر']
+    lines.push(data.total ? `شمار: ${faDigits(data.total)} درخواست در انتظار` : '')
+    lines.push('')
+    if (!data.rows.length) lines.push('پرداخت بازی نیست ✅')
+    for (const row of data.rows) {
+      lines.push(`💳 درخواست ${faDigits(row.id)} · ${cardTransferScopeLine(row)}`)
+      lines.push(`  مبلغ: ${rial(Number(row.amount))} · فروشنده: ${row.userName || '—'} · ثبت: ${faDigits(row.createdAtJalali)} ${faDigits(row.createdAtTime)}`)
+      if (row.customerCard) lines.push(`  کارت: ${maskCustomerCardNumber(row.customerCard)}`)
+      lines.push('')
+    }
+    const buttons: InlineKeyboard['inline_keyboard'] = data.rows.map((row) =>
+      [{ text: `🔍 جزئیات درخواست ${faDigits(row.id)}`, callback_data: `ct:open:${r.id}:${row.id}:${cur}` }])
+    const nav: InlineKeyboard['inline_keyboard'][number] = []
+    if (cur > 0) nav.push({ text: '◀️ قبلی', callback_data: `ct:list:${r.id}:${cur - 1}` })
+    nav.push({ text: `صفحه ${faDigits(cur + 1)} از ${faDigits(pages)}`, callback_data: 'ct:noop' })
+    if (cur < pages - 1) nav.push({ text: 'بعدی ▶️', callback_data: `ct:list:${r.id}:${cur + 1}` })
+    buttons.push(nav)
+    await safeEdit(provider, cq, lines.join('\n').replace(/\n+$/, ''), { inline_keyboard: buttons })
+  }
+  /** جزئیات با دکمهٔ «پرداخت شد» — کپیپذیر (بله تلگرام). فقط با تیک تأیید. */
+  async function showCardTransferDetail(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, id: number, page: number): Promise<void> {
+    if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
+    await answer(provider, cq)
+    const toList = { inline_keyboard: [[{ text: '↩️ بازگشت به فهرست', callback_data: `ct:list:${r.id}:${page}` }]] }
+    if (!ctx.reports?.cardTransferById) { await safeEdit(provider, cq, 'جزئیات پرداخت روی این رایانه در دسترس نیست.', toList); return }
+    let row: BotPendingCardTransferRow | null = null
+    try { row = await ctx.reports.cardTransferById(id) }
+    catch (error) { ctx.log('bot card-transfer detail failed', error) }
+    if (!row) { await safeEdit(provider, cq, 'این درخواست دیگر در دسترس نیست.', toList); return }
+    if (row.status !== 'PENDING') {
+      await safeEdit(provider, cq,
+        `✅ درخواست ${faDigits(row.id)} پرداخت شده است.\n${cardTransferScopeLine(row)}\nمبلغ: ${rial(Number(row.amount))}`, toList)
+      return
+    }
+    await safeEdit(provider, cq, buildCardTransferPayText(row), {
+      inline_keyboard: [
+        [{ text: '✅ پرداخت شد', callback_data: `ct:pay:${r.id}:${row.id}` }],
+        [{ text: '↩️ بازگشت به فهرست', callback_data: `ct:list:${r.id}:${page}` }]
+      ]
+    })
+  }
+  /** دکمهٔ «پرداخت شد»: همان `pay` پنل بدون رمز، از راه پل راه دور؛ edit همان پیام + خبر به تیم. */
+  async function payCardTransferButton(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, id: number): Promise<void> {
+    if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
+    const remote = ctx.remote
+    if (!remote?.payCardTransfer) { await answer(provider, cq, 'پرداخت با ربات روی این رایانه در دسترس نیست.'); return }
+    await answer(provider, cq)
+    const toList = { inline_keyboard: [[{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]] }
+    let res: { status: string; message?: string }
+    try { res = await remote.payCardTransfer({ id, paidByUserName: r.name, paidByUserId: null }) }
+    catch (error) { ctx.log('bot card-transfer pay failed', error); res = { status: 'FAILED' } }
+    if (res.status !== 'OK') {
+      const msg = res.message || (
+        res.status === 'ALREADY' ? 'این درخواست قبلاً پرداخت شده است.'
+        : res.status === 'OFF' ? 'پرداخت با ربات الان در دسترس نیست (کنترل از راه دور یا P2).'
+        : res.status === 'NOT_FOUND' ? 'این درخواست دیگر در انتظار نیست.'
+        : 'پرداخت ثبت نشد؛ دوباره تلاش کنید.')
+      await safeEdit(provider, cq, `❌ ${msg}`, toList)
+      return
+    }
+    let row: BotPendingCardTransferRow | null = null
+    try { row = await ctx.reports?.cardTransferById?.(id) ?? null } catch { row = null }
+    const text = row ? buildCardTransferPayText(row, { paid: true }) : `✅ پرداخت درخواست ${faDigits(id)} ثبت شد.`
+    await safeEdit(provider, cq, text, toList)
+    // خبر فوری به همهٔ گیرندههای فعال (بدون تلفن/کارت — فقط دامنه و مبلغ)
+    try {
+      if (row) await ctx.notifyAll('💳 پرداخت کارت‌به‌کارت با ربات ثبت شد', [cardTransferScopeLine(row), `مبلغ: ${rial(Number(row.amount))}`, `ثبت‌کننده: ${r.name}`], true)
+    } catch (error) { ctx.log('bot card-transfer notify failed', error) }
+  }
+  /** مسیر callback `ct:` — پرداختهای باز (دستور مالک ۲۰۲۶-۱۲-۰۹). */
+  async function onCardTransferButton(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, data: string): Promise<void> {
+    const parts = data.split(':')
+    const rid = parts[2] ?? ''
+    // گیرندهٔ خودِ دکمه — دکمه در پیام همان گیرنده ساخته شده (کلید شناسه گیرنده، نه گفتگو)
+    if (rid !== r.id) { await answer(provider, cq, 'این دکمه برای گیرندهٔ دیگری است.'); return }
+    const page = Number.parseInt(parts[4] ?? '0', 10)
+    const id = Number.parseInt(parts[3] ?? '', 10)
+    // لیست: `ct:list:<گیرنده>:<صفحه>` (صفحه همان قطعهٔ سوم)؛ جزئیات/پرداخت: `<شناسه>:<صفحه>`
+    if (parts[1] === 'list') {
+      const listPage = Number.parseInt(parts[3] ?? '', 10)
+      await showCardTransferList(provider, cq, r, Number.isSafeInteger(listPage) && listPage > 0 ? listPage : 0)
+      return
+    }
+    if (parts[1] === 'open' && Number.isSafeInteger(id) && id > 0) { await showCardTransferDetail(provider, cq, r, id, Number.isSafeInteger(page) ? page : 0); return }
+    if (parts[1] === 'pay' && Number.isSafeInteger(id) && id > 0) { await payCardTransferButton(provider, cq, r, id); return }
+    await answer(provider, cq, 'منقضی شد')
+  }
   async function onCallback(provider: MessengerProvider, cq: BotCallbackQuery): Promise<void> {
     const chatId = cq.message?.chat?.id
     if (typeof cq.id !== 'string' || !cq.id) return
@@ -784,6 +959,8 @@ export function createBotController(ctx: BotContext) {
       await onReportButton(provider, cq, r, data)
       return
     }
+    // پرداختهای باز (دستور مالک ۲۰۲۶-۱۲-۰۹): فهرست با تیک «گزارشها» (مثل خودِ گزارش k)، جزئیات و پرداخت با تأیید
+    if (data.startsWith('ct:')) { await onCardTransferButton(provider, cq, r, data); return }
     if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
     if (data === 'm:list') { await answer(provider, cq); await openList(provider, r); return }
     if (data === 'm:close') { await answer(provider, cq); await askCloseAll(provider, r); return }

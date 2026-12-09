@@ -46,6 +46,8 @@ export function createBotRemoteBridge(deps: {
   available: () => Promise<boolean>
   closeAll: () => void
   note: BotRemote['note']
+  /** دکمهٔ «پرداخت شد» ربات (دستور مالک ۲۰۲۶-۱۲-۰۹): همان `payFromBot` سرویس، بدون رمز */
+  payCardTransfer?: (payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }) => Promise<{ status: 'OK' | 'NOT_FOUND' | 'ALREADY' | 'OVERPAID' | 'EXPIRED' | 'FAILED'; message?: string }>
 }): BotRemote {
   return {
     pending: () => listPendingRequests().filter((p) => remotePanel(p.panel)),
@@ -77,6 +79,27 @@ export function createBotRemoteBridge(deps: {
     },
     note: (fields) => deps.note(fields),
     minutesFor: (panel) => GATE_ACTION_IDS.includes(panel) || !remotePanel(panel) ? null : Math.round(partDurationMs(remoteDurationKey(codeSectionOfPanel(panel))) / 60_000),
-    repeatFor: (panel) => GATE_ACTION_IDS.includes(panel) && remotePanel(panel) ? repeatUsesOf(panel) : null
+    repeatFor: (panel) => GATE_ACTION_IDS.includes(panel) && remotePanel(panel) ? repeatUsesOf(panel) : null,
+    async payCardTransfer(payload) {
+      // پرداخت فقط وقتی هاب زنده است و P2/توقف نیست — همان شرط تأییدها.
+      if (!deps.payCardTransfer) return { status: 'OFF' }
+      try { if (!(await deps.available())) return { status: 'OFF' } } catch { return { status: 'OFF' } }
+      const id = Math.max(0, Math.trunc(Number(payload?.id) || 0))
+      if (!id) return { status: 'NOT_FOUND' }
+      try {
+        const result = await deps.payCardTransfer({
+          id,
+          paidByUserName: String(payload?.paidByUserName ?? '').trim().slice(0, 80) || null,
+          paidByUserId: payload?.paidByUserId ?? null
+        })
+        if (result.status === 'OK') return { status: 'OK' }
+        return { status: result.status, ...(result.message ? { message: result.message } : {}) }
+      } catch (error) {
+        const message = String((error as { message?: string })?.message ?? '')
+        if (/در انتظار نیست|قبلاً پرداخت/.test(message)) return { status: 'ALREADY' }
+        if (/یافت نشد/.test(message)) return { status: 'NOT_FOUND' }
+        return { status: 'FAILED', message: message || 'پرداخت ثبت نشد.' }
+      }
+    }
   }
 }

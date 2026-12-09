@@ -21,6 +21,8 @@ import { noteAccessEvent } from '../../locks/accessEvents'
 import { closeAllUnlocksFromRemote } from '../../locks/unlockHooks'
 import type { FetchLike } from './messengerAdapters'
 import { createMessengerDb } from './messengerDb'
+import { cardTransferService } from '../../CardTransferService'
+import { setCardTransferNoticeSink } from './cardTransferNotify'
 import { createMessengerEngine, type MessengerEngine } from './messengerEngine'
 import type { MessengerProvider } from './messengerTypes'
 
@@ -62,7 +64,9 @@ export function messengerEngine(): MessengerEngine {
     remote: createBotRemoteBridge({
       available: () => remoteApprovalsLive(),
       closeAll: () => closeAllUnlocksFromRemote({ source: 'ربات پیام‌رسان' }),
-      note: (f) => noteAccessEvent('BOT_DECISION', { decision: f.decision, recipientName: f.recipientName, titleFa: f.titleFa, windowNo: f.windowNo, minutes: f.minutes })
+      note: (f) => noteAccessEvent('BOT_DECISION', { decision: f.decision, recipientName: f.recipientName, titleFa: f.titleFa, windowNo: f.windowNo, minutes: f.minutes }),
+      // دکمهٔ «پرداخت شد» ربات (دستور مالک ۲۰۲۶-۱۲-۰۹): همان pay پنل، بدون رمز، scope ربات.
+      payCardTransfer: (payload) => cardTransferService.payFromBot(payload)
     }),
     powerSave: electron.powerSaveBlocker ? {
       start: () => electron.powerSaveBlocker.start('prevent-app-suspension'),
@@ -75,6 +79,9 @@ export function messengerEngine(): MessengerEngine {
 /** پس از روشن شدن پیام‌رسان: قلاب بکاپ و بستن برنامه (یک بار). */
 export function installMessengerHooks(): void {
   const e = messengerEngine()
+  // دستور مالک ۲۰۲۶-۱۲-۰۹: قلاب اعلان «درخواست کارت‌به‌کارت تازه» بعد از commit ثبت برگشت/تعویض.
+  // موتور خاموش/بدون گیرنده ⇒ خودش بی‌صدا میگذرد؛ هر خطا بی‌صدا — ثبتِ برگشت نباید بیفتد.
+  setCardTransferNoticeSink((notice) => { try { e.sendCardTransferNotice(notice) } catch { /* خاموشی پیامرسان ثبت را نمیشکند */ } })
   // مرحلهٔ ۸ (§۴-۲): صفر کردن هم از همین راه می‌آید، با `kind: 'reset'`.
   setDesktopBackupHooks({
     before: (kind) => e.beforeDatabaseOperation(kind === 'reset' ? 'reset' : 'backup'),

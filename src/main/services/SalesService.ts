@@ -151,6 +151,8 @@ import {
   money
 } from '@shared/jalali'
 import { normalizeCustomerCardNumber, isValidCustomerCardNumber, withCustomerCardNote } from '@shared/customerCard'
+import { normalizeCustomerFullName, normalizeCustomerPhone, normalizeCustomerAccountNo } from '@shared/customerContact'
+import { notifyCardTransferCreated } from './cloud/messenger/cardTransferNotify'
 import { SETTING_KEYS, parseSaleDefaults } from '@shared/receipt'
 import { discountCeilingFor, fixedDiscountFor } from '@shared/priceAdjust'
 import { computeCharges, type ChargeBreakdown } from '@shared/charges'
@@ -8565,6 +8567,14 @@ export const salesService = {
     const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
     if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
       throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
+    // مشخصات مشتری «کارت‌به‌کارت مدیر» (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹):
+    // نرم‌اند — نبودِ فیلد برای فراخوانیهای قدیمی رد نیست؛ فقط اگر آمد قالبِ آن سنجیده میشود.
+    const customerFullName = normalizeCustomerFullName(input.customerFullName)
+    const customerAccountNo = normalizeCustomerAccountNo(input.customerAccountNo)
+    const customerPhoneRaw = String(input.customerPhone ?? '').trim()
+    const customerPhone = customerPhoneRaw ? normalizeCustomerPhone(customerPhoneRaw) : null
+    if (customerPhoneRaw && !customerPhone)
+      throw new BusinessError('شماره تلفن مشتری درست نیست؛ موبایل ایران (09xxxxxxxxx) لازم است — ارقام فارسی هم پذیرفته میشود. هیچ چیزی ثبت نشد.')
     const refundDecision = input.refundDecision
     if (refundDecision != null && !['UNSELECTED', 'METHOD', 'DECLINED'].includes(refundDecision))
       throw new BusinessError('تصمیم بازپرداخت نامعتبر است؛ روش را دوباره انتخاب کنید.')
@@ -8606,7 +8616,7 @@ export const salesService = {
             'صدور اعتبار از اضافه‌دریافت برگشت (بالاتر از سقف اعتبار)'
           )
         : false
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
@@ -8675,6 +8685,9 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId: rec?.shiftId ?? null,
           shiftName: shift?.name ?? null,
+          customerFullName,
+          customerPhone,
+          customerAccountNo,
           note: withCustomerCardNote('ثبت‌شده از پنل برگشت از فروش', customerCardDigits)
         })
         await tx.auditLog.create({
@@ -8707,6 +8720,9 @@ export const salesService = {
         cardTransfer
       }
     }, TX_OPTIONS)
+    // اعلام «درخواست کارت‌به‌کارت تازه» — بعد از commit (قلاب پیام‌رسان؛ بدون سینک بی‌صدا)
+    notifyCardTransferCreated((result as any)?.cardTransfer)
+    return result
   },
 
   // =========================================================================
@@ -9246,6 +9262,13 @@ export const salesService = {
     const customerCardDigits = normalizeCustomerCardNumber(input.customerCardNumber)
     if (String(input.customerCardNumber ?? '').trim() !== '' && !isValidCustomerCardNumber(customerCardDigits))
       throw new BusinessError('شمارهٔ کارت مشتری درست نیست؛ ۱۶ رقم با بررسی درستی لازم است. هیچ چیزی ثبت نشد.')
+    // مشخصات مشتری «کارت‌به‌کارت مدیر» (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹)؛ نرم مثل مسیر برگشت.
+    const customerFullName = normalizeCustomerFullName(input.customerFullName)
+    const customerAccountNo = normalizeCustomerAccountNo(input.customerAccountNo)
+    const customerPhoneRaw = String(input.customerPhone ?? '').trim()
+    const customerPhone = customerPhoneRaw ? normalizeCustomerPhone(customerPhoneRaw) : null
+    if (customerPhoneRaw && !customerPhone)
+      throw new BusinessError('شماره تلفن مشتری درست نیست؛ موبایل ایران (09xxxxxxxxx) لازم است — ارقام فارسی هم پذیرفته میشود. هیچ چیزی ثبت نشد.')
     const requestKey = String(input.requestIdempotencyKey ?? '').trim() || null
     const requestFingerprint = requestKey ? exchangeRequestFingerprint(input) : null
     if (requestKey && requestFingerprint) {
@@ -9433,7 +9456,7 @@ export const salesService = {
     )
 
     try {
-      return await prisma.$transaction(async (tx) => {
+      const exchangeResult = await prisma.$transaction(async (tx) => {
       /**
        * جلسه ۵۰ · مرحله ۱-ب — همین متن پایه، *بعد از* ساخته شدن سند، با تگ
        * «برداشت از انبار» دوباره نوشته می‌شود (پایین‌تر). یک‌جا نگه داشته شده تا
@@ -10474,6 +10497,9 @@ export const salesService = {
           userName: who?.displayName ?? who?.username ?? null,
           shiftId,
           shiftName: shiftRow?.name ?? null,
+          customerFullName,
+          customerPhone,
+          customerAccountNo,
           note: withCustomerCardNote('ثبت‌شده از پنل تعویض کالا', customerCardDigits)
         })
         await tx.auditLog.create({
@@ -10643,6 +10669,9 @@ export const salesService = {
         })
       return result
       }, TX_OPTIONS)
+      // اعلام «درخواست کارت‌به‌کارت تازه» — بعد از commit (قلاب پیام‌رسان؛ بدون سینک بی‌صدا)
+      notifyCardTransferCreated((exchangeResult as any)?.cardTransfer)
+      return exchangeResult
     } catch (error: any) {
       const uniqueCollision = error?.code === 'P2002' || /unique constraint/i.test(String(error?.message ?? ''))
       if (requestKey && requestFingerprint && uniqueCollision) {

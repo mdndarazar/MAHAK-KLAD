@@ -89,6 +89,10 @@ export interface CardTransferRow {
   cancelReason?: string | null
   stockReleasedAt?: string | null
   stockReleasedQty?: number | null
+  /** دستور مالک ۲۰۲۶-۱۲-۰۹ — مشخصات مشتریِ ثبت‌شده در پاپاپ فروشنده */
+  customerFullName?: string | null
+  customerPhone?: string | null
+  customerAccountNo?: string | null
   note: string | null
 }
 
@@ -116,6 +120,9 @@ const HEADERS = [
   'ساعت',
   'شیفت',
   'کارمند ثبت‌کننده',
+  'نام مشتری',
+  'تلفن مشتری',
+  'شماره حساب',
   'وضعیت موجودی کالا',
   PENDING_RESTOCK_COLUMN,
   'مبلغ پرداخت‌شده',
@@ -589,6 +596,9 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                 <td className="tabular-nums whitespace-nowrap">{faDigits(r.createdAtTime)}</td>
                 <td className="whitespace-nowrap">{r.shiftName ?? '—'}</td>
                 <td className="whitespace-nowrap">{r.userName ?? 'نامشخص'}</td>
+                <td className="whitespace-nowrap">{r.customerFullName ?? '—'}</td>
+                <td dir="ltr" className="whitespace-nowrap">{r.customerPhone ?? '—'}</td>
+                <td dir="ltr" className="whitespace-nowrap">{r.customerAccountNo ?? '—'}</td>
                 <td className="max-w-[200px]">{r.stockNote ?? '—'}</td>
                 <td className="whitespace-nowrap">
                   {pendingOf(r) ? <PendingStockBadge qty={pendingOf(r)} tone={pendingTone} /> : <span className="kbd">—</span>}
@@ -688,6 +698,14 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
               />
               <Row label="شیفت عملیات" value={req.shiftName ?? '—'} />
               <Row label="کارمند ثبت‌کننده" value={req.userName ?? 'نامشخص'} />
+              {req.customerFullName || req.customerPhone || req.customerAccountNo ? (
+                <div className="rounded border border-sky-200 bg-sky-50 p-2">
+                  <div className="kbd font-bold mb-1">مشخصات مشتری (کارت‌به‌کارت)</div>
+                  {req.customerFullName ? <Row label="نام و نام خانوادگی" value={req.customerFullName} /> : null}
+                  {req.customerPhone ? <Row label="تلفن مشتری" value={req.customerPhone} /> : null}
+                  {req.customerAccountNo ? <Row label="شماره حساب" value={req.customerAccountNo} /> : null}
+                </div>
+              ) : null}
               {req.note ? <Row label="توضیح" value={req.note} /> : null}
             </div>
 

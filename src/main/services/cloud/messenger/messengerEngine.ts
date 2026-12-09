@@ -19,7 +19,8 @@ import type { SummaryDeps } from './messengerSummary'
 import { createTodaySummary, type TodaySummary } from '../todaySummary'
 import { parsePhoneReport } from '../phoneReportCatalog'
 import { readPhoneReport } from '../phoneReportSource'
-import { createBotController, type BotRemote } from './messengerBot'
+import { buildCardTransferPayText, createBotController, type BotRemote, type CardTransferPayView } from './messengerBot'
+import type { CardTransferNotice } from './cardTransferNotify'
 import {
   BACKOFF_MAX_MS, BACKOFF_MIN_MS, HEARTBEAT_MS, OUTBOX_MAX, PAIRING_TTL_MS, PROVIDER_INFO, QUEUE_TTL_MS, READ_GAP_MS, READ_PAGE,
   READ_PAGES_PER_PASS, RECIPIENT_MODE_LABELS, RECIPIENT_MODE_TRUST, defaultMessengerSettings, emptyStats, eventForMode, newPairCode,
@@ -161,6 +162,8 @@ export function createMessengerEngine(deps: EngineDeps) {
       debtorNames: (ids) => deps.db.botDebtorNames(ids),
       returnDocs: (ids) => deps.db.botReturnDocs(ids),
       cardTransfers: (from, to, skip, take) => deps.db.botCardTransfers(from, to, skip, take),
+      cardTransferPending: (skip, take) => deps.db.botPendingCardTransfers(skip, take),
+      cardTransferById: (id) => deps.db.botCardTransferById(id),
       custodyNow: (at) => deps.db.botCustodyNow(at)
     }
   })
@@ -649,6 +652,48 @@ export function createMessengerEngine(deps: EngineDeps) {
       try { store.writeHeartbeat({ version: 1, at: now(), clean: true }) } catch (error) { log('heartbeat write failed', error) }
     },
     isRunning: () => running,
+
+    /**
+     * قلاب «درخواست کارت‌به‌کارت تازه» (دستور مالک ۲۰۲۶-۱۲-۰۹): بعد از commit ثبت
+     * برگشت/تعویض، مشخصات + مبلغ + فاکتور با دکمههای «پرداخت شد» و «پرداختهای باز»
+     * بی‌درنگ به گیرندههای تأییدِ فعال (فقط گفتگوی خصوصی) میرود. بدون رمز؛ موتور خاموش
+     * یا بدون گیرنده ⇒ بی‌صدا. برخلاف گزارشها scrub نمیشود تا تلفنِ خواستهشدهٔ مالک بماند
+     * (گیرندهها فقط خصوصیاند — استثنا با دستور مالک ۲۰۲۶-۱۲-۰۹ مستند).
+     */
+    sendCardTransferNotice: (notice: CardTransferNotice) => exclusive(async () => {
+      try {
+        if (!running || !settings?.enabled) return
+        const targets = settings.recipients.filter((r) => r.active && r.canApprove === true)
+        if (!targets.length) return
+        const row: CardTransferPayView = {
+          id: Number(notice.id) || 0,
+          operationKind: String(notice.operationKind ?? 'RETURN'),
+          returnId: Number(notice.returnId) || 0,
+          sourceReceiptNo: notice.sourceReceiptNo ?? null,
+          exchangeReceiptNo: notice.exchangeReceiptNo ?? null,
+          amount: notice.amount as number,
+          userName: notice.userName ?? null,
+          createdAtJalali: notice.createdAtJalali ?? null,
+          createdAtTime: notice.createdAtTime ?? null,
+          customerFullName: notice.customerFullName ?? null,
+          customerPhone: notice.customerPhone ?? null,
+          customerAccountNo: notice.customerAccountNo ?? null,
+          customerCard: notice.customerCard ?? null
+        }
+        const text = buildCardTransferPayText(row)
+        await Promise.all(targets.map(async (r) => {
+          const api = botApi(r.provider)
+          if (!api) return
+          try {
+            const result = await api.sendMessage(r.chatId, text, { inline_keyboard: [
+              [{ text: '✅ پرداخت شد', callback_data: `ct:pay:${r.id}:${row.id}` }],
+              [{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]
+            ] })
+            if (result && result.kind !== 'ok') log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label} (${result.kind})`)
+          } catch (error) { log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label}`, error) }
+        }))
+      } catch (error) { log('card-transfer notice failed', error) }
+    }),
 
     saveBot: (provider: MessengerProvider, token: string, proxyRaw: unknown) => exclusive(async () => {
       if (provider !== 'telegram' && provider !== 'bale') fail('INVALID')

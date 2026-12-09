@@ -98,6 +98,10 @@ export interface CreateCardTransferInput {
   shiftName?: string | null
   note?: string | null
   at?: Date
+  /** مشخصات مشتری برای پرداخت مدیر (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹) */
+  customerFullName?: string | null
+  customerPhone?: string | null
+  customerAccountNo?: string | null
 }
 
 /**
@@ -160,15 +164,18 @@ export async function createCardTransferRequest(client: any, input: CreateCardTr
       amount,
       itemsJson: input.items?.length ? JSON.stringify(input.items) : null,
       stockNote: input.stockNote ?? null,
-      userId: input.userId ?? null,
-      userName: input.userName ?? null,
-      shiftId: input.shiftId ?? null,
-      shiftName: input.shiftName ?? null,
-      createdAt: now,
-      createdAtJalali: toJalaliDate(now),
-      createdAtTime: toClock(now),
-      note: input.note ?? null
-    }
+          userId: input.userId ?? null,
+          userName: input.userName ?? null,
+          shiftId: input.shiftId ?? null,
+          shiftName: input.shiftName ?? null,
+          createdAt: now,
+          createdAtJalali: toJalaliDate(now),
+          createdAtTime: toClock(now),
+          customerFullName: input.customerFullName ?? null,
+          customerPhone: input.customerPhone ?? null,
+          customerAccountNo: input.customerAccountNo ?? null,
+          note: input.note ?? null
+        }
   })
 }
 
@@ -197,6 +204,9 @@ const shapeRow = (r: any) => ({
   userName: r.userName,
   shiftId: r.shiftId,
   shiftName: r.shiftName,
+  customerFullName: r.customerFullName ?? null,
+  customerPhone: r.customerPhone ?? null,
+  customerAccountNo: r.customerAccountNo ?? null,
   createdAtJalali: r.createdAtJalali,
   createdAtTime: r.createdAtTime,
   paidAmount: r.paidAmount,
@@ -366,115 +376,26 @@ export const cardTransferService = {
       payload?.managerPassword ?? null,
       'ثبت «پرداخت شد» کارت‌به‌کارت و بازگرداندن کالای برگشتی به موجودی قابل‌فروش'
     )
-    return prisma.$transaction(async (tx) => {
-      const row = await tx.cardTransferRequest.findUnique({ where: { id } })
-      if (!row) throw new Error('این درخواست کارت‌به‌کارت پیدا نشد.')
-      if (row.kind !== CardTransferKind.REQUEST)
-        throw new Error('رویداد اصلاحی خودش قابل پرداخت نیست؛ روی درخواست اصلی اقدام کنید.')
-      if (row.status !== CardTransferStatus.PENDING)
-        throw new Error(
-          'این درخواست قبلاً پرداخت شده است. رکورد پرداخت‌شده ویرایش نمی‌شود؛ ' +
-            'اگر اصلاحی لازم است از «ثبت رویداد اصلاحی» استفاده کنید تا سابقه از بین نرود.'
-        )
-      const ref = await tx.saleReturn.findUnique({ where: { id: row.returnId }, select: { id: true, voidedAt: true } })
-      if (!ref) throw new Error('عملیات برگشت/تعویض مرجع این درخواست پیدا نشد، پس پرداخت ثبت نمی‌شود.')
-      // نشست ۶۴ · بند ۴-۲۲ — به سند باطل‌شده پولی پرداخت نمی‌شود
-      if (ref.voidedAt != null)
-        throw new Error('سند برگشت مرجع این درخواست باطل شده است، پس بازپرداختی به مشتری تعلق ندارد و پرداخت ثبت نمی‌شود.')
+    return prisma.$transaction((tx) => settleCardTransferPay(tx, payload, id, scope))
+  },
 
-      const now = new Date()
-      // نشست ۱۸۱: `row.amount` از دیتابیس BigInt است و `payload.paidAmount` از
-      // رابط کاربری number؛ یک نمایش واحد لازم است وگرنه مقایسه و تفریق پایین‌تر
-      // با «Cannot mix BigInt» می‌ترکد.
-      const paid = toNumberRial(payload.paidAmount == null ? row.amount : (payload.paidAmount as number))
-      if (paid <= 0) throw new Error('مبلغ پرداخت‌شده باید بزرگ‌تر از صفر باشد.')
-      const requested = toNumberRial(row.amount)
-      if (paid > requested)
-        throw new Error(
-          `مبلغ پرداخت‌شده (${money(paid)} ریال) بیشتر از مبلغ درخواست (${money(requested)} ریال) است و ثبت نمی‌شود. ` +
-            'اگر اصلاح لازم است از «ثبت رویداد اصلاحی» استفاده کنید تا سابقه از بین نرود.'
-        )
-
-      /**
-       * جلسه ۴۰ · کار ب — کالای معلق، *در همین تراکنش*. اول انبار و بعد
-       * برچسب پرداخت، تا اگر آزادسازی به هر دلیلی بشکند، رکورد «پرداخت‌شده»ی
-       * بدون کالا جا نماند (تراکنش کامل rollback می‌شود).
-       */
-      const released = await pendingRestockService.releaseReturnStock(tx, {
-        returnId: row.returnId,
-        userId: payload.userId ?? null,
-        requestId: id,
-        reason: `پرداخت کارت‌به‌کارت درخواست ${faDigits(id)} توسط مدیر`,
-        at: now
-      })
-
-      /** تفاوت مبلغ پرداخت‌شده با مبلغ درخواست — عمداً دیده می‌شود، نه بی‌صدا. */
-      // نشست ۱۸۱: `row.amount` حالا BigInt است و `Math.round` روی BigInt استثنا
-      // می‌دهد. `toNumberRial` تبدیل می‌کند و اگر از محدوده‌ی امن بیرون بزند
-      // بلند خطا می‌دهد به‌جای اینکه بی‌صدا عدد غلط بسازد.
-      const delta = paid - toNumberRial(row.amount)
-      const deltaNote =
-        delta === 0
-          ? ''
-          : delta > 0
-            ? ` · ${faDigits(delta)} ریال بیشتر از مبلغ درخواست پرداخت شد`
-            : ` · ${faDigits(-delta)} ریال کمتر از مبلغ درخواست پرداخت شد`
-      const stockLine = released.releasedQty > 0
-        ? releasedStockNote(released.releasedQty, faDigits)
-        : row.stockNote ?? null
-
-      const updated = await tx.cardTransferRequest.update({
-        where: { id },
-        data: {
-          status: CardTransferStatus.PAID,
-          paidAmount: paid,
-          paidAt: now,
-          paidAtJalali: toJalaliDate(now),
-          paidAtTime: toClock(now),
-          paidMethod: CARD_TRANSFER_METHOD,
-          trackingNo: (payload.trackingNo ?? '').trim() || null,
-          paidByUserId: payload.userId ?? null,
-          paidByUserName: payload.userName ?? null,
-          paidShiftId: payload.shiftId ?? null,
-          paidShiftName: payload.shiftName ?? null,
-          /**
-           * `stockNote` باید *وضعیت واقعی* را بگوید، پس بعد از پرداخت به‌روز
-           * می‌شود. ⚠️ برای `kind = ADJUSTMENT` دست نمی‌خورد (این مسیر فقط روی
-           * `REQUEST` اجرا می‌شود؛ بالاتر رد شده است).
-           */
-          ...(released.releasedQty > 0
-            ? { stockNote: stockLine, stockReleasedAt: now, stockReleasedQty: released.releasedQty }
-            : {}),
-          note: payload.note?.trim() ? `${row.note ? row.note + ' · ' : ''}${payload.note.trim()}` : row.note
-        }
-      })
-      await writeAudit(tx, {
-        action: AuditAction.CARD_TRANSFER_PAID,
-        entityId: id,
-        userId: payload.userId ?? null,
-        after: {
-          paidAmount: paid,
-          requestedAmount: toNumberRial(row.amount),
-          amountDelta: delta,
-          trackingNo: updated.trackingNo,
-          returnId: row.returnId,
-          sourceReceiptNo: row.sourceReceiptNo,
-          shiftId: payload.shiftId ?? null,
-          approvedWith: scope,
-          releasedQty: released.releasedQty,
-          releasedVariants: released.variants
-        },
-        note:
-          `ثبت پرداخت کارت‌به‌کارت درخواست ${faDigits(id)} · مبلغ ${faDigits(paid)} ریال` +
-          (updated.trackingNo ? ` · پیگیری ${updated.trackingNo}` : '') +
-          deltaNote +
-          ' · خارج از جریان فروش (در سرجمع فروش نمی‌آید)' +
-          (released.releasedQty > 0
-            ? ` · ${releasedStockNote(released.releasedQty, faDigits)}`
-            : ' · این درخواست کالای معلقی نداشت، موجودی انبار تغییر نکرد')
-      })
-      return { ...shapeRow(updated), releasedQty: released.releasedQty, releasedVariants: released.variants }
-    })
+  /**
+   * «پرداخت شد» از دکمهٔ ربات پیام‌رسان (تلگرام/بله) — بدون رمز پنل.
+   * فقط از پل `botRemoteBridge` و برای عضوِ دارای مجوز تأیید (canApprove) در گفتگوی خصوصی صدا زده میشود؛
+   * همهٔ گاردهای داخل تراکنش (فقط PENDING · سقف مبلغ · سندِ باطل · آزادسازی انبار) سر جایشان است.
+   */
+  async payFromBot(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }) {
+    const id = ctId(payload?.id, 'درخواست کارت‌به‌کارتی برای پرداخت مشخص نشده است.')
+    const who = String(payload?.paidByUserName ?? '').trim().slice(0, 80) || 'مدیر'
+    const scope = `ربات پیام‌رسان · ${who}`
+    return prisma.$transaction((tx) =>
+      settleCardTransferPay(
+        tx,
+        { userId: payload.paidByUserId ?? null, userName: who, note: 'پرداخت با دکمهٔ «پرداخت شد» ربات پیام‌رسان' },
+        id,
+        scope
+      )
+    )
   },
 
   /**
@@ -774,4 +695,133 @@ export const cardTransferService = {
         'موجودی انتظاری صندوق وارد نمی‌شوند: نه فروش‌اند و نه از کشوی صندوق خارج شده‌اند.'
     }
   }
+}
+
+
+/**
+ * بدنهٔ مشترکِ «پرداخت شد» — هم مسیر پنل (با رمز مدیر) و هم مسیر ربات (با مجوز عضوِ تأیید).
+ * گاردها داخل همین تراکنش است: فقط PENDING پرداخت میشود · مبلغ بیشتر از درخواست نمیرود ·
+ * سندِ باطل پرداخت نمیشود · کالای معلق در همان تراکنش آزاد میشود.
+ */
+async function settleCardTransferPay(
+  tx: any,
+  payload: {
+    paidAmount?: number | null
+    trackingNo?: string | null
+    note?: string | null
+    userId?: number | null
+    userName?: string | null
+    shiftId?: number | null
+    shiftName?: string | null
+  },
+  id: number,
+  scope: string
+) {
+      const row = await tx.cardTransferRequest.findUnique({ where: { id } })
+      if (!row) throw new Error('این درخواست کارت‌به‌کارت پیدا نشد.')
+      if (row.kind !== CardTransferKind.REQUEST)
+        throw new Error('رویداد اصلاحی خودش قابل پرداخت نیست؛ روی درخواست اصلی اقدام کنید.')
+      if (row.status !== CardTransferStatus.PENDING)
+        throw new Error(
+          'این درخواست قبلاً پرداخت شده است. رکورد پرداخت‌شده ویرایش نمی‌شود؛ ' +
+            'اگر اصلاحی لازم است از «ثبت رویداد اصلاحی» استفاده کنید تا سابقه از بین نرود.'
+        )
+      const ref = await tx.saleReturn.findUnique({ where: { id: row.returnId }, select: { id: true, voidedAt: true } })
+      if (!ref) throw new Error('عملیات برگشت/تعویض مرجع این درخواست پیدا نشد، پس پرداخت ثبت نمی‌شود.')
+      // نشست ۶۴ · بند ۴-۲۲ — به سند باطل‌شده پولی پرداخت نمی‌شود
+      if (ref.voidedAt != null)
+        throw new Error('سند برگشت مرجع این درخواست باطل شده است، پس بازپرداختی به مشتری تعلق ندارد و پرداخت ثبت نمی‌شود.')
+
+      const now = new Date()
+      // نشست ۱۸۱: `row.amount` از دیتابیس BigInt است و `payload.paidAmount` از
+      // رابط کاربری number؛ یک نمایش واحد لازم است وگرنه مقایسه و تفریق پایین‌تر
+      // با «Cannot mix BigInt» می‌ترکد.
+      const paid = toNumberRial(payload.paidAmount == null ? row.amount : (payload.paidAmount as number))
+      if (paid <= 0) throw new Error('مبلغ پرداخت‌شده باید بزرگ‌تر از صفر باشد.')
+      const requested = toNumberRial(row.amount)
+      if (paid > requested)
+        throw new Error(
+          `مبلغ پرداخت‌شده (${money(paid)} ریال) بیشتر از مبلغ درخواست (${money(requested)} ریال) است و ثبت نمی‌شود. ` +
+            'اگر اصلاح لازم است از «ثبت رویداد اصلاحی» استفاده کنید تا سابقه از بین نرود.'
+        )
+
+      /**
+       * جلسه ۴۰ · کار ب — کالای معلق، *در همین تراکنش*. اول انبار و بعد
+       * برچسب پرداخت، تا اگر آزادسازی به هر دلیلی بشکند، رکورد «پرداخت‌شده»ی
+       * بدون کالا جا نماند (تراکنش کامل rollback می‌شود).
+       */
+      const released = await pendingRestockService.releaseReturnStock(tx, {
+        returnId: row.returnId,
+        userId: payload.userId ?? null,
+        requestId: id,
+        reason: `پرداخت کارت‌به‌کارت درخواست ${faDigits(id)} توسط مدیر`,
+        at: now
+      })
+
+      /** تفاوت مبلغ پرداخت‌شده با مبلغ درخواست — عمداً دیده می‌شود، نه بی‌صدا. */
+      // نشست ۱۸۱: `row.amount` حالا BigInt است و `Math.round` روی BigInt استثنا
+      // می‌دهد. `toNumberRial` تبدیل می‌کند و اگر از محدوده‌ی امن بیرون بزند
+      // بلند خطا می‌دهد به‌جای اینکه بی‌صدا عدد غلط بسازد.
+      const delta = paid - toNumberRial(row.amount)
+      const deltaNote =
+        delta === 0
+          ? ''
+          : delta > 0
+            ? ` · ${faDigits(delta)} ریال بیشتر از مبلغ درخواست پرداخت شد`
+            : ` · ${faDigits(-delta)} ریال کمتر از مبلغ درخواست پرداخت شد`
+      const stockLine = released.releasedQty > 0
+        ? releasedStockNote(released.releasedQty, faDigits)
+        : row.stockNote ?? null
+
+      const updated = await tx.cardTransferRequest.update({
+        where: { id },
+        data: {
+          status: CardTransferStatus.PAID,
+          paidAmount: paid,
+          paidAt: now,
+          paidAtJalali: toJalaliDate(now),
+          paidAtTime: toClock(now),
+          paidMethod: CARD_TRANSFER_METHOD,
+          trackingNo: (payload.trackingNo ?? '').trim() || null,
+          paidByUserId: payload.userId ?? null,
+          paidByUserName: payload.userName ?? null,
+          paidShiftId: payload.shiftId ?? null,
+          paidShiftName: payload.shiftName ?? null,
+          /**
+           * `stockNote` باید *وضعیت واقعی* را بگوید، پس بعد از پرداخت به‌روز
+           * می‌شود. ⚠️ برای `kind = ADJUSTMENT` دست نمی‌خورد (این مسیر فقط روی
+           * `REQUEST` اجرا می‌شود؛ بالاتر رد شده است).
+           */
+          ...(released.releasedQty > 0
+            ? { stockNote: stockLine, stockReleasedAt: now, stockReleasedQty: released.releasedQty }
+            : {}),
+          note: payload.note?.trim() ? `${row.note ? row.note + ' · ' : ''}${payload.note.trim()}` : row.note
+        }
+      })
+      await writeAudit(tx, {
+        action: AuditAction.CARD_TRANSFER_PAID,
+        entityId: id,
+        userId: payload.userId ?? null,
+        after: {
+          paidAmount: paid,
+          requestedAmount: toNumberRial(row.amount),
+          amountDelta: delta,
+          trackingNo: updated.trackingNo,
+          returnId: row.returnId,
+          sourceReceiptNo: row.sourceReceiptNo,
+          shiftId: payload.shiftId ?? null,
+          approvedWith: scope,
+          releasedQty: released.releasedQty,
+          releasedVariants: released.variants
+        },
+        note:
+          `ثبت پرداخت کارت‌به‌کارت درخواست ${faDigits(id)} · مبلغ ${faDigits(paid)} ریال` +
+          (updated.trackingNo ? ` · پیگیری ${updated.trackingNo}` : '') +
+          deltaNote +
+          ' · خارج از جریان فروش (در سرجمع فروش نمی‌آید)' +
+          (released.releasedQty > 0
+            ? ` · ${releasedStockNote(released.releasedQty, faDigits)}`
+            : ' · این درخواست کالای معلقی نداشت، موجودی انبار تغییر نکرد')
+      })
+      return { ...shapeRow(updated), releasedQty: released.releasedQty, releasedVariants: released.variants }
 }

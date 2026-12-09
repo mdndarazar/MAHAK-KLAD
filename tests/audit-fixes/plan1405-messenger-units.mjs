@@ -42,7 +42,10 @@ test('the messenger never reads phone, credit code, barcode or return-code colum
   // `note` فقط از AuditLog خوانده می‌شود (خط ثابت «روش تأیید») و از خوانندهٔ کارت‌به‌کارت
   // برای استخراج برچسبِ سندیِ شمارهٔ کارت ۴-۳۴؛ متن خام در پیام کپی نمی‌شود (پایین‌تر).
   // اجازهٔ مالک در۴-۳۴: شمارنده ۱ ⇐ ۲.
-  assert.equal((dbSrc.match(/note: true/g) ?? []).length, 2, 'note is selected only by the AuditLog page reader and the 4-34 card extractor')
+  // دستور مالک ۲۰۲۶-۱۲-۰۹ (پرداختهای باز): شمارنده ۲ ⇐ ۴ — دو خوانندهٔ تازهٔ فهرست/جزئیات
+  // هم فقط برای همان استخراج برچسب سندیِ کارت ۴-۳۴ `note` را میخوانند؛ متن خام کپی نمیشود
+  // (پایینتر) و ستون تلفنِ مشتریِ درخواست (customerPhone) با `phone`ِ ستونِ ممنوع یکی نیست.
+  assert.equal((dbSrc.match(/note: true/g) ?? []).length, 4, 'note is selected only by the AuditLog page reader and the 4-34 card extractors (k report + pending-pay readers)')
   const ev = read('src/main/services/cloud/messenger/messengerEvents.ts')
   const uses = ev.match(/\.note\b/g) ?? []
   // شمارنده ۳ ⇐ ۵ (۴-۱۱۱): دو خوانندهٔ تازه فقط «شامل‌شدنِ برچسب» را می‌سنجدند —
