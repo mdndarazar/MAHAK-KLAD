@@ -200,6 +200,24 @@ export default function Pos() {
   const nav = useNavigate()
   const { settings, setSettings } = useSettings()
   const { isManager } = useManagerSession()
+  /**
+   * حالت صندوق فرعی (۴-۱۴۹): دکمههای «گزارشات فروش» و «تنظیمات» در حالت فرعی
+   * پنهانند چون صفحههای محلیِ خودِ رایانهٔ کناری را باز میکنند (دادههای اصلی
+   * نیست). «برگشت از فروش» میماند — کانالهای برگشت/تعویض از دروازه میروند.
+   * حالت هنگام شروع خوانده میشود، همان قرارداد Shell.
+   */
+  const [isTerminal, setIsTerminal] = useState(false)
+  useEffect(() => {
+    let alive = true
+    call<{ mode: string }>(CH.terminalClientStatus, {})
+      .then((st) => {
+        if (alive) setIsTerminal(st?.mode === 'terminal')
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
   // عوارض/حق سرویس بر اساس دسته‌بندی کالا — اسکوپ «پنل فروش خرد»
   const charges = useCharges('pos')
   const [lines, setLines] = useState<CartLine[]>([])
@@ -1685,12 +1703,16 @@ export default function Pos() {
             <button className="btn" onClick={() => nav('/sales-return')}>
               برگشت از فروش
             </button>
-            <button className="btn" onClick={() => nav('/sales-reports')}>
-              گزارشات فروش <span className="keycap">F9</span>
-            </button>
-            <button className="btn" onClick={() => nav('/settings')}>
-              تنظیمات
-            </button>
+            {!isTerminal && (
+              <button className="btn" onClick={() => nav('/sales-reports')}>
+                گزارشات فروش <span className="keycap">F9</span>
+              </button>
+            )}
+            {!isTerminal && (
+              <button className="btn" onClick={() => nav('/settings')}>
+                تنظیمات
+              </button>
+            )}
           </div>
         </div>
 

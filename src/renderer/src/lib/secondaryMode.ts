@@ -34,6 +34,18 @@ export function shortcutAllowedForMode(mode: ClientMode, route: string): boolean
   return routeAllowedForMode(mode, route)
 }
 
+/**
+ * مسیرهای مجازِ **خودِ روتر** در حالت فرعی (گیتِ مسیرِ Shell): پنل فروش و
+ * صفحهٔ برگشت (که فقط از دکمهٔ داخل خودِ پنل فروش رفتنی است و کانالهایش از
+ * راه دروازه میروند). با `routeAllowedForMode` فرق دارد: آن یکی برای **نوار و
+ * میانبرها** است و فقط `/pos` را نشان میدهد (تست tl-4-145 قفلش کرده).
+ * هر مسیر دیگری (تنظیمات، گزارشات، انبار، …) در حالت فرعی به پنل فروش
+ * برمیگردد — صفحههای محلیِ بدون دادهٔ اصلی جلوی چشم باز نمیشوند.
+ */
+export function secondaryPathAllowed(to: string): boolean {
+  return to === '/pos' || to === '/sales-return'
+}
+
 /** عنوان نشانِ نوار بالا برای حالت فرعی (۴-۱۴۵) — رقم فارسی با `faDigits`. */
 export function secondaryChipTitle(number: number | null | undefined): string {
   return number == null ? 'صندوق فرعی' : `صندوق ${faDigits(number)}`

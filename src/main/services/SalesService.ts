@@ -1615,6 +1615,12 @@ export interface ReturnReportScopeFilter {
   userId?: number | null
   shiftId?: number | null
   shiftNumber?: number | string | null
+  /**
+   * ۴-۱۴۹ — قیدِ «گزارش صندوق‌ها» روی تب برگشت/تعویض (همان فیلدِ تب سرجمع).
+   * نبودش ⇐ بدون هیچ تغییری در رفتار امروز (اعدادِ عدد آبی/عدد مرجعِ حالت
+   * «همه کنار هم» دستنخورده میمانند).
+   */
+  terminalScope?: number | 'MAIN' | null
 }
 
 /**
@@ -1635,8 +1641,18 @@ export async function returnReportScopeWhere(filter: ReturnReportScopeFilter): P
   const shiftIds = await resolveReportEventShiftIds(filter as SaleReportFilter)
   const channelFilter = channelOrderTypeFilter(filter.channels)
   const pickedOrderType = orderTypeWhere({ orderType: filter.orderType ?? null, channels: filter.channels ?? null } as SaleReportFilter)
+  /**
+   * ۴-۱۴۹ — قیدِ «گزارش صندوق‌ها» روی تب برگشت/تعویض: فهرستِ فاکتورهای همان
+   * صندوق از خودِ برچسب AuditLog، **بی‌بازهٔ تاریخ**. دلیل: بازهٔ اینجا روی
+   * `returnedAtJalali` (تاریخِ برگشت) است ولی برچسب روی خودِ فاکتور نشسته؛
+   * تحمیلِ بازه، فاکتورِ قدیمیِ برگشتِ جدید را از سبدِ همان صندوق گم میکرد.
+   * نبودِ `terminalScope` ⇐ `scopeIds = null` ⇐ مو‌به‌مو همان کوئریِ قبلی.
+   */
+  const scopeIds = filter.terminalScope != null ? await terminalScopeIdFilter(filter.terminalScope) : null
   return {
     voidedAt: null,
+    ...(scopeIds && 'in' in scopeIds ? { invoiceId: { in: scopeIds.in } } : {}),
+    ...(scopeIds && 'notIn' in scopeIds ? { invoiceId: { notIn: scopeIds.notIn } } : {}),
     ...(byShiftOnly ? {} : { returnedAtJalali: { gte: from, lte: to } }),
     ...returnEventOwnerWhere(filter as SaleReportFilter, shiftIds),
     invoice: {
@@ -10705,6 +10721,8 @@ export const salesService = {
       /** ممیزی A99-03 — «وضعیت» نوار = وضعیت فاکتور مرجع؛ شماره‌ی نشست روی سند تعویض */
       status?: string | null
       shiftNumber?: number | string | null
+      /** ۴-۱۴۹ — قیدِ «گزارش صندوق‌ها» (همان فیلدِ تب سرجمع؛ غایب ⇐ رفتار قبلی). */
+      terminalScope?: number | 'MAIN' | null
       /**
        * مورد ۵ — قفل کردن گزارش روی *یک شیفت مشخص* (جزئیات یک شیفت بسته‌شده).
        * ممیزی A99-03: بدون تاریخ صریح = کل نشست؛ با تاریخ صریح هر دو قید (هم‌معنای پل). نبودنش = مو‌به‌مو همان رفتار قبلی (فیلتر بازه‌ی تاریخ).
@@ -11277,6 +11295,8 @@ export const salesService = {
       /** ممیزی A99-03 — «وضعیت» نوار = وضعیت فاکتور مرجع؛ شماره‌ی نشست روی سند برگشت */
       status?: string | null
       shiftNumber?: number | string | null
+      /** ۴-۱۴۹ — قیدِ «گزارش صندوق‌ها» (همان فیلدِ تب سرجمع؛ غایب ⇐ رفتار قبلی). */
+      terminalScope?: number | 'MAIN' | null
     } = {}
   ): Promise<PagedRows<ReturnListRow>> {
     /**

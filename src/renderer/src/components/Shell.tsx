@@ -4,6 +4,7 @@ import { ROUTE_BY_SHORTCUT } from '../lib/shortcuts'
 import {
   navForMode,
   secondaryChipTitle,
+  secondaryPathAllowed,
   shortcutAllowedForMode,
   type ClientMode
 } from '../lib/secondaryMode'
@@ -217,9 +218,12 @@ export default function Shell() {
       window.clearInterval(timer)
     }
   }, [clientMode])
-  // در حالت فرعی صفحهٔ اصلی (داشبورد محلی) معنا ندارد؛ همان پنل فروش باز می‌شود.
+  // در حالت فرعی فقط پنل فروش و صفحهٔ برگشت (از دکمهٔ داخل پنل) مجازند؛
+  // هر مسیر دیگری — تنظیمات، گزارشات، داشبورد، انبار و… — که صفحهٔ محلیِ
+  // بدون دادهٔ اصلی است، به پنل فروش برمیگردد (گیتِ مسیر، tl-4-145/149).
   useEffect(() => {
-    if (clientMode === 'terminal' && location.pathname === '/') nav('/pos', { replace: true })
+    if (clientMode === 'terminal' && !secondaryPathAllowed(location.pathname))
+      nav('/pos', { replace: true })
   }, [clientMode, location.pathname, nav])
 
   useEffect(() => {
