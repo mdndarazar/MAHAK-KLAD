@@ -62,8 +62,10 @@ for (let n = 1; n <= batch; n++) {
 for (const p of allow.sharedAllBatches) if (!allowed.has(p)) allowed.set(p, null)
 for (const [p, b] of Object.entries(allow.setupFiles)) if (!allowed.has(p)) allowed.set(p, b)
 
+const pinExempt = (p) => Array.isArray(allow.pinExemptions) && allow.pinExemptions.includes(p)
 const isPinned = (p) =>
-  allow.pins.includes(p) || allow.pinPrefixes.some((x) => p.startsWith(x)) || (batch <= 9 && allow.pinsBatches1to9.includes(p))
+  !pinExempt(p) &&
+  (allow.pins.includes(p) || allow.pinPrefixes.some((x) => p.startsWith(x)) || (batch <= 9 && allow.pinsBatches1to9.includes(p)))
 const isFrozen = (p) => allow.frozen1405.includes(p) || allow.frozen1405Prefixes.some((x) => p.startsWith(x))
 const isNever = (p) => allow.neverChange.some((name) => p === name || p.endsWith('/' + name))
 const newOk = allow.newFiles.map((r) => new RegExp(r))
