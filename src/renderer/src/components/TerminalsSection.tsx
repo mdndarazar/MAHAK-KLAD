@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { call, CH } from '../lib/api'
+import { pairFormError } from '../lib/secondaryMode'
 import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
 
 /**
@@ -12,6 +13,12 @@ import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
  * - «قطع این صندوق» با تأیید دوم؛ کلید بی‌اثر می‌شود و شماره برای رایانهٔ تازه
  *   آزاد می‌گردد.
  * - خط وضعیتِ دروازه: روشن/خاموش، پورت و تعداد صندوق‌های «وصل» (هر ۵ ثانیه تازه).
+ * - **نخستین جفت‌سازیِ رایانهٔ کناری (همین نشست):** پیش از این، فرمِ ورود کد فقط
+ *   پس از «صندوق فرعی شدن» دیده میشد (دکمهٔ «اتصال و چاپگر» در نوار حالت فرعی)
+ *   و رایانهٔ تازه راهی برای جفت‌سازی نداشت. حالا همین فرمِ نشانی/پورت/کد با
+ *   `pairFormError` (همان اعتبارسنجی پنجرهٔ اتصال) داخل همین تب است؛ فقط روی
+ *   رایانهٔ کناری لازم میشود و پس از موفقیت، برنامه یک بار بسته و باز میشود
+ *   (Shell حالت را هنگام شروع میخواند).
  *
  * دکمه‌ها در صورت خطای قفل (باز کردن قفل این کار) رویداد سراسریِ خودِ برنامه را
  * می‌فرستند؛ چیزی اینجا قفلِ تازه اختراع نمی‌کند.
@@ -45,6 +52,12 @@ export default function TerminalsSection() {
   const [busy, setBusy] = useState(false)
   const [floatDraft, setFloatDraft] = useState<Record<number, string>>({})
   const [confirmRevoke, setConfirmRevoke] = useState<number | null>(null)
+  // نخستین جفت‌سازیِ این رایانه (روی رایانهٔ کناری) — فرم داخل همین تب
+  const [joinHost, setJoinHost] = useState('')
+  const [joinPort, setJoinPort] = useState('24731')
+  const [joinCode, setJoinCode] = useState('')
+  const [joinErr, setJoinErr] = useState<string | null>(null)
+  const [joinBusy, setJoinBusy] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -82,6 +95,30 @@ export default function TerminalsSection() {
       setMsg(String(e?.message ?? e))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const joinMain = async () => {
+    const err = pairFormError(joinHost, joinPort, joinCode)
+    setJoinErr(err)
+    if (err) return
+    setJoinBusy(true)
+    setMsg(null)
+    try {
+      const r = await call<{ number: number }>(CH.terminalPairWithMain, {
+        host: joinHost.trim(),
+        port: Number(joinPort),
+        code: joinCode.trim()
+      })
+      setJoinCode('')
+      setJoinErr(null)
+      setMsg(
+        `وصل شد؛ «صندوق ${faDigits(r?.number ?? 0)}». حالا برنامه را ببندید و دوباره باز کنید تا حالت صندوق فرعی فعال شود.`
+      )
+    } catch (e: any) {
+      setJoinErr(String(e?.message ?? 'جفت‌سازی انجام نشد؛ کد و آدرس را دوباره بسنجید.'))
+    } finally {
+      setJoinBusy(false)
     }
   }
 
@@ -136,6 +173,54 @@ export default function TerminalsSection() {
         صندوق فرعی وارد کنید. شمارهٔ صندوق با نخستین جفت‌سازی داده می‌شود و فقط با
         «قطع این صندوق» آزاد می‌گردد.
       </p>
+
+      {/* نخستین جفت‌سازیِ رایانهٔ کناری — فقط همان رایانه از این فرم استفاده می‌کند؛
+          صندوق اصلی هرگز لازم ندارد (بدون تغییر در صفحاتِ اصلی). */}
+      <div className="rounded border border-base-300 bg-base-100 p-3 space-y-2" data-testid="terminal-join-form">
+        <div className="font-bold text-sm">این رایانه را به صندوق اصلی وصل کنید (فقط روی رایانهٔ کناری)</div>
+        <p className="text-xs opacity-70 leading-5">
+          روی رایانهٔ صندوق اصلی «ساخت کد جفت‌سازی» بزنید و کد ۸ نویسه را همین‌جا وارد کنید.
+          نشانی، همان آدرسِ رایانهٔ اصلی در شبکه است (مثلاً 192.168.1.5) و پورت پیش‌فرض همان
+          دروازهٔ همین شبکه است. رایانهٔ اصلی به این فرم نیاز ندارد.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            <span className="block text-xs opacity-70">نشانی رایانهٔ اصلی</span>
+            <input
+              className="input input-bordered input-sm w-40"
+              dir="ltr"
+              placeholder="192.168.1.5"
+              value={joinHost}
+              onChange={(e) => setJoinHost(e.target.value)}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs opacity-70">پورت</span>
+            <input
+              className="input input-bordered input-sm w-24"
+              dir="ltr"
+              inputMode="numeric"
+              value={joinPort}
+              onChange={(e) => setJoinPort(e.target.value)}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs opacity-70">کد جفت‌سازی (۸ نویسه)</span>
+            <input
+              className="input input-bordered input-sm w-36 font-mono tracking-widest"
+              dir="ltr"
+              placeholder="AB12CD34"
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void joinMain() }}
+            />
+          </label>
+          <button className="btn btn-primary btn-sm" onClick={() => void joinMain()} disabled={joinBusy}>
+            {joinBusy ? 'در حال وصل…' : 'وصل کردن'}
+          </button>
+        </div>
+        {joinErr && <div className="text-error text-sm" role="alert">{joinErr}</div>}
+      </div>
 
       <div className="text-sm">
         دروازه:{' '}
