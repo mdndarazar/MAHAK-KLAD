@@ -191,6 +191,10 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
   const [listWarnings, setListWarnings] = useState<string[]>([])
   const [outOfSales, setOutOfSales] = useState<{ totals: CardTransferTotalsView; note: string } | null>(null)
   const [statusFilter, setStatusFilter] = useState<'' | 'PENDING' | 'PAID' | 'ADJUSTED' | 'CANCELED'>('')
+  // جستجو با شماره پیگیری (دستور مالک ۲۰۲۶-۱۲-۰۹): تایپ آزاد است؛ با Enter یا دکمهٔ «جستجو»
+  // اعمال میشود تا هر حرفِ تایپشده باعث request نشود. خالی = همه (رفتار قبلی).
+  const [searchInput, setSearchInput] = useState('')
+  const [searchQ, setSearchQ] = useState('')
   /**
    * جلسه ۴۱ · کار ب — «معلق برگشتی». عمداً از کانال مشترک
    * `pendingRestock:summary` خوانده می‌شود و *همین‌جا محاسبه نمی‌شود*، تا این
@@ -243,7 +247,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
   const loadedKey = useRef<string | null>(null)
   const load = useCallback(async () => {
     const seq = gate.next()
-    const key = `${fromJalali}|${toJalali}|${statusFilter}`
+    const key = `${fromJalali}|${toJalali}|${statusFilter}|${searchQ}`
     if (loadedKey.current !== key) {
       setRows([])
       setTotals(null)
@@ -257,7 +261,8 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
         call<{ rows: CardTransferRow[]; totals: CardTransferTotalsView; warnings?: string[] }>(CH.cardTransferList, {
           fromJalali,
           toJalali,
-          status: statusFilter || null
+          status: statusFilter || null,
+          q: searchQ || null
         }),
         call<{ totals: CardTransferTotalsView; rows: CardTransferRow[]; note: string; warnings?: string[] }>(CH.cardTransferOutOfSales, {
           fromJalali,
@@ -282,7 +287,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
     } finally {
       if (gate.isLatest(seq)) setBusy(false)
     }
-  }, [fromJalali, toJalali, statusFilter])
+  }, [fromJalali, toJalali, statusFilter, searchQ])
 
   useEffect(() => {
     void load()
@@ -484,6 +489,24 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
             <option value="CANCELED">رد/لغو‌شده</option>
           </select>
         </label>
+        <label>
+          <div className="mb-1 font-bold">جستجو با شماره پیگیری</div>
+          <input
+            className="inp min-w-[190px]"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') setSearchQ(searchInput.trim()) }}
+            placeholder="مثلاً 1234567890"
+          />
+        </label>
+        <button className="btn" onClick={() => setSearchQ(searchInput.trim())} disabled={busy}>
+          جستجو
+        </button>
+        {searchQ && (
+          <button className="btn" onClick={() => { setSearchInput(''); setSearchQ('') }} title="پاک کردن جستجو">
+            ✕ پاک کردن جستجو
+          </button>
+        )}
         <button className="btn btn-primary" onClick={() => void load()} disabled={busy}>
           {busy ? 'در حال خواندن…' : 'بازخوانی'}
         </button>
@@ -493,6 +516,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
         <span className="kbd leading-6 flex-1 min-w-[280px]">
           بازه‌ی تاریخ از همان نوار فیلتر بالای گزارشات فروش خوانده می‌شود. درخواست‌ها فقط و فقط پشت یک برگشت یا تعویضِ
           ثبت‌شده ساخته می‌شوند، پس این صفحه دکمه‌ی «درخواست جدید» ندارد و نباید داشته باشد.
+          جستجو فقط شماره پیگیری را می‌گیرد (خالی = همه) و جمع‌ها هم بر اساس نتیجهٔ جستجو می‌آیند.
         </span>
       </div>
 

@@ -71,7 +71,7 @@ export interface BotRemote {
    * دکمهٔ «پرداخت شد» (دستور مالک ۲۰۲۶-۱۲-۰۹): همان `pay` پنل بدون رمز، با scope ربات.
    * اختیاری مثل `minutesFor` تا آزمونهایی که پل ساختگی میسازند بیتأثیر بمانند؛ نبودش ⇒ OFF.
    */
-  payCardTransfer?(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }): Promise<{
+  payCardTransfer?(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null; trackingNo?: string | null }): Promise<{
     status: 'OK' | 'NOT_FOUND' | 'ALREADY' | 'OFF' | 'OVERPAID' | 'EXPIRED' | 'FAILED'; message?: string
   }>
 }
@@ -834,12 +834,22 @@ export function createBotController(ctx: BotContext) {
 
   // ── پرداختهای باز: فهرست/جزئیات/پرداخت با editMessageText روی یک پیام ──────
   const CT_PAGE = 10
-  const safeEdit = async (provider: MessengerProvider, cq: BotCallbackQuery, text: string, keyboard?: InlineKeyboard): Promise<void> => {
-    try {
-      if (cq.message && Number.isSafeInteger(cq.message.chat?.id) && Number.isSafeInteger(cq.message.message_id))
-        await ctx.api(provider)?.editMessageText(cq.message.chat.id, cq.message.message_id, text, keyboard)
-    } catch (error) { ctx.log('bot edit failed', error) }
+  const safeEditAt = async (provider: MessengerProvider, chatId: number, messageId: number, text: string, keyboard?: InlineKeyboard): Promise<void> => {
+    try { await ctx.api(provider)?.editMessageText(chatId, messageId, text, keyboard) } catch (error) { ctx.log('bot edit failed', error) }
   }
+  const safeEdit = async (provider: MessengerProvider, cq: BotCallbackQuery, text: string, keyboard?: InlineKeyboard): Promise<void> => {
+    if (cq.message && Number.isSafeInteger(cq.message.chat?.id) && Number.isSafeInteger(cq.message.message_id))
+      await safeEditAt(provider, cq.message.chat.id, cq.message.message_id, text, keyboard)
+  }
+  /**
+   * دستور مالک ۲۰۲۶-۱۲-۰۹ — شماره پیگیریِ *اختیاری* پرداخت با ربات: بعد از زدن
+   * «پرداخت شد»، مدیر ۲ دقیقه فرصت دارد شماره رسید را به عنوان متن بفرستد؛
+   * وگرنه دکمهٔ «پرداخت بدون شماره» را میزند و بدون شماره ثبت میشود.
+   */
+  const awaitingTracking = new Map<string, { rid: string; id: number; messageId: number; expiresAt: number }>()
+  const TRACKING_TTL_MS = 120_000
+  /** متنِ شبیهِ شماره رسید: فقط رقم/فاصله/خط تیره، ۴ تا ۶۴ نویسه (فرمانها هرگز این شکلی نیستند). */
+  const looksLikeTracking = (text: string): boolean => /^[0-9][0-9 -]{2,62}[0-9]$/.test(text)
   /** فهرست هر پرداختِ پرداختنشده، بی‌ربط به تاریخ — صفحه ۱۰تایی با شمارنده. */
   async function showCardTransferList(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, page: number): Promise<void> {
     if (!r.canViewReports) { await answer(provider, cq, NO_REPORTS); return }
@@ -897,15 +907,16 @@ export function createBotController(ctx: BotContext) {
       ]
     })
   }
-  /** دکمهٔ «پرداخت شد»: همان `pay` پنل بدون رمز، از راه پل راه دور؛ edit همان پیام + خبر به تیم. */
-  async function payCardTransferButton(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, id: number): Promise<void> {
-    if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
+  /** پرداخت نهایی: همان `pay` پنل بدون رمز (با شماره پیگیریِ اختیاری)، edit همان پیام + خبر به تیم. */
+  async function finishCardTransferPay(provider: MessengerProvider, r: MessengerRecipient, id: number, trackingNo: string | null, messageId: number): Promise<void> {
     const remote = ctx.remote
-    if (!remote?.payCardTransfer) { await answer(provider, cq, 'پرداخت با ربات روی این رایانه در دسترس نیست.'); return }
-    await answer(provider, cq)
     const toList = { inline_keyboard: [[{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]] }
+    if (!remote?.payCardTransfer) {
+      await safeEditAt(provider, r.chatId, messageId, '❌ پرداخت با ربات روی این رایانه در دسترس نیست.', toList)
+      return
+    }
     let res: { status: string; message?: string }
-    try { res = await remote.payCardTransfer({ id, paidByUserName: r.name, paidByUserId: null }) }
+    try { res = await remote.payCardTransfer({ id, paidByUserName: r.name, paidByUserId: null, trackingNo }) }
     catch (error) { ctx.log('bot card-transfer pay failed', error); res = { status: 'FAILED' } }
     if (res.status !== 'OK') {
       const msg = res.message || (
@@ -913,17 +924,61 @@ export function createBotController(ctx: BotContext) {
         : res.status === 'OFF' ? 'پرداخت با ربات الان در دسترس نیست (کنترل از راه دور یا P2).'
         : res.status === 'NOT_FOUND' ? 'این درخواست دیگر در انتظار نیست.'
         : 'پرداخت ثبت نشد؛ دوباره تلاش کنید.')
-      await safeEdit(provider, cq, `❌ ${msg}`, toList)
+      await safeEditAt(provider, r.chatId, messageId, `❌ ${msg}`, toList)
       return
     }
     let row: BotPendingCardTransferRow | null = null
     try { row = await ctx.reports?.cardTransferById?.(id) ?? null } catch { row = null }
-    const text = row ? buildCardTransferPayText(row, { paid: true }) : `✅ پرداخت درخواست ${faDigits(id)} ثبت شد.`
-    await safeEdit(provider, cq, text, toList)
+    const base = row ? buildCardTransferPayText(row, { paid: true }) : `✅ پرداخت درخواست ${faDigits(id)} ثبت شد.`
+    // تأییدِ دریافتِ شماره رسید — بدون هیچ رقمی (حریم خصوصی: ربات هرگز شمارهای نمیفرستد؛ tl-4-33)
+    const text = trackingNo ? `${base}\n✓ شماره رسید شما ثبت شد.` : base
+    await safeEditAt(provider, r.chatId, messageId, text, toList)
     // خبر فوری به همهٔ گیرندههای فعال (بدون تلفن/کارت — فقط دامنه و مبلغ)
     try {
       if (row) await ctx.notifyAll('💳 پرداخت کارت‌به‌کارت با ربات ثبت شد', [cardTransferScopeLine(row), `مبلغ: ${rial(Number(row.amount))}`, `ثبت‌کننده: ${r.name}`], true)
     } catch (error) { ctx.log('bot card-transfer notify failed', error) }
+  }
+  /** دکمهٔ «پرداخت شد» ⇒ پرسشِ شماره پیگیری (اختیاری) روی همان پیام. */
+  async function askCardTransferTracking(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, id: number): Promise<void> {
+    if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
+    if (!ctx.remote?.payCardTransfer) { await answer(provider, cq, 'پرداخت با ربات روی این رایانه در دسترس نیست.'); return }
+    await answer(provider, cq)
+    if (!cq.message || !Number.isSafeInteger(cq.message.message_id)) return
+    await safeEditAt(provider, r.chatId, cq.message.message_id,
+      '🔢 شماره پیگیری تراکنش (اختیاری)\n\nشماره رسید بانکی را همین حالا به عنوان متنِ همین گفتگو بفرستید تا همراهِ پرداخت ثبت شود.\nاگر رسیدی ندارید، «پرداخت بدون شماره» را بزنید. تا ۲ دقیقه فرصت دارید.',
+      { inline_keyboard: [
+        [{ text: '✅ پرداخت بدون شماره', callback_data: `ct:paynow:${r.id}:${id}` }],
+        [{ text: '↩️ بازگشت به فهرست', callback_data: `ct:list:${r.id}:0` }]
+      ] })
+    awaitingTracking.set(chatKey(provider, r.chatId), { rid: r.id, id, messageId: cq.message.message_id, expiresAt: ctx.now() + TRACKING_TTL_MS })
+  }
+  /** دکمهٔ «پرداخت بدون شماره» — پرداخت فوری با پیگیری خالی (رفتار قبلی). */
+  async function payNowCardTransferButton(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, id: number): Promise<void> {
+    if (!r.canApprove) { await answer(provider, cq, NO_APPROVE); return }
+    await answer(provider, cq)
+    awaitingTracking.delete(chatKey(provider, r.chatId))
+    if (!cq.message || !Number.isSafeInteger(cq.message.message_id)) return
+    await finishCardTransferPay(provider, r, id, null, cq.message.message_id)
+  }
+  /**
+   * متنِ رسید در انتظار (دستور مالک ۲۰۲۶-۱۲-۰۹): فقط وقتی در انتظار است و متن
+   * شبیهِ شماره است مصرف میشود؛ فرمانها و متنهاي دیگر دست نمیخورند.
+   * مصرف یعنی: پرداخت با همین شماره ثبت و همان پیام ویرایش میشود.
+   */
+  async function onTrackingText(provider: MessengerProvider, r: MessengerRecipient, text: string): Promise<boolean> {
+    const k = chatKey(provider, r.chatId)
+    const st = awaitingTracking.get(k)
+    if (!st) return false
+    const shaped = looksLikeTracking(text)
+    if (ctx.now() > st.expiresAt || st.rid !== r.id) {
+      awaitingTracking.delete(k)
+      if (shaped) await ctx.api(provider)?.sendMessage(r.chatId, '⏰ فرصت وارد کردن شماره پیگیری تمام شد؛ دوباره روی «پرداخت شد» بزنید.')
+      return shaped
+    }
+    if (!shaped) return false
+    awaitingTracking.delete(k)
+    await finishCardTransferPay(provider, r, st.id, text.trim().slice(0, 64), st.messageId)
+    return true
   }
   /** مسیر callback `ct:` — پرداختهای باز (دستور مالک ۲۰۲۶-۱۲-۰۹). */
   async function onCardTransferButton(provider: MessengerProvider, cq: BotCallbackQuery, r: MessengerRecipient, data: string): Promise<void> {
@@ -940,7 +995,8 @@ export function createBotController(ctx: BotContext) {
       return
     }
     if (parts[1] === 'open' && Number.isSafeInteger(id) && id > 0) { await showCardTransferDetail(provider, cq, r, id, Number.isSafeInteger(page) ? page : 0); return }
-    if (parts[1] === 'pay' && Number.isSafeInteger(id) && id > 0) { await payCardTransferButton(provider, cq, r, id); return }
+    if (parts[1] === 'pay' && Number.isSafeInteger(id) && id > 0) { await askCardTransferTracking(provider, cq, r, id); return }
+    if (parts[1] === 'paynow' && Number.isSafeInteger(id) && id > 0) { await payNowCardTransferButton(provider, cq, r, id); return }
     await answer(provider, cq, 'منقضی شد')
   }
   async function onCallback(provider: MessengerProvider, cq: BotCallbackQuery): Promise<void> {
@@ -1013,6 +1069,8 @@ export function createBotController(ctx: BotContext) {
     if (Number.isSafeInteger(message.date) && ctx.now() / 1000 - (message.date as number) > OLD_MESSAGE_SEC) return
     const r = memberOf(provider, message.chat.id)
     if (!r) return
+    // دستور مالک ۲۰۲۶-۱۲-۰۹ — شماره پیگیریِ اختیاریِ پرداخت (فقط وقتی در انتظار است)
+    if (await onTrackingText(provider, r, text)) return
     // دفتر آزمون ۴-۳۳: فرمان‌های فهرست «/» (با یا بی «@نام ربات»)؛ متن دیگر فقط پاسخ «وارد کردن تاریخ» است
     const command = /^\/([a-z]{1,32})(?:@[A-Za-z0-9_]{1,64})?$/.exec(text)?.[1] ?? null
     const known = MENU_WORDS.has(text) || (command !== null && (command in COMMAND_REPORTS || OTHER_COMMANDS.has(command)))

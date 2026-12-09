@@ -111,7 +111,18 @@ const remote = createBotRemoteBridge({
   available: async () => true,
   closeAll: () => {},
   note: () => {},
-  payCardTransfer: async (payload) => { paidCalls.push(payload); return { status: 'OK' } }
+  payCardTransfer: async (payload) => {
+    paidCalls.push(payload)
+    // مثل سرویس واقعی: ذخیرهٔ پرداخت + شماره پیگیری (دستور مالک ۲۰۲۶-۱۲-۰۹)
+    await db.cardTransferRequest.update({
+      where: { id: payload.id },
+      data: {
+        status: 'PAID', paidAmount: 500_000, paidAt: new Date(), paidAtJalali: today, paidAtTime: '12:00:00',
+        paidByUserName: payload.paidByUserName ?? null, trackingNo: payload.trackingNo ?? null
+      }
+    })
+    return { status: 'OK' }
+  }
 })
 const engine = createMessengerEngine({
   dir, storage, db: createMessengerDb(),
@@ -197,17 +208,29 @@ test('C2C-BOT — فهرست PENDING: صفحهبندی ۱۰تایی با شما�
   assert.ok(detailNav.some((b) => b.callback_data === `ct:list:${R1.id}:1`), 'بازگشت به همان صفحه')
 })
 
-test('C2C-BOT — پرداخت با دکمه: پل صدا زده میشود، پیام ویرایش، تیم خبردار', async () => {
+test('C2C-BOT — پرداخت با دکمه: اول پرسشِ شماره پیگیری اختیاری، بعد ثبت با همان شماره', async () => {
+  // گام ۱: پرسش؛ هنوز پرداختی ثبت نمیشود
   await press(R1.chatId, `ct:pay:${R1.id}:${firstPending.id}`, 52)
+  assert.equal(paidCalls.length, 0, 'پرسش نباید پرداخت کند')
+  let edit = edits(R1.chatId).at(-1)
+  assert.match(edit.params.text, /شماره پیگیری تراکنش \(اختیاری\)/, 'پرسش اختیاری روی همان پیام')
+  const askKb = edit.params.reply_markup.inline_keyboard.flat()
+  assert.ok(askKb.some((b) => b.callback_data === `ct:paynow:${R1.id}:${firstPending.id}`), 'دکمهٔ «پرداخت بدون شماره»')
+  assert.ok(askKb.some((b) => b.callback_data === `ct:list:${R1.id}:0`), 'دکمهٔ بازگشت به فهرست')
+
+  // گام ۲: شماره رسید به عنوان متنِ همان گفتگو
+  await say(R1.chatId, '987654321')
   assert.equal(paidCalls.length, 1, 'پل پرداخت یک بار صدا زده شد')
   assert.equal(paidCalls[0].id, firstPending.id)
   assert.equal(paidCalls[0].paidByUserName, R1.name)
-  const edit = edits(R1.chatId).at(-1)
+  assert.equal(paidCalls[0].trackingNo, '987654321', 'شماره پیگیری به پل رسید')
+  edit = edits(R1.chatId).at(-1)
   assert.match(edit.params.text, /✅ پرداخت شد/, 'همان پیام به حالت پرداختشده رفت')
+  assert.match(edit.params.text, /شماره رسید شما ثبت شد/, 'دریافت شماره رسید اعلام شد')
+  assert.ok(!edit.params.text.includes('987654321'), 'شماره هرگز در پیام ربات نمایش داده نمیشود (حریم خصوصی)')
   assert.match(edit.params.text, /مشتری 1/, 'مشخصات در پیام پرداخت هست')
   const notify = calls('sendMessage').find((e) => String(e.params.text).includes('پرداخت کارت‌به‌کارت با ربات ثبت شد'))
   assert.ok(notify, 'خبر به تیم رفت')
-  // پرداخت دوباره ⇐ پل ALREADY خودش جواب میدهد (اینجا همان OK است؛ گارد سرویس در تست سرور)
 })
 
 test('C2C-BOT — گیرندهٔ بیاجازه و دکمهٔ گیرندهٔ دیگر رد میشوند', async () => {
@@ -224,6 +247,21 @@ test('C2C-BOT — گیرندهٔ بیاجازه و دکمهٔ گیرندهٔ د�
   // شناسهٔ نامعتبر
   await press(R1.chatId, `ct:open:${R1.id}:abc:0`, 63)
   assert.equal(answers().at(-1), 'منقضی شد')
+})
+
+test('C2C-BOT — «پرداخت بدون شماره» (یک لمس) و متنِ آزادِ بدونِ انتظار دست نمیخورد', async () => {
+  const second = await db.cardTransferRequest.findFirst({ where: { status: 'PENDING', kind: 'REQUEST' }, orderBy: { id: 'asc' } })
+  await press(R1.chatId, `ct:pay:${R1.id}:${second.id}`, 70)
+  assert.equal(paidCalls.length, 1, 'پرسش پرداخت نمیکند')
+  await press(R1.chatId, `ct:paynow:${R1.id}:${second.id}`, 71)
+  assert.equal(paidCalls.length, 2, 'پرداخت بدون شماره ثبت شد')
+  assert.equal(paidCalls[1].trackingNo, null, 'بدون شماره ⇒ پیگیری خالی')
+  const edit = edits(R1.chatId).at(-1)
+  assert.match(edit.params.text, /✅ پرداخت شد/)
+  assert.ok(!edit.params.text.includes('شماره رسید شما ثبت شد'), 'بدون شماره ⇒ بدون اعلام ثبت شماره')
+  // متنِ شبیهِ شماره وقتی در انتظار نیستیم ⇒ هیچ اتفاقی نمیافتد
+  await say(R1.chatId, '123456789')
+  assert.equal(paidCalls.length, 2, 'بدونِ انتظار، متنِ شبیه شماره پرداخت نمیکند')
 })
 
 test('C2C-BOT — push فوری مشخصات فقط به تأییدکنندگان، با دکمهٔ پرداخت', async () => {

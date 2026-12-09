@@ -290,11 +290,14 @@ function ctcWarnings(shown: number, totalCount: number, skip: number): string[] 
 
 export const cardTransferService = {
   /** فهرست درخواست‌ها با فیلتر بازه/وضعیت (سقف نمایش، مثل بقیه‌ی گزارش‌ها). */
-  async list(filter: { fromJalali?: string; toJalali?: string; status?: string | null; take?: number; skip?: number } = {}) {
+  async list(filter: { fromJalali?: string; toJalali?: string; status?: string | null; take?: number; skip?: number; q?: string | null } = {}) {
     const range = eventRangeWhere(filter.fromJalali, filter.toJalali)
+    // جستجو با شماره پیگیری (دستور مالک ۲۰۲۶-۱۲-۰۹): بدون q دقیقاً رفتار قبلی؛ با q فقط ردیفهایی که پیگیریشان شامل آن است.
+    const q = String(filter.q ?? '').trim()
     const where = {
       ...range.where,
-      ...(filter.status ? { status: String(filter.status) } : {})
+      ...(filter.status ? { status: String(filter.status) } : {}),
+      ...(q ? { trackingNo: { contains: q } } : {})
     }
     const { take, skip } = ctcPage(filter.take, filter.skip, 500, 5000)
     const rows = await prisma.cardTransferRequest.findMany({
@@ -384,14 +387,14 @@ export const cardTransferService = {
    * فقط از پل `botRemoteBridge` و برای عضوِ دارای مجوز تأیید (canApprove) در گفتگوی خصوصی صدا زده میشود؛
    * همهٔ گاردهای داخل تراکنش (فقط PENDING · سقف مبلغ · سندِ باطل · آزادسازی انبار) سر جایشان است.
    */
-  async payFromBot(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }) {
+  async payFromBot(payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null; trackingNo?: string | null }) {
     const id = ctId(payload?.id, 'درخواست کارت‌به‌کارتی برای پرداخت مشخص نشده است.')
     const who = String(payload?.paidByUserName ?? '').trim().slice(0, 80) || 'مدیر'
     const scope = `ربات پیام‌رسان · ${who}`
     return prisma.$transaction((tx) =>
       settleCardTransferPay(
         tx,
-        { userId: payload.paidByUserId ?? null, userName: who, note: 'پرداخت با دکمهٔ «پرداخت شد» ربات پیام‌رسان' },
+        { userId: payload.paidByUserId ?? null, userName: who, trackingNo: payload.trackingNo ?? null, note: 'پرداخت با دکمهٔ «پرداخت شد» ربات پیام‌رسان' },
         id,
         scope
       )

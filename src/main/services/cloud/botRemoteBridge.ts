@@ -47,7 +47,7 @@ export function createBotRemoteBridge(deps: {
   closeAll: () => void
   note: BotRemote['note']
   /** دکمهٔ «پرداخت شد» ربات (دستور مالک ۲۰۲۶-۱۲-۰۹): همان `payFromBot` سرویس، بدون رمز */
-  payCardTransfer?: (payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null }) => Promise<{ status: 'OK' | 'NOT_FOUND' | 'ALREADY' | 'OVERPAID' | 'EXPIRED' | 'FAILED'; message?: string }>
+  payCardTransfer?: (payload: { id: number; paidByUserName?: string | null; paidByUserId?: number | null; trackingNo?: string | null }) => Promise<{ status: 'OK' | 'NOT_FOUND' | 'ALREADY' | 'OVERPAID' | 'EXPIRED' | 'FAILED'; message?: string }>
 }): BotRemote {
   return {
     pending: () => listPendingRequests().filter((p) => remotePanel(p.panel)),
@@ -90,7 +90,8 @@ export function createBotRemoteBridge(deps: {
         const result = await deps.payCardTransfer({
           id,
           paidByUserName: String(payload?.paidByUserName ?? '').trim().slice(0, 80) || null,
-          paidByUserId: payload?.paidByUserId ?? null
+          paidByUserId: payload?.paidByUserId ?? null,
+          trackingNo: String(payload?.trackingNo ?? '').trim().slice(0, 64) || null
         })
         if (result.status === 'OK') return { status: 'OK' }
         return { status: result.status, ...(result.message ? { message: result.message } : {}) }

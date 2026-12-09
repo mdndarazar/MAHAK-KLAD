@@ -240,3 +240,36 @@ test('C2C-DETAILS — لیست/جزئیات فیلدها را میبیند؛ pay
   const noDeps = createBotRemoteBridge({ available: async () => true, closeAll: () => {}, note: () => {} })
   assert.equal((await noDeps.payCardTransfer({ id: pending.id })).status, 'OFF', 'بدون پل پرداخت ⇐ OFF')
 })
+
+test('C2C-DETAILS — شماره پیگیری: ذخیره، برگشت از list، و جستجوی q (دستور مالک ۲۰۲۶-۱۲-۰۹)', async () => {
+  const rows = await cardTransferService.list({ status: 'PENDING', take: 1 })
+  assert.ok(rows.rows.length, 'PENDING هست')
+  const id = rows.rows[0].id
+  const paid = await cardTransferService.payFromBot({ id, paidByUserName: 'مالک تست', trackingNo: '55551234' })
+  assert.equal(paid.status, 'PAID', 'پرداخت با شماره ثبت شد')
+  const stored = await db.cardTransferRequest.findUnique({ where: { id } })
+  assert.equal(stored.trackingNo, '55551234', 'trackingNo در دیتابیس ذخیره شد')
+
+  const hit = (await cardTransferService.list({ take: 500 })).rows.find((r) => r.id === id)
+  assert.ok(hit, 'رکورد در list هست')
+  assert.equal(hit.trackingNo, '55551234', 'trackingNo از list برمیگردد')
+
+  const found = await cardTransferService.list({ q: '55551234' })
+  assert.equal(found.rows.length, 1, 'q پیدا کرد')
+  assert.equal(found.rows[0].id, id, 'همان رکورد')
+  const miss = await cardTransferService.list({ q: '0000-not-there' })
+  assert.equal(miss.rows.length, 0, 'q ناموجود خالی است')
+  const noQ = await cardTransferService.list({})
+  assert.ok(noQ.rows.length > found.rows.length, 'بدون q همه میآیند (رفتار قبلی)')
+
+  // پل راه دور: trackingNo از payload عبور میکند
+  let seen = null
+  const br = createBotRemoteBridge({
+    available: async () => true, closeAll: () => {}, note: () => {},
+    payCardTransfer: async (p) => { seen = p; return { status: 'OK' } }
+  })
+  await br.payCardTransfer({ id, paidByUserName: 'مالک', trackingNo: '77778888' })
+  assert.equal(seen.trackingNo, '77778888', 'پل trackingNo را رد میکند')
+  await br.payCardTransfer({ id, paidByUserName: 'مالک' })
+  assert.equal(seen.trackingNo, null, 'بدون شماره ⇐ null')
+})
