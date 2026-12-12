@@ -138,9 +138,9 @@ const socksVariantId = seed.variant(seed.product('Socks', accessoriesCategoryId)
 sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=500 WHERE id=?').run(kidsVariantId)
 sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=700 WHERE id=?').run(mensVariantId)
 sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=300 WHERE id=?').run(socksVariantId)
-const kidsCredit = async () => {
+const kidsCredit = async (amount = 800) => {
   const safe = await storeCreditService.issueManual({
-    amount: 800, multiUse: false, carryRemainder: true, restrictScope: 'CATEGORY',
+    amount, multiUse: false, carryRemainder: true, restrictScope: 'CATEGORY',
     restrictCategoryIds: [kidsCategoryId], userId, managerPassword: DEFAULT_MANAGER_PASSWORD
   })
   return { id: safe.id, code: seed.one('SELECT code FROM "StoreCredit" WHERE id=?', safe.id).code }
@@ -201,4 +201,93 @@ assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', 
 assert.deepEqual(seed.rows(
   'SELECT amount FROM "StoreCreditRedemption" WHERE invoiceId=? AND reversedAt IS NULL', mixedSale.id
 ).map((row) => Number(row.amount)), [500])
-console.log('✓ POS multi-credit sale: category credit stays on eligible lines; unrelated-only barcode remains unused; mixed basket deducts eligible-line value only')
+
+// Stress the true net eligible amount: multi-quantity with a line discount; unrelated lines remain cash-only.
+const discountedCredit = await kidsCredit(1200)
+const discountedSaleLines = [
+  { variantId: kidsVariantId, qty: 2, unitPrice: 500, discount: 200, tax: 0 },
+  { variantId: mensVariantId, qty: 1, unitPrice: 700, discount: 0, tax: 0 },
+  { variantId: socksVariantId, qty: 1, unitPrice: 300, discount: 0, tax: 0 }
+]
+const discountedPreviewLines = [
+  { variantId: kidsVariantId, qty: 2, lineTotal: 800 },
+  { variantId: mensVariantId, qty: 1, lineTotal: 700 },
+  { variantId: socksVariantId, qty: 1, lineTotal: 300 }
+]
+const discountedPreview = await storeCreditService.preview({
+  code: discountedCredit.code, invoiceTotal: 1800, lines: discountedPreviewLines, userId
+})
+assert.equal(discountedPreview.applied, 800, 'the credit cap follows the discounted eligible line total')
+const discountedPlan = posMultiCreditPlan({
+  payable: 1800, requestedInput: null, lines: discountedPreviewLines,
+  rows: [{ id: String(discountedCredit.id), code: discountedCredit.code, restrictScope: 'CATEGORY', preview: discountedPreview }]
+})
+assert.equal(discountedPlan.applied, 800)
+assert.equal(discountedPlan.cashDue, 1000)
+const discountedSale = await salesService.create({
+  userId, shiftId, lines: discountedSaleLines,
+  payments: [{ methodId: cashMethod, amount: discountedPlan.cashDue, destination: 'CASH' }],
+  storeCredits: [{ code: discountedCredit.code }],
+  saleRequestIdempotencyKey: 'pos-category-credit-discounted-quantity-2026'
+})
+assert.equal(Number(discountedSale.grandTotal), 1800)
+assert.equal(Number(discountedSale.storeCreditApplied), 800)
+assert.equal(Number(discountedSale.paidTotal), 1800)
+
+// Adversarial client requests 1,500 against a cart with only 500 eligible: backend must cap at 500.
+const forgedRequestCredit = await kidsCredit()
+const invoicesBeforeForgedRequest = seed.count('SaleInvoice', '1=1')
+const redemptionsBeforeForgedRequest = seed.count('StoreCreditRedemption', '1=1')
+await assert.rejects(() => salesService.create({
+  userId, shiftId, lines: creditLines(mixedLineIds),
+  payments: [{ methodId: cashMethod, amount: 1000, destination: 'CASH' }],
+  storeCredits: [{ code: forgedRequestCredit.code, requestedAmount: 1500 }],
+  saleRequestIdempotencyKey: 'pos-category-credit-forged-request-rejected-2026'
+}), /سقف قابل‌مصرف/)
+assert.equal(seed.count('SaleInvoice', '1=1'), invoicesBeforeForgedRequest)
+assert.equal(seed.count('StoreCreditRedemption', '1=1'), redemptionsBeforeForgedRequest)
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', forgedRequestCredit.id).usedAmount), 0)
+// Correcting the requested amount to the eligible limit lets the cash-settled sale proceed.
+const correctedRequestSale = await salesService.create({
+  userId, shiftId, lines: creditLines(mixedLineIds),
+  payments: [{ methodId: cashMethod, amount: 1000, destination: 'CASH' }],
+  storeCredits: [{ code: forgedRequestCredit.code, requestedAmount: 500 }],
+  saleRequestIdempotencyKey: 'pos-category-credit-forged-request-corrected-2026'
+})
+assert.equal(Number(correctedRequestSale.storeCreditApplied), 500)
+assert.equal(Number(correctedRequestSale.grandTotal), 1500)
+assert.equal(Number(correctedRequestSale.paidTotal), 1500)
+
+// Adversarial client with no cash: must reject and atomically roll back instead of leaving debt or consuming credit.
+const overclaimCredit = await kidsCredit()
+const invoicesBeforeOverclaim = seed.count('SaleInvoice', '1=1')
+const redemptionsBeforeOverclaim = seed.count('StoreCreditRedemption', '1=1')
+await assert.rejects(() => salesService.create({
+  userId, shiftId, lines: creditLines(mixedLineIds), payments: [],
+  storeCredits: [{ code: overclaimCredit.code, requestedAmount: 1500 }],
+  saleRequestIdempotencyKey: 'pos-category-credit-tampered-overclaim-2026'
+}))
+assert.equal(seed.count('SaleInvoice', '1=1'), invoicesBeforeOverclaim,
+  'failed underfunded attempt must not leave an invoice behind')
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', overclaimCredit.id).usedAmount), 0,
+  'failed/tampered attempt cannot consume the restricted credit')
+assert.equal(seed.count('StoreCreditRedemption', '1=1'), redemptionsBeforeOverclaim,
+  'failed/tampered attempt must not leave a redemption behind')
+
+// Two valid category barcodes compete for one eligible 500 line: total redemption must stay at 500.
+const overlapCreditA = await kidsCredit()
+const overlapCreditB = await kidsCredit()
+const overlapSale = await salesService.create({
+  userId, shiftId, lines: creditLines(mixedLineIds),
+  payments: [{ methodId: cashMethod, amount: 1000, destination: 'CASH' }],
+  storeCredits: [{ code: overlapCreditA.code }, { code: overlapCreditB.code }],
+  saleRequestIdempotencyKey: 'pos-category-credit-two-codes-one-line-2026'
+})
+assert.equal(Number(overlapSale.storeCreditApplied), 500,
+  'overlapping eligible credits cannot redeem more than the eligible basket value')
+assert.equal(Number(overlapSale.paidTotal), 1500)
+assert.equal(overlapSale.storeCreditOutcomes.reduce((sum, row) => sum + Number(row.amount ?? 0), 0), 500)
+assert.deepEqual(overlapSale.storeCreditOutcomes.map((row) => row.status).sort(), ['APPLIED', 'UNUSED'])
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', overlapCreditA.id).usedAmount) +
+  Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', overlapCreditB.id).usedAmount), 500)
+console.log('✓ POS category-credit extremes: wrong-category items excluded, mixed cap enforced, overclaim rejected atomically, overlapping barcodes cannot double-cover a line')
