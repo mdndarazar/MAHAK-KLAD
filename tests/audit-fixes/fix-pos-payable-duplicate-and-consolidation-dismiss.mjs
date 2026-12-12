@@ -10,21 +10,21 @@ import {
 const pos = readFileSync(new URL('../../src/renderer/src/pages/Pos.tsx', import.meta.url), 'utf8')
 const shell = readFileSync(new URL('../../src/renderer/src/components/Shell.tsx', import.meta.url), 'utf8')
 
-test('POS renders the same full payable twice; top copy is green and independent of cash due', () => {
-  const rows = [...pos.matchAll(/<span>قابل پرداخت<\/span>\s*<b>\{money\(totals\.payable\)\}<\/b>/g)]
-  assert.equal(rows.length, 2, 'upper duplicate and original lower amount both render totals.payable')
-
+test('POS top green summary shows net amount due after credit; lower breakdown remains intact', () => {
   const topIndex = pos.indexOf('data-testid="pos-payable-summary"')
   const sumIndex = pos.indexOf('<span>جمع کل</span>', pos.indexOf('<aside'))
   const discountGateIndex = pos.indexOf('{!discountBoxVisible ?', sumIndex)
-  assert.ok(sumIndex >= 0 && topIndex > sumIndex && discountGateIndex > topIndex, 'top payable appears under total and before discount controls')
+  assert.ok(sumIndex >= 0 && topIndex > sumIndex && discountGateIndex > topIndex, 'net due appears under total and before discount controls')
 
   const topBlock = pos.slice(topIndex, topIndex + 320)
   assert.match(topBlock, /text-emerald-800/)
   assert.match(topBlock, /bg-emerald-50/)
-  assert.match(topBlock, /money\(totals\.payable\)/)
-  assert.doesNotMatch(topBlock, /cashDue|creditApplied|splitTotal/, 'display must not turn into a tender/debt remainder')
-  assert.match(pos, /<span>نقد قابل دریافت<\/span>[\s\S]{0,100}<b>\{money\(cashDue\)\}<\/b>/, 'cash after credit remains a separate figure')
+  assert.match(topBlock, /<span>قابل پرداخت<\/span>/)
+  assert.match(topBlock, /money\(cashDue\)/, 'top green amount is what the customer still owes after credit')
+  assert.doesNotMatch(topBlock, /money\(totals\.payable\)/, 'gross payable must not be repeated at the top')
+  assert.match(pos, /<span>قابل پرداخت<\/span>[\s\S]{0,100}<b>\{money\(totals\.payable\)\}<\/b>/, 'gross payable remains in the lower breakdown')
+  assert.match(pos, /<span>بارکد اعتبار خرید بعدی<\/span>[\s\S]{0,100}<b>− \{money\(creditApplied\)\}<\/b>/, 'applied barcode remains visible')
+  assert.match(pos, /<span>نقد قابل دریافت<\/span>[\s\S]{0,100}<b>\{money\(cashDue\)\}<\/b>/, 'the same final amount remains in the lower breakdown')
 })
 
 test('auto-consolidation notice dismissal is scoped to one event and a newer event is shown', () => {
