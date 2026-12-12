@@ -2165,7 +2165,7 @@ export default function Pos() {
             className="flex justify-between items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-lg font-bold text-emerald-800"
           >
             <span>قابل پرداخت</span>
-            <b>{money(totals.payable)}</b>
+            <b>{money(cashDue)}</b>
           </div>
           {/**
             * ================= بند ۳ — کادر تخفیف فاکتور =================
