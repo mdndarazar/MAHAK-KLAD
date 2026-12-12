@@ -12,6 +12,7 @@ const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { storeCreditService } = await import('../../src/main/services/StoreCreditService.ts')
 const { DEFAULT_MANAGER_PASSWORD } = await import('../../src/shared/receipt.ts')
+const { posMultiCreditPlan } = await import('../../src/shared/posMultiCreditPlan.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 
 const db = harnessClient()
@@ -126,4 +127,78 @@ const expiredSale = await salesService.create({
 assert.equal(expiredSale.settled, true, 'an expired barcode does not block a fully paid sale')
 assert.equal(expiredSale.storeCreditOutcomes[0].status, 'REJECTED')
 assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', expired.id).usedAmount), 0)
-console.log('✓ POS multi-credit sale: invalid/expired/unneeded codes do not block sale, FEFO source alone is consumed, reordered retry replays once')
+
+// CATEGORY-scoped children's credit must never spill onto unrelated men's/apparel lines.
+const kidsCategoryId = seed.category('POS restricted credit — children')
+const mensCategoryId = seed.category('POS restricted credit — menswear')
+const accessoriesCategoryId = seed.category('POS restricted credit — accessories')
+const kidsVariantId = seed.variant(seed.product('Kids trousers', kidsCategoryId), 'POS-KIDS-TROUSER')
+const mensVariantId = seed.variant(seed.product('Mens trousers', mensCategoryId), 'POS-MENS-TROUSER')
+const socksVariantId = seed.variant(seed.product('Socks', accessoriesCategoryId), 'POS-ACCESSORY-SOCKS')
+sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=500 WHERE id=?').run(kidsVariantId)
+sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=700 WHERE id=?').run(mensVariantId)
+sql.prepare('UPDATE "ProductVariant" SET stock=20,salePrice=300 WHERE id=?').run(socksVariantId)
+const kidsCredit = async () => {
+  const safe = await storeCreditService.issueManual({
+    amount: 800, multiUse: false, carryRemainder: true, restrictScope: 'CATEGORY',
+    restrictCategoryIds: [kidsCategoryId], userId, managerPassword: DEFAULT_MANAGER_PASSWORD
+  })
+  return { id: safe.id, code: seed.one('SELECT code FROM "StoreCredit" WHERE id=?', safe.id).code }
+}
+const creditLines = (variantIds) => variantIds.map((id) => ({ variantId: id, qty: 1, unitPrice: id === kidsVariantId ? 500 : id === mensVariantId ? 700 : 300, discount: 0, tax: 0 }))
+const unrelatedOnlyCredit = await kidsCredit()
+const unrelatedOnlyLines = [mensVariantId, socksVariantId].map((variantId) => ({
+  variantId, qty: 1, lineTotal: variantId === mensVariantId ? 700 : 300
+}))
+const unrelatedOnlyPreview = await storeCreditService.preview({
+  code: unrelatedOnlyCredit.code, invoiceTotal: 1000, lines: unrelatedOnlyLines, userId
+})
+assert.equal(unrelatedOnlyPreview.ok, false)
+assert.equal(unrelatedOnlyPreview.applied, 0)
+assert.deepEqual(unrelatedOnlyPreview.eligibleVariantIds, [])
+assert.match(unrelatedOnlyPreview.error, /هیچ‌کدام از اقلام/)
+const unrelatedOnlySale = await salesService.create({
+  userId, shiftId, lines: creditLines([mensVariantId, socksVariantId]),
+  payments: [{ methodId: cashMethod, amount: 1000, destination: 'CASH' }],
+  storeCredits: [{ code: unrelatedOnlyCredit.code }],
+  saleRequestIdempotencyKey: 'pos-category-credit-no-matching-lines-2026'
+})
+assert.equal(Number(unrelatedOnlySale.storeCreditApplied), 0)
+assert.equal(unrelatedOnlySale.storeCreditOutcomes[0].status, 'UNUSED',
+  'a valid restricted barcode with no eligible lines is ignored, not consumed')
+assert.equal(Number(unrelatedOnlySale.paidTotal), 1000)
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', unrelatedOnlyCredit.id).usedAmount), 0)
+assert.equal(seed.one('SELECT COUNT(*) n FROM "StoreCreditRedemption" WHERE invoiceId=? AND reversedAt IS NULL', unrelatedOnlySale.id).n, 0)
+
+const mixedCredit = await kidsCredit()
+const mixedLineIds = [kidsVariantId, mensVariantId, socksVariantId]
+const mixedPreviewLines = mixedLineIds.map((variantId) => ({
+  variantId, qty: 1, lineTotal: variantId === kidsVariantId ? 500 : variantId === mensVariantId ? 700 : 300
+}))
+const mixedPreview = await storeCreditService.preview({
+  code: mixedCredit.code, invoiceTotal: 1500, lines: mixedPreviewLines, userId
+})
+assert.equal(mixedPreview.ok, true)
+assert.equal(mixedPreview.applied, 500, "only the eligible children's line value is covered")
+assert.deepEqual(mixedPreview.eligibleVariantIds, [kidsVariantId])
+assert.deepEqual(mixedPreview.excludedVariantIds, [mensVariantId, socksVariantId])
+const mixedPlan = posMultiCreditPlan({
+  payable: 1500, requestedInput: null,
+  lines: mixedPreviewLines.map(({ variantId, lineTotal }) => ({ variantId, lineTotal })),
+  rows: [{ id: String(mixedCredit.id), code: mixedCredit.code, restrictScope: 'CATEGORY', preview: mixedPreview }]
+})
+assert.equal(mixedPlan.applied, 500)
+assert.equal(mixedPlan.cashDue, 1000, 'POS asks for the uncovered amount, not the whole basket total')
+const mixedSale = await salesService.create({
+  userId, shiftId, lines: creditLines(mixedLineIds),
+  payments: [{ methodId: cashMethod, amount: mixedPlan.cashDue, destination: 'CASH' }],
+  storeCredits: [{ code: mixedCredit.code }],
+  saleRequestIdempotencyKey: 'pos-category-credit-mixed-basket-2026'
+})
+assert.equal(Number(mixedSale.storeCreditApplied), 500)
+assert.equal(Number(mixedSale.paidTotal), 1500)
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCredit" WHERE id=?', mixedCredit.id).usedAmount), 500)
+assert.deepEqual(seed.rows(
+  'SELECT amount FROM "StoreCreditRedemption" WHERE invoiceId=? AND reversedAt IS NULL', mixedSale.id
+).map((row) => Number(row.amount)), [500])
+console.log('✓ POS multi-credit sale: category credit stays on eligible lines; unrelated-only barcode remains unused; mixed basket deducts eligible-line value only')
