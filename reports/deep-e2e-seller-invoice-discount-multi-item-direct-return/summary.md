@@ -1,7 +1,7 @@
 # برگشت مستقیم یک قلم از فاکتور چندقلمی با تخفیف کلی فروشنده
 
 **وضعیت اجرا و reconciliation:** PASS
-**SQLite موقت:** /tmp/mahak-seller-discount-multi-direct-return-xsnUqO/isolated.db
+**SQLite موقت:** /tmp/mahak-seller-discount-multi-direct-return-XY1RDy/isolated.db
 
 ## فاکتور آزمایشی
 - چهار قلم جداگانه، هرکدام ۱۰٬۰۰۰٬۰۰۰ ریال؛ جمع ناخالص ۴۰٬۰۰۰٬۰۰۰ ریال.

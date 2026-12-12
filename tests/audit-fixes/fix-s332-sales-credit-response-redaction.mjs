@@ -26,7 +26,7 @@ const ok = (label, predicate) => {
 console.log('--- ۱. مرز خروجی فروش DTO امن می‌سازد ---')
 ok('shapeStoreCreditSafe کد و legacyCode را حذف می‌کند', /function shapeStoreCreditSafe[\s\S]{0,350}\{ code: _redeemableCode, legacyCode: _legacyCode, \.\.\.safe \}/.test(sales))
 ok('shapeOverpayCreditSafe کد را حذف می‌کند', /function shapeOverpayCreditSafe[\s\S]{0,250}\{ code: _redeemableCode, \.\.\.safe \}/.test(sales))
-ok('ثبت فروش اعتبار مصرفی و باقی‌مانده را امن shape می‌کند', /storeCredit = shapeStoreCreditSafe\(redeemed\.credit\)[\s\S]{0,180}storeCreditRemainder = redeemed\.remainder \? shapeStoreCreditSafe/.test(sales))
+ok('ثبت فروش اعتبار مصرفی و باقی‌مانده را امن shape می‌کند', /const safeCredit = shapeStoreCreditSafe\(redeemed\.credit\)[\s\S]{0,340}shapeStoreCreditSafe\(redeemed\.remainder\)/.test(sales))
 ok('ثبت فروش اعتبار اضافه‌دریافت را امن shape می‌کند', /overpayCredit: shapeOverpayCreditSafe\(overpayCredit\)/.test(sales))
 ok('برگشت storeCreditCode خام را قبل از return کنار می‌گذارد', /storeCreditCode: _storeCreditCode,/.test(sales) && /storeCredit: rawStoreCredit \? shapeStoreCreditSafe\(rawStoreCredit\) : null/.test(sales))
 ok('برگشت اعتبار اضافه‌دریافت را امن shape می‌کند', /overpayCredit: shapeOverpayCreditSafe\(rawOverpayCredit\)/.test(sales))

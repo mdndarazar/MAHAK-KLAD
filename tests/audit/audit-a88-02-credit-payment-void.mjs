@@ -54,19 +54,23 @@ const res = await salesService.deletePayment({ id: creditPay.id, userId: A, reas
 eq('باقی‌مانده‌ی فاکتور ۳۰۰٬۰۰۰', res.remaining, 300000)
 const red = seed.rows('SELECT reversedAt, reversedReason FROM "StoreCreditRedemption" WHERE paymentId = ?', creditPay.id)[0]
 eq('ردیف دفتر مصرف همان پرداخت reverse شد (نه حذف)', red?.reversedAt != null, true)
-eq('اعتبار برگشت: usedAmount=۰، usedCount=۰، ACTIVE', [credit().usedAmount, credit().usedCount, credit().status], [0, 0, 'ACTIVE'])
+// قاعدهٔ مصوب: USED پایانی است — بارکدِ مصرف‌شده همیشه USED می‌ماند و مبلغِ
+// برگشتی به بارکدِ جانشین با مهلتِ دقیقِ ریشه منتقل می‌شود.
+eq('بارکد ریشه همیشه USED می‌ماند', [credit().usedAmount, credit().usedCount, credit().status], [300000, 1, 'USED'])
+const successor = () => seed.rows("SELECT code, amount, status FROM StoreCredit WHERE code <> 'SC88' AND note LIKE 'جانشین%'")[0]
+eq('بارکد جانشینِ ۳۰۰٬۰۰۰ صادر شد', [successor()?.amount, successor()?.status], [300000, 'ACTIVE'])
 const audits = seed.rows('SELECT note FROM "AuditLog" WHERE action = ? AND entity = ?', 'CREDIT_REACTIVATE', 'StoreCredit')
 eq('Audit برگشت مصرف اعتبار ثبت شد', audits.length, 1)
 const perf = await staffReportService.performance({})
 eq('مصرف باطل در عملکرد کارمند ب شمرده نمی‌شود', perf.rows.find((r) => r.userId === B)?.storeCreditUsedTotal ?? 0, 0)
 eq('پرداخت نقدی همان فاکتور دست‌نخورده', seed.rows('SELECT voidedAt FROM "Payment" WHERE id = ?', cashPay.id)[0].voidedAt, null)
 await rejects('ابطال دوباره‌ی همان ردیف رد می‌شود', () => salesService.deletePayment({ id: creditPay.id, userId: A }), /قبلاً باطل/)
-eq('ابطال دوباره اعتبار را دوباره برنگرداند', credit().usedAmount, 0)
+eq('ابطال دوباره چیزی برنگرداند (ریشه همچنان USED)', credit().usedAmount, 300000)
 
 // ---- اعتبار واقعاً قابل‌مصرف دوباره است و سقف بازپرداخت درست است ----
 await salesService.addPayment({ invoiceId: inv.id, methodId: cash, amount: 300000, destination: 'CASH', userId: A })
-const inv2 = await salesService.create({ userId: A, shiftId, lines: [{ variantId: v2, qty: 1, unitPrice: 1000000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 700000, destination: 'CASH' }], storeCreditCode: 'SC88' })
-eq('SC88 روی فاکتور تازه دوباره ۳۰۰٬۰۰۰ مصرف شد', seed.rows('SELECT amount FROM "Payment" WHERE invoiceId = ? AND storeCreditId IS NOT NULL', inv2.id)[0]?.amount, 300000)
+const inv2 = await salesService.create({ userId: A, shiftId, lines: [{ variantId: v2, qty: 1, unitPrice: 1000000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 700000, destination: 'CASH' }], storeCreditCode: successor().code })
+eq('بارکد جانشین روی فاکتور تازه ۳۰۰٬۰۰۰ مصرف شد', seed.rows('SELECT amount FROM "Payment" WHERE invoiceId = ? AND storeCreditId IS NOT NULL', inv2.id)[0]?.amount, 300000)
 const ret = await salesService.createReturn({ invoiceId: inv.id, full: true, refundMethod: 'CASH', refundAmount: 1000000, userId: A })
 const refundRow = seed.rows('SELECT refundAmount FROM "SaleReturn" WHERE invoiceId = ?', inv.id)[0]
 eq('برگشت کامل فاکتور تمام‌نقد: بازپرداخت نقدی ۱٬۰۰۰٬۰۰۰ (مصرف باطل از سقف کم نمی‌شود)', refundRow?.refundAmount, 1000000)

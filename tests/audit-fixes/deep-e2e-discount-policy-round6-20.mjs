@@ -311,7 +311,7 @@ await run(14, 'ماندهٔ قابل‌پرداخت بدون روش انتخاب
   const p = await preview(s.id, lines, replacements, 'NO'), before = state([a, b])
   await assert.rejects(() => salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines, replacements,
     discountTransferOption: 'NO', expectedDiscountTransferAmount: 0, expectedSettlementDiff: n(p.effectiveDiff),
-    exchangeSettlementDecision: 'UNSELECTED', requestIdempotencyKey: 'dp20r6-14-no-method-0001' }), /فروشنده روش را انتخاب نکرده/)
+    exchangeSettlementDecision: 'UNSELECTED', requestIdempotencyKey: 'dp20r6-14-no-method-0001' }), /روش تسویه انتخاب نشده/)
   assert.deepEqual(state([a, b]), before)
   return { entitlement: 100_000, selectedMethod: false, mutation: false }
 })
@@ -396,7 +396,7 @@ await run(20, 'پس از void؛ رویداد انتقال باطل است و ت�
   assert.equal(next.ok, true, next.error)
   assert.equal(next.discountTransfer, undefined)
   const second = await salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines: nextLines, replacements: nextReplacements,
-    expectedSettlementDiff: n(next.effectiveDiff), requestIdempotencyKey: 'dp20r6-20-after-void-0001' })
+    methodId: cashId, expectedSettlementDiff: n(next.effectiveDiff), requestIdempotencyKey: 'dp20r6-20-after-void-0001' })
   assert.equal(n(second.discountTransferAmount), 0)
   return { firstTransferVoided: 150_000, laterTransfer: 0 }
 })

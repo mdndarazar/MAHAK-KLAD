@@ -23,6 +23,7 @@ import {
   type LabelSensorType,
   type ReceiptPaperPreset
 } from './printSpec'
+import { faDigits, money } from './jalali'
 
 /** کلیدهای جدول Setting. یک‌جا، تا در main و renderer یکسان بمانند. */
 export const SETTING_KEYS = {
@@ -91,6 +92,8 @@ export const SETTING_KEYS = {
   stocktakeSchedule: 'stocktake.schedule',
   /** لاگ بستن هشدار نسیه/چک سررسیدشده (شیفت و زمان) — پول جابه‌جا نمی‌کند */
   debtReminderLog: 'debtReminder.log',
+  /** دفتر آزمون ۴-۸۳ — ساعت تکرار چیپ یادآوری پس از ✕ (پیش‌فرض ۴) */
+  debtReminderRepeatHours: 'debtReminder.repeatHours',
   accountingPolicy: 'accounting.policy',
   /**
    * جلسه ۱۷ · بند ۲ — «کارمند فعالِ پشت سیستم».
@@ -132,7 +135,11 @@ export const SETTING_KEYS = {
    */
   creditSettings: 'credit.settings',
   /** ماژول اختیاری حضانت صندوق/نشست کارکنان؛ پیش‌فرض خاموش تا رفتار قدیمی دست‌نخورده بماند. */
-  custodyConfig: 'custody.config'
+  custodyConfig: 'custody.config',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — چاپگر گواهی اعتبار در مسیر فروشنده (`{ printerName }`؛ خالی = پیش‌فرض ویندوز اگر مجازی نباشد) */
+  creditCertificatePrinter: 'credit.certificatePrinter',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — زمان آخرین «دیدم» مدیر در تب «چاپ دوباره» (`{ at }`) */
+  creditSellerReprintSeenAt: 'credit.sellerReprintSeenAt'
 } as const
 
 export type CustodyMode = 'SINGLE_SHIFT' | 'MULTI_SHIFT'
@@ -402,6 +409,24 @@ export interface ReceiptTemplate {
   showLogo: boolean
   logoHeightMm: number
   logoDataUrl: string
+
+  /**
+   * دفتر آزمون ۴-۹۴ — «قالب کارت هدیه» (فقط کارت‌های صادرشده توسط مدیریت، تکی و گروهی).
+   * قالب ذخیره‌شدهٔ قدیمی این کلیدها را ندارد و `merge` همین پیش‌فرض‌ها را می‌گذارد؛ فاکتور و
+   * برگهٔ اعتبار برگشت، تعویض و اضافه‌دریافت هیچ‌کدام را نمی‌خوانند.
+   */
+  /** مبلغ روی کارت هدیه؛ خاموش ⇐ نه مبلغ، نه سطر تومان، نه مانده */
+  giftShowAmount: boolean
+  /** سطر «(۵۰۰ هزار تومان)» زیر مبلغ */
+  giftShowToman: boolean
+  /** عنوان نوار سیاه وقتی دسته عنوانی ندارد */
+  giftTitle: string
+  /** پیام وقتی کارت و دسته توضیحی ندارند */
+  giftMessage: string
+  /** سطر نشانی و تلفن پایین کارت */
+  giftShowContact: boolean
+  /** نشانی فروشگاه برای کارت هدیه (قالب فاکتور تا امروز فیلد نشانی نداشت) */
+  giftAddress: string
 }
 
 /** پیش‌فرض‌ها مطابق رسید فعلی فروشگاه. */
@@ -482,7 +507,15 @@ export const DEFAULT_RECEIPT_TEMPLATE: ReceiptTemplate = {
   // بند ۷ (جلسه ۳۱) — پیش‌فرض خاموش؛ ارتفاع همان پیش‌فرض لیبل (۱۰mm سند بزرگ‌تر است)
   showLogo: false,
   logoHeightMm: 10,
-  logoDataUrl: ''
+  logoDataUrl: '',
+
+  // دفتر آزمون ۴-۹۴ — قالب کارت هدیه
+  giftShowAmount: true,
+  giftShowToman: true,
+  giftTitle: 'کارت هدیهٔ خرید',
+  giftMessage: 'به پاس همراهی شما؛ منتظر دیدارتان هستیم.',
+  giftShowContact: true,
+  giftAddress: ''
 }
 
 /** پیش‌فرض‌های فروش تکی + قواعد کد فاکتور. */
@@ -501,8 +534,8 @@ export interface SaleDefaults {
   /**
    * اعتبار کد فاکتور برای «مشتری راه دور» (مورد ۷).
    * مستقل از حالت عادی است و فقط وقتی استفاده می‌شود که کارمند در پنل فروش
-   * چک‌باکس «مشتری راه دور» را زده باشد. پیش‌فرض ۱۴ روز (دو برابر حالت عادی):
-   * ارسال و برگشت مرسوله معمولاً بیشتر از یک هفته طول می‌کشد.
+   * چک‌باکس «مشتری راه دور» را زده باشد. پیش‌فرض ۷ روز (حالت عادی ۱ روز):
+   * ارسال و برگشت مرسوله بیشتر از یک روز طول می‌کشد.
    */
   returnCodeDaysRemote: number
   /** طول کد رندوم فاکتور */
@@ -554,11 +587,21 @@ export interface SaleDefaults {
    */
   autoCentralWithdraw: boolean
   /**
-   * بعد از ثبت وصول نسیه، فیش پرداخت برای مشتری چاپ شود.
-   * پیش‌فرض خاموش = رفتار امروز (فقط ثبت پرداخت، بدون چاپ اضافه).
+   * بعد از ثبت وصول نسیه، رسید پرداخت برای مشتری خودکار چاپ شود.
+   * دفتر آزمون ۴-۸۲ — پیش‌فرض روشن (نصب تازه و دستگاهی که این کلید را هرگز ذخیره نکرد)؛ «خاموش» ذخیره‌شده همان می‌ماند.
+   * دکمهٔ «چاپ رسید» کنار هر پرداختی، چه این تیک روشن باشد چه خاموش.
    * روشن بودن این تیک مسیر پول را عوض نمی‌کند؛ چاپ بعد از commit است.
    */
   debtPaymentReceiptPrint: boolean
+  /**
+   * دفتر آزمون ۴-۸۸ — «سقف نسیه» (پیش‌فرض خالی = ۰ = خاموش).
+   *
+   * فقط‌هشدار: اگر «ماندهٔ قبلی همین شماره + نسیهٔ همین فاکتور» از این عدد
+   * بیشتر شود، همان خط زرد زیر کادرِ تلفن می‌گوید چقدر می‌شود و چقدر از
+   * سقف گذشته — بی‌رمز، بی‌توقف و بی‌پنجرهٔ تأیید؛ فروش ثبت می‌شود.
+   * (اصل «هشدار، نه دیوار»؛ هیچ محاسبهٔ پولی از این کلید عبور نمی‌کند.)
+   */
+  debtCapRial: number
   /**
    * فعال‌بودن پرداخت ترکیبی «اعتبار خرید + نقد/کارت» در POS.
    * پیش‌فرض روشن است تا فروشگاه‌های موجود دقیقاً همان رفتار قبلی را نگه دارند.
@@ -584,9 +627,11 @@ export const DEFAULT_SALE_DEFAULTS: SaleDefaults = {
   // مورد ۳: پیش‌فرض = همان رفتار فعلی (فاکتور چاپ می‌شود)
   printEnabled: true,
   autoCentralWithdraw: false,
-  debtPaymentReceiptPrint: false,
+  debtPaymentReceiptPrint: true,
   // پرداخت ترکیبی پیشاپیش وجود داشته است؛ پیش‌فرض روشن مانع تغییر رفتار فروشگاه‌های قبلی است.
-  splitStoreCreditPayment: true
+  splitStoreCreditPayment: true,
+  // دفتر آزمون ۴-۸۸ — «سقف نسیه»: پیش‌فرض خالی (خاموش)
+  debtCapRial: 0
 }
 
 /**
@@ -1089,7 +1134,7 @@ export interface ShiftConfig {
   /** بند ۷ — فرمت نمایش ساعت در فرم تنظیمات شیفت (فقط نمایشی) */
   clockFormat: ShiftClockFormat
   /**
-   * نشست ۳۱۰ — سقف اضافه‌کاری شیفت شب به دقیقه؛ ۰ = خاموش (پیش‌فرض).
+   * نشست ۳۱۰ — سقف اضافه‌کاری شیفت‌ها به دقیقه؛ ۰ = خاموش (پیش‌فرض).
    * کارمند همان نشستِ بازِ دیروز می‌تواند تا «پایان بازه + این سقف» اعلام کند؛
    * حداکثر مقدار مجاز ۲۴۰ دقیقه (سقف پیشنهادی ۱۲۰). تغییرش رمز مدیر می‌خواهد.
    */
@@ -1162,6 +1207,148 @@ export function normalizeTime(raw: unknown, fallback = '00:00'): string {
 export function minutesOfTime(t: string): number {
   const [h, m] = normalizeTime(t).split(':').map(Number)
   return h * 60 + m
+}
+
+/* ───────── ۴-۱۷، ۴-۱۸، ۴-۲۳ و ۴-۲۴ — «یک تصمیم»: تابع مرز روز (§16) ─────────
+ * همهٔ خواننده‌های زمان بستن خودکار و مرز روز از همین‌ها می‌خوانند؛ هیچ
+ * خواننده‌ای قاعدهٔ جدا نمی‌نویسد. */
+
+export type ShopKind = 'SINGLE' | 'NIGHT_CLOSING' | '24H'
+
+/** نوع مغازه از خود جدول شیفت‌ها (بی گزینهٔ جدا): تک‌شیفت؛ چندشیفتی که یک
+ * شیفت فعالِ ساعت ۰۰:۰۰ دارد ⇐ «۲۴ساعته»؛ وگرنه «مغازه شب می‌بندد». */
+export function shopKindOf(
+  scheduling: Pick<ShiftConfig, 'templates'>,
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+): ShopKind {
+  if (mode === 'SINGLE_SHIFT') return 'SINGLE'
+  return scheduling.templates.some((row) => row.isActive && minutesOfTime(row.startTime) === 0) ? '24H' : 'NIGHT_CLOSING'
+}
+
+/** پایان قالب در دقیقهٔ نیمه‌شب (۱۴۴۰ = دقیقاً ساعت ۲۴؛ قالب قدیمیِ
+ * عبورکننده از ۲۴ بیشتر از ۱۴۴۰ می‌شود — خواندنِ ذخیره‌شده دست نمی‌خورد). */
+export function templateEndMinute(template: { startTime: string; endTime: string }): number {
+  const start = minutesOfTime(template.startTime)
+  const end = minutesOfTime(template.endTime)
+  return start + (((end - start + 1440) % 1440) || 1440)
+}
+
+/** شیفتِ دیرتر از همهٔ همان روز تمام می‌شود؟ (در همهٔ روزهای فعالش). */
+export function isLastShiftOfDay(
+  template: { startTime: string; endTime: string; daysMask: number; isActive?: boolean },
+  scheduling: Pick<ShiftConfig, 'templates'>
+): boolean {
+  if (template.isActive === false) return false
+  const end = templateEndMinute(template)
+  for (let weekday = 0; weekday < 7; weekday++) {
+    if ((template.daysMask & (1 << weekday)) === 0) continue
+    for (const other of scheduling.templates) {
+      if (!other.isActive || other === template) continue
+      if ((other.daysMask & (1 << weekday)) === 0) continue
+      if (templateEndMinute(other) > end) return false
+    }
+  }
+  return true
+}
+
+/** شروعِ نخستین شیفتِ فعالِ نخستین روزِ دارای شیفت پس از `after`
+ * (شروعِ همان روز هم اگر از `after` بزرگ‌تر باشد)؛ سقف ایمن ۲۴ ساعت. */
+export function nextFirstShiftStartAfter(after: Date, scheduling: Pick<ShiftConfig, 'templates'>): Date {
+  const cap = after.getTime() + 24 * 3600_000
+  for (let offset = 0; offset <= 8; offset++) {
+    const day = new Date(after)
+    day.setDate(day.getDate() + offset)
+    const weekday = day.getDay()
+    const starts = scheduling.templates
+      .filter((row) => row.isActive && (row.daysMask & (1 << weekday)) !== 0)
+      .map((row) => minutesOfTime(row.startTime))
+      .sort((a, b) => a - b)
+    for (const start of starts) {
+      const candidate = new Date(day)
+      candidate.setHours(Math.floor(start / 60), start % 60, 0, 0)
+      if (candidate.getTime() > after.getTime()) return candidate.getTime() > cap ? new Date(cap) : candidate
+    }
+  }
+  return new Date(cap)
+}
+
+/** پایانِ روزِ شیفت آخرِ «شب می‌بندد»: شروعِ شیفت اولِ نخستین روزِ بعدیِ
+ * دارای شیفت، با سقف ۲۴ ساعت (اضافه‌کاری آزاد ۴-۱۷). */
+export function cappedFirstShiftStart(after: Date, scheduling: Pick<ShiftConfig, 'templates'>): Date {
+  return nextFirstShiftStartAfter(after, scheduling)
+}
+
+/** یک خط توضیح بالای تب «شیفت‌ها» (۴-۱۷ با راهنمای ۴-۲۳؛ برای تک‌شیفت متن ۴-۱۸). */
+export function shiftDayRuleLine(
+  scheduling: Pick<ShiftConfig, 'templates' | 'names'>,
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+): string {
+  const kind = shopKindOf(scheduling, mode)
+  const continueGuide = ' راهنمای ادامهٔ کار نفر قبلی: اسم او را در شیفت بعد هم تیک بزنید تا پس از بستن خودکار با شمارش دوباره باز کند.'
+  if (kind === 'SINGLE')
+    return 'تک‌شیفت؛ روز ساعت ۲۴ عوض می‌شود و صندوق ساعت ۲۴ خودکار بسته می‌شود. برای کار بعد از ۲۴، پیش از ۲۴ «بستن نهایی» بزنید و بعد از ۲۴ دوباره با شمارش باز کنید.' + continueGuide
+  const active = scheduling.templates.filter((row) => row.isActive)
+  if (kind === '24H')
+    return 'مغازهٔ ۲۴ساعته؛ روز ساعت ۰۰:۰۰ (سر شمارش نیمه‌شب) عوض می‌شود؛ شیفتِ ساعت ۲۴ خودکار و بدون مهلت بسته می‌شود و تحویل در ۱۵ دقیقهٔ آخر کار می‌کند.' + continueGuide
+  const firstStart = active.length
+    ? Math.min(...active.map((row) => minutesOfTime(row.startTime)))
+    : 0
+  const hh = String(Math.floor(firstStart / 60)).padStart(2, '0') + ':' + String(firstStart % 60).padStart(2, '0')
+  return `مغازه شب می‌بندد؛ روز با شروع شیفت اول (${hh}) عوض می‌شود؛ اضافه‌کاری شیفت آخر تا آن ساعت آزاد است و صندوق در شروع شیفت اول خودکار بسته می‌شود.` + continueGuide
+}
+
+/** ۴-۲۲ — فازِ نمایشیِ نوار پایان شیفت (بدون پول، بدون قفل؛ فقط برای نمایش). */
+export type ShiftEndPhaseKind = 'ENDING_SOON' | 'WAITING' | 'FREE_OVERTIME' | 'SINGLE_DAY_END'
+
+export type ShiftEndPhase = {
+  kind: ShiftEndPhaseKind
+  /** لحظهٔ پایانِ این فاز؛ شمارش معکوسِ نوار تا این زمان است. */
+  until: Date
+}
+
+/**
+ * ۴-۲۲ — فازِ نوار پایان شیفت از «حالا + پایان برنامه + زمان بستن خودکار + نوع مغازه»:
+ *   • تک‌شیفت: از ۵ دقیقهٔ آخرِ روز تا ساعت ۲۴ (۴-۱۸) ⇐ `SINGLE_DAY_END`.
+ *   • چندشیفت:۵ دقیقهٔ آخرِ شیفت ⇐ `ENDING_SOON`؛ بعد از پایان تا بستن خودکار
+ *     (مهلت ۴-۲۳) ⇐ `WAITING`؛ شیفتِ آخرِ «شب می‌بندد» بعد از پایان ⇐ `FREE_OVERTIME`
+ *     (بستن خودکارِ همان شیفت = شروع شیفت اول، ۴-۱۷).
+ * فقط نمایش است؛ به فروش، پول و قفل دست نمی‌زند.
+ */
+export function shiftEndPhase(input: {
+  now: Date
+  mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'
+  scheduledEndAt?: Date | string | null
+  autoCloseAt?: Date | string | null
+  /** شیفتِ آخرِ مغازهٔ شب‌بند (۴-۱۷): بعد از پایان، اضافه‌کاری آزاد تا شروع شیفت اول. */
+  freeOvertime?: boolean
+}): ShiftEndPhase | null {
+  const toMs = (value: Date | string | null | undefined): number | null => {
+    if (value == null) return null
+    const ms = value instanceof Date ? value.getTime() : new Date(value).getTime()
+    return Number.isFinite(ms) ? ms : null
+  }
+  const nowMs = input.now.getTime()
+  const autoMs = toMs(input.autoCloseAt)
+  // بستنِ خودکار گذشته ⇐ نشست دیگر باز نیست؛ نواری برای نمایش نیست.
+  if (autoMs != null && nowMs >= autoMs) return null
+  if (input.mode === 'SINGLE_SHIFT') {
+    // ۴-۱۸: روز ساعت ۲۴ عوض می‌شود؛ نوار از ۲۳:۵۵ تا ۲۴.
+    const midnight = new Date(input.now)
+    midnight.setHours(24, 0, 0, 0)
+    const targetMs = autoMs ?? midnight.getTime()
+    if (targetMs >= midnight.getTime()) {
+      if (nowMs >= midnight.getTime() - 5 * 60_000) return { kind: 'SINGLE_DAY_END', until: midnight }
+      return null
+    }
+    // بستنِ زودتر از نیمه‌شب با خودِ برنامه ⇐ همان منطقِ چندشیفت، پایین.
+  }
+  const endMs = toMs(input.scheduledEndAt)
+  if (endMs == null) return null
+  if (nowMs < endMs - 5 * 60_000) return null
+  if (nowMs < endMs) return { kind: 'ENDING_SOON', until: new Date(endMs) }
+  if (autoMs == null) return null
+  if (input.freeOvertime) return { kind: 'FREE_OVERTIME', until: new Date(autoMs) }
+  return { kind: 'WAITING', until: new Date(autoMs) }
 }
 
 /** IDs are opaque, bounded and portable through JSON/SQLite. */
@@ -1399,7 +1586,52 @@ export const parseReceiptTemplate = (raw: unknown): ReceiptTemplate => {
 export const parseSaleDefaults = (raw: unknown): SaleDefaults => {
   const parsed = merge(DEFAULT_SALE_DEFAULTS, raw)
   // تنها false صریح این feature flag را می‌بندد؛ داده‌ی قدیمی/خراب رفتار پیشین (روشن) را دارد.
-  return { ...parsed, splitStoreCreditPayment: parsed.splitStoreCreditPayment !== false }
+  return {
+    ...parsed,
+    splitStoreCreditPayment: parsed.splitStoreCreditPayment !== false,
+    // دفتر آزمون ۴-۸۸ — سقف نسیه: فقط عدد صحیح مثبت معتبر است؛ هر چیز دیگر ⇐ خاموش (۰)
+    debtCapRial: Number.isFinite(parsed.debtCapRial) && parsed.debtCapRial > 0 ? Math.round(parsed.debtCapRial) : 0
+  }
+}
+
+/**
+ * ------------------------------------------------------------------
+ * دفتر آزمون ۴-۸۸ — متن‌های خط زردِ زیر کادرِ تلفن (مشترکِ هر دو پنل).
+ *
+ * این دو تابع هیچ محاسبهٔ پولی نمی‌کنند: عدد را می‌گیرند و متن می‌دهند؛
+ * جمع‌ها را سرویس صورت‌حساب ۴-۸۷ می‌دهد (همان مسیر پولِ پنجرهٔ
+ * پرداختی‌ها)، پس خط زرد ⇐ تب نسیه ⇐ صورت‌حساب همیشه یک عدد نشان می‌دهند.
+ * ------------------------------------------------------------------
+ */
+
+/** متن «خط زرد» برای شمارهٔ تاییدشده؛ `null` ⇐ چیزی نشان داده نمی‌شود (شمارهٔ تازه یا بدون فاکتور باز). */
+export function debtSummaryLineText(s: {
+  openCount: number
+  totalRemaining: number
+  pendingChequeTotal: number
+}): string | null {
+  if (!(s.openCount > 0)) return null
+  let text = `این شماره ${faDigits(String(s.openCount))} فاکتور باز دارد · مانده ${money(s.totalRemaining)} ریال`
+  // «چک در جریان» از مانده جداست (پول دریافت‌شده نیست) — همان قاعدهٔ صورت‌حساب
+  if (s.pendingChequeTotal > 0) text += ` · چک در جریان ${money(s.pendingChequeTotal)} ریال`
+  return text
+}
+
+/**
+ * هشدار «سقف نسیه»: ماندهٔ قبلیِ همین شماره + نسیهٔ همین فاکتور از سقف بیشتر شود.
+ * فقط‌هشدار (بی‌رمز، بی‌توقف، بی‌پنجرهٔ تأیید)؛ سقف خالی/صفر ⇐ خاموش ⇐ `null`.
+ */
+export function debtCapWarningText(o: {
+  capRial: number
+  prevRemaining: number
+  invoiceCredit: number
+}): string | null {
+  const cap = Number.isFinite(o.capRial) ? Math.round(o.capRial) : 0
+  if (cap <= 0) return null
+  const prev = Math.max(0, Math.round(o.prevRemaining || 0))
+  const credit = Math.max(0, Math.round(o.invoiceCredit || 0))
+  if (prev + credit <= cap) return null
+  return `با این فاکتور مانده ${money(prev + credit)} می‌شود؛ بیش از سقف ${money(cap)}`
 }
 /**
  * خواندن ایمن تنظیمات چاپ لیبل.
@@ -1749,7 +1981,7 @@ const faNum = (n: number | string): string =>
  */
 export function sessionLabelOf(name: string, seq: number): string {
   const n = Math.max(1, Math.round(Number(seq) || 1))
-  return `${name || 'شیفت'} — نشست ${faNum(n)}`
+  return `${faNum(name || 'شیفت')} — نشست ${faNum(n)}`
 }
 
 /**

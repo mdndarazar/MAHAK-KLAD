@@ -127,6 +127,9 @@ type CustodyTimeline = {
     countedAtStart: number | bigint
     differenceCash: number | bigint
     resolutionKind: string | null
+    /** ۴-۱۶ — شمارش گیرنده و فرق دو شمارش از ستون‌های ذخیره‌شده */
+    receiverCounted: number | null
+    countGap: number | null
   }>
   saleOperators: Array<{
     id: number
@@ -149,6 +152,24 @@ type CustodyTimeline = {
     expectedCash: number | bigint | null
     differenceCash: number | bigint | null
     countedByName: string | null
+    authMethod: string | null
+    note: string | null
+  }>
+  /** ۴-۲ — دفتر شمارش‌ها با هر دو مغایرت */
+  countLedger?: Array<{
+    key: string
+    source: 'COUNT' | 'BOUNDARY'
+    at: string
+    shiftId: number | null
+    kind: string
+    kindFa: string
+    countedByName: string | null
+    counted: number | null
+    referenceTotal: number | null
+    referenceDifference: number | null
+    previousTotal: number | null
+    previousDifference: number | null
+    notMeasured: boolean
     authMethod: string | null
     note: string | null
   }>
@@ -190,6 +211,20 @@ function custodyOperatorLabel(row: CustodyTimeline['saleOperators'][number]) {
   return 'هویت عملیاتی ثبت‌شده'
 }
 
+/** ۴-۲ — سلول مبلغِ مرجع در F10: «سنجیده نشد» یا «—» یا مبلغ. */
+function ledgerAmountCell(value: number | null, notMeasured: boolean) {
+  if (notMeasured) return <span className="text-slate-500">سنجیده نشد</span>
+  return value == null ? '—' : money(value)
+}
+
+/** ۴-۲ — سلول مغایرت: کسری قرمز، اضافه سبز، صفر «بی‌مغایرت». */
+function ledgerDiffCell(value: number | null, notMeasured: boolean) {
+  if (notMeasured) return <span className="text-slate-500">سنجیده نشد</span>
+  if (value == null) return '—'
+  if (value === 0) return <span className="text-slate-600">بی‌مغایرت</span>
+  return <span className={value < 0 ? 'text-red-700 font-bold' : 'text-emerald-700 font-bold'}>{money(Math.abs(value))} {value < 0 ? 'کسری' : 'اضافه'}</span>
+}
+
 function custodyCountKindLabel(kind: string) {
   return ({
     OPENING: 'شمارش آغاز',
@@ -198,7 +233,7 @@ function custodyCountKindLabel(kind: string) {
     HANDOVER_RECOUNT_DIFFERENCE_PENDING: 'بازشمارشِ اختلافِ فریز‌شده',
     HANDOVER_CANCELED: 'شاهد لغو تحویل',
     EMERGENCY_COVER_COUNT: 'شمارش پوشش اضطراری',
-    MASTER_OVERRIDE_COUNT: 'شمارش Master Override',
+    MASTER_OVERRIDE_COUNT: 'شمارش تحویل اضطراری به مدیر',
     MORNING_WITNESS: 'شمارش شاهد صبح',
     ARCHIVED_CUSTODIAN_WITNESS: 'شمارش شاهدِ مسئول آرشیوشده'
   } as Record<string, string>)[kind] ?? `شمارش ثبت‌شده (${kind})`
@@ -295,6 +330,40 @@ export default function CashClose() {
   const [printBusy, setPrintBusy] = useState(false)
   const printBusyRef = useRef(false)
   const [err, setErr] = useState<string | null>(null)
+  /**
+   * ۴-۱۰۲ — خط زرد «نشست دیروز شمرده نشد»: از `shift:status.uncounted` می‌آید و
+   * با ثبت F10 (شمارش همان نشست) خودبه‌خود می‌افتد. فقط نمایش.
+   */
+  const [uncounted, setUncounted] = useState<{ id: number; dayJalali: string; userName: string | null; expected: number | null } | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.shiftStatus, {})
+        const u = st?.uncounted ?? null
+        if (!alive) return
+        if (!u) {
+          setUncounted(null)
+          return
+        }
+        let expected: number | null = null
+        try {
+          expected = (await call<any>(CH.cashboxExpected, { shiftId: u.id }))?.expectedCash ?? null
+        } catch {
+          expected = null
+        }
+        if (alive) setUncounted({ id: u.id, dayJalali: u.dayJalali, userName: u.userName ?? null, expected })
+      } catch {
+        if (alive) setUncounted(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   /**
@@ -592,7 +661,7 @@ export default function CashClose() {
     /** A newly-opened morning segment must not hide the prior night's terminal
      * record. Opening count is intentionally omitted here; the report shows
      * recent terminal/reconciliation evidence across segments. */
-    const all = (custodyTimeline?.counts ?? []).filter((row) => row.kind !== 'OPENING')
+    const all = (custodyTimeline?.countLedger ?? []).filter((row) => row.kind !== 'OPENING')
     return all.slice(0, 12)
   }, [custodyTimeline])
   const custodyResolutions = useMemo(() => (custodyTimeline?.resolutions ?? []).slice(0, 8), [custodyTimeline])
@@ -710,7 +779,7 @@ export default function CashClose() {
       flash(
         `«${s.sessionLabel ?? s.name}» ثبت شد · کارمند: ${s.userName ?? 'تعیین نشده'}` +
           (s.windowLabel ? ` · بازه ${faDigits(s.windowLabel)}` : '') +
-          (s.nameOverridden ? `\nنام این نشست override شد (پیشنهاد سیستم: «${s.suggestedName ?? '—'}») · دلیل ثبت شد.` : '') +
+          (s.nameOverridden ? `\nنام این نشست دستی عوض شد (پیشنهاد سیستم: «${s.suggestedName ?? '—'}») · دلیل ثبت شد.` : '') +
           '\nفروش‌های بعدی به همین نشست ثبت می‌شوند.'
       )
     }
@@ -982,30 +1051,30 @@ export default function CashClose() {
         <section className="rounded border border-indigo-200 bg-indigo-50/50 p-3 space-y-3" dir="rtl">
           <div className="flex flex-wrap gap-2 items-center">
             <h2 className="font-bold text-indigo-950">خط زمانی حضانت صندوق</h2>
-            <span className="text-xs text-indigo-800">فقط‌خواندنی · نام و الگوی شیفت از snapshot زمان بازشدن نشست خوانده می‌شود.</span>
+            <span className="text-xs text-indigo-800">فقط‌خواندنی · نام و الگوی شیفت از وضعیت ثبت‌شده در زمان بازشدن نشست خوانده می‌شود.</span>
             <label className="text-xs flex items-center gap-1">بازهٔ گزارش<select className="input py-0 text-xs" value={custodyReportDays} onChange={(e) => setCustodyReportDays(Number(e.target.value) as 1 | 7 | 30 | 90 | 180)} disabled={busy || custodyUseSelectedDateRange}><option value={1}>۲۴ ساعت اخیر</option><option value={7}>۷ روز</option><option value={30}>۳۰ روز</option><option value={90}>۹۰ روز</option><option value={180}>۱۸۰ روز</option></select></label>
             <label className="text-xs flex items-center gap-1" title="از و تا تاریخِ فیلتر بالای همین صفحه استفاده می‌شود"><input type="checkbox" checked={custodyUseSelectedDateRange} disabled={busy || !isValidJalaliDate(filters.fromJalali) || !isValidJalaliDate(filters.toJalali) || jalaliEndOfDay(filters.toJalali).getTime() < jalaliStartOfDay(filters.fromJalali).getTime()} onChange={(e) => setCustodyUseSelectedDateRange(e.target.checked)} />بازهٔ شمسیِ فیلتر</label>
             <button className="btn py-0.5" disabled={busy} onClick={() => void loadCustodyTimeline(0, true)}>تازه‌سازی</button>
             <button className="btn py-0.5 mr-auto" disabled={busy || custodyExportBusy} onClick={() => void exportCustodyTimeline()}>{custodyExportBusy ? 'در حال ساخت خروجی…' : 'خروجی اکسل همین صفحه'}</button>
           </div>
           {custodyCoverage ? <div className="flex flex-wrap items-center gap-2 text-xs"><span>{custodyUseSelectedDateRange ? `بازهٔ شمسی ${faDigits(filters.fromJalali)} تا ${faDigits(filters.toJalali)}` : 'بازهٔ ثابت گزارش'} · شروع از ردیف {faDigits(custodyReportSkip + 1)}</span><button className="btn py-0.5" disabled={busy || custodyReportSkip <= 0} onClick={() => void loadCustodyTimeline(Math.max(0, custodyReportSkip - custodyCoverage.take))}>جدیدتر</button><button className="btn py-0.5" disabled={busy || !custodyCoverage.hasMoreAny} onClick={() => void loadCustodyTimeline(custodyReportSkip + custodyCoverage.take)}>قدیمی‌تر</button></div> : null}
-          {custodyCoverage?.hasMoreAny ? <div className="rounded border border-amber-400 bg-amber-50 px-2 py-1 text-xs text-amber-950">در یک یا چند بخش، evidence قدیمی‌تر از این صفحه باقی مانده است. برای همان بازهٔ ثابت، «قدیمی‌تر» را بزنید؛ این صفحه به‌تنهایی تاریخچهٔ کامل نیست.</div> : null}
+          {custodyCoverage?.hasMoreAny ? <div className="rounded border border-amber-400 bg-amber-50 px-2 py-1 text-xs text-amber-950">در یک یا چند بخش، سند قدیمی‌تر از این صفحه باقی مانده است. برای همان بازهٔ ثابت، «قدیمی‌تر» را بزنید؛ این صفحه به‌تنهایی تاریخچهٔ کامل نیست.</div> : null}
           {custodySegments.length ? <div className="grid lg:grid-cols-2 gap-2">
             {custodySegments.map((segment) => <div key={segment.shiftId} className="rounded border border-indigo-200 bg-white p-2 text-sm leading-6">
               <div className="font-bold">مسئول: {segment.custodianName ?? '—'} <span className="font-normal text-slate-500">· نشست {faDigits(segment.shiftId)}</span></div>
-              <div>شیفتِ snapshot: <b>{segment.scheduleTitleSnapshot ?? 'بدون برنامه'}</b>{segment.scheduleKind === 'CANONICAL' ? ' · canonical' : segment.scheduleKind === 'LEGACY' ? ' · Legacy' : ''}</div>
-              <div className="text-slate-600">شروع {faDigits(new Date(segment.startedAt).toLocaleString('fa-IR'))}{segment.endedAt ? ` · پایان ${faDigits(new Date(segment.endedAt).toLocaleString('fa-IR'))}` : ' · باز'}</div>
-              {segment.scheduledEndAt ? <div className="text-slate-600">پایان برنامهٔ snapshot: {faDigits(new Date(segment.scheduledEndAt).toLocaleString('fa-IR'))}</div> : null}
+              <div>شیفتِ ثبت‌شده: <b>{segment.scheduleTitleSnapshot ?? 'بدون برنامه'}</b>{segment.scheduleKind === 'CANONICAL' ? ' · اصلی' : segment.scheduleKind === 'LEGACY' ? ' · قدیمی' : ''}</div>
+              <div className="text-slate-600">شروع {(segment as any).startedAtText ?? '—'}{segment.endedAt ? ` · پایان ${(segment as any).endedAtText ?? '—'}` : ' · باز'}</div>
+              {segment.scheduledEndAt ? <div className="text-slate-600">پایان برنامهٔ ثبت‌شده: {(segment as any).scheduledEndAtText ?? '—'}</div> : null}
             </div>)}
-          </div> : <p className="text-sm text-slate-600">{shift ? 'برای این نشست، segment حضانت ثبت نشده است.' : 'در بازهٔ اخیر segment حضانتی ثبت نشده است.'}</p>}
+          </div> : <p className="text-sm text-slate-600">{shift ? 'برای این نشست، دورهٔ حضانت ثبت نشده است.' : 'در بازهٔ اخیر دورهٔ حضانتی ثبت نشده است.'}</p>}
           {custodyHandovers.length ? <div className="border-t border-indigo-200 pt-3"><h3 className="font-bold text-sm mb-2">تحویل‌ها</h3><div className="space-y-1 text-sm">
-            {custodyHandovers.map((handover) => <div key={handover.id} className="rounded bg-white border border-indigo-100 px-2 py-1">تحویل‌دهنده: <b>{handover.fromUser ?? '—'}</b> · گیرندهٔ انتخابی: {handover.selectedRecipient ?? '—'} · دریافت‌کنندهٔ نهایی: <b>{handover.finalCustodian ?? '—'}</b> · {handover.status}</div>)}
+            {custodyHandovers.map((handover) => <div key={handover.id} className="rounded bg-white border border-indigo-100 px-2 py-1">تحویل‌دهنده: <b>{handover.fromUser ?? '—'}</b> · گیرندهٔ انتخابی: {handover.selectedRecipient ?? '—'} · دریافت‌کنندهٔ نهایی: <b>{handover.finalCustodian ?? '—'}</b> · {handover.status} · شمارش تحویل‌دهنده: {handover.countedAtStart == null ? '—' : money(handover.countedAtStart)}{handover.receiverCounted != null ? ` · شمارش تحویل‌گیرنده: ${money(handover.receiverCounted)}` : ''}{handover.countGap != null ? ` · فرق دو شمارش: ${money(handover.countGap)}` : ''}</div>)}
           </div></div> : null}
-          {custodySaleOperators.length ? <div className="border-t border-indigo-200 pt-3"><h3 className="font-bold text-sm mb-1">عملیات POS همان مسئولیت کشو نیست</h3><p className="text-xs text-indigo-800 mb-2">هویت عملیاتی هر فروش جداگانه ثبت می‌شود؛ مسئول مالی/فیزیکی کشو همچنان مسئول همان segment است.</p><div className="space-y-1 text-sm">
+          {custodySaleOperators.length ? <div className="border-t border-indigo-200 pt-3"><h3 className="font-bold text-sm mb-1">عملیات POS همان مسئولیت کشو نیست</h3><p className="text-xs text-indigo-800 mb-2">هویت عملیاتی هر فروش جداگانه ثبت می‌شود؛ مسئول مالی/فیزیکی کشو همچنان مسئول همان دوره است.</p><div className="space-y-1 text-sm">
             {custodySaleOperators.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.receiptNo == null ? `فاکتور ${faDigits(row.invoiceId)}` : `فیش ${faDigits(row.receiptNo)}`}</b> · {custodyOperatorLabel(row)} · مسئول کشو/مالی: <b>{row.custodianName ?? '—'}</b></div>)}
           </div></div> : null}
           {(custodyTerminalCounts.length || custodyResolutions.length || custodyDispositions.length) ? <div className="border-t border-indigo-200 pt-3 space-y-3"><div><h3 className="font-bold text-sm">شواهد نهایی و تطبیق</h3><p className="text-xs text-indigo-800">آخرین اسناد پایان/recovery در همهٔ segmentها نمایش داده می‌شود؛ این داده‌ها append-only سرورند، مبلغ موردانتظار هرگز در Renderer محاسبه نمی‌شود و این بخش هیچ عملیات مالی انجام نمی‌دهد.</p></div>
-            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · فیزیکی: <b>{money(row.countedCash)}</b>{row.expectedCash != null ? ` · موردانتظار: ${money(row.expectedCash)}` : ''}{row.differenceCash != null ? ` · اختلاف: ${money(row.differenceCash)}` : ''}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}</div>)}</div></div> : null}
+            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.key} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.kindFa ?? custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · شمرده: <b>{row.counted == null ? '—' : money(row.counted)}</b> · عدد مرجع صندوق: {ledgerAmountCell(row.referenceTotal, row.notMeasured)} · مغایرت با عدد مرجع: {ledgerDiffCell(row.referenceDifference, row.notMeasured)} · شمارش قبلی + فروش نشست: {ledgerAmountCell(row.previousTotal, row.notMeasured)} · مغایرت با شمارش قبلی: {ledgerDiffCell(row.previousDifference, row.notMeasured)}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}</div>)}</div></div> : null}
             {custodyResolutions.length ? <div><h4 className="font-semibold text-sm mb-1">پرونده‌های بازیابی و تعیین‌تکلیف</h4><div className="space-y-1 text-sm">{custodyResolutions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyResolutionEvidenceLabel(row.evidence)}</b> · وضعیت: {custodyResolutionStatusLabel(row.status)}{row.nightExpectedCash != null ? ` · انتظار شب: ${money(row.nightExpectedCash)}` : ''}{row.provisionalDifference != null ? ` · اختلاف: ${money(row.provisionalDifference)}` : ''}<div className="text-slate-600">انتساب اختلاف: {custodyAttributionLabel(row.differenceAttribution)}{row.attributedToName ? ` · شخص منتسب: ${row.attributedToName}` : ''}{row.decisionByName ? ` · تصمیم‌گیرنده: ${row.decisionByName}` : ''}</div>{row.decisionReason ? <div className="text-slate-600">دلیل ثبت‌شده: {row.decisionReason}</div> : null}</div>)}</div></div> : null}
             {custodyDispositions.length ? <div><h4 className="font-semibold text-sm mb-1">تعیین‌تکلیف وجه</h4><div className="space-y-1 text-sm">{custodyDispositions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyDispositionKindLabel(row.kind)}</b> · مبلغ: <b>{money(row.amount)}</b> · وضعیت: {custodyDispositionStatusLabel(row.confirmStatus)}{row.recipientName ? ` · گیرنده: ${row.recipientName}` : ''}{row.confirmedByName ? ` · تأییدکننده: ${row.confirmedByName}` : ''}{row.destinationLabel ? ` · مقصد: ${row.destinationLabel}` : ''}{row.trackingNo ? ` · پیگیری: ${row.trackingNo}` : ''}</div>)}</div></div> : null}
           </div> : null}
@@ -1017,6 +1086,13 @@ export default function CashClose() {
           {expectedWarnings.map((warning, index) => (
             <div key={`${index}-${warning}`}>⚠ {warning}</div>
           ))}
+        </div>
+      )}
+
+      {uncounted && (
+        <div className="rounded border-2 border-amber-500 bg-amber-50 px-3 py-2 text-amber-900" role="status">
+          ⚠️ نشست دیروز ({faDigits(uncounted.dayJalali)}
+          {uncounted.userName ? ` · ${uncounted.userName}` : ''}) شمرده نشد؛ نقد مورد انتظار {uncounted.expected == null ? 'ثبت نشده' : money(uncounted.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
         </div>
       )}
 
@@ -1655,7 +1731,7 @@ export default function CashClose() {
             </p>
             {(priorCloseForTarget || repeatRequired) && (
               <p className="rounded border-2 border-amber-500 bg-amber-50 p-2 text-amber-900">
-                این نشست/بازه قبلاً بسته شده است. بستن دوباره فقط یک snapshot و سابقه‌ی مستقل می‌سازد؛
+                این نشست/بازه قبلاً بسته شده است. بستن دوباره فقط یک وضعیت ثبت‌شده و سابقه‌ی مستقل می‌سازد؛
                 اثر خالص نقد و انبار دوباره اعمال نمی‌شود.
               </p>
             )}

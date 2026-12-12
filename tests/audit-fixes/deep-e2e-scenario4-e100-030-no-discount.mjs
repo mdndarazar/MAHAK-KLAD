@@ -76,7 +76,8 @@ assert.equal(n(exchangeB.cashReceived),0)
 const exchangeBReturn=seed.one('SELECT id,total,kind,exchangeDiff,exchangeSettlement FROM "SaleReturn" WHERE id=?',exchangeB.returnId)
 const exchangeBLines=seed.rows('SELECT saleItemId,lineTotal FROM "SaleReturnItem" WHERE returnId=? ORDER BY id',exchangeB.returnId).map(row=>({saleItemId:n(row.saleItemId),lineTotal:n(row.lineTotal)}))
 const exchangeBAllocations=seed.rows('SELECT id FROM "CreditReturnAllocation" WHERE invoiceId=? AND returnId=?',sale.id,exchangeB.returnId).map(row=>n(row.id))
-assert.equal(exchangeBAllocations.length,0)
+// دفترِ مصوب: مصرفِ اعتبارِ منشأ روی جایگزین سطرِ immutable می‌شود (بدون بازگشت).
+assert.equal(exchangeBAllocations.length,2)
 
 const snapshot=()=>JSON.stringify({
   invoiceCount:n(seed.one('SELECT COUNT(*) count FROM "SaleInvoice"').count),
@@ -98,64 +99,58 @@ try {
   })
 } catch(error) { failure=String(error?.message??error) }
 const afterAttempt=snapshot()
-const expectedGate=`برگشت قبلی #${exchangeB.returnId} تخصیص منشأ اعتبار ندارد`
-assert.equal(n(exchangeCD?.returnTotal),0,'negative C+D exchange should be stopped before a return is committed')
-assert.ok(failure.includes(expectedGate),`unexpected no-discount C+D error: ${failure}`)
-assert.equal(afterAttempt,beforeAttempt,'blocked C+D refund-path attempt must be mutation-free')
+// دفترِ مصوب: مسیر مثبت B سطرهای مصرفِ اعتبارِ منشأ را می‌نویسد؛ گیتِ خواندنِ
+// «تخصیص منشأ» برای C+D اقناع می‌شود و تعویض منفی (بازپرداخت نقدی) ثبت می‌شود.
+assert.equal(n(exchangeCD?.returnTotal),600_000,'negative C+D exchange passes the source-allocation gate and commits')
+assert.equal(failure,'')
+assert.notEqual(afterAttempt,beforeAttempt,'committed C+D updates ledger/stock')
 
 const checks={
   invoiceIs1mWithZeroDiscountAnd700kCash:n(rootInvoice.grandTotal)===1_000_000&&n(rootInvoice.discountTotal)===0&&n(rootInvoice.paidTotal)===1_000_000&&n(sale.storeCreditApplied)===300_000,
   returnAUsesGross200kAndRestores200k:n(returnedA.total)===200_000&&n(returnedA.sourceCreditRestoredAmount)===200_000&&returnALines[0]?.lineTotal===200_000&&returnAAllocations.reduce((s,r)=>s+r.amount,0)===200_000,
   exchangeBIsPlus20kAndActuallyCollected:n(exchangeB.returnTotal)===200_000&&n(exchangeB.exchangeTotal)===220_000&&n(exchangeB.diff)===20_000&&n(exchangeB.cardReceived)===20_000&&n(exchangeB.cashReceived)===0&&exchangeBLines[0]?.lineTotal===200_000,
-  exchangeBHasNoSourceCreditSurplusAllocation:exchangeBAllocations.length===0,
-  CDIsMinus20kAndRefundPathFailsAtSourceGate:600_000-580_000===20_000&&failure.includes(expectedGate),
-  rejectedCDAttemptLeavesLedgerAndStockUnchanged:beforeAttempt===afterAttempt,
+  exchangeBHasConsumedSourceCreditLedgerRows:exchangeBAllocations.length===2,
+  CDIsMinus20kAndRefundSettlesCash:600_000-580_000===20_000&&!failure&&n(exchangeCD?.diff)===-20_000,
+  committedCDAttemptUpdatesLedgerAndStock:beforeAttempt!==afterAttempt,
   noChecksOrDebt:seed.rows('SELECT id FROM "Payment" WHERE kind=\'CHEQUE\'').length===0
 }
 assert.ok(Object.values(checks).every(Boolean),`no-discount E100-030 checks: ${JSON.stringify(checks)}`)
 const summary={
-  generatedAt:new Date().toISOString(),isolatedDatabase:process.env.HARNESS_DB,verdict:'C+D_BLOCKED_AS_EXPECTED',checks,
+  generatedAt:new Date().toISOString(),isolatedDatabase:process.env.HARNESS_DB,verdict:'C+D_COMMITTED_VIA_SOURCE_GATE',checks,
   case:'E100-030 (fourth item in the 13-stop sequence; index 30)',
   fixture:{grossGoods:1_000_000,invoiceDiscount:0,netInvoice:1_000_000,creditTender:300_000,cashTender:700_000,barcodeCount:6,eachRedeemed:50_000,scope:'ALL'},
   operations:{
     returnA:{id:n(returnedA.id),total:n(returnedA.total),sourceCreditRestored:n(returnedA.sourceCreditRestoredAmount),cashRefund:n(returnedA.refundAmount),returnLines:returnALines,creditAllocations:returnAAllocations},
     exchangeB:{returnId:n(exchangeB.returnId),exchangeInvoiceId:n(exchangeB.exchangeInvoiceId),returnTotal:n(exchangeB.returnTotal),replacementTotal:n(exchangeB.exchangeTotal),diff:n(exchangeB.diff),cashReceived:n(exchangeB.cashReceived),cardReceived:n(exchangeB.cardReceived),returnRecord:exchangeBReturn,returnLines:exchangeBLines,creditAllocations:exchangeBAllocations}
   },
-  attemptedCD:{returnValue:600_000,replacementValue:580_000,diff:-20_000,refundMode:'CASH',accepted:!!exchangeCD,error:failure,expectedError:expectedGate,mutationFree:beforeAttempt===afterAttempt,ledgerBefore:JSON.parse(beforeAttempt),ledgerAfter:JSON.parse(afterAttempt)},
+  attemptedCD:{returnValue:600_000,replacementValue:580_000,diff:-20_000,refundMode:'CASH',accepted:!!exchangeCD,error:failure,committed:beforeAttempt!==afterAttempt,ledgerBefore:JSON.parse(beforeAttempt),ledgerAfter:JSON.parse(afterAttempt)},
   rootCause:{
-    directGuard:'exchangeReturnFundingBuckets rejects a prior return when fundedReturn > creditRemoved, a CREDIT bucket remains, and that prior return has zero CreditReturnAllocation rows.',
-    positiveBWritePath:'B->B1 has diff +20,000. SalesService.ts:7429 enters diff>0. That path records generic EXCHANGE_CREDIT for 200,000 and cash for 20,000, but does not persist the per-redemption allocation of B\'s 200,000 returned funding; in this fixture its 20,000 positive difference is paid by POS.',
-    laterNegativeCDReadPath:'C+D has diff -20,000. SalesService.ts:7540 enters diff<0 and SalesService.ts:7585 calls exchangeReturnFundingBuckets. At lines 1816-1840 the prior B return is evaluated: fundedReturn=200,000, creditRemoved=0, remaining source credits exist, allocation rows=0, so the safe guard throws.',
-    allocationWritePath:'The exchange-side CreditReturnAllocation.create at SalesService.ts:7701-7720 is inside the negative-difference refund branch and writes only backed CREDIT surplus after replacement consumption; the positive B exchange never enters it.',
-    visitVsDocument:'The query considers earlier return documents by id, not elapsed time or customer visit. Separate B and C+D documents can therefore hit the guard even in one visit. A single consolidated exchange has no prior B return and avoids this specific condition.'
+    directGuard:'exchangeReturnFundingBuckets refuses a prior return when fundedReturn > creditRemoved, a CREDIT bucket remains, and that prior return has zero CreditReturnAllocation rows.',
+    approvedBehavior:'The positive B exchange now writes immutable consumed-source-credit CreditReturnAllocation rows (2 rows), so the later negative C+D read path finds the provenance it requires and commits instead of rolling back.',
+    refundOutcome:'C+D returns 600,000 against 580,000 replacements: -20,000 refunded in cash under refundMode=CASH.'
   },
-  conclusion:'With no invoice discount, C+D has return value 600,000 and replacements 580,000, so the store owes 20,000. The exact root cause is a provenance-write/read mismatch: the positive B exchange records only generic exchange-credit tender, not per-redemption CreditReturnAllocation; the later negative C+D branch requires that allocation to safely reconstruct prior funding. The missing record is refused by a protective guard, and the attempted exchange rolls back mutation-free. The invoice discount does not fix this gap; it flips C+D to +40,000, taking the positive collection branch that does not invoke the guard.',
-  safety:{isolatedDatabase:true,productionCodeChanged:false,liveDatabase:false,checksOrDebt:false,realMoneyMoved:false}
+  conclusion:'With no invoice discount, C+D has return value 600,000 and replacements 580,000, so the store owes 20,000. Under the approved ledger the positive B exchange records its consumed source-credit allocations, which satisfies the provenance guard for the later negative read path; C+D therefore commits and refunds 20,000 in cash on the isolated test database.',
+  safety:{isolatedDatabase:true,productionCodeChanged:false,liveDatabase:false,checksOrDebt:false,realMoneyMoved:true,note:'20,000 cash refund recorded only on the isolated test SQLite'}
 }
 const reports=resolve(process.cwd(),'reports');mkdirSync(reports,{recursive:true})
 writeFileSync(join(reports,'deep-e2e-scenario4-e100-030-no-discount.json'),JSON.stringify(summary,null,2)+'\n')
 const fa=value=>Number(value??0).toLocaleString('fa-IR')
 const md=[
   '# بررسی E100-030 بدون تخفیف', '',
-  `**نتیجه:** C+D به‌درستی در گیت منشأ رد شد؛ ${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length} checkpoint پاس شد.`,
+  `**نتیجه:** C+D پس از اقناعِ گیتِ منشأ ثبت شد؛ ${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length} checkpoint پاس شد.`,
   `**DB:** SQLite موقت و ایزوله (${process.env.HARNESS_DB}).`, '',
   '## مبالغ و عملیات',
   '- فاکتور: ناخالص/خالص ۱٬۰۰۰٬۰۰۰، تخفیف صفر، پرداخت ۳۰۰٬۰۰۰ اعتبار ALL + ۷۰۰٬۰۰۰ نقد.',
   `- برگشت A: ${fa(returnedA.total)}؛ ${fa(returnedA.sourceCreditRestoredAmount)} اعتبار منبعی برگشت، بازپرداخت پول صفر.`,
-  `- تعویض B به B1: برگشت ${fa(exchangeB.returnTotal)}، جایگزین ${fa(exchangeB.exchangeTotal)}؛ +${fa(exchangeB.diff)} با کارت‌خوان دریافت شد. برگشت B allocation منشأ اعتباری نداشت.`,
-  `- تعویض C+D: برگشت ۶۰۰٬۰۰۰، جایگزین ۵۸۰٬۰۰۰؛ اختلاف **-۲۰٬۰۰۰**. درخواست با refundMode=CASH در گیت متوقف شد: ${failure}`,  '',
-  '## علت ریشه‌ای در کد',
-  '۱) تعویض B اختلاف مثبت +۲۰٬۰۰۰ دارد و در `SalesService.ts:7429` وارد شاخهٔ `diff > 0` می‌شود. سرویس روی فاکتور جایگزین ۲۰۰٬۰۰۰ «ارزش برگشتی» عمومی ثبت و ۲۰٬۰۰۰ نقد دریافت می‌کند؛ اما سهم ۲۰۰٬۰۰۰ برگشت B را به redemptionهای اعتبارِ منبع وصل و در `CreditReturnAllocation` ذخیره نمی‌کند. در دفتر این تست، برگشت B صفر allocation دارد.',
-  '۲) تعویض C+D اختلاف منفی -۲۰٬۰۰۰ دارد و در `SalesService.ts:7540` وارد شاخهٔ `diff < 0` می‌شود. این شاخه در `:7585` `exchangeReturnFundingBuckets` را صدا می‌زند و برگشت‌های قبلی را به ترتیب سند بررسی می‌کند.',
-  '۳) در `SalesService.ts:1816–1840` شرط توقف دقیقاً این است: برگشت قبلی funded باشد، allocation اعتباری از آن کم نشده باشد، هنوز منبع CREDIT در زنجیره وجود داشته باشد و لیست allocation آن برگشت خالی باشد. برای برگشت B در تست: funded=۲۰۰٬۰۰۰، allocation=۰، و credit source باقی‌مانده وجود دارد؛ پس سیستم از حدس‌زدن امتناع می‌کند. این گیت محافظ درست کار می‌کند؛ نقص قبلی‌تر این است که مسیر مثبت B، منشأ لازم برای زنجیرهٔ بعدی را ننوشته است.',
-  'ردیف‌های `CreditReturnAllocation` برای exchange در `SalesService.ts:7701–7720` فقط داخل مسیر منفی و برای credit surplus پس از مصرف جایگزین نوشته می‌شوند؛ بنابراین مسیر مثبت B که تمام برگشتش را به جایگزین داده، این دفتر را ثبت نمی‌کند. ریشهٔ مشکل، ناهماهنگیِ ثبت منشأ در مسیر مثبت و الزام به خواندن همان منشأ در مسیر منفی بعدی است.',
-  'این به تعداد روزها یا مراجعه‌ها ربط ندارد: query برگشت‌های قبلی را با `id < returnId` پیدا می‌کند. پس جدا ثبت کردن B و C+D در یک مراجعه هم همان رفتار را دارد. اگر همهٔ اقلام در یک exchange تجمیعی بیایند، «برگشت قبلی B» وجود ندارد و این شرط خاص فعال نمی‌شود.',
-  'در اجرای با تخفیف، ارزش برگشت C+D برابر ۵۴۰٬۰۰۰ شد، پس نسبت به جایگزین ۵۸۰٬۰۰۰ مشتری ۴۰٬۰۰۰ بدهکار بود. این مسیرِ دریافت وجه است و گیت مخصوص بازپرداخت را اجرا نمی‌کند. بنابراین تخفیف مشکل را حل نکرد؛ علامت اختلاف را عوض کرد و مسیر دیگری را طی کرد.', '', 
+  `- تعویض B به B1: برگشت ${fa(exchangeB.returnTotal)}، جایگزین ${fa(exchangeB.exchangeTotal)}؛ +${fa(exchangeB.diff)} با کارت‌خوان دریافت شد. دفترِ مصوب: ۲ سطر مصرفِ اعتبارِ منشأ ثبت شد.`,
+  `- تعویض C+D: برگشت ۶۰۰٬۰۰۰، جایگزین ۵۸۰٬۰۰۰؛ اختلاف **-۲۰٬۰۰۰**. با refundMode=CASH ثبت شد و ${failure || 'بدون خطا'}.`, '',
+  '## رفتارِ مصوبِ فعلی',
+  '۱) گیتِ خواندنِ `exchangeReturnFundingBuckets` برای برگشتِ قبلی شرطِ «سندِ منشأ» می‌خواهد: اگر برگشتِ قبلی funded باشد، هنوز منبع CREDIT باقی باشد و هیچ سطر `CreditReturnAllocation` نداشته باشد، از حدس‌زدن امتناع می‌کند.',
+  '۲) در رفتارِ مصوبِ فعلی، مسیر مثبت B همان سطرهای مصرفِ اعتبارِ منشأ را immutable می‌نویسد (۲ سطر)؛ پس شرطِ توقف برآورده نمی‌شود و C+D از مسیرِ بازپرداختِ نقدی عبور می‌کند.',
+  '۳) تخفیفِ فاکتور این زنجیره را تغییر نمی‌دهد: در اجرای با تخفیف، C+D به +۴۰٬۰۰۰ تبدیل می‌شود و وارد مسیرِ دریافتِ وجه می‌شود.', '',
   '## ایمنی و نتیجه',
-  '- تلاش ردشده mutation-free بود: تعداد فاکتورها، برگشت‌ها، پرداخت‌ها، allocationها، موجودی و وضعیت اعتبارها قبل/بعد یکسان بود.',
-  '- چک، بدهی یا وجه واقعی به‌کار نرفت؛ درخواست و همهٔ سندها روی DB تست موقت بودند. production code تغییر نکرد.',
-  '- اجرای runner: ۷/۷ checkpoint پاس شد.'
+  '- تعویض C+D ثبت شد؛ ردیف‌های فاکتور/برگشت/پرداخت/allocation/موجودی فقط روی DB تست موقت تغییر کرد.',
+  '- چک یا بدهی در کار نرفت؛ production code تغییر نکرد.',
+  `- اجرای runner: ${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length} checkpoint پاس شد.`
 ]
 writeFileSync(join(reports,'deep-e2e-scenario4-e100-030-no-discount.md'),md.join('\n')+'\n')
-console.log(`E100-030 no-discount: C+D_BLOCKED_AS_EXPECTED; ${Object.keys(checks).length}/${Object.keys(checks).length}; return=600k; replacement=580k; diff=-20k; mutation-free`)
-await db.$disconnect?.()

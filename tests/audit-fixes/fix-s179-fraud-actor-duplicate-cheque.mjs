@@ -48,6 +48,7 @@ const { jalaliToday, jalaliStartOfDay, jalaliAddDays: addDaysJalali } = await im
 registerIpcHandlers()
 /** گزارش ضدتقلب فقط از پنل گزارشات همان webContents خوانده می‌شود. */
 runWithPanelSessionOwner(owner, () => notePanelUnlocked('sales-reports', 'PANEL'))
+runWithPanelSessionOwner(owner, () => notePanelUnlocked('staff-performance', 'PANEL'))
 const ipc = (ch, payload) => handlers.get(ch)({ sender }, payload)
 
 let ok = 0
@@ -91,7 +92,7 @@ console.log('۲) چک تکراری بین بازه‌ها و با رقم فار�
   const cheque = seed.insert('PaymentMethod', { key: 'CHEQUE', label: 'چک', kind: 'CUSTOM' })
   const inv = seed.insert('SaleInvoice', { receiptNo: 9001, userId: staffB, status: 'SETTLED', grandTotal: 9_000_000, paidTotal: 9_000_000, issuedAt: T0 + 3600_000, issuedAtJalali: today })
   const pay = (chequeNo, amount, at, extra = {}) =>
-    seed.insert('Payment', { invoiceId: inv, methodId: cheque, kind: 'CHEQUE', chequeNo, amount, paidAt: at, createdAt: at, ...extra })
+    seed.insert('Payment', { invoiceId: inv, seq: seed.count('Payment', '"invoiceId" = ?', inv) + 1, methodId: cheque, kind: 'CHEQUE', chequeNo, amount, paidAt: at, createdAt: at, ...extra })
   // الف) ماه قبل یک بار، امروز دوباره ⇒ باید هشدار بگیرد
   pay('55501', 2_000_000, OLD)
   pay('55501', 2_000_000, T0 + 2 * 3600_000)

@@ -281,6 +281,8 @@ export interface StoreCreditTotals {
   issuedFromOverpay?: Rial
   /** نشست ۱۷۰ · S169-D4 — سهم سند‌دار (برگشت/تعویض واقعی، غیر باقی‌مانده) — فقط همین در پل کم می‌شود */
   issuedBacked?: Rial
+  /** مالی۳ — اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده از issuedBacked (فقط ورودیِ پل؛ جفتِ مصرفِ reversed) */
+  pairedReplacement?: Rial
   /** نشست ۱۷۰ · S169-D4 — اعتبار دستی/گروهی بی‌سند (returnId = null، غیر OVERPAY) */
   issuedUnbacked?: Rial
   issuedUnbackedCount?: number

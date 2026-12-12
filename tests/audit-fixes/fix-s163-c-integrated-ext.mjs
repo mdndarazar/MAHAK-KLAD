@@ -176,13 +176,9 @@ const chq = (invoiceId) => seed.one('SELECT id, chequeStatus, voidedAt, voidedBy
 await extInvariants('پایه')
 
 // ===========================================================================
-console.log('\nط) برگشت کامل امروز روی نسیه‌ی دیروز با چک در جریان ⇒ بدهی صفر ⇒ چک خودکار باطل (۴-۵۲)')
-const i1 = await safe('برگشت قلم ۶۰۰', () => ret(I.inv.id, I.items[0].id))
-{
-  const c = chq(I.inv.id)
-  eq('پس از برگشت جزئی (بدهی ۴۰۰) چک هنوز باطل نیست', c?.voidedAt == null, true)
-}
-const i2 = await safe('برگشت قلم ۴۰۰', () => ret(I.inv.id, I.items[1].id))
+console.log('\nط) برگشت کامل (یک سند) امروز روی نسیه‌ی دیروز با چک در جریان ⇒ بدهی صفر ⇒ چک خودکار باطل (۴-۵۲)؛ برگشت دوم رد (۴-۷۷)')
+const i1 = await safe('برگشت کامل ۶۰۰+۴۰۰ (یک سند)', () => salesService.createReturn({ invoiceId: I.inv.id, full: true, refundMethod: RefundMethod.NONE, userId }))
+await throwsWith('برگشت دوم روی نسیه/چکی رد (۴-۷۷)', () => ret(I.inv.id, I.items[1].id), 'یک بار برگشت یا تعویض شده')
 eq('بدهی ۰ همه‌جا', await remainingEverywhere(I.inv.id, yday), [0, 0, 0])
 {
   const c = chq(I.inv.id)
@@ -195,15 +191,16 @@ eq('بدهی ۰ همه‌جا', await remainingEverywhere(I.inv.id, yday), [0, 0
   eq('چک در جریان در پنجره‌ی پرداختی‌ها ۰', v?.pendingChequeTotal, 0)
 }
 await extInvariants('ط-۱')
-await safe('ابطال برگشت ۴۰۰', () => salesService.returnDelete({
-  id: i2?.id, userId, reason: 'برگشت اشتباه', ...GATE
+await safe('ابطال برگشت کامل', () => salesService.returnDelete({
+  id: i1?.id, userId, reason: 'برگشت اشتباه', ...GATE
 }))
 {
   const c = chq(I.inv.id)
   eq('ابطال برگشت ⇒ چک خودکار برگشت (۴-۲۲)', c?.voidedAt == null && c?.chequeStatus === 'PENDING', true)
   const v = await salesService.payments({ invoiceId: I.inv.id })
-  eq('بدهی ۴۰۰ و چک در جریان ۱٬۰۰۰', [v?.remaining, v?.pendingChequeTotal], [400, 1000])
-  eq('چک برگشته علامت «نیاز به بازبینی» دارد', v?.payments?.find((p) => p.kind === 'CHEQUE')?.chequeNeedsReview, true)
+  eq('بدهی ۱٬۰۰۰ و چک در جریان ۱٬۰۰۰ (برگشت کامل باطل شد)', [v?.remaining, v?.pendingChequeTotal], [1000, 1000])
+  // ۴-۷۷: برگشتِ کامل باطل شد و برگشتِ دیگری باقی نمانده ⇒ فاکتور به حالت اول برگشته، علامت بازبینی ندارد.
+  eq('چک برگشته بی علامت بازبینی (برگشتی باقی نمانده)', v?.payments?.find((p) => p.kind === 'CHEQUE')?.chequeNeedsReview, undefined)
 }
 await extInvariants('ط-۲')
 

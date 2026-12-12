@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-30T19:45:17.856Z",
-  "isolatedDatabase": "/tmp/mahak-e100-051-combined-266IEh/isolated.db",
+  "generatedAt": "2026-12-01T17:15:48.662Z",
+  "isolatedDatabase": "/tmp/mahak-e100-051-combined-ix9QvH/isolated.db",
   "case": "E100-051 combined A+B exchange from original root invoice; no separate prior A return",
   "setup": {
     "prices": {
@@ -16,11 +16,11 @@
     "sourceCredits": [
       {
         "id": 1,
-        "code": "CRAT8H6C"
+        "code": "CRHAGVNW"
       },
       {
         "id": 2,
-        "code": "CRZ9P93A"
+        "code": "CR93NYKR"
       }
     ],
     "sourceCreditLifecycle": "two restricted multi-use codes; each 100,000 on root and 100,000 on auxiliary invoice; both USED, usedCount=2",
@@ -101,7 +101,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRAT8H6C",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -111,7 +111,7 @@
         },
         {
           "id": 2,
-          "code": "CRZ9P93A",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -211,7 +211,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRAT8H6C",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -221,7 +221,7 @@
         },
         {
           "id": 2,
-          "code": "CRZ9P93A",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -302,7 +302,7 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRAT8H6C",
+          "code": "CRHAGVNW",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -312,7 +312,7 @@
         },
         {
           "id": 2,
-          "code": "CRZ9P93A",
+          "code": "CR93NYKR",
           "amount": 200000,
           "usedAmount": 200000,
           "usedCount": 2,
@@ -322,7 +322,7 @@
         },
         {
           "id": 3,
-          "code": "CRK6RYUH",
+          "code": "CRRAPC6K",
           "amount": 20000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -331,8 +331,116 @@
           "restrictVariantIdsJson": "[2,3,4,6,7,8]"
         }
       ]
+    },
+    "mutationFree": false,
+    "documents": {
+      "return": {
+        "id": 1,
+        "invoiceId": 1,
+        "kind": "EXCHANGE",
+        "total": 400000,
+        "refundMethod": "STORE_CREDIT",
+        "refundAmount": 0,
+        "refundStoreCreditAmount": 0,
+        "exchangeInvoiceId": 3,
+        "exchangeTotal": 380000,
+        "exchangeDiff": 0,
+        "exchangeSettlement": "CREDIT"
+      },
+      "childInvoice": {
+        "id": 3,
+        "sourceInvoiceId": 1,
+        "grandTotal": 380000,
+        "paidTotal": 380000,
+        "settledAt": 1796145349396
+      },
+      "childLines": [
+        {
+          "variantId": 5,
+          "qty": 1,
+          "unitPrice": 200000,
+          "lineTotal": 200000
+        },
+        {
+          "variantId": 6,
+          "qty": 1,
+          "unitPrice": 180000,
+          "lineTotal": 180000
+        }
+      ],
+      "allocations": [
+        {
+          "id": 1,
+          "returnId": 1,
+          "redemptionId": 1,
+          "sourceCreditId": 1,
+          "amount": 100000,
+          "saleItemId": 2,
+          "creditRestored": false,
+          "settlementAdjusted": false
+        },
+        {
+          "id": 2,
+          "returnId": 1,
+          "redemptionId": 2,
+          "sourceCreditId": 2,
+          "amount": 80000,
+          "saleItemId": 2,
+          "creditRestored": false,
+          "settlementAdjusted": false
+        },
+        {
+          "id": 3,
+          "returnId": 1,
+          "redemptionId": 2,
+          "sourceCreditId": 2,
+          "amount": 20000,
+          "saleItemId": 2,
+          "creditRestored": true,
+          "settlementAdjusted": false
+        }
+      ]
     }
   },
-  "status": "FAIL",
-  "unexpectedError": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== -20000\n\n    at file:///home/user/MAHAK-KLAD/tests/audit-fixes/deep-e2e-e100-051-combined-ab-exchange.mjs:174:12"
+  "status": "PASS",
+  "reconciliation": {
+    "invoices": [
+      {
+        "id": 1,
+        "sourceInvoiceId": null,
+        "grandTotal": 1000000,
+        "paidTotal": 1000000,
+        "settled": true
+      },
+      {
+        "id": 2,
+        "sourceInvoiceId": null,
+        "grandTotal": 200000,
+        "paidTotal": 200000,
+        "settled": true
+      },
+      {
+        "id": 3,
+        "sourceInvoiceId": 1,
+        "grandTotal": 380000,
+        "paidTotal": 380000,
+        "settled": true
+      }
+    ],
+    "servicePhysical": {
+      "cash": 0,
+      "card": 800000,
+      "refundCash": 0,
+      "refundCard": 0
+    },
+    "rawPhysical": {
+      "cash": 0,
+      "card": 800000,
+      "refundCash": 0,
+      "refundCard": 0
+    },
+    "serviceBlue": 800000,
+    "rawBlue": 800000,
+    "noChecksOrDebt": true
+  }
 }

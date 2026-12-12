@@ -385,7 +385,7 @@ await run(18, 'روش تسویهٔ خالی و مبلغ بیش‌ازحد؛ دو
   const before = snapshot([a, b])
   await assert.rejects(() => salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines, replacements,
     discountTransferOption: 'NO', expectedDiscountTransferAmount: 0, expectedSettlementDiff: n(p.effectiveDiff),
-    exchangeSettlementDecision: 'UNSELECTED', requestIdempotencyKey: 'dp20r8-18-no-method-0001' }), /فروشنده روش را انتخاب نکرده/)
+    exchangeSettlementDecision: 'UNSELECTED', requestIdempotencyKey: 'dp20r8-18-no-method-0001' }), /روش تسویه انتخاب نشده/)
   assert.deepEqual(snapshot([a, b]), before)
   await assert.rejects(() => exchange({ invoiceId: s.id, lines, replacements, option: 'NO', p, label: '18-high', refundMode: 'CASH', refundAmount: 100_001 }))
   assert.deepEqual(snapshot([a, b]), before)
@@ -426,7 +426,7 @@ await run(20, 'void؛ رویداد حفظ می‌شود و مراجعهٔ بعد
   assert.equal(p2.ok, true, p2.error)
   assert.equal(p2.discountTransfer, undefined)
   const second = await salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines: lines2, replacements: replacements2,
-    expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: 'dp20r8-20-post-void-0001' })
+    methodId: cashId, expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: 'dp20r8-20-post-void-0001' })
   assert.equal(n(second.discountTransferAmount), 0)
   return { voidEvidence: voidEvents.length, laterTransfer: 0, historyRestored: false }
 })

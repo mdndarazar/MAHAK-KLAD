@@ -38,10 +38,13 @@ const eq = (label, got, want) => {
     console.log(`  ✗ ${label} — انتظار ${JSON.stringify(want)}، دریافت ${JSON.stringify(got)}`.slice(0, 360))
   }
 }
+// IPC اکنون فقط درخواستِ پنجرهٔ معتبر را وارد گیت‌ها می‌کند؛ sender ساختگیِ زنده.
+electron.BrowserWindow.fromWebContents = () => ({ isDestroyed: () => false })
+const sender = { id: 9510, isDestroyed: () => false, once: () => {} }
 const invoke = async (channel, payload = {}) => {
   const handler = handlers.get(channel)
   if (!handler) throw new Error(`IPC handler ثبت نشده: ${channel}`)
-  return handler(undefined, payload)
+  return handler({ sender }, payload)
 }
 const readData = (reply) => (reply?.ok ? reply.data : undefined)
 
@@ -87,16 +90,16 @@ eq('پیش‌نمایشِ قیمت خریدِ گروهی بدون نشست ما�
 eq('فهرست تاریخچهٔ تغییر قیمت بدون نشست ماژولش رد می‌شود', (await invoke(IPC.priceAdjustBatches, {}))?.ok, false)
 eq('ردیف‌های تاریخچهٔ قیمت بدون نشست ماژولش رد می‌شود', (await invoke(IPC.priceAdjustBatchLines, { batchId: 1 }))?.ok, false)
 
-notePanelUnlocked(PANEL_KEYS.products, 'PANEL')
+notePanelUnlocked(PANEL_KEYS.products, 'PANEL', sender.id)
 const unlockedProductList = await invoke(IPC.productList, { take: 10 })
 eq('پس از بازشدن سروریِ پنل کالا، فرم کالا فی خرید را می‌گیرد', Number(readData(unlockedProductList)?.[0]?.purchasePrice), 123456)
 eq('بازبودن پنل کالا، قفل مستقل فاکتور خرید را دور نمی‌زند', (await invoke(IPC.purchaseGet, { id: purchaseId }))?.ok, false)
 
-notePanelUnlocked(PANEL_KEYS.purchase, 'PANEL')
+notePanelUnlocked(PANEL_KEYS.purchase, 'PANEL', sender.id)
 eq('پس از بازشدن سروریِ پنل خرید، جزئیات فاکتور خوانده می‌شود', (await invoke(IPC.purchaseGet, { id: purchaseId }))?.ok, true)
 eq('پس از بازشدن سروریِ پنل خرید، فهرست فاکتور خوانده می‌شود', (await invoke(IPC.purchaseList, {}))?.ok, true)
 
-notePanelUnlocked(PANEL_KEYS.priceAdjust, 'PANEL')
+notePanelUnlocked(PANEL_KEYS.priceAdjust, 'PANEL', sender.id)
 // نشست ۲۲۳ · مورد ۱۱ (S223-D8) — هدف گروهی «قیمت خرید» بسته است: حتی با دسترسی کامل،
 // پیش‌نمایش/اعمال آن رد می‌شود و هیچ قیمتی خوانده یا نوشته نمی‌شود.
 const pricePreview = await invoke(IPC.priceAdjustPreview, purchasePreviewInput)

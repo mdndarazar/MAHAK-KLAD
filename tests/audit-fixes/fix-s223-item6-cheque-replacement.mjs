@@ -4,7 +4,8 @@
  *     node --import ./test/harness/register.mjs tests/audit-fixes/fix-s223-item6-cheque-replacement.mjs
  *
  * قواعد آزموده‌شده:
- *   • مبلغ چک جدید دقیقاً برابر مبلغ هدف؛ کمتر/بیشتر با اختلاف دقیق و بدون mutation رد می‌شود.
+ *   • مبلغ چک جدید: دقیقاً برابر ثبت؛ کمتر هم (بند ۴-۷۹) تا سقف بدهی آزاد ثبت؛
+ *     بیشتر از سقف با پیام «بیشتر است» و بدون mutation رد می‌شود.
  *   • فقط چک «در جریان»/«برگشت‌خورده»؛ چک پاس‌شده یا باطل‌شده هرگز.
  *   • پرداخت جدید + ابطال قبلی اتمیک‌اند؛ شکست ⇒ چک قبلی دست‌نخورده.
  *   • در تعویض با D>0، مابه‌التفاوت فقط یک‌بار به چک جایگزین اضافه می‌شود.
@@ -133,23 +134,8 @@ let original = null
   original = { invoiceId: Number(sale2.id), chequeId }
 
   const before = paymentCount()
-  await rejectsWith('مبلغ کمتر رد می‌شود', () => salesService.replaceCheque({
-    id: chequeId, amount: 1900, chequeNo: 'CHQ-701', managerPassword: DEFAULT_MANAGER_PASSWORD, userId,
-    overrideReason: 'چک مشتری پاره شد'
-  }), /اختلاف ۱۰۰ ریال/)
-  check('مبلغ کمتر هیچ ردیفی نساخت', () => assert.equal(paymentCount(), before))
-  check('چک قبلی هنوز در جریان است', () => {
-    const row = paymentRow(chequeId)
-    assert.equal(row.voidedAt, null)
-    assert.equal(row.chequeStatus, 'PENDING')
-  })
-
-  await rejectsWith('مبلغ بیشتر رد می‌شود', () => salesService.replaceCheque({
-    id: chequeId, amount: 2100, chequeNo: 'CHQ-701', managerPassword: DEFAULT_MANAGER_PASSWORD, userId,
-    overrideReason: 'چک مشتری پاره شد'
-  }), /اختلاف ۱۰۰ ریال/)
-
   const auditBefore = n(seed.count('AuditLog', "entity = 'Payment'"))
+  // ۴-۷۹ — «دقیقاً برابر» همچنان ثبت می‌شود (رفتار قبلی)
   const replaced = await salesService.replaceCheque({
     id: chequeId,
     amount: 2000,
@@ -169,17 +155,46 @@ let original = null
     assert.equal(n(newRow.invoiceId), original.invoiceId)
     assert.equal(newRow.chequeNo, 'CHQ-701')
   })
-  check('چک قبلی باطل شد با دلیل فارسی', () => {
+  check('چک قبلی باطل شد با دلیل فارسی و برچسب عودت', () => {
     const old = paymentRow(chequeId)
     assert.ok(old.voidedAt)
     assert.match(String(old.voidReason), /CHQ-701/)
     assert.match(String(old.voidReason), /پاره/)
+    assert.match(String(old.voidReason), /^عودت به مشتری/)
   })
   check('یک ردیف Audit برای جایگزینی نوشته شد', () => {
     assert.equal(n(seed.count('AuditLog', "entity = 'Payment'")), auditBefore + 1)
   })
-  check('فقط یک ردیف پرداخت اضافه شد (چک + جایگزین)', () => {
-    assert.equal(n(seed.count('Payment', 'invoiceId = ?', original.invoiceId)), 2)
+
+  // ۴-۷۹ — مبلغ کمتر (۱٬۹۰۰ ≤ سقف) ثبت می‌شود، دیگر رد نیست
+  const lower = await salesService.replaceCheque({
+    id: n(replaced.paymentId), amount: 1900, chequeNo: 'CHQ-702', managerPassword: DEFAULT_MANAGER_PASSWORD, userId,
+    overrideReason: 'مبلغ چک کمتر شد'
+  })
+  check('جایگزینِ کمتر ثبت شد (بند ۴-۷۹)', () => assert.equal(n(paymentRow(n(lower.paymentId)).amount), 1900))
+  const lowerRow = paymentRow(n(lower.paymentId))
+  check('ردیف کمتر: PENDING و زنجیره به چک ۲٬۰۰۰ای', () => {
+    assert.equal(lowerRow.chequeStatus, 'PENDING')
+    assert.equal(n(lowerRow.replacedChequeId), n(replaced.paymentId))
+    assert.equal(lowerRow.chequeNo, 'CHQ-702')
+  })
+  check('چک ۲٬۰۰۰ای با «عودت به مشتری» باطل شد', () => {
+    const old = paymentRow(n(replaced.paymentId))
+    assert.ok(old.voidedAt)
+    assert.match(String(old.voidReason), /^عودت به مشتری/)
+    assert.match(String(old.voidReason), /CHQ-702/)
+  })
+
+  // بیشتر از سقفِ همان چکِ کمترشده همچنان رد می‌شود (سقف = کمترِ چک و بدهی آزاد)
+  await rejectsWith('مبلغ بیشتر رد می‌شود', () => salesService.replaceCheque({
+    id: n(lower.paymentId), amount: 2100, chequeNo: 'CHQ-703', managerPassword: DEFAULT_MANAGER_PASSWORD, userId,
+    overrideReason: 'بیشتر از سقف'
+  }), /بیشتر است/)
+  check('بیشتر هیچ ردیفی نساخت', () => assert.equal(paymentCount(), before + 2))
+  check('چک ۱٬۹۰۰ای دست‌نخورده ماند', () => {
+    const row = paymentRow(n(lower.paymentId))
+    assert.equal(row.voidedAt, null)
+    assert.equal(row.chequeStatus, 'PENDING')
   })
 
   await rejectsWith('جایگزینیِ چکِ باطل‌شده رد می‌شود', () => salesService.replaceCheque({

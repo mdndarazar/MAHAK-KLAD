@@ -1,0 +1,1018 @@
+{
+ "meta": {
+  "tool": "docs/audit/volume-scenarios.mjs",
+  "programCommit": "537dc8fbc1976e348ec29ff76ff82c42c7ebaf1e",
+  "summary": {
+   "days": 1095,
+   "perDay": 150,
+   "variants": 3000,
+   "extraSkus": 20000,
+   "costEvery": 30,
+   "start": "1402/08/15",
+   "invoices": 164253,
+   "findings": 2,
+   "findingTypes": {
+    "SLOW_OPERATION": 2
+   },
+   "ipcErrors": 0
+  }
+ },
+ "stories": [
+  {
+   "id": "V0",
+   "title": "راه‌اندازی: حضانت صندوق، 3,000 کالای فروشی با خرید آغازین و 20,000 کالای دیگر برای جست‌وجو",
+   "findings": [],
+   "obs": [
+    {
+     "k": "purchase with no drawer taken over",
+     "v": "CUSTODY_AUTH_REQUIRED برای ثبت خرید، ابتدا مسئول حاضر صندوق باید با رمز شخصی و شمارش فیزیکی صندوق را تحویل بگیرد."
+    }
+   ],
+   "timings": [
+    {
+     "k": "catalog insert (SQL)",
+     "v": {
+      "variants": 23000,
+      "ms": 1322
+     }
+    }
+   ]
+  },
+  {
+   "id": "V1",
+   "title": "1,095 روز کار پیوسته از 1402/08/15 (روزی 150 فاکتور)، بی بستن برنامه",
+   "findings": [],
+   "obs": [
+    {
+     "k": "step results during the days (label → count)",
+     "v": {
+      "POS sale card|OK": 49213,
+      "POS sale cash|OK": 98625,
+      "POS sale نسیه|OK": 8268,
+      "automatic consolidation of earlier days (#-# simulation)|OK": 1094,
+      "cheque for a نسیه sale (due +# days)|OK": 109,
+      "enable custody (single shift)|OK": 1,
+      "full return of an earlier sale today (cash refund)|OK": 1530,
+      "monthly restock purchase (# lines × #)|OK": 36,
+      "opening purchase (# lines × #)|OK": 15,
+      "owner issues a temporary PIN for the seller|OK": 1,
+      "owner sets personal custody PIN|OK": 1,
+      "periodic management profit report (runs the cost ledger)|OK": 36,
+      "purchase before anyone has taken over the drawer|REFUSED": 1,
+      "seller opens the drawer|OK": 1095,
+      "seller sets personal PIN|OK": 1,
+      "wholesale invoice (cash)|OK": 8144,
+      "«بستن نهایی»|OK": 1095
+     }
+    }
+   ],
+   "timings": [
+    {
+     "k": "opening purchases",
+     "v": {
+      "purchases": 15,
+      "ms": 3567.1
+     }
+    },
+    {
+     "k": "generation",
+     "v": {
+      "days": 1095,
+      "invoices": 164250,
+      "minutes": 58.7
+     }
+    },
+    {
+     "k": "30-day windows",
+     "v": [
+      {
+       "from": "1402/08/15",
+       "to": "1402/09/14",
+       "sales": 4500,
+       "msPerSale": 10.9,
+       "consolidationMsPerDay": 11.6,
+       "closeMsPerDay": 123,
+       "costMsPerRun": 55947.5,
+       "heapMB": 24,
+       "rssMB": 387,
+       "invoices": 4500
+      },
+      {
+       "from": "1402/09/15",
+       "to": "1402/10/14",
+       "sales": 4500,
+       "msPerSale": 11.5,
+       "consolidationMsPerDay": 13.8,
+       "closeMsPerDay": 126.6,
+       "costMsPerRun": 45244.6,
+       "heapMB": 24,
+       "rssMB": 408,
+       "invoices": 9000
+      },
+      {
+       "from": "1402/10/15",
+       "to": "1402/11/14",
+       "sales": 4500,
+       "msPerSale": 10.4,
+       "consolidationMsPerDay": 14.1,
+       "closeMsPerDay": 128.9,
+       "costMsPerRun": 44347.5,
+       "heapMB": 25,
+       "rssMB": 413,
+       "invoices": 13500
+      },
+      {
+       "from": "1402/11/15",
+       "to": "1402/12/14",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 14.1,
+       "closeMsPerDay": 128.8,
+       "costMsPerRun": 42423.4,
+       "heapMB": 25,
+       "rssMB": 422,
+       "invoices": 18000
+      },
+      {
+       "from": "1402/12/15",
+       "to": "1403/01/15",
+       "sales": 4500,
+       "msPerSale": 10,
+       "consolidationMsPerDay": 16.4,
+       "closeMsPerDay": 133.9,
+       "costMsPerRun": 42648.7,
+       "heapMB": 25,
+       "rssMB": 430,
+       "invoices": 22500
+      },
+      {
+       "from": "1403/01/16",
+       "to": "1403/02/14",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 16.4,
+       "closeMsPerDay": 136,
+       "costMsPerRun": 44344.1,
+       "heapMB": 25,
+       "rssMB": 431,
+       "invoices": 27000
+      },
+      {
+       "from": "1403/02/15",
+       "to": "1403/03/13",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 17.9,
+       "closeMsPerDay": 137.7,
+       "costMsPerRun": 44098.3,
+       "heapMB": 25,
+       "rssMB": 437,
+       "invoices": 31500
+      },
+      {
+       "from": "1403/03/14",
+       "to": "1403/04/12",
+       "sales": 4500,
+       "msPerSale": 10,
+       "consolidationMsPerDay": 20.4,
+       "closeMsPerDay": 142.1,
+       "costMsPerRun": 43831.4,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 36000
+      },
+      {
+       "from": "1403/04/13",
+       "to": "1403/05/11",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 20.8,
+       "closeMsPerDay": 146.3,
+       "costMsPerRun": 43903.4,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 40500
+      },
+      {
+       "from": "1403/05/12",
+       "to": "1403/06/10",
+       "sales": 4500,
+       "msPerSale": 10.2,
+       "consolidationMsPerDay": 24,
+       "closeMsPerDay": 157,
+       "costMsPerRun": 44178.1,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 45000
+      },
+      {
+       "from": "1403/06/11",
+       "to": "1403/07/09",
+       "sales": 4500,
+       "msPerSale": 10.5,
+       "consolidationMsPerDay": 25.1,
+       "closeMsPerDay": 157.7,
+       "costMsPerRun": 45080,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 49500
+      },
+      {
+       "from": "1403/07/10",
+       "to": "1403/08/09",
+       "sales": 4500,
+       "msPerSale": 10,
+       "consolidationMsPerDay": 24.5,
+       "closeMsPerDay": 162.3,
+       "costMsPerRun": 43257.5,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 54000
+      },
+      {
+       "from": "1403/08/10",
+       "to": "1403/09/09",
+       "sales": 4500,
+       "msPerSale": 9.7,
+       "consolidationMsPerDay": 26,
+       "closeMsPerDay": 160.6,
+       "costMsPerRun": 42269.7,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 58500
+      },
+      {
+       "from": "1403/09/10",
+       "to": "1403/10/09",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 29.4,
+       "closeMsPerDay": 161.9,
+       "costMsPerRun": 44092.3,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 63000
+      },
+      {
+       "from": "1403/10/10",
+       "to": "1403/11/09",
+       "sales": 4500,
+       "msPerSale": 9.3,
+       "consolidationMsPerDay": 27.2,
+       "closeMsPerDay": 167.7,
+       "costMsPerRun": 42974.1,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 67500
+      },
+      {
+       "from": "1403/11/10",
+       "to": "1403/12/09",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 29.9,
+       "closeMsPerDay": 167.8,
+       "costMsPerRun": 43467.1,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 72000
+      },
+      {
+       "from": "1403/12/10",
+       "to": "1404/01/09",
+       "sales": 4500,
+       "msPerSale": 9.9,
+       "consolidationMsPerDay": 30,
+       "closeMsPerDay": 173.8,
+       "costMsPerRun": 43286.9,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 76500
+      },
+      {
+       "from": "1404/01/10",
+       "to": "1404/02/08",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 31.7,
+       "closeMsPerDay": 175.8,
+       "costMsPerRun": 43358.9,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 81000
+      },
+      {
+       "from": "1404/02/09",
+       "to": "1404/03/07",
+       "sales": 4500,
+       "msPerSale": 9.9,
+       "consolidationMsPerDay": 31.8,
+       "closeMsPerDay": 187.2,
+       "costMsPerRun": 44806.6,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 85500
+      },
+      {
+       "from": "1404/03/08",
+       "to": "1404/04/06",
+       "sales": 4500,
+       "msPerSale": 9.9,
+       "consolidationMsPerDay": 36.5,
+       "closeMsPerDay": 188,
+       "costMsPerRun": 42678.3,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 90000
+      },
+      {
+       "from": "1404/04/07",
+       "to": "1404/05/05",
+       "sales": 4500,
+       "msPerSale": 9.7,
+       "consolidationMsPerDay": 35.3,
+       "closeMsPerDay": 190.5,
+       "costMsPerRun": 44083.2,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 94500
+      },
+      {
+       "from": "1404/05/06",
+       "to": "1404/06/04",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 37.1,
+       "closeMsPerDay": 195.9,
+       "costMsPerRun": 44292.2,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 99000
+      },
+      {
+       "from": "1404/06/05",
+       "to": "1404/07/03",
+       "sales": 4500,
+       "msPerSale": 9.9,
+       "consolidationMsPerDay": 38.3,
+       "closeMsPerDay": 202.4,
+       "costMsPerRun": 46094.6,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 103500
+      },
+      {
+       "from": "1404/07/04",
+       "to": "1404/08/03",
+       "sales": 4500,
+       "msPerSale": 10.3,
+       "consolidationMsPerDay": 38.8,
+       "closeMsPerDay": 207.2,
+       "costMsPerRun": 44851.9,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 108000
+      },
+      {
+       "from": "1404/08/04",
+       "to": "1404/09/03",
+       "sales": 4500,
+       "msPerSale": 10.1,
+       "consolidationMsPerDay": 39.8,
+       "closeMsPerDay": 208.8,
+       "costMsPerRun": 43437.4,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 112500
+      },
+      {
+       "from": "1404/09/04",
+       "to": "1404/10/03",
+       "sales": 4500,
+       "msPerSale": 9.6,
+       "consolidationMsPerDay": 42.3,
+       "closeMsPerDay": 209.2,
+       "costMsPerRun": 43295.5,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 117000
+      },
+      {
+       "from": "1404/10/04",
+       "to": "1404/11/03",
+       "sales": 4500,
+       "msPerSale": 9.4,
+       "consolidationMsPerDay": 42.8,
+       "closeMsPerDay": 207.4,
+       "costMsPerRun": 43954.9,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 121500
+      },
+      {
+       "from": "1404/11/04",
+       "to": "1404/12/03",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 42,
+       "closeMsPerDay": 218.3,
+       "costMsPerRun": 44280.5,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 126000
+      },
+      {
+       "from": "1404/12/04",
+       "to": "1405/01/04",
+       "sales": 4500,
+       "msPerSale": 9.6,
+       "consolidationMsPerDay": 44.2,
+       "closeMsPerDay": 213.9,
+       "costMsPerRun": 44114.5,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 130500
+      },
+      {
+       "from": "1405/01/05",
+       "to": "1405/02/03",
+       "sales": 4500,
+       "msPerSale": 9.8,
+       "consolidationMsPerDay": 45.4,
+       "closeMsPerDay": 224.5,
+       "costMsPerRun": 43770.7,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 135000
+      },
+      {
+       "from": "1405/02/04",
+       "to": "1405/03/02",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 47,
+       "closeMsPerDay": 227.5,
+       "costMsPerRun": 43585.5,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 139500
+      },
+      {
+       "from": "1405/03/03",
+       "to": "1405/04/01",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 46.9,
+       "closeMsPerDay": 226.1,
+       "costMsPerRun": 42869.2,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 144000
+      },
+      {
+       "from": "1405/04/02",
+       "to": "1405/04/31",
+       "sales": 4500,
+       "msPerSale": 9.2,
+       "consolidationMsPerDay": 49.4,
+       "closeMsPerDay": 228.9,
+       "costMsPerRun": 42911.2,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 148500
+      },
+      {
+       "from": "1405/05/01",
+       "to": "1405/05/30",
+       "sales": 4500,
+       "msPerSale": 9.3,
+       "consolidationMsPerDay": 50.6,
+       "closeMsPerDay": 230.1,
+       "costMsPerRun": 43049.3,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 153000
+      },
+      {
+       "from": "1405/05/31",
+       "to": "1405/06/29",
+       "sales": 4500,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 52.1,
+       "closeMsPerDay": 238.8,
+       "costMsPerRun": 44084.2,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 157500
+      },
+      {
+       "from": "1405/06/30",
+       "to": "1405/07/28",
+       "sales": 4500,
+       "msPerSale": 10.1,
+       "consolidationMsPerDay": 53.6,
+       "closeMsPerDay": 250.3,
+       "costMsPerRun": 45367.7,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 162000
+      },
+      {
+       "from": "1405/07/29",
+       "to": "1405/08/13",
+       "sales": 2250,
+       "msPerSale": 9.5,
+       "consolidationMsPerDay": 27.7,
+       "closeMsPerDay": 122,
+       "costMsPerRun": 0,
+       "heapMB": 25,
+       "rssMB": 438,
+       "invoices": 164250
+      }
+     ]
+    },
+    {
+     "k": "first and last window (ms per sale, heap MB)",
+     "v": {
+      "first": [
+       11.5,
+       24
+      ],
+      "last": [
+       9.5,
+       25
+      ]
+     }
+    },
+    {
+     "k": "heap after GC: median of the first third vs the last third (MB)",
+     "v": [
+      25,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "id": "V2",
+   "title": "پس از 1,095 روز: زمان کارهای روزانه و گزارش‌ها، و خواندن سراسری جدول‌های بزرگ",
+   "findings": [
+    "SLOW_OPERATION | management trend: 12 months by month: 26366.3 میلی‌ثانیه (سقف 15000) | حجم",
+    "SLOW_OPERATION | sales report: whole history (summary): 20967 میلی‌ثانیه (سقف 15000) | حجم"
+   ],
+   "obs": [
+    {
+     "k": "operations: kind, ok and full scans of big tables",
+     "v": [
+      [
+       "automatic consolidation of yesterday (4-111 simulation)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "seller opens the drawer",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "POS sale (cash, 2 lines)",
+       "daily",
+       "OK",
+       [
+        "SaleInvoice (index scan)"
+       ]
+      ],
+      [
+       "barcode scan (variant by barcode)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "product search by name (30 results)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "product list (first page)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "sales report: today (summary)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "sales report: today (rows)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "sales report: yesterday (summary)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "sales report: this month (summary)",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "sales report: last 365 days (summary)",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "sales report: whole history (summary)",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "نسیه list (debtors)",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "cheque list (due this year)",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "receipt-number gaps report",
+       "report",
+       "OK",
+       [
+        "SaleInvoice (index scan)",
+        "SaleInvoice"
+       ]
+      ],
+      [
+       "management report: today",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "management report: last 30 days",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "management report: last 365 days",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "management trend: 12 months by month",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "management profit: last 30 days",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "management stock (slow movers)",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "consolidation page: this month",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "custody status",
+       "daily",
+       "OK",
+       []
+      ],
+      [
+       "database statistics (settings → maintenance)",
+       "report",
+       "OK",
+       [
+        "SaleInvoice (index scan)",
+        "SaleInvoiceItem (index scan)",
+        "Payment (index scan)",
+        "SaleReturn (index scan)",
+        "SaleReturnItem (index scan)",
+        "StockMovement (index scan)",
+        "AuditLog (index scan)",
+        "Product (index scan)",
+        "ProductVariant (index scan)"
+       ]
+      ],
+      [
+       "archive preview: older than 730 days",
+       "report",
+       "OK",
+       [
+        "StockMovement",
+        "SaleReturn",
+        "Payment"
+       ]
+      ],
+      [
+       "backup now",
+       "report",
+       "OK",
+       []
+      ],
+      [
+       "«بستن نهایی» (today)",
+       "daily",
+       "OK",
+       []
+      ]
+     ]
+    }
+   ],
+   "timings": [
+    {
+     "k": "backup",
+     "v": {
+      "ms": 1280.7,
+      "sizeMB": 395
+     }
+    },
+    {
+     "k": "operations (median ms)",
+     "v": [
+      [
+       "automatic consolidation of yesterday (4-111 simulation)",
+       52.1
+      ],
+      [
+       "seller opens the drawer",
+       47.1
+      ],
+      [
+       "POS sale (cash, 2 lines)",
+       8.7
+      ],
+      [
+       "barcode scan (variant by barcode)",
+       0.2
+      ],
+      [
+       "product search by name (30 results)",
+       12.2
+      ],
+      [
+       "product list (first page)",
+       3.1
+      ],
+      [
+       "sales report: today (summary)",
+       198.3
+      ],
+      [
+       "sales report: today (rows)",
+       186.9
+      ],
+      [
+       "sales report: yesterday (summary)",
+       262.5
+      ],
+      [
+       "sales report: this month (summary)",
+       550.6
+      ],
+      [
+       "sales report: last 365 days (summary)",
+       7163.6
+      ],
+      [
+       "sales report: whole history (summary)",
+       20967
+      ],
+      [
+       "نسیه list (debtors)",
+       37.9
+      ],
+      [
+       "cheque list (due this year)",
+       6.4
+      ],
+      [
+       "receipt-number gaps report",
+       4212.4
+      ],
+      [
+       "management report: today",
+       196.9
+      ],
+      [
+       "management report: last 30 days",
+       747.2
+      ],
+      [
+       "management report: last 365 days",
+       6959.6
+      ],
+      [
+       "management trend: 12 months by month",
+       26366.3
+      ],
+      [
+       "management profit: last 30 days",
+       6067.2
+      ],
+      [
+       "management stock (slow movers)",
+       5568.3
+      ],
+      [
+       "consolidation page: this month",
+       57.5
+      ],
+      [
+       "custody status",
+       2.9
+      ],
+      [
+       "database statistics (settings → maintenance)",
+       8
+      ],
+      [
+       "archive preview: older than 730 days",
+       288.3
+      ],
+      [
+       "backup now",
+       1280.6
+      ],
+      [
+       "«بستن نهایی» (today)",
+       167.7
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "V3",
+   "title": "درستی در حجم بالا: جمع ماه‌ها = ۳۶۵ روز، شماره‌ها پیوسته، کالا = دفتر کالا، روزهای گذشته تجمیع‌شده",
+   "findings": [],
+   "obs": [
+    {
+     "k": "last 365 days vs the sum of its months",
+     "v": {
+      "months": 13,
+      "year": [
+       54750,
+       423875200000
+      ],
+      "sumOfMonths": [
+       54750,
+       423875200000
+      ]
+     }
+    },
+    {
+     "k": "receipt numbers",
+     "v": {
+      "count": 164253,
+      "first": 1,
+      "last": 164253
+     }
+    },
+    {
+     "k": "variants whose stock ≠ the stock ledger",
+     "v": 0
+    },
+    {
+     "k": "unconsolidated invoices of past days",
+     "v": 0
+    },
+    {
+     "k": "consolidations",
+     "v": 1095
+    }
+   ],
+   "timings": []
+  },
+  {
+   "id": "V4",
+   "title": "سقف‌ها و برآورد با همین آهنگ فروش",
+   "findings": [],
+   "obs": [
+    {
+     "k": "rows per table",
+     "v": {
+      "SaleInvoice": 164253,
+      "SaleInvoiceItem": 410939,
+      "Payment": 156094,
+      "StockMovement": 418868,
+      "AuditLog": 172300,
+      "SaleReturn": 1530,
+      "CashMovement": 1530,
+      "Consolidation": 1095,
+      "Shift": 1096,
+      "CashSession": 0,
+      "ProductVariant": 23000
+     }
+    },
+    {
+     "k": "years until the 32-bit id limit at this rate (per table)",
+     "v": {
+      "SaleInvoice": 39222,
+      "SaleInvoiceItem": 15677,
+      "Payment": 41272,
+      "StockMovement": 15380,
+      "AuditLog": 37390,
+      "CashMovement": 4210752
+     }
+    },
+    {
+     "k": "money: biggest invoice and the last 365 days total vs the exact-number limit (9,007,199,254,740,991 rial)",
+     "v": {
+      "maxInvoice": 30400000,
+      "yearTotal": 423885500000,
+      "timesUnderLimitForAYear": 21249
+     }
+    }
+   ],
+   "timings": [
+    {
+     "k": "database size",
+     "v": {
+      "fileMB": 395,
+      "pagesMB": 395,
+      "invoices": 164253,
+      "bytesPerInvoice": 2524
+     }
+    },
+    {
+     "k": "projection at this rate (no archive cleanup)",
+     "v": {
+      "perYearInvoices": 54750,
+      "gbPerYear": 0.1,
+      "gb10y": 1.3,
+      "gb100y": 12.9,
+      "backups30xAt10yGB": 38.6
+     }
+    }
+   ]
+  },
+  {
+   "id": "V5",
+   "title": "بکاپ هم‌زمان با نوشتن سند: کپی فایل پایگاه وسط ثبت، سالم درمی‌آید؟ (۵ بار، با همان «بکاپ الان»)",
+   "findings": [],
+   "obs": [],
+   "timings": [
+    {
+     "k": "backups taken while documents were being written",
+     "v": [
+      [
+       "OK",
+       true,
+       "ok"
+      ],
+      [
+       "OK",
+       true,
+       "ok"
+      ],
+      [
+       "OK",
+       true,
+       "ok"
+      ],
+      [
+       "OK",
+       true,
+       "ok"
+      ],
+      [
+       "OK",
+       true,
+       "ok"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

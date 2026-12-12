@@ -5,7 +5,7 @@ import { exportTable } from '../lib/exportCsv'
 import Modal from './Modal'
 import ManagerGate from './ManagerGate'
 import PasswordField from './PasswordField'
-import { PANEL_KEYS } from '@shared/panels'
+import { PANEL_KEYS, lockName } from '@shared/panels'
 import { canAdjustCardTransfer } from '@shared/cardTransferUi'
 import { faDigits, money } from '@shared/jalali'
 import {
@@ -89,6 +89,10 @@ export interface CardTransferRow {
   cancelReason?: string | null
   stockReleasedAt?: string | null
   stockReleasedQty?: number | null
+  /** دستور مالک ۲۰۲۶-۱۲-۰۹ — مشخصات مشتریِ ثبت‌شده در پاپاپ فروشنده */
+  customerFullName?: string | null
+  customerPhone?: string | null
+  customerAccountNo?: string | null
   note: string | null
 }
 
@@ -116,6 +120,9 @@ const HEADERS = [
   'ساعت',
   'شیفت',
   'کارمند ثبت‌کننده',
+  'نام مشتری',
+  'تلفن مشتری',
+  'شماره حساب',
   'وضعیت موجودی کالا',
   PENDING_RESTOCK_COLUMN,
   'مبلغ پرداخت‌شده',
@@ -184,6 +191,10 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
   const [listWarnings, setListWarnings] = useState<string[]>([])
   const [outOfSales, setOutOfSales] = useState<{ totals: CardTransferTotalsView; note: string } | null>(null)
   const [statusFilter, setStatusFilter] = useState<'' | 'PENDING' | 'PAID' | 'ADJUSTED' | 'CANCELED'>('')
+  // جستجو با شماره پیگیری (دستور مالک ۲۰۲۶-۱۲-۰۹): تایپ آزاد است؛ با Enter یا دکمهٔ «جستجو»
+  // اعمال میشود تا هر حرفِ تایپشده باعث request نشود. خالی = همه (رفتار قبلی).
+  const [searchInput, setSearchInput] = useState('')
+  const [searchQ, setSearchQ] = useState('')
   /**
    * جلسه ۴۱ · کار ب — «معلق برگشتی». عمداً از کانال مشترک
    * `pendingRestock:summary` خوانده می‌شود و *همین‌جا محاسبه نمی‌شود*، تا این
@@ -236,7 +247,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
   const loadedKey = useRef<string | null>(null)
   const load = useCallback(async () => {
     const seq = gate.next()
-    const key = `${fromJalali}|${toJalali}|${statusFilter}`
+    const key = `${fromJalali}|${toJalali}|${statusFilter}|${searchQ}`
     if (loadedKey.current !== key) {
       setRows([])
       setTotals(null)
@@ -250,7 +261,8 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
         call<{ rows: CardTransferRow[]; totals: CardTransferTotalsView; warnings?: string[] }>(CH.cardTransferList, {
           fromJalali,
           toJalali,
-          status: statusFilter || null
+          status: statusFilter || null,
+          q: searchQ || null
         }),
         call<{ totals: CardTransferTotalsView; rows: CardTransferRow[]; note: string; warnings?: string[] }>(CH.cardTransferOutOfSales, {
           fromJalali,
@@ -275,7 +287,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
     } finally {
       if (gate.isLatest(seq)) setBusy(false)
     }
-  }, [fromJalali, toJalali, statusFilter])
+  }, [fromJalali, toJalali, statusFilter, searchQ])
 
   useEffect(() => {
     void load()
@@ -477,6 +489,24 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
             <option value="CANCELED">رد/لغو‌شده</option>
           </select>
         </label>
+        <label>
+          <div className="mb-1 font-bold">جستجو با شماره پیگیری</div>
+          <input
+            className="inp min-w-[190px]"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') setSearchQ(searchInput.trim()) }}
+            placeholder="مثلاً 1234567890"
+          />
+        </label>
+        <button className="btn" onClick={() => setSearchQ(searchInput.trim())} disabled={busy}>
+          جستجو
+        </button>
+        {searchQ && (
+          <button className="btn" onClick={() => { setSearchInput(''); setSearchQ('') }} title="پاک کردن جستجو">
+            ✕ پاک کردن جستجو
+          </button>
+        )}
         <button className="btn btn-primary" onClick={() => void load()} disabled={busy}>
           {busy ? 'در حال خواندن…' : 'بازخوانی'}
         </button>
@@ -486,6 +516,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
         <span className="kbd leading-6 flex-1 min-w-[280px]">
           بازه‌ی تاریخ از همان نوار فیلتر بالای گزارشات فروش خوانده می‌شود. درخواست‌ها فقط و فقط پشت یک برگشت یا تعویضِ
           ثبت‌شده ساخته می‌شوند، پس این صفحه دکمه‌ی «درخواست جدید» ندارد و نباید داشته باشد.
+          جستجو فقط شماره پیگیری را می‌گیرد (خالی = همه) و جمع‌ها هم بر اساس نتیجهٔ جستجو می‌آیند.
         </span>
       </div>
 
@@ -589,6 +620,9 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                 <td className="tabular-nums whitespace-nowrap">{faDigits(r.createdAtTime)}</td>
                 <td className="whitespace-nowrap">{r.shiftName ?? '—'}</td>
                 <td className="whitespace-nowrap">{r.userName ?? 'نامشخص'}</td>
+                <td className="whitespace-nowrap">{r.customerFullName ?? '—'}</td>
+                <td dir="ltr" className="whitespace-nowrap">{r.customerPhone ?? '—'}</td>
+                <td dir="ltr" className="whitespace-nowrap">{r.customerAccountNo ?? '—'}</td>
                 <td className="max-w-[200px]">{r.stockNote ?? '—'}</td>
                 <td className="whitespace-nowrap">
                   {pendingOf(r) ? <PendingStockBadge qty={pendingOf(r)} tone={pendingTone} /> : <span className="kbd">—</span>}
@@ -688,6 +722,14 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
               />
               <Row label="شیفت عملیات" value={req.shiftName ?? '—'} />
               <Row label="کارمند ثبت‌کننده" value={req.userName ?? 'نامشخص'} />
+              {req.customerFullName || req.customerPhone || req.customerAccountNo ? (
+                <div className="rounded border border-sky-200 bg-sky-50 p-2">
+                  <div className="kbd font-bold mb-1">مشخصات مشتری (کارت‌به‌کارت)</div>
+                  {req.customerFullName ? <Row label="نام و نام خانوادگی" value={req.customerFullName} /> : null}
+                  {req.customerPhone ? <Row label="تلفن مشتری" value={req.customerPhone} /> : null}
+                  {req.customerAccountNo ? <Row label="شماره حساب" value={req.customerAccountNo} /> : null}
+                </div>
+              ) : null}
               {req.note ? <Row label="توضیح" value={req.note} /> : null}
             </div>
 
@@ -735,7 +777,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                 <div className="flex flex-wrap gap-2 items-end">
                   <label className="min-w-[240px]">
                     <div className="mb-1">
-                      رمز مدیر یا رمز دوم همین پنل <span className="text-rose-700 font-bold">(تأیید سمت سرور)</span>
+                      رمز مدیر یا رمز دوم/سوم «{lockName(PANEL_KEYS.cardTransfers)}» <span className="text-rose-700 font-bold">(تأیید سمت سرور)</span>
                     </div>
                     <PasswordField
                       className="inp text-center"
@@ -793,7 +835,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                     </span>
                   </label>
                   <label className="block max-w-[320px]">
-                    <div className="mb-1">رمز مدیر یا رمز دوم همین پنل</div>
+                    <div className="mb-1">رمز مدیر یا رمز دوم/سوم «{lockName(PANEL_KEYS.cardTransfers)}»</div>
                     <PasswordField
                       className="inp text-center"
                       value={cancelPassword}
@@ -801,8 +843,8 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                     />
                   </label>
                   <div className="kbd leading-6">
-                    رکورد <b>حذف یا بازنویسی نمی‌شود</b>: فقط وضعیتش «رد/لغو‌شده» می‌شود و دلیل شما در سابقه و AuditLog
-                    می‌نشیند. درخواستِ پرداخت‌شده هیچ‌وقت لغو نمی‌شود (برای برگشت مبلغ از «رویداد اصلاحی» با مبلغ منفی
+                    رکورد <b>حذف یا بازنویسی نمی‌شود</b>: فقط وضعیتش «رد/لغو‌شده» می‌شود و دلیل شما در سابقهٔ برنامه
+                    می‌ماند. درخواستِ پرداخت‌شده هیچ‌وقت لغو نمی‌شود (برای برگشت مبلغ از «رویداد اصلاحی» با مبلغ منفی
                     استفاده کنید).
                   </div>
                   <div className="flex gap-2">
@@ -889,7 +931,7 @@ function Body({ fromJalali, toJalali }: { fromJalali: string; toJalali: string }
                       </label>
                       <label className="min-w-[240px]">
                         <div className="mb-1">
-                          رمز مدیر یا رمز دوم همین پنل <span className="text-rose-700 font-bold">(تأیید سمت سرور)</span>
+                          رمز مدیر یا رمز دوم/سوم «{lockName(PANEL_KEYS.cardTransfers)}» <span className="text-rose-700 font-bold">(تأیید سمت سرور)</span>
                         </div>
                         <PasswordField
                           className="inp text-center"

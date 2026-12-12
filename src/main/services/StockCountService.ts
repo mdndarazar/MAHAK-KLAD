@@ -8,6 +8,80 @@ import { pendingRestockService } from './PendingRestockService'
 import { reportDayInput } from './reportDate'
 import { BusinessError } from '../errors'
 import type { PagedRows, SaleReportPage } from '@shared/types'
+// دفتر آزمون ۴-۱۱۶ — «ثبت مازاد»: همان رمز و حصارِ «اصلاح دستی» + نوشتن از InventoryService.
+import { inventoryService } from './InventoryService'
+import { assertPanelPassword } from './AuthService'
+import { PANEL_KEYS } from '@shared/panels'
+import { TX_OPTIONS } from '../db/tx'
+import { productApprovalNote } from './ProductService'
+import type { Prisma } from '@prisma/client'
+
+/**
+ * دفتر آزمون ۴-۱۲۸ — جمع فقط‌خواندنی حرکت‌های انبار هر کالا در فاصلهٔ شمارش،
+ * به تفکیک دلیل (سفارش سایت / لغو سایت / فروش مغازه / برگشت مغازه).
+ *
+ * تفکیک سایت از **یادداشت حرکت** همان قرارداد `WooSyncService` است (مثل
+ * `StockInsightService`): حرکتِ WOO_SYNC* دارای «· سفارش» یا «اعمال سفارش سایت»
+ * سفارش/لغوی سایت است. هیچ چیزی نوشته/تغییر داده نمی‌شود؛ فقط خواندن.
+ */
+type CountWindowPart = { siteOrderOut: number; siteCancelIn: number; shopSaleOut: number; shopReturnIn: number }
+
+function isSiteOrderNote(note: unknown): boolean {
+  const s = String(note ?? '')
+  if (s.includes('بدون سفارش')) return false
+  return s.includes(' · سفارش ') || s.startsWith('اعمال سفارش سایت')
+}
+
+async function countWindowBreakdown(
+  client: Prisma.TransactionClient | typeof prisma,
+  variantIds: number[],
+  from: Date,
+  to: Date
+): Promise<Map<number, CountWindowPart>> {
+  const out = new Map<number, CountWindowPart>()
+  if (!variantIds.length) return out
+  const moves = await client.stockMovement.findMany({
+    where: { variantId: { in: variantIds }, createdAt: { gte: from, lte: to } },
+    select: { variantId: true, delta: true, note: true, reason: true }
+  })
+  const get = (vid: number) => {
+    let x = out.get(vid)
+    if (!x) {
+      x = { siteOrderOut: 0, siteCancelIn: 0, shopSaleOut: 0, shopReturnIn: 0 }
+      out.set(vid, x)
+    }
+    return x
+  }
+  for (const m of moves) {
+    const vid = Number(m.variantId)
+    const delta = Number(m.delta)
+    const reason = String(m.reason ?? '')
+    const site = reason.startsWith('WOO_SYNC') && isSiteOrderNote(m.note)
+    if (site) {
+      if (delta < 0) get(vid).siteOrderOut += -delta
+      else if (delta > 0) get(vid).siteCancelIn += delta
+    } else if ((reason === 'SALE' || reason === 'SALE_EDIT') && delta < 0) {
+      get(vid).shopSaleOut += -delta
+    } else if ((reason === 'SALE_RETURN' || reason === 'RETURN_CORRECTION') && delta > 0) {
+      get(vid).shopReturnIn += delta
+    }
+  }
+  return out
+}
+
+/** خطوط آگاهیِ همان چهار دلیل — همین متن‌ها در صفحهٔ انبارگردانی نمایش داده می‌شوند. */
+function countWindowLines(b: CountWindowPart): string[] {
+  const L: string[] = []
+  if (b.siteOrderOut > 0)
+    L.push(`در فاصلهٔ شمارش ${faDigits(String(b.siteOrderOut))} عدد در سایت فروخته شد؛ اگر هنوز روی قفسه است، این مازاد واقعی نیست.`)
+  if (b.siteCancelIn > 0)
+    L.push(`در فاصلهٔ شمارش ${faDigits(String(b.siteCancelIn))} عدد در سایت لغو شد و به موجودی برگشت؛ کسری دیده‌شده ممکن است واقعی نباشد.`)
+  if (b.shopSaleOut > 0)
+    L.push(`در فاصلهٔ شمارش ${faDigits(String(b.shopSaleOut))} عدد در مغازه فروخته شد؛ اگر هنوز روی قفسه است، این مازاد واقعی نیست.`)
+  if (b.shopReturnIn > 0)
+    L.push(`در فاصلهٔ شمارش ${faDigits(String(b.shopReturnIn))} عدد به مغازه برگشت خورد؛ کسری دیده‌شده ممکن است واقعی نباشد.`)
+  return L
+}
 
 /**
  * ===========================================================================
@@ -135,6 +209,8 @@ export const stockCountService = {
     note?: string | null
     userId?: number | null
     userName?: string | null
+    /** دفتر آزمون ۴-۱۲۸ — زمان آغاز شمارش از صفحه (اختیاری؛ بی‌آن پنجرهٔ حرکت ثبت نمی‌شود). */
+    openedAt?: string | null
     items: { variantId: number; countedQty: number; note?: string | null }[]
   }) {
     const items = (input?.items ?? []).filter((i) => Number(i?.variantId) > 0)
@@ -181,6 +257,17 @@ export const stockCountService = {
       }
     }
     const now = new Date()
+
+    // دفتر آزمون ۴-۱۲۸ — زمان آغاز اختیاری؛ نامعتبر/آینده رد می‌شود، خالی = بدون پنجره.
+    let openedAt: Date | null = null
+    if (input.openedAt != null && String(input.openedAt).trim() !== '') {
+      const d = new Date(String(input.openedAt))
+      if (Number.isNaN(d.getTime()))
+        throw new Error('زمان آغاز شمارش نامعتبر است؛ هیچ شمارشی ثبت نشد.')
+      if (d.getTime() > now.getTime() + 60_000)
+        throw new Error('زمان آغاز شمارش نمی‌تواند در آینده باشد؛ هیچ شمارشی ثبت نشد.')
+      openedAt = d
+    }
 
     return prisma.$transaction(async (tx) => {
       const variantIds = [...new Set(items.map((i) => Number(i.variantId)))]
@@ -241,6 +328,12 @@ export const stockCountService = {
        */
       const mismatched = rows.filter((r) => countMismatches(r))
       const pendingTotal = rows.reduce((s, r) => s + r.pendingRestockQty, 0)
+      // دفتر آزمون ۴-۱۲۸ — پنجرهٔ شمارش (اختیاری): جمع فقط‌خواندنی حرکت‌ها در [openedAt, now]
+      // به تفکیک دلیل؛ در auditLog.after نگه داشته می‌شود تا تب مغایرت همان را بخواند.
+      const windowMap = openedAt ? await countWindowBreakdown(tx, variantIds, openedAt, now) : null
+      const countWindow = windowMap
+        ? [...windowMap.entries()].map(([variantId, part]) => ({ variantId, ...part, lines: countWindowLines(part) }))
+        : null
       await tx.auditLog.create({
         data: {
           action: AuditAction.STOCK_COUNT_SUBMIT,
@@ -251,7 +344,8 @@ export const stockCountService = {
             countedAtJalali: session.countedAtJalali,
             itemCount: rows.length,
             mismatchedCount: mismatched.length,
-            pendingRestockQty: pendingTotal
+            pendingRestockQty: pendingTotal,
+            countWindow
           }),
           note:
             `ثبت شمارش فیزیکی انبار · ${faDigits(rows.length)} کالا · ` +
@@ -270,9 +364,75 @@ export const stockCountService = {
         mismatchedCount: mismatched.length,
         /** جمع «معلق برگشتی» همین شمارش — برای پیام موفقیت صفحه‌ی انبارگردانی */
         pendingRestockQty: pendingTotal,
+        /** دفتر آزمون ۴-۱۲۸ — پنجرهٔ حرکت‌ها (بی زمان آغاز = null/خالی) */
+        countWindow,
         items: session.items
       }
     })
+  },
+
+  /**
+   * ---------------------------------------------------------------------
+   * دفتر آزمون ۴-۱۱۶ — «ثبت مازاد»: تنها راهِ افزایش موجودیِ شمرده‌شده.
+   *
+   * کنار همان ردیف مغایرت، با سقف = اختلاف همان جلسه (شمرده − سیستم)، شرح
+   * دلیل ≥۳ نویسه و رمز «اصلاح دستی موجودی» (همان سنجش رمز و حصار حضانتِ
+   * `ProductService.adjustStock`؛ قفل پنل کالاها خاموش ⇒ بی‌رمز). حرکت با دلیل
+   * `STOCKTAKE` و ارجاع جلسهٔ شمارش (`refType/refId`) ثبت می‌شود؛ CostEngine و
+   * ProfitService دست نمی‌خورند و موجودی فقط از `inventoryService.increase`.
+   * ---------------------------------------------------------------------
+   */
+  async recordSurplus(input: {
+    sessionId?: number
+    variantId?: number
+    qty?: number
+    reason?: string
+    managerPassword?: string | null
+    userId?: number | null
+  }) {
+    const sessionId = Number(input?.sessionId)
+    const variantId = Number(input?.variantId)
+    const qty = Number(input?.qty)
+    if (!Number.isSafeInteger(sessionId) || sessionId <= 0)
+      throw new BusinessError('جلسهٔ شمارش برای ثبت مازاد مشخص نیست.')
+    if (!Number.isSafeInteger(variantId) || variantId <= 0)
+      throw new BusinessError('شناسهٔ کالا برای ثبت مازاد معتبر نیست.')
+    if (!Number.isSafeInteger(qty) || qty <= 0)
+      throw new BusinessError('تعداد مازاد باید عدد صحیح مثبت باشد.')
+    const reason = String(input?.reason ?? '').trim()
+    if (reason.length < 3)
+      throw new BusinessError('شرح علت مازاد الزامی است (دست‌کم ۳ نویسه).')
+    const scope = await assertPanelPassword(PANEL_KEYS.products, input?.managerPassword ?? null, 'ثبت مازاد از انبارگردانی')
+
+    return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const item = await tx.stockCountItem.findFirst({
+        where: { sessionId, variantId },
+        include: { session: { select: { countedAtJalali: true } } }
+      })
+      if (!item)
+        throw new BusinessError('این کالا در جلسهٔ شمارش انتخابی نیست؛ مازاد فقط برای ردیف‌های همان جلسه ثبت می‌شود.')
+      const diff = Number(item.countedQty ?? 0) - Number(item.systemQty ?? 0)
+      if (diff <= 0)
+        throw new BusinessError('ثبت مازاد فقط برای ردیفی که شمرده بیشتر از سیستم است مجاز است.')
+      if (qty > diff)
+        throw new BusinessError(
+          `تعداد مازاد (${faDigits(String(qty))}) بیشتر از اختلاف شمارش (${faDigits(String(diff))}) است.`
+        )
+
+      await inventoryService.increase(
+        [{ variantId, qty }],
+        {
+          reason: 'STOCKTAKE',
+          refType: 'StockCountSession',
+          refId: sessionId,
+          userId: input?.userId ?? null,
+          note: `ثبت مازاد انبارگردانی: ${reason}`,
+          auditNote: `${productApprovalNote(scope)} · از «انبارگردانی ← مغایرت ← ثبت مازاد» · جلسه ${faDigits(item.session.countedAtJalali)}`
+        },
+        tx
+      )
+      return { variantId, qty, remainingDiff: diff - qty }
+    }, TX_OPTIONS)
   },
 
   /** فهرست جلسه‌های شمارش (جدیدترین اول). */
@@ -393,6 +553,45 @@ export const stockCountService = {
     }
 
     /**
+     * دفتر آزمون ۴-۱۱۶/۴-۱۲۸ — نگاشت «هر واریانت ⇐ جلسهٔ آخرین شمارشش» (برای
+     * «ثبت مازاد») و «پنجرهٔ حرکت‌ها» همان جلسه که در `auditLog.after` نگه
+     * داشته شده (خط آگاهی «در فاصلهٔ شمارش…»). فقط خواندن.
+     */
+    const sessionsByVariant: Record<number, number> = {}
+    const countWindowByVariant: Record<number, any> = {}
+    const sessionIds = [...new Set([...lastCount.values()].map((c) => Number(c.sessionId)).filter((id) => id > 0))]
+    if (sessionIds.length) {
+      const logs = await prisma.auditLog.findMany({
+        where: { action: AuditAction.STOCK_COUNT_SUBMIT, entity: 'StockCountSession', entityId: { in: sessionIds } },
+        orderBy: { id: 'desc' },
+        select: { entityId: true, after: true }
+      })
+      const windowBySession = new Map<number, any>()
+      for (const lg of logs) {
+        const sid = Number(lg.entityId)
+        if (windowBySession.has(sid)) continue // جدیدترین (id نزولی) اول
+        try {
+          const parsed = JSON.parse(String(lg.after ?? '{}'))
+          windowBySession.set(sid, parsed?.countWindow ?? null)
+        } catch {
+          windowBySession.set(sid, null)
+        }
+      }
+      for (const [vid, c] of lastCount) {
+        const sid = Number(c.sessionId) || 0
+        if (sid > 0) {
+          sessionsByVariant[Number(vid)] = sid
+          const w = windowBySession.get(sid)
+          // countWindow یک آرایه از همهٔ کالاهای جلسه است؛ ردیف همین واریانت برداشته می‌شود.
+          const entry = Array.isArray(w)
+            ? w.find((x: any) => Number(x?.variantId) === Number(vid))
+            : w
+          if (entry) countWindowByVariant[Number(vid)] = entry
+        }
+      }
+    }
+
+    /**
      * جلسه ۴۱ · کار ب — معلق‌های *همین حالا*.
      *
      * دو مصرف متفاوت و عمداً جدا:
@@ -414,7 +613,8 @@ export const stockCountService = {
           .filter((id) => id > 0 && (livePending[id] ?? 0) > 0)
       ])
     ]
-    if (!variantIds.length) return { rows: [], hasAnyCount: false, pendingRestockQty: 0 }
+    if (!variantIds.length)
+      return { rows: [], hasAnyCount: false, pendingRestockQty: 0, sessionsByVariant, countWindowByVariant }
 
     const variants = await productVariantsByIds(prisma, variantIds)
     const vmap = new Map(variants.map((v) => [v.id, v]))
@@ -456,7 +656,11 @@ export const stockCountService = {
       rows,
       hasAnyCount: lastCount.size > 0,
       /** جمع معلقِ زنده — برای نوار هشدار بالای جدول مغایرت */
-      pendingRestockQty: Object.values(livePending).reduce((s, q) => s + Math.max(0, Math.round(q ?? 0)), 0)
+      pendingRestockQty: Object.values(livePending).reduce((s, q) => s + Math.max(0, Math.round(q ?? 0)), 0),
+      /** دفتر آزمون ۴-۱۱۶ — جلسهٔ آخرین شمارش هر واریانت (برای «ثبت مازاد») */
+      sessionsByVariant,
+      /** دفتر آزمون ۴-۱۲۸ — خطوط آگاهی «در فاصلهٔ شمارش…» هر واریانت (از auditLog.after) */
+      countWindowByVariant
     }
   }
 }

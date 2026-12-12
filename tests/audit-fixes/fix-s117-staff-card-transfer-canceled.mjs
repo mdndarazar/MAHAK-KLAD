@@ -46,9 +46,27 @@ const u2 = seed.user('فروشنده دو')
 const u3 = seed.user('فروشنده سه (داده‌ی قدیمی)')
 const u4 = seed.user('فروشنده چهار')
 
+let receipt = 770000
+// گیتِ گزارش: برگشتِ بدون فاکتورِ وصل‌شده از پنجرهٔ گزارش کارمند بیرون می‌ماند
+// (relation gate روی `invoice.status`) ⇒ هر برگشتِ سناریو به یک فاکتورِ SETTLED وصل می‌شود.
+const invOf = (userId, amount) =>
+  seed.insert('SaleInvoice', {
+    grandTotal: amount,
+    goodsTotal: amount,
+    discountTotal: 0,
+    taxTotal: 0,
+    paidTotal: amount,
+    status: 'SETTLED',
+    orderType: 'IN_STORE',
+    receiptNo: ++receipt,
+    userId,
+    issuedAt: now - 3600_000,
+    issuedAtJalali: today
+  })
 const ret = (userId, amount) =>
   seed.insert('SaleReturn', {
     userId,
+    invoiceId: invOf(userId, amount),
     kind: 'RETURN',
     total: amount,
     refundMethod: 'CARD_TO_CARD',

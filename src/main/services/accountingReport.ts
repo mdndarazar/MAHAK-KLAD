@@ -845,6 +845,12 @@ export async function storeCreditScopes(scope: StatementScope, notes: string[]) 
   let scopedIds: number[] | null = null
   /** مصرف‌های زنده‌ی بازه روی فاکتورهای فیلتر — دسته‌ای، یکتا */
   let redemptionIds: number[] | null = null
+  /**
+   * مالی۳ — مصرف‌های **برگشتخوردهٔ** همین بازه، با همان قیدهای `redemptionIds` (بازه + فیلترِ
+   * فاکتور): جفتِ اعتبارِ جایگزینِ بازگشت را برای پل مشخص میکند تا فقط مصرفِ همین بازه
+   * (که ردیف «مصرف» از پل کنارش گذاشته) جفتِ درستی داشته باشد.
+   */
+  const reversedRd = new Set<number>()
   const redemptionBase: any = { reversedAt: null, ...(range ? { at: range } : {}) }
   if (invoiceIds) {
     const sc = new Set<number>()
@@ -863,13 +869,28 @@ export async function storeCreditScopes(scope: StatementScope, notes: string[]) 
       })
       for (const c of creds) sc.add(Number(c.id))
       const reds = await prisma.storeCreditRedemption.findMany({
-        where: { ...redemptionBase, invoiceId: { in: part } },
-        select: { id: true }
+        where: { ...(range ? { at: range } : {}), invoiceId: { in: part } },
+        select: { id: true, reversedAt: true }
       })
-      for (const r of reds) rd.add(Number(r.id))
+      for (const r of reds) {
+        if (r.reversedAt == null) rd.add(Number(r.id))
+        else reversedRd.add(Number(r.id))
+      }
     }
     scopedIds = [...sc].sort((a, b) => b - a)
     redemptionIds = [...rd].sort((a, b) => b - a)
+  } else {
+    // مالی۳ — بدون فیلترِ فاکتور: همان قیدِ بازه (یا کلِ تاریخچه وقتی بازه نیست)، صفحه‌بندی‌شده.
+    for (let skip = 0; ; skip += ID_LIST_CAP) {
+      const rows = await prisma.storeCreditRedemption.findMany({
+        where: { ...(range ? { at: range } : {}), reversedAt: { not: null } },
+        select: { id: true },
+        skip,
+        take: ID_LIST_CAP
+      })
+      for (const r of rows) reversedRd.add(Number(r.id))
+      if (rows.length < ID_LIST_CAP) break
+    }
   }
 
   /**
@@ -928,7 +949,8 @@ export async function storeCreditScopes(scope: StatementScope, notes: string[]) 
   const redemptionWhere: any = redemptionBase
   return {
     range, invoiceIds, scopedIds, issuedIds, issuedWhere,
-    redemptionWhere, redemptionIds
+    redemptionWhere, redemptionIds,
+    reversedRedemptionIds: [...reversedRd].sort((a, b) => b - a)
   }
 }
 
@@ -1087,11 +1109,47 @@ async function storeCreditUsageStories(
   return stories
 }
 
+/**
+ * مالی۳ — اعتبارِ جایگزینِ بازگشتِ سهمِ **برگشتخورده**: برگشتِ کامل، مصرفِ سهمِ شده را
+ * `reversedAt` میکند (A119-04 — مصرفِ برگشتخورده نه در ردیف پل است نه در دفتر) و همان مبلغ را
+ * به شکلِ اعتبارِ جایگزینِ سنددار دوباره از ردیفِ «صادرشده»ی پل کم میکرد؛ چون سمتِ منفیِ
+ * (مصرف) قبلاً از پل رفته بود، پل به اندازهٔ همان مبلغ باز میماند (زنجیرهٔ 27→15: ۵ میلیون).
+ * این جفت «ارزش میچرخد» است، خروجِ جدید نیست — صادرشده‌ی معمولی (بدونِ مصرفِ برگشتخورده،
+ * مثل برگشتِ نقدیِ انتخاب‌شده به اعتبار) دست نمیخورد و S169-D4 پابرجاست. جفت فقط وقتی
+ * زده میشود که همان مصرف در همین بازه برگشتخورده باشد (قیدهای خودِ `reversedRedemptionIds`)،
+ * تا مصرفِ بازهٔ قبل که اصلاً در پل نبوده جفتِ نادرست نگیرد.
+ */
+async function pairedReplacementCreditIds(
+  reversedRedemptionIds: number[],
+  issuedIds: number[] | null
+): Promise<Set<number>> {
+  const out = new Set<number>()
+  if (!reversedRedemptionIds.length || !issuedIds?.length) return out
+  for (let r = 0; r < reversedRedemptionIds.length; r += CREDIT_IN_CHUNK) {
+    const redPart = reversedRedemptionIds.slice(r, r + CREDIT_IN_CHUNK)
+    for (let i = 0; i < issuedIds.length; i += CREDIT_IN_CHUNK) {
+      const part = issuedIds.slice(i, i + CREDIT_IN_CHUNK)
+      const allocs = await prisma.creditReturnAllocation.findMany({
+        where: {
+          creditRestored: true,
+          redemptionId: { in: redPart },
+          restoredCreditId: { in: part }
+        },
+        select: { restoredCreditId: true }
+      })
+      for (const a of allocs) {
+        if (a.restoredCreditId != null) out.add(Number(a.restoredCreditId))
+      }
+    }
+  }
+  return out
+}
+
 async function storeCreditStatement(
   scope: StatementScope,
   notes: string[]
 ): Promise<StoreCreditTotals & { usedStories: StoreCreditUsageStory[] }> {
-  const { range, scopedIds, issuedIds, issuedWhere, redemptionWhere, redemptionIds } =
+  const { range, scopedIds, issuedIds, issuedWhere, redemptionWhere, redemptionIds, reversedRedemptionIds } =
     await storeCreditScopes(scope, notes)
   /** نشست ۱۷۴ · S173-D3 — همه‌ی جمع‌ها روی دسته‌های ۵۰۰تایی شناسه (نه یک IN بلند) */
   const issued = await aggregateByIdChunks('storeCredit', issuedWhere, issuedIds, ['amount'])
@@ -1226,6 +1284,24 @@ async function storeCreditStatement(
   /** نشست ۱۷۰ · S169-D4 — سهم سند‌دار (پل) / بی‌سند / باقی‌مانده از صادرشده‌ی همین بازه */
   const split = await storeCreditBridgeSplit(issuedWhere, issuedIds)
 
+  /**
+   * مالی۳ — جفتِ اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده (فقط سهمِ backed که در پل مینشیند).
+   * عددِ خامِ `issuedBacked` برای گزارشِ اعتبار (بند ۴-۴۸) دست نمیخورد؛ فقط ورودیِ پل از آن
+   * کم میشود (پایین، `storeCreditIssued`) و drill ردیفِ پل همین شناسه‌ها را کنار میگذارد.
+   */
+  const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, issuedIds)
+  const backedPairedIds = pairedIds.size
+    ? split.backedIds.filter((id) => pairedIds.has(id))
+    : []
+  let pairedReplacement = 0
+  for (let i = 0; i < backedPairedIds.length; i += CREDIT_IN_CHUNK) {
+    const rows = await prisma.storeCredit.findMany({
+      where: { id: { in: backedPairedIds.slice(i, i + CREDIT_IN_CHUNK) } },
+      select: { amount: true }
+    })
+    for (const row of rows) pairedReplacement += n(row.amount)
+  }
+
   const usedStories = await storeCreditUsageStories(redemptionWhere, redemptionIds)
   if (used.count > usedStories.length) {
     notes.push(
@@ -1237,6 +1313,8 @@ async function storeCreditStatement(
     issued: issued.sum.amount,
     issuedFromOverpay: issuedOverpay.sum.amount,
     issuedBacked: split.backed,
+    /** مالی۳ — سهمِ جفت‌شدهٔ اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده (فقط پل) */
+    pairedReplacement,
     issuedUnbacked: split.unbacked,
     issuedUnbackedCount: split.unbackedCount,
     issuedRemainder: split.remainder,
@@ -1765,12 +1843,12 @@ async function bridgeSources(
     if (key === 'storeCreditIssued') {
       // نشست ۶۱ — اعتبار اضافه‌دریافت در ردیف overpayReceived است.
       // ممیزی A108-02 — همان where ردیف (مالک رویداد/هویت A97-01)، نه کل بازه.
-      const { issuedWhere, issuedIds } = await storeCreditScopes(scope, [])
+      const { issuedWhere, issuedIds, reversedRedemptionIds } = await storeCreditScopes(scope, [])
       /**
        * نشست ۱۷۰ · S169-D4 — همان predicate ردیف: فقط اعتبار سند‌دار (returnId ≠ null) و غیر
        * «باقی‌مانده»؛ اعتبار دستی/گروهی بی‌سند و باقی‌مانده در ردیف پل نیستند، پس اینجا هم نه.
        */
-      const { backedIds } = await storeCreditBridgeSplit(issuedWhere, issuedIds)
+      const { backedIds: matchedBackedIds } = await storeCreditBridgeSplit(issuedWhere, issuedIds)
       /**
        * نشست ۱۷۲ · S172-D3 — backedIds سقف ندارد (بازه‌ی بزرگ ⇒ ۵۰۱+ اعتبار سند‌دار) و
        * `id in backedIds` از سقف IN گزارش‌ها (۵۰۰، REPORT_IN_CHUNK) رد می‌شد؛ خطا در catch همین
@@ -1778,6 +1856,16 @@ async function bridgeSources(
        * به ترتیب id نزولی است (orderBy همان تابع)؛ پس شمارش = طول آرایه، صفحه = برش همان
        * آرایه، و فقط شناسه‌های صفحه (حداکثر take) در دسته‌های ۵۰۰تایی خوانده می‌شوند.
        */
+      /**
+       * مالی۳ — همان کنار رفتنِ ورودیِ ردیفِ پل: اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده در
+       * drill هم نیست تا جمعِ صفحات عیناً برابر مبلغِ ردیف بماند (A108).
+       */
+      const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, matchedBackedIds)
+      // شمارش و برش روی همان «مجموعهٔ منطبقِ نهایی» مینشیند (قراردادِ A108 /
+      // S172-D5 پابرجاست: count از طول کاملِ مجموعه، نه طولِ صفحه).
+      const backedIds = pairedIds.size
+        ? matchedBackedIds.filter((id) => !pairedIds.has(id))
+        : matchedBackedIds
       const totalCount = backedIds.length
       const pageIds = backedIds.slice(skip, skip + take)
       const rows: any[] = []
@@ -2198,7 +2286,13 @@ export async function buildStatements(
      * اعتبار دستی/گروهی بی‌سند و «باقی‌مانده»ی مصرف جزئی نه فروش را تغییر داده‌اند نه وجه را؛
      * کسرشان پل را به اندازه‌ی مبلغشان باز می‌گذاشت. مبلغشان در توضیح همین ردیف و یادداشت گزارش می‌آید.
      */
-    storeCreditIssued: Math.max(0, n(sc.issuedBacked)),
+    /**
+     * مالی۳ — اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده از این ورودی کنار میرود: برگشتِ کامل
+     * مصرفِ همان سهم را `reversedAt` کرده (A119-04 — سمتِ «مصرف» قبلاً از پل رفته) و کمِ دوبارهٔ
+     * صادرشده پل را به همان اندازه باز میگذاشت (زنجیرهٔ 27→15: +۵ میلیون). صادرشدهٔ بدونِ
+     * مصرفِ برگشتخورده دست نمیخورد (S169-D4). جزئیات: `pairedReplacementCreditIds`.
+     */
+    storeCreditIssued: Math.max(0, n(sc.issuedBacked) - n(sc.pairedReplacement)),
     priorCreditSettlements: pay.totals.priorPeriod,
     priorClearedCheques: pay.totals.priorClearedCheques,
     /** نشست ۱۶۱ · Y19 (S161-D2) */
@@ -2229,7 +2323,7 @@ export async function buildStatements(
       'پولی که مشتری پرداخته ولی به حساب مدیر رفته: بدهی مشتری کم شد، اما این مبلغ به صندوق و ' +
       'کارتخوان فروشگاه نیامده و در کسری/اضافی صندوق تأثیر ندارد.',
     destinationUnknownReceived:
-      'چکِ پاس‌شده‌ی قدیمی که مقصد پولش ثبت نشده (بند ۴-۲۴): بدهی مشتری کم شد ولی معلوم نیست ' +
+      'چکِ پاس‌شده‌ی قدیمی که مقصد پولش ثبت نشده: بدهی مشتری کم شد ولی معلوم نیست ' +
       'پول به کشو، کارتخوان یا حساب مدیر رفته؛ پس نه در وجه واقعی و نه در نقد مورد انتظار صندوق ' +
       'حساب شده است. مدیر باید مقصد واقعی را بررسی کند.',
     storeCreditIssued:

@@ -49,6 +49,7 @@ const exchangeA = await salesService.createExchange({
   lines: [{ saleItemId: n(sourceItem(A).id), qty: 1 }],
   replacements: [{ variantId: A1.id, qty: 1, unitPrice: A1.price, discount: 0, tax: 0 }],
   refundMode: RefundMethod.CASH,
+  discountTransferOption: 'NO',
   idempotencyKey: 'discounted-chain-A-to-A1'
 })
 assert.equal(n(exchangeA.returnTotal), 9_000_000)
@@ -61,6 +62,7 @@ const exchangeB = await salesService.createExchange({
   lines: [{ saleItemId: n(sourceItem(B).id), qty: 1 }],
   replacements: [{ variantId: B1.id, qty: 1, unitPrice: B1.price, discount: 0, tax: 0 }],
   methodId: cash,
+  discountTransferOption: 'NO',
   idempotencyKey: 'discounted-chain-B-to-B1'
 })
 assert.equal(n(exchangeB.returnTotal), 9_000_000)

@@ -480,7 +480,7 @@ await run(40, 'void نهایی؛ پنجرهٔ تخفیف احیا نمی‌شو�
   assert.equal(p2.ok, true, p2.error)
   assert.equal(p2.discountTransfer, undefined)
   const second = await salesService.createExchange({ userId, shiftId, invoiceId: s.id, lines: lines2, replacements: replacements2,
-    expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: 'dp20r9-40-after-void-0001' })
+    methodId: cashId, expectedSettlementDiff: n(p2.effectiveDiff), requestIdempotencyKey: 'dp20r9-40-after-void-0001' })
   assert.equal(n(second.discountTransferAmount), 0)
   return { voidEvidence: voids.length, laterTransfer: 0, oldDiscountWindowRestored: false }
 })

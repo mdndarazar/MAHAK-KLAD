@@ -1,8 +1,11 @@
 import { prisma } from '../db/client'
 import { barcodePng } from './BarcodeService'
+import { certificatePrinterDevice } from './storeCreditSellerReprint'
 import { PANEL_KEYS } from '@shared/panels'
 import { settingsService } from './SettingsService'
 import { salesService } from './SalesService'
+/** دفتر آزمون ۴-۸۷ — دادهٔ صورت‌حساب بدهکار برای کاغذ حرارتی (فقط خواندنی) */
+import { debtorStatementService } from './DebtorStatementService'
 import { printHtml, listPrinters, pdfFromHtml, isPrintOutcomeUnknown } from '../print/printer'
 /**
  * نشست ۲۲۲ · فاز ۱ طرح چاپ — اندازه‌ی کاغذ فاکتور از همین توابع خالص می‌آید تا
@@ -12,18 +15,20 @@ import { receiptPageSpec, type ReceiptProfile } from '@shared/printSpec'
 // نشست ۲۲۲ · فاز ۳ — resolver مشترک چاپگر (نام فقط در main اعتبارسنجی می‌شود)
 import { resolvePrintTargetName } from '../print/target'
 // نشست ۳۱۷ — مشخصات چاپ اعتبار (کاغذ + layout) از یک نقطه‌ی واحد (گارد ایستا در سوت s317)
-import { creditRenderSpec, creditPerPageWith } from '../print/creditSpec'
+import { creditRenderSpec, creditPerPageWith, creditLikeInvoiceSpec, type CreditRenderSpec } from '../print/creditSpec'
 // نشست ۲۲۲ · فاز ۵ — انتخاب موتور چاپ (Chromium یا خام/RAW) در یک نقطه
-import { printMaybeRaw } from '../print/raw/route'
+import { isRawMethod, printMaybeRaw } from '../print/raw/route'
 import {
   receiptHtml,
   labelHtml,
   exchangeReceiptHtml,
   returnReceiptHtml,
   debtPaymentReceiptHtml,
+  debtorStatementReceiptHtml,
   creditDocHtml,
   creditBatchHtml,
   type CreditDocData,
+  type CreditGiftData,
   type ExchangeReceiptData,
   type ReturnReceiptData,
   type ReceiptData
@@ -59,7 +64,7 @@ import {
 } from '@shared/creditPrint'
 import { audit } from './AuditService'
 /** کار الف — برچسب «به حساب مدیر» روی ردیف پرداختی رسید */
-import { PaymentDestination, normalizePaymentDestination } from '@shared/enums'
+import { PaymentDestination, STORE_CREDIT_METHOD_KEY, normalizePaymentDestination } from '@shared/enums'
 import { app, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { BusinessError } from '../errors'
@@ -78,8 +83,9 @@ import { resolveLabelBrand, type LabelTemplate, type ReceiptTemplate } from '@sh
 import { toNumberRial } from '@shared/money'
 import { remainingOf, debtAdjustmentsOf } from '@shared/settlement'
 import { saleLineTitle } from '@shared/saleItemSnapshot'
-import { invoiceRemaining } from './invoiceDebt'
+import { adjustmentsOrEmpty, debtAdjustmentsByInvoice, invoiceRemaining } from './invoiceDebt'
 import {
+  debtReceiptDestinationLabel,
   debtReceiptSettled,
   readPaymentAddSnapshot,
   type DebtPaymentReceiptData
@@ -100,6 +106,97 @@ async function loadPrintVariantsByIds(ids: readonly number[]) {
     )
   }
   return rows
+}
+
+/**
+ * دفتر آزمون ۴-۹۴ — دادهٔ «کارت هدیه» برای کارت صادرشده توسط مدیریت (تکی و گروهی): عنوان و توضیح
+ * دسته از `StoreCreditBatch` و نام دسته‌ها یا کالاهای مجاز به‌جای «(N دسته)». عنوان خودکار دسته
+ * («N اعتبار X ریالی …») برای مدیریت است و مبلغ دارد ⇐ چاپ نمی‌شود. فقط خواندن.
+ */
+async function creditGiftDataFor(
+  c: { note?: string | null; restrictCategoryIds: number[]; restrictVariantIds: number[]; multiUse: boolean; maxUses: number },
+  row: { batchId: number | null; carryRemainder: boolean | null },
+  scope: string
+): Promise<CreditGiftData> {
+  const batch = row.batchId
+    ? await prisma.storeCreditBatch.findUnique({ where: { id: Number(row.batchId) }, select: { title: true, note: true } })
+    : null
+  const title = String(batch?.title ?? '').trim()
+  let scopeNames: string[] | null = null
+  if (scope === CreditRestrictScope.CATEGORY) {
+    const ids = [...new Set(c.restrictCategoryIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+    const names = new Map<number, string>()
+    for (let i = 0; i < ids.length; i += PRINT_VARIANT_IN_CHUNK) {
+      const rows = await prisma.category.findMany({
+        where: { id: { in: ids.slice(i, i + PRINT_VARIANT_IN_CHUNK) } },
+        select: { id: true, name: true }
+      })
+      for (const r of rows) names.set(r.id, r.name)
+    }
+    scopeNames = ids.map((id) => names.get(id) ?? '').filter(Boolean)
+  } else if (scope === CreditRestrictScope.VARIANTS) {
+    const vmap = new Map((await loadPrintVariantsByIds(c.restrictVariantIds)).map((v) => [v.id, v]))
+    scopeNames = c.restrictVariantIds.flatMap((id) => (vmap.has(Number(id)) ? [saleLineTitle(null, vmap.get(Number(id)))] : []))
+  }
+  return {
+    title: title && !/^[0-9۰-۹]+ اعتبار [0-9۰-۹٬,]+ ریالی/.test(title) ? title : null,
+    message: String(c.note ?? '').trim() || String(batch?.note ?? '').trim() || null,
+    scopeNames,
+    scopeFallback: scope === CreditRestrictScope.ALL ? null : (CREDIT_SCOPE_LABELS[scope] ?? null),
+    multiUse: c.multiUse === true,
+    maxUses: Math.max(1, Math.round(Number(c.maxUses) || 1)),
+    carryRemainder: row.carryRemainder !== false
+  }
+}
+
+/** دفتر آزمون ۴-۹۴ — کارت نمونهٔ پیش‌نمایش «قالب کارت هدیه» در تنظیمات (کد ساختگی، هیچ رکوردی). */
+async function creditGiftSampleDoc(
+  tpl: ReceiptTemplate,
+  settings: Awaited<ReturnType<typeof readCreditSettings>>
+): Promise<CreditDocData> {
+  const code = 'SMPL-1404'
+  let barcodeDataUrl: string | null = null
+  try {
+    barcodeDataUrl = await barcodePng(code, {
+      scale: 2,
+      height: Math.round(settings.barcodeHeightMm),
+      includetext: settings.barcodeIncludeText
+    })
+  } catch {
+    barcodeDataUrl = null
+  }
+  return {
+    code,
+    amount: 5_000_000,
+    usedAmount: 0,
+    remaining: 5_000_000,
+    sourceLabel: '',
+    statusLabel: '',
+    issuedJalali: jalaliToday(),
+    issuedTime: '',
+    expiresJalali: toJalaliDate(new Date(Date.now() + 60 * 86_400_000)),
+    usesLabel: '',
+    maxUses: 1,
+    usedCount: 0,
+    restrictLabel: null,
+    minPurchase: 0,
+    maxPerTransaction: 0,
+    holderName: null,
+    holderCompany: 'آرکاجین',
+    holderPhone: null,
+    holderAgent: null,
+    holderAddress: null,
+    holderNationalId: null,
+    barcodeDataUrl,
+    shopName: tpl.shopName,
+    rulesText: '',
+    showRules: false,
+    showHolder: true,
+    showRemaining: false,
+    reprint: false,
+    printCount: 1,
+    gift: { title: null, message: null, scopeNames: ['پوشاک مردانه'], scopeFallback: null, multiUse: false, maxUses: 1, carryRemainder: true }
+  }
 }
 
 /**
@@ -206,40 +303,69 @@ async function receiptTargetDevice(input: {
   return deviceName
 }
 
+/**
+ * دفتر آزمون ۴-۹۳ — مقصد سند اعتبار با کاغذ «مثل فاکتور»: چاپگر فاکتور (نام صریح renderer یا چاپگر گواهی فروشنده مقدم است).
+ * روش خام فقط روی خودِ چاپگر فاکتور و همیشه بی پنجره (مثل فاکتور)؛ چاپگر دیگر ⇒ چاپ معمولی با همان اندازه.
+ */
+export async function creditLikeInvoiceTarget(
+  tpl: ReceiptTemplate,
+  requestedDeviceName: unknown,
+  silent: boolean | undefined
+): Promise<{ deviceName: string; method: ReceiptTemplate['printMethod']; silent: boolean }> {
+  const deviceName = await receiptTargetDevice({ requestedDeviceName, tpl, profile: 'RETAIL' })
+  const raw = isRawMethod(tpl.printMethod) && (!requestedDeviceName || deviceName === tpl.printerName)
+  return { deviceName, method: raw ? 'RAW' : 'CHROMIUM', silent: raw || (silent ?? false) }
+}
+
+/** دفتر آزمون ۴-۹۳ — یک برگهٔ سند اعتبار از همان راه رسید پرداخت نسیه (`receiptPageSpec` فروش تکی، ارتفاع مثل فاکتور و برش). */
+export async function printCreditLikeInvoice(
+  html: string,
+  tpl: ReceiptTemplate,
+  target: { deviceName: string; method: ReceiptTemplate['printMethod']; silent: boolean }
+): Promise<void> {
+  const spec = receiptPageSpec(tpl, 'RETAIL')
+  await printMaybeRaw({
+    method: target.method,
+    html,
+    deviceName: target.deviceName,
+    silent: target.silent,
+    copies: 1,
+    pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
+    rawDpi: tpl.rawDpi,
+    rawInvert: tpl.rawInvert,
+    cutMode: tpl.cutMode
+  })
+}
+
 function printMarkWarning(scope: string): string {
   return `چاپ انجام شد، اما ثبت شمارنده/سابقه‌ی چاپ ${scope} کامل نشد؛ برای بررسی Audit Log و جلوگیری از نسخه‌ی تکراری با مدیر هماهنگ کنید.`
+}
+
+/**
+ * طرح ۱۴۰۵ · مورد ۱۲ — بارکد «کد فاکتور (برگشت از فروش)» خودِ سند تعویض یا برگشت، با همان تنظیم‌های رسید فروش.
+ * فقط کد فاکتور؛ هرگز کد اعتبار. نبودن تصویر جلوی چاپ را نمی‌گیرد (کد به‌صورت نوشته هست).
+ */
+async function documentCodeBarcode(code: string | null | undefined, tpl: ReceiptTemplate): Promise<string | null> {
+  if (!code || !tpl.showReturnCode || !tpl.showReturnBarcode) return null
+  try {
+    return await barcodePng(code, { scale: 2, height: 10 })
+  } catch (e) {
+    console.error('[print] document barcode failed', e)
+    return null
+  }
 }
 
 function logCreditMarkFailure(scope: string, err: unknown): void {
   console.error(`[print-credit] ${scope} markPrinted failed`, err)
 }
 
-/**
- * A printed exchange receipt can contain redeemable credit barcodes. Track each
- * physical copy against those existing records so a later certificate print is
- * correctly labelled as a reprint. This changes print audit only, never value,
- * remaining balance, uses, or status.
- */
-async function markExchangeCreditCopiesPrinted(input: {
-  creditIds: readonly number[]
-  copies: number
-  userId?: number | null
-  uncertain?: boolean
-}): Promise<number> {
-  let failures = 0
-  const copies = Math.max(0, Math.round(Number(input.copies) || 0))
-  for (let copy = 0; copy < copies; copy++) {
-    for (const id of input.creditIds) {
-      try {
-        await storeCreditService.markPrinted({ id, userId: input.userId ?? null, uncertain: input.uncertain === true })
-      } catch (err) {
-        failures++
-        logCreditMarkFailure('exchange receipt', err)
-      }
-    }
-  }
-  return failures
-}
+/** دفتر آزمون ۴-۵۸ — ردیف چک روی رسید با وضعیت همان چک؛ مبلغ ردیف، «مبلغ پرداختی» و «مانده حساب» دست نمی‌خورند. */
+const chequeReceiptLabel = (p: { chequeStatus?: string | null; dueDateJalali?: string | null }): string =>
+  p.chequeStatus === ChequeStatus.CLEARED
+    ? 'چک پاس‌شده'
+    : p.chequeStatus === ChequeStatus.BOUNCED
+      ? 'چک برگشتی، جزو پرداختی نیست'
+      : `چک در جریان${p.dueDateJalali ? `، سررسید ${faDigits(p.dueDateJalali)}` : ''}`
 
 export const printService = {
   /** داده‌ی رسید یک فاکتور ثبت‌شده، مستقیم از دیتابیس. */
@@ -272,6 +398,27 @@ export const printService = {
      * شد؛ قالب هم دیگر بلوک مبدأ را رندر نمی‌کند. ستون فهرست/گزارش داخلی با
      * همان سرویس تغذیه می‌شود و دست‌نخورده است.
      */
+
+    /**
+     * دفتر آزمون ۴-۱۰۱ — پرداخت با بارکد اعتبار: روی رسید «بارکد اعتبار» (نام روش در پایگاه داده همان)،
+     * و ماندهٔ کارتی که پس از همین خرید رویش می‌ماند: از snapshot همان مصرف (`remainderAfter` و `seq`) با
+     * قاعدهٔ `statusAfterRedeem` (چندباره تا دفعهٔ آخر، وگرنه فقط با «مانده روی همین بارکد بماند»). کد هرگز.
+     */
+    const isCreditPay = (p: (typeof inv.payments)[number]) => p.method?.key === STORE_CREDIT_METHOD_KEY
+    const creditPayIds = inv.payments.filter(isCreditPay).map((p) => p.id)
+    const reds = creditPayIds.length
+      ? await prisma.storeCreditRedemption.findMany({ where: { paymentId: { in: creditPayIds }, reversedAt: null }, orderBy: { id: 'asc' } })
+      : []
+    const cards = reds.length
+      ? await prisma.storeCredit.findMany({ where: { id: { in: reds.map((r) => r.creditId) } }, select: { id: true, multiUse: true, maxUses: true, carryRemainder: true, expiresAt: true } })
+      : []
+    const cardById = new Map(cards.map((c) => [c.id, c]))
+    const creditCards = reds.flatMap((r) => {
+      const c = cardById.get(r.creditId)
+      const rest = toNumberRial(r.remainderAfter)
+      const open = !!c && rest > 0 && (c.multiUse === true ? r.seq < Math.max(1, Number(c.maxUses ?? 1)) : c.carryRemainder !== false)
+      return open && c ? [{ remaining: rest, expiresJalali: c.expiresAt ? toJalaliDate(c.expiresAt) : null }] : []
+    })
 
     const issuedAt = inv.issuedAt instanceof Date ? inv.issuedAt : new Date(inv.issuedAt)
     return {
@@ -315,10 +462,11 @@ export const printService = {
        */
       payments: inv.payments.filter((p) => p.voidedAt == null).map((p) => ({
         label:
-          (p.method?.label ?? 'پرداخت') +
+          (p.kind === PaymentEntryKind.CHEQUE ? chequeReceiptLabel(p) : isCreditPay(p) ? 'بارکد اعتبار' : (p.method?.label ?? 'پرداخت')) +
           (normalizePaymentDestination(p.destination) === PaymentDestination.MANAGER ? ' — به حساب مدیر' : ''),
         amount: toNumberRial(p.amount)
       })),
+      creditCards,
       returnCode: inv.returnCode,
       returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null
     }
@@ -410,6 +558,46 @@ export const printService = {
   },
 
   /**
+   * طرح ۱۴۰۵ · مورد ۸/۹ (۴-۱۴۸) — چاپِ HTMLِ آماده روی چاپگرِ **همین** رایانه.
+   *
+   * صندوق فرعی رسید را از راه `print:invoiceHtml` (دروازهٔ اصلی) می‌گیرد و با
+   * همین متد روی چاپگر خودش چاپ می‌کند؛ قالب/چاپگر/سیاست از تنظیماتِ همین
+   * دستگاه خوانده می‌شود، پس «همان کد چاپ» امروز دست‌نخورده می‌ماند.
+   */
+  async printHtmlLocal(input: {
+    html: string
+    deviceName?: string
+    silent?: boolean
+    copies?: number
+  }): Promise<{ copies: number }> {
+    const html = String(input.html ?? '')
+    if (!html.trim()) throw new BusinessError('متن رسید برای چاپ خالی است.')
+    const tpl = await settingsService.receiptTemplate()
+    const spec = receiptPageSpec(tpl, 'RETAIL')
+    const pageSize = { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm }
+    const deviceName = await receiptTargetDevice({
+      requestedDeviceName: input.deviceName,
+      tpl,
+      profile: 'RETAIL'
+    })
+    const copies = Math.min(Math.max(Math.round(input.copies ?? tpl.copies ?? 1), 1), 5)
+    for (let i = 0; i < copies; i++) {
+      await printMaybeRaw({
+        method: tpl.printMethod,
+        html,
+        deviceName,
+        silent: input.silent ?? true,
+        copies: 1,
+        pageSize,
+        rawDpi: tpl.rawDpi,
+        rawInvert: tpl.rawInvert,
+        cutMode: tpl.cutMode
+      })
+    }
+    return { copies }
+  },
+
+  /**
    * =========================================================================
    * «سند تعویض کالا» (بخش ۶) — داده‌ی چاپ، مستقیم از دیتابیس.
    *
@@ -432,27 +620,20 @@ export const printService = {
       orderBy: { id: 'asc' }
     })
     const credit = linkedCredits[linkedCredits.length - 1] ?? null
-    const storeCredits = await Promise.all(linkedCredits.map(async (row: any) => {
-      let barcodeDataUrl: string | null = null
-      if (row.code && tpl.showReturnBarcode) {
-        try {
-          barcodeDataUrl = await barcodePng(row.code, { scale: 2, height: 10 })
-        } catch (e) {
-          // نبودن تصویر بارکد نباید جلوی چاپ سند را بگیرد (کد به‌صورت متن چاپ است)
-          console.error('[print] store credit barcode failed', e)
-        }
-      }
+    /**
+     * طرح ۱۴۰۵ · مورد ۱۲ (معماری §۴-۳) — سند تعویض بی کد و بی بارکد: کد و تصویر بارکد اصلاً به داده‌ی
+     * این سند نمی‌رسند (لایه‌ی دوم کنار قالب). گواهی هر اعتبار جدا و یک بار چاپ می‌شود.
+     */
+    const storeCredits = linkedCredits.map((row: any) => {
       const isSourceSuccessor = String(row.note ?? '').includes('جانشین')
       return {
-        code: String(row.code ?? ''),
         amount: toNumberRial(row.amount),
         expiresJalali: row.expiresAt ? toJalaliDate(row.expiresAt) : null,
         statusLabel: CREDIT_STATUS_LABELS[String(row.status)] ?? String(row.status),
         deliveryPending: String(row.status) === 'DRAFT' && (row.returnId != null || row.exchangeInvoiceId != null),
-        label: isSourceSuccessor ? 'جانشینِ غیرنقدیِ سهم اعتبارِ منشأدار' : 'بارکدِ جداگانه‌ی سهم وجه واقعی',
-        barcodeDataUrl
+        label: isSourceSuccessor ? 'جانشینِ غیرنقدیِ سهم اعتبارِ منشأدار' : 'سهم وجه واقعی'
       }
-    }))
+    })
 
     const exchangeInvoice = row.exchangeInvoiceId
       ? await prisma.saleInvoice.findUnique({
@@ -460,6 +641,8 @@ export const printService = {
           select: { returnCode: true }
         })
       : null
+    /** طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱) — بارکد کد خودِ فاکتور تعویض برای تعویض و برگشت زنجیره‌ای (اعتبار نیست). */
+    const exchangeReturnBarcodeDataUrl = await documentCodeBarcode(exchangeInvoice?.returnCode, tpl)
 
     return {
       exchangeReceiptNo: row.exchangeReceiptNo ?? null,
@@ -471,6 +654,7 @@ export const printService = {
       cashierName: row.userName || sale.cashierName,
       shiftName: row.shiftName,
       exchangeReturnCode: exchangeInvoice?.returnCode ?? null,
+      exchangeReturnBarcodeDataUrl,
       returnedItems: row.returnedItems.map((i) => ({
         name: i.name,
         qty: i.qty,
@@ -490,15 +674,12 @@ export const printService = {
       cashReceived: row.cashReceived,
       cashRefunded: row.cashRefunded,
       cardRefunded: row.cardRefunded,
-      storeCreditCode: credit?.code ?? null,
+      storeCreditCode: null,
       storeCreditAmount: row.storeCreditAmount,
       storeCreditStatusLabel: row.storeCreditStatusLabel,
       storeCreditExpiresJalali: credit?.expiresAtJalali ?? null,
-      storeCreditBarcodeDataUrl: storeCredits[0]?.barcodeDataUrl ?? null,
+      storeCreditBarcodeDataUrl: null,
       storeCredits,
-      // Internal main-process bookkeeping; exchangeReceiptHtml ignores this.
-      // Used only to audit barcodes that the printed receipt actually contains.
-      storeCreditIds: linkedCredits.map((credit: any) => Number(credit.id)).filter((id: number) => Number.isSafeInteger(id) && id > 0),
       note: row.note
     }
   },
@@ -529,7 +710,6 @@ export const printService = {
     const tpl = await settingsService.receiptTemplate()
     const data = await this.exchangeDataFor(returnId, tpl)
     const html = exchangeReceiptHtml(data, tpl)
-    const creditIds = [...new Set(data.storeCreditIds ?? [])]
     /** نشست ۲۲۲ · فاز ۱ — همان اندازه‌ی کاغذ فاکتور (سند تعویض هم رسید حرارتی است). */
     const spec = receiptPageSpec(tpl, 'RETAIL')
     /** فاز ۳ — نام چاپگر از resolver (بدون fallback خودکار). */
@@ -537,45 +717,25 @@ export const printService = {
     const copies = Math.min(Math.max(Math.round(input.copies ?? tpl.copies ?? 1), 1), 5)
     const singleDialogJob = input.silent === false && tpl.printMethod !== 'RAW' && copies > 1
     const jobs = singleDialogJob ? 1 : copies
-    let markFailures = 0
+    /**
+     * طرح ۱۴۰۵ · مورد ۱۲ — سند تعویض دیگر کد و بارکد ندارد، پس چاپش `printCount` اعتبارها را بالا نمی‌برد
+     * و «چاپ نخست» گواهی جدا باز می‌ماند (معماری §۴-۳).
+     */
     for (let i = 0; i < jobs; i++) {
       const copiesInJob = singleDialogJob ? copies : 1
-      try {
-        await printMaybeRaw({
-          method: tpl.printMethod,
-          html,
-          deviceName,
-          silent: input.silent ?? true,
-          copies: copiesInJob,
-          pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
-          rawDpi: tpl.rawDpi,
-          rawInvert: tpl.rawInvert,
-          cutMode: tpl.cutMode
-        })
-      } catch (err) {
-        // Printer outcome may be unknown (for example a driver crash after spool).
-        // Conservatively count the affected copy/copies so a later credit print
-        // cannot be mislabeled as the first copy.
-        if (creditIds.length && isPrintOutcomeUnknown(err)) {
-          markFailures += await markExchangeCreditCopiesPrinted({
-            creditIds,
-            copies: copiesInJob,
-            userId: input.userId,
-            uncertain: true
-          })
-        }
-        throw err
-      }
-      if (creditIds.length) {
-        markFailures += await markExchangeCreditCopiesPrinted({
-          creditIds,
-          copies: copiesInJob,
-          userId: input.userId
-        })
-      }
+      await printMaybeRaw({
+        method: tpl.printMethod,
+        html,
+        deviceName,
+        silent: input.silent ?? true,
+        copies: copiesInJob,
+        pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
+        rawDpi: tpl.rawDpi,
+        rawInvert: tpl.rawInvert,
+        cutMode: tpl.cutMode
+      })
     }
-    const warnings = markFailures ? [printMarkWarning('اعتبارهای روی سند تعویض')] : []
-    return { copies, returnId, markFailed: markFailures > 0, warnings }
+    return { copies, returnId, markFailed: false, warnings: [] as string[] }
   },
 
   /**
@@ -587,7 +747,7 @@ export const printService = {
    * خروج وجه از کشو است و نباید از state صفحه بیاید.
    * =========================================================================
    */
-  async returnDataFor(returnId: number, tpl: ReceiptTemplate): Promise<ReturnReceiptData> {
+  async returnDataFor(returnId: number, tpl: ReceiptTemplate, summary?: ReturnReceiptData['summary']): Promise<ReturnReceiptData> {
     const ret = await prisma.saleReturn.findUnique({
       where: { id: returnId },
       include: {
@@ -595,6 +755,7 @@ export const printService = {
         invoice: {
           select: {
             receiptNo: true,
+            returnCode: true,
             deductInventory: true,
             customer: { select: { name: true } },
             user: { select: { displayName: true } },
@@ -614,7 +775,7 @@ export const printService = {
      * نشست ۳۱۶ · خواسته‌ی مالک — «رسید برگشت سند حسابداری شیفت است و نباید
      * *اصلاً* بارکد/کد اعتبار داخلش باشد.»
      *
-     * پس دیگر بارکد ساخته نمی‌شود و کد اعتبار هم در payload نمی‌رود؛ فقط
+     * پس دیگر بارکد اعتبار ساخته نمی‌شود و کد اعتبار هم در payload نمی‌رود؛ فقط
      * فهرستِ «مبلغ + نوع + تاریخ اعتبارِ» اعتبارهایِ لینک‌شده به این برگشت
      * (هم اعتبار تسویه‌ی روش بازپرداختِ STORE_CREDIT — `ret.storeCreditId` —
      * و هم اعتبار باقیمانده‌ی اضافه‌دریافت — `returnId` که نشست ۳۱۶ هنگام
@@ -677,9 +838,18 @@ export const printService = {
       })
     }
 
+    /**
+     * طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱) — کد خودِ فاکتور اصلی و بارکدش برای برگشت زنجیره‌ای از همان فاکتور.
+     * این کد اعتبار نیست؛ کد و بارکد اعتبار همچنان فقط روی برگهٔ گواهی اعتبار چاپ می‌شوند.
+     */
+    const sourceReturnCode = ret.invoice?.returnCode ?? null
+    const sourceReturnBarcodeDataUrl = await documentCodeBarcode(sourceReturnCode, tpl)
+
     return {
       returnId: ret.id,
       sourceReceiptNo: ret.invoice?.receiptNo ?? 0,
+      sourceReturnCode,
+      sourceReturnBarcodeDataUrl,
       dateJalali: ret.returnedAtJalali || toJalaliDate(ret.returnedAt),
       time: ret.returnedAtTime || toClock(ret.returnedAt),
       shopName: tpl.shopName,
@@ -707,7 +877,9 @@ export const printService = {
       hasRemovedItems: ret.hasRemovedItems,
       storeCredits,
       closedExpiredSourceCredits: [...closedExpiredSourceCredits.values()],
-      note: ret.note ?? undefined
+      note: ret.note ?? undefined,
+      // دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی فقط از پیش‌نمایشِ همان لحظه می‌آید
+      summary
     }
   },
 
@@ -718,11 +890,19 @@ export const printService = {
   },
 
   /** چاپ رسید «برگشت از فروش» (کانال print:return). */
-  async printReturn(input: { returnId?: number; id?: number; copies?: number; silent?: boolean; deviceName?: string }) {
+  async printReturn(input: {
+    returnId?: number
+    id?: number
+    copies?: number
+    silent?: boolean
+    deviceName?: string
+    /** دفتر آزمون ۴-۷۸ — خلاصهٔ چهارخطی از پیش‌نمایش فقط‌خوانندهٔ همان لحظه. */
+    summary?: ReturnReceiptData['summary']
+  }) {
     const returnId = Number(input?.returnId ?? input?.id ?? 0)
     if (!returnId) throw new BusinessError('سند برگشتی برای چاپ مشخص نشده است.')
     const tpl = await settingsService.receiptTemplate()
-    const html = await this.returnHtml(returnId)
+    const html = returnReceiptHtml(await this.returnDataFor(returnId, tpl, input.summary), tpl)
     /** نشست ۲۲۲ · فاز ۱ — همان اندازه‌ی کاغذ فاکتور (رسید برگشت هم رول حرارتی است). */
     const spec = receiptPageSpec(tpl, 'RETAIL')
     /** فاز ۳ — نام چاپگر از resolver (بدون fallback خودکار). */
@@ -757,7 +937,12 @@ export const printService = {
       where: { id },
       include: {
         method: true,
-        invoice: { select: { id: true, receiptNo: true, grandTotal: true, customer: { select: { name: true } } } }
+        invoice: {
+          select: {
+            id: true, receiptNo: true, grandTotal: true, debtorFirstName: true, debtorLastName: true, debtorPhone: true,
+            customer: { select: { name: true, phone: true, isDefault: true } }
+          }
+        }
       }
     })
     if (!pay?.invoice) throw new BusinessError('این پرداختی پیدا نشد؛ ممکن است حذف شده باشد.')
@@ -793,6 +978,23 @@ export const printService = {
     })
     const customerName = String(pay.invoice.customer?.name ?? '').trim() || null
     const paidAt = pay.paidAt instanceof Date ? pay.paidAt : new Date(pay.paidAt)
+    /**
+     * دفتر آزمون ۴-۸۲ — ریز تازهٔ رسید برای لحظهٔ همین پرداخت: برگشت‌های تا همان لحظه، «پرداخت‌شده» از همان ماندهٔ عکس
+     * (پس جمع‌ها همیشه جورند)، چک‌های در جریانِ پیش از این پرداخت، مقصد پول و ثبت‌کنندهٔ پرداخت. بی ساختار تازهٔ پایگاه داده.
+     */
+    const adj = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(prisma, [pay.invoice.id], remainingSource === 'SNAPSHOT' ? paidAt : null), pay.invoice.id)
+    const invoiceTotal = toNumberRial(pay.invoice.grandTotal)
+    const pendingRows = await prisma.payment.findMany({
+      where: { invoiceId: pay.invoice.id, voidedAt: null, kind: PaymentEntryKind.CHEQUE, chequeStatus: ChequeStatus.PENDING, id: { lt: id } },
+      select: { amount: true }
+    })
+    const registeredCustomer = pay.invoice.customer && !pay.invoice.customer.isDefault ? pay.invoice.customer : null
+    const debtorName = [pay.invoice.debtorFirstName, pay.invoice.debtorLastName].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ') ||
+      String(registeredCustomer?.name ?? '').trim() || null
+    const debtorPhone = String(pay.invoice.debtorPhone ?? '').trim() || String(registeredCustomer?.phone ?? '').trim() || null
+    const receiver = pay.createdByUserId
+      ? await prisma.user.findUnique({ where: { id: pay.createdByUserId }, select: { displayName: true, username: true } })
+      : null
     return {
       paymentId: pay.id,
       invoiceId: pay.invoice.id,
@@ -812,7 +1014,15 @@ export const printService = {
       remainingSource,
       settled: debtReceiptSettled(kind, remainingAfter),
       laterChange: pay.voidedAt ? 'VOIDED' : laterUpdate ? 'EDITED' : null,
-      reprint: false
+      reprint: false,
+      debtorName,
+      debtorPhone,
+      invoiceTotal,
+      paidToDate: Math.max(0, invoiceTotal - adj.returnedValue - remainingAfter),
+      returnReduced: adj.returnedValue,
+      pendingCheques: pendingRows.reduce((s, r) => s + toNumberRial(r.amount), 0),
+      destinationLabel: kind === 'CHEQUE' ? null : debtReceiptDestinationLabel(pay.destination),
+      receivedBy: String(receiver?.displayName ?? '').trim() || String(receiver?.username ?? '').trim() || null
     }
   },
 
@@ -842,6 +1052,49 @@ export const printService = {
       cutMode: tpl.cutMode
     })
     return { paymentId }
+  },
+
+  /**
+   * دفتر آزمون ۴-۸۷ — HTML صورت‌حساب بدهکار (برای چاپ/تست؛ بدون چاپ).
+   * داده از همان سرویس صورت‌حساب می‌آید؛ کاغذ همان رسید فروش (RETAIL).
+   */
+  async debtorStatementHtml(input: { invoiceId?: number | null; phone?: string | null; name?: string | null; includeSettled?: boolean }): Promise<string> {
+    const view = await debtorStatementService.statement(input)
+    const tpl = await settingsService.receiptTemplate()
+    return debtorStatementReceiptHtml(
+      { ...view, shopName: tpl.shopName, printedJalali: toJalaliDate(new Date()), printedTime: toClock(new Date()) },
+      tpl
+    )
+  },
+
+  /** چاپ حرارتی صورت‌حساب بدهکار — همان روش/کاغذ/چاپگرِ رسید فروش. */
+  async printDebtorStatement(input: {
+    invoiceId?: number | null
+    phone?: string | null
+    name?: string | null
+    includeSettled?: boolean
+    silent?: boolean
+    deviceName?: string
+  }) {
+    const view = await debtorStatementService.statement(input)
+    const tpl = await settingsService.receiptTemplate()
+    const html = debtorStatementReceiptHtml(
+      { ...view, shopName: tpl.shopName, printedJalali: toJalaliDate(new Date()), printedTime: toClock(new Date()) },
+      tpl
+    )
+    const spec = receiptPageSpec(tpl, 'RETAIL')
+    const deviceName = await receiptTargetDevice({ requestedDeviceName: input.deviceName, tpl, profile: 'RETAIL' })
+    await printMaybeRaw({
+      method: tpl.printMethod,
+      html,
+      deviceName,
+      silent: input.silent ?? true,
+      pageSize: { widthMm: spec.widthMm, heightMm: spec.heightMm, heightSafetyMm: tpl.heightSafetyMm },
+      rawDpi: tpl.rawDpi,
+      rawInvert: tpl.rawInvert,
+      cutMode: tpl.cutMode
+    })
+    return { invoiceCount: view.invoiceCount, totalRemaining: view.totalRemaining }
   },
 
   /**
@@ -896,9 +1149,16 @@ export const printService = {
       paidTotal?: number | null
       /** پروفایل نمونه (کارت «فاکتور عمده»)؛ غایب ⇒ `RETAIL` مثل قبل. */
       profile?: 'RETAIL' | 'WHOLESALE'
+      /** دفتر آزمون ۴-۹۴ — پیش‌نمایش «قالب کارت هدیه» با همین قالب ذخیره‌نشده و کاغذ تنظیمات اعتبار */
+      gift?: boolean
     } = {}
   ) {
     const tpl = { ...(await settingsService.receiptTemplate()), ...(input.template ?? {}) }
+    if (input.gift === true) {
+      const settings = await readCreditSettings()
+      const sample = await creditGiftSampleDoc(tpl, settings)
+      return creditDocHtml(sample, tpl, creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings))
+    }
     if (input.invoiceId) return this.invoiceHtml(input.invoiceId, input.template, input.paidTotal ?? null)
     const profile: ReceiptProfile = input.profile === 'WHOLESALE' ? 'WHOLESALE' : 'RETAIL'
     const data = await this.withBarcode(this.sampleData(tpl, profile), tpl)
@@ -931,7 +1191,7 @@ export const printService = {
     // DTO جزئیات عمداً credential ندارد؛ فقط ساخت سند در main رکورد اصلی را می‌خواند.
     const credit = await prisma.storeCredit.findUnique({
       where: { id },
-      select: { code: true, returnId: true, exchangeInvoiceId: true, source: true }
+      select: { code: true, returnId: true, exchangeInvoiceId: true, source: true, batchId: true, carryRemainder: true }
     })
     const code = credit?.code ?? ''
     /**
@@ -951,6 +1211,11 @@ export const printService = {
       return method === 'STORE_CREDIT' || method === 'CREDIT'
     })()
     const scope = normalizeRestrictScope(c.restrictScope)
+    // دفتر آزمون ۴-۹۴ — فقط کارت صادرشده توسط مدیریت (بی برگشت و تعویض) ⇐ «کارت هدیه»؛ بقیه همان برگهٔ امروز
+    const gift =
+      credit?.source === CreditSource.MANUAL && credit.returnId == null && credit.exchangeInvoiceId == null
+        ? await creditGiftDataFor(c, credit, scope)
+        : null
     let barcodeDataUrl: string | null = null
     try {
       // §۷ — بارکد فقط *کد* را حمل می‌کند؛ هیچ مبلغی داخلش نیست، پس قابل جعل نیست.
@@ -982,8 +1247,8 @@ export const printService = {
           ? null
           : `${CREDIT_SCOPE_LABELS[scope] ?? scope}` +
             (scope === CreditRestrictScope.CATEGORY
-              ? ` (${c.restrictCategoryIds.length} دسته)`
-              : ` (${c.restrictVariantIds.length} کالا)`),
+              ? ` (${faDigits(c.restrictCategoryIds.length)} دسته)` // دفتر آزمون ۴-۹۹ — عدد فارسی
+              : ` (${faDigits(c.restrictVariantIds.length)} کالا)`),
       minPurchase: c.minPurchase,
       maxPerTransaction: c.maxPerTransaction,
       holderName: c.customerName,
@@ -1007,7 +1272,8 @@ export const printService = {
       linkedReceiptNo: c.exchangeReceiptNo ?? c.sourceReceiptNo ?? null,
       // نشست ۳۱۶ — داستان کامل صدور، روی تنها مدرکی که مشتری نگه می‌دارد
       issueLines: await creditIssueLinesForDoc(c),
-      note: c.note
+      note: c.note,
+      gift
     }
   },
 
@@ -1016,7 +1282,7 @@ export const printService = {
     const tpl = { ...(await settingsService.receiptTemplate()), ...(override ?? {}) }
     const settings = await readCreditSettings()
     const data = await this.creditDocDataFor(id, tpl)
-    return creditDocHtml(data, tpl, creditRenderSpec(settings))
+    return creditDocHtml(data, tpl, creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings))
   },
 
   /**
@@ -1035,9 +1301,18 @@ export const printService = {
     reprint?: boolean
     /** نشست ۳۱۶ — رمز مدیر/رمز دوم/رمز سومِ ماژول اعتبار برای آزاد کردن چاپ دوباره */
     password?: string | null
+    /**
+     * طرح ۱۴۰۵ · مورد ۱۲ (معماری §۴-۳) — مسیر گواهیِ فروشنده (چاپ نخست و چاپ دوباره‌ی فروشنده): main خودش
+     * «بی پنجره»، یک نسخه و چاپگر گواهی مدیر را می‌گذارد و `silent`، `copies`، `deviceName` و `reprint` رابط را
+     * نادیده می‌گیرد. فقط هندلرهای main این را می‌گذارند.
+     */
+    sellerCertificate?: boolean
   }) {
     const id = Math.round(Number(input?.id ?? 0))
     if (!id) throw new BusinessError('اعتباری برای چاپ مشخص نشده است.')
+    // طرح ۱۴۰۵ · مورد ۱۲ — مسیر گواهی فروشنده: مقدارهای رابط کنار می‌روند (بی پنجره، یک نسخه، چاپگر گواهی، همیشه شمرده)
+    if (input?.sellerCertificate === true)
+      input = { id, userId: input.userId ?? null, markPrinted: true, silent: true, copies: 1, deviceName: await certificatePrinterDevice() }
     /**
      * نشست ۳۱۶ · خواسته‌ی مالک — «چاپ دوباره‌ی کد اعتبار یعنی پول چاپ کردن:
      * باید زیر نظر مدیر باشد.» پس هر چاپی که renderer صریحاً «دوباره» اعلام
@@ -1055,11 +1330,12 @@ export const printService = {
        * از رندر سنجیده می‌شود.
        */
       const { assertPanelPasswordStrict } = await import('./AuthService')
-      await assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input?.password, 'چاپ دوباره‌ی سند اعتبار خرید')
+      const { gateAction } = await import('./locks/gate')
+      await gateAction('credit.reprint-manager', () => assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input?.password, 'چاپ دوباره‌ی سند اعتبار خرید'))
     }
     const tpl = await settingsService.receiptTemplate()
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
     const data = await this.creditDocDataFor(id, tpl)
     /**
      * بند ۷ (جلسه ۳۱) — §۱۳: هر کاغذ *دوباره* رندر می‌شود.
@@ -1081,10 +1357,12 @@ export const printService = {
      * رفتار امن/قدیمی یعنی چاپگر پیش‌فرض ویندوز انتخاب می‌شود (بدون fallback به
      * چاپگر اول).
      */
-    const { deviceName } = await resolvePrintTargetName({
+    // دفتر آزمون ۴-۹۳ — «مثل فاکتور»: چاپگر، روش چاپ و برش فاکتور (در پنجرهٔ چاپ هم چاپگر فاکتور از پیش انتخاب‌شده)
+    const likeTarget = paper.likeInvoice ? await creditLikeInvoiceTarget(tpl, input.deviceName, input.silent) : null
+    const { deviceName } = likeTarget ?? (await resolvePrintTargetName({
       requestedDeviceName: input.deviceName,
       savedName: ''
-    })
+    }))
     const warnings: string[] = []
     let markFailed = false
     /**
@@ -1098,7 +1376,8 @@ export const printService = {
     for (const copy of plan) {
       const html = creditDocHtml({ ...data, printCount: copy.printCount, reprint: copy.reprint }, tpl, paper)
       try {
-        await printHtml(html, {
+        if (likeTarget) await printCreditLikeInvoice(html, tpl, likeTarget)
+        else await printHtml(html, {
           silent: input.silent ?? false,
           deviceName
         })
@@ -1209,7 +1488,7 @@ export const printService = {
   }> {
     const tpl = await settingsService.receiptTemplate()
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
     const { docs, ids, total, capped } = await this.creditBatchDocs(input)
     // رسید حرارتی (ارتفاع آزاد) در هر صفحه فقط یک سند می‌گیرد — §۲۱: ورودی کلمپ می‌شود
     // نشست ۳۱۷ — با فونت درشت‌تر، creditEffectivePerPage تعداد صفحه‌جا را کم می‌کند
@@ -1239,6 +1518,9 @@ export const printService = {
     userId?: number | null
   }) {
     const tpl = await settingsService.receiptTemplate()
+    // دفتر آزمون ۴-۹۳ — «مثل فاکتور» روی رول فاکتور: هر کارت یک برگه با برش، روی چاپگر فاکتور
+    const likePaper = creditLikeInvoiceSpec(await readCreditSettings(), tpl)
+    if (likePaper) return this.printCreditBatchLikeInvoice(input, tpl, likePaper)
     const { html, ids, total, capped } = await this.creditBatchRender(input)
     /**
      * چاپ گروهی اعتبار هم مثل چاپ تکی اعتبار به چاپگر رسید وابسته نیست؛ نام صریح
@@ -1287,6 +1569,51 @@ export const printService = {
   },
 
   /**
+   * دفتر آزمون ۴-۹۳ — چاپ گروهی «مثل فاکتور»: هر کارت یک job و یک برگه (برش بین کارت‌ها اگر چاپگر برش دارد)، بی پنجره
+   * روی چاپگر فاکتور (پنجرهٔ ویندوز برای هر کارت معنا ندارد). شمارنده مثل چاپ تکی: کارت‌های چاپ‌شده شمرده می‌شوند و
+   * کارتِ با نتیجهٔ نامعلوم احتیاطاً؛ پس از خطا کارت‌های بعدی چاپ نمی‌شوند. سقف ۲۰۰۰ همان `creditBatchIds`.
+   */
+  async printCreditBatchLikeInvoice(
+    input: { batchId?: number; ids?: unknown; deviceName?: string; markPrinted?: boolean; userId?: number | null },
+    tpl: ReceiptTemplate,
+    paper: CreditRenderSpec
+  ) {
+    const { docs, ids, total, capped } = await this.creditBatchDocs(input)
+    const target = await creditLikeInvoiceTarget(tpl, input.deviceName, true)
+    const shouldMark = creditShouldMarkPrinted(input.markPrinted)
+    const mark = (list: number[], uncertain = false) =>
+      storeCreditService.markPrintedMany({ ids: list, userId: input.userId ?? null, batchId: input.batchId ?? null, channel: 'PRINT', ...(uncertain ? { uncertain: true } : {}) })
+    const done: number[] = []
+    for (let i = 0; i < docs.length; i++) {
+      try {
+        await printCreditLikeInvoice(creditDocHtml(docs[i], tpl, paper), tpl, target)
+      } catch (err) {
+        if (shouldMark) {
+          try {
+            if (done.length) await mark(done)
+            if (isPrintOutcomeUnknown(err)) await mark([ids[i]], true)
+          } catch (markErr) {
+            logCreditMarkFailure('batch like-invoice', markErr)
+          }
+        }
+        throw err
+      }
+      done.push(ids[i])
+    }
+    let marked = { ...CREDIT_MARK_PRINTED_NONE }
+    const warnings: string[] = []
+    if (shouldMark && done.length) {
+      try {
+        marked = await mark(done)
+      } catch (markErr) {
+        logCreditMarkFailure('batch like-invoice success', markErr)
+        warnings.push(printMarkWarning('اعتبارهای گروهی'))
+      }
+    }
+    return { ...creditPrintBatchResult({ ids, total, capped, marked }), markFailed: warnings.length > 0, warnings }
+  },
+
+  /**
    * خروجی PDF (تکی یا گروهی) — §۱۳ و §۵.
    * پنجره‌ی «ذخیره به‌عنوان» باز می‌شود (همان الگوی `exportTableFile`): Cancel
    * یعنی هیچ فایلی ساخته نمی‌شود و هیچ شمارنده‌ای هم بالا نمی‌رود.
@@ -1308,7 +1635,7 @@ export const printService = {
     userId?: number | null
   }): Promise<{ saved: boolean; file: string | null; count: number; total: number; capped: boolean }> {
     const settings = await readCreditSettings()
-    const paper = creditRenderSpec(settings)
+    const paper = creditLikeInvoiceSpec(settings, await settingsService.receiptTemplate()) ?? creditRenderSpec(settings)
     const plan = creditPrintPlan(input, paper)
     const single = plan.mode === 'single'
     /**

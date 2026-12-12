@@ -1451,7 +1451,9 @@ export const wooSyncService = {
           const event = await (tx as any).wooInboundEvent.create({
             data: { ...baseEvent, linkId: link.id, variantId: link.variantId, status: WooInboundStatus.PENDING }
           })
-          const r = await applyWooDelta({ eventId: event.id, variantId: link.variantId, delta, note: `همگام‌سازی موجودی سایت${raw.order_id ? ` · سفارش ${raw.order_id}` : ''}`, tx })
+          // دفتر آزمون ۴-۱۲۷ — یادداشتِ غیرسفارشی: آغاز همان می‌ماند؛ پسوند می‌گوید
+          // این «ویرایش در پنل سایت» بوده (بی فاکتور خرید، با آخرین قیمت خرید).
+          const r = await applyWooDelta({ eventId: event.id, variantId: link.variantId, delta, note: `همگام‌سازی موجودی سایت${raw.order_id ? ` · سفارش ${raw.order_id}` : ' · ویرایش در پنل سایت'}`, tx })
           await (tx as any).wooInboundEvent.update({ where: { id: event.id }, data: { status: WooInboundStatus.APPLIED, movementId: r.movementId, processedAt: new Date() } })
           await (tx as any).wooSyncOutbox.updateMany({
             where: { linkId: link.id, status: { in: openOutboxStatuses() } },
@@ -2027,4 +2029,19 @@ export function startWooSyncScheduler(): void {
     }
   }
   void tick()
+}
+
+/**
+ * طرح ۱۴۰۵ §۴-۲ (مورد ۸) — توقف زمان‌بند پیش از جابه‌جایی پایگاه داده (صفر کردن): دور بعدی برداشته می‌شود و تا
+ * پایان دور جاری (حداکثر `waitMs`) صبر می‌شود. خروجی false یعنی دور جاری هنوز تمام نشده است.
+ */
+export async function stopWooSyncScheduler(waitMs = 60_000): Promise<boolean> {
+  const until = Date.now() + Math.max(0, waitMs)
+  if (timer) clearTimeout(timer)
+  timer = null
+  while (busy && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100))
+  // دور جاری در finally خودش دور بعدی را می‌چیند؛ آن هم برداشته می‌شود.
+  if (timer) clearTimeout(timer)
+  timer = null
+  return !busy
 }

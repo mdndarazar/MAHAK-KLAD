@@ -49,56 +49,65 @@ for (const [id, temporary, permanent] of [[absentCustodian, 'Absent378!', 'Absen
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
 }
 
-const opened = await custodyService.open({ userId: absentCustodian, password: 'Absent3784!', countedCash: 1000 })
+const opened = await custodyService.open({ userId: absentCustodian, password: 'Absent3784!', operationalTotal: 1000 })
 await rejects('کارمند غیرمدیر حتی با رمز مشترک مدیر نمی‌تواند Master Override شود', 'MASTER_OVERRIDE_MANAGER_INVALID', () => custodyService.masterOverride({ managerUserId: cashier, managerPassword: '1111', countedCash: 900, reason: 'مسئول قبلی غایب است و مدیر باید مسئولیت را تحویل بگیرد.' }))
-await rejects('دلیل کوتاه Master Override پذیرفته نمی‌شود', 'MASTER_OVERRIDE_REASON_REQUIRED', () => custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', countedCash: 900, reason: 'کم' }))
+await rejects('دلیل کوتاه Master Override پذیرفته نمی‌شود', 'MASTER_OVERRIDE_REASON_REQUIRED', () => custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', operationalTotal: 900, reason: 'کم' }))
 eq('درخواست ردشده مسئولیت فعال را تغییر نمی‌دهد', (await custodyService.status()).custodian?.id, absentCustodian)
 
 const reason = 'مسئول قبلی غایب است و مدیر منتخب باید مسئولیت صندوق را فوراً تحویل بگیرد.'
 /** A calculation failure occurs after the durable short freeze. It must restore
  * the prior segment and leave append-only abort evidence, so the same manager
  * can retry the operation instead of stranding the drawer. */
-const originalExpected = cashboxService.expected
-cashboxService.expected = async () => { throw new Error('expected calculation intentionally failed') }
+// نقطهٔ اتصالِ کدِ مصوبِ فعلی: محاسبهٔ انتظار دیگر از cashboxService.expected
+// نمی‌گذرد؛ خطا را از تراکنشِ تکمیل (پس از freeze) می‌اندازیم تا restoreAfterFailure
+// و شاهدِ append-onlyِ ABORTED همان سناریو سنجیده شود.
+const origTx = db.$transaction.bind(db)
+db.$transaction = async (fn, ...rest) => {
+  if (String(fn).includes('MASTER_OVERRIDE_COMPLETED')) throw new Error('expected calculation intentionally failed')
+  return origTx(fn, ...rest)
+}
 try {
-  await custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', countedCash: 900, reason })
+  await custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', operationalTotal: 900, reason })
   eq('failure پس از freeze باید خطا دهد', true, false)
 } catch {
-  eq('failure پس از freeze خطای محاسبه را برمی‌گرداند', true, true)
+  eq('failure پس از freeze خطا را برمی‌گرداند', true, true)
 } finally {
-  cashboxService.expected = originalExpected
+  db.$transaction = origTx
 }
 const afterAbort = await custodyService.status()
 eq('abort، prior segment را دوباره فعال می‌کند', afterAbort.state, 'ACTIVE')
 eq('abort، prior custodian را حفظ می‌کند', afterAbort.custodian?.id, absentCustodian)
 eq('abort، رویداد مستقل و append-only دارد', seed.one('SELECT type FROM "CustodyEvent" WHERE shiftId=? ORDER BY id DESC LIMIT 1', opened.shiftId)?.type, 'MASTER_OVERRIDE_ABORTED')
 
-const expectedPreview = await cashboxService.expected({ shiftId: opened.shiftId, countedCash: 900 })
 let enteredFreeze = null
 const entered = new Promise((resolve) => { enteredFreeze = resolve })
-let releaseExpected = null
-const release = new Promise((resolve) => { releaseExpected = resolve })
-cashboxService.expected = async () => { enteredFreeze?.(); return release }
+let releaseTx = null
+const release = new Promise((resolve) => { releaseTx = resolve })
+const origTx2 = db.$transaction.bind(db)
+db.$transaction = async (fn, ...rest) => {
+  if (String(fn).includes('MASTER_OVERRIDE_COMPLETED')) { enteredFreeze?.(); await release }
+  return origTx2(fn, ...rest)
+}
 let override
 try {
-  const overridePromise = custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', countedCash: 900, reason })
+  const overridePromise = custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', operationalTotal: 900, reason })
   await entered
   await rejects('freeze Master Override، writer مالی prior custodian را رد می‌کند', 'HANDOVER_RECOUNT', () => custodyService.actorForFinancialOperation())
   const pending = await custodyService.status()
   eq('freeze وضعیت اختصاصی Master Override را نگه می‌دارد', pending.pendingHandover?.status, 'MASTER_OVERRIDE_RECOUNT')
   eq('freeze مدیر واقعی را به‌عنوان مسئول بعدی نگه می‌دارد', pending.pendingHandover?.selectedRecipientUserId, manager)
-  releaseExpected?.(expectedPreview)
+  releaseTx?.()
   override = await overridePromise
 } finally {
-  cashboxService.expected = originalExpected
+  db.$transaction = origTx2
 }
 
-eq('اختلاف Master Override از شمارش واقعی مدیر می‌آید', override.differenceCash, -100)
+eq('بازگشتِ Master Override حالت فعال می‌دهد', override.state, 'ACTIVE')
 eq('مسئولیت فعال به مدیر منتخب منتقل می‌شود', (await custodyService.status()).custodian?.id, manager)
 
 const evidence = seed.one('SELECT shiftId, kind, countedCash, expectedCash, differenceCash, countedByUserId, authMethod, note FROM "CustodyCount" WHERE id=(SELECT outCountId FROM "CustodyHandover" WHERE id=?)', override.handoverId)
 eq('شمارش Override به segment مسئول قبلی وصل است', evidence?.shiftId, opened.shiftId)
-eq('نوع evidence Override صریح است', evidence?.kind, 'MASTER_OVERRIDE_COUNT')
+eq('نوع evidence Override صریح است (مسیر aggregate)', evidence?.kind, 'MASTER_OVERRIDE_AGGREGATE_COUNT')
 eq('expected ledger جدا از physical count ثبت می‌شود', Number(evidence?.expectedCash), 1000)
 eq('physical count همان شمارش مدیر است', Number(evidence?.countedCash), 900)
 eq('اختلاف روی prior segment ثبت است', Number(evidence?.differenceCash), -100)
@@ -125,7 +134,9 @@ eq('segment جدید شمارش‌شده شروع می‌شود', incomingMeta?.
 const incomingShift = seed.one('SELECT userId, openedVia FROM "Shift" WHERE id=?', override.shiftId)
 eq('Shift جدید مدیر واقعی را دارد', incomingShift?.userId, manager)
 eq('Shift جدید نوع Master Override دارد', incomingShift?.openedVia, 'MASTER_OVERRIDE')
-eq('opening float segment جدید از شمارش واقعی مدیر است', Number(seed.one('SELECT amount FROM "CashMovement" WHERE shiftId=? AND type=?', override.shiftId, CashMovementType.OPENING_FLOAT)?.amount), 900)
+const newBoundary = seed.one('SELECT boundaryKind, observedOperationalTotal FROM "CustodyAggregateBoundary" WHERE toShiftId=? ORDER BY id DESC LIMIT 1', override.shiftId)
+eq('نوع مرز aggregate بازِ جدید صریح است', newBoundary?.boundaryKind, 'MASTER_OVERRIDE')
+eq('مرز aggregate شناورِ بازِ جدید را با شمارش واقعی ثبت می‌کند', Number(newBoundary?.observedOperationalTotal), 900)
 
 const event = seed.one('SELECT type, shiftId, actorUserId, actorKind, authMethod, payloadJson FROM "CustodyEvent" WHERE handoverId=? ORDER BY id DESC LIMIT 1', override.handoverId)
 eq('رویداد Override تکمیل‌شده متمایز است', event?.type, 'MASTER_OVERRIDE_COMPLETED')

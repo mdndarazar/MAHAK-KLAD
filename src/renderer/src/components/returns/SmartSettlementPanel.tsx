@@ -1,5 +1,25 @@
 import type { RefundMethodValue, ReturnGuidance } from '@shared/returnGuidance'
+import { money } from '@shared/jalali'
 import GuidanceNotices from './GuidanceNotices'
+
+/**
+ * دفتر آزمون ۴-۱۵۲ — عددِ دقیقِ هر گزینه، زیر همان گزینه:
+ * سقفِ مشترک = min(ارزش رسمیِ اقلامِ انتخابی، پولِ پرداختشدهٔ فاکتور) — همان
+ * دو عددی که سربرگِ همین بخش («از این مبلغ بیشتر نمیشود») و ورودیِ مبلغِ
+ * بازپرداخت نشان میدهند؛ اینجا فقط زیر هر دکمه تکرار میشود تا فروشنده قبل از
+ * کلیک بداند «این گزینه چقدر میشود». هیچ حسابِ تازهای اینجا ساخته نمیشود.
+ */
+function optionAmountLine(value: RefundMethodValue, cap: number): string {
+  const t = money(cap)
+  switch (value) {
+    case 'CASH': return `خروج نقد تا ${t} ریال`
+    case 'CARD': return `بازپرداخت کارت تا ${t} ریال`
+    case 'CARD_TO_CARD': return `درخواست انتقال تا ${t} ریال (با تأیید مدیر)`
+    case 'STORE_CREDIT': return `بارکد اعتبار تا ${t} ریال`
+    case 'NONE': return 'خروج پول: ۰ ریال'
+    default: return ''
+  }
+}
 
 export interface RefundChoiceDef {
   value: RefundMethodValue
@@ -39,14 +59,24 @@ export default function SmartSettlementPanel({
   guidance,
   selectedMethod,
   onSelectMethod,
-  onCardPosLocked
+  onCardPosLocked,
+  returnTotal,
+  paidTotal
 }: {
   guidance: ReturnGuidance | null
   selectedMethod: RefundMethodValue | null
   onSelectMethod: (method: RefundMethodValue) => void
   onCardPosLocked: () => void
+  /** ارزش رسمیِ اقلامِ انتخابیِ برگشت (totals.amount در صفحهٔ برگشت) */
+  returnTotal?: number | null
+  /** پولِ پرداختشدهٔ فاکتور (lookup.paidTotal) */
+  paidTotal?: number | null
 }) {
   const methods = guidance?.methods
+  const optionCap =
+    returnTotal != null && paidTotal != null
+      ? Math.max(0, Math.min(Math.round(Number(returnTotal)), Math.round(Number(paidTotal))))
+      : null
 
   return (
     <div className="space-y-2">
@@ -118,6 +148,14 @@ export default function SmartSettlementPanel({
                 <div className="text-[11px] leading-4 text-slate-600">
                   {c.hint}
                 </div>
+                {optionCap != null && (
+                  <div
+                    className="mt-1 text-[11px] leading-4 font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5"
+                    data-testid={`option-amount-${c.value}`}
+                  >
+                    {optionAmountLine(c.value, optionCap)}
+                  </div>
+                )}
               </div>
 
               {avail && 'reason' in avail && avail.reason && isBlocked && (

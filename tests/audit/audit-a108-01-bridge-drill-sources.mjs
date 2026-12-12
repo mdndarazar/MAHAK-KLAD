@@ -44,7 +44,7 @@ const inv = (no, at, j, grand, paid, status = 'SETTLED') => seed.insert('SaleInv
   discountTotal: 0, taxTotal: 0, issuedAt: at, issuedAtJalali: j, userId: A, shiftId: S, deductInventory: 0,
   settledAt: status === 'SETTLED' ? at : null
 })
-const pay = (o) => seed.insert('Payment', { createdByUserId: A, createdShiftId: S, kind: 'CASH', paidAtJalali: today, ...o })
+const pay = (o) => seed.insert('Payment', { createdByUserId: A, createdShiftId: S, kind: 'CASH', paidAtJalali: today, ...o, seq: o.seq ?? seed.count('Payment', '"invoiceId" = ?', o.invoiceId) + 1 })
 // امروز: نقد ۱٬۰۰۰٬۰۰۰ | اعتبار خرید ۳۰۰٬۰۰۰ | حساب مدیر ۵۰۰٬۰۰۰
 const i1 = inv(1, T0 + 100_000, today, 1_000_000, 1_000_000)
 pay({ invoiceId: i1, methodId: mCash, amount: 1_000_000, destination: 'CASH', paidAt: T0 + 100_000 })

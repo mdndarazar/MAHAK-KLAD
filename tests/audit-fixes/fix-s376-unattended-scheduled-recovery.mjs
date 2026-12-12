@@ -132,12 +132,13 @@ seed.setting(SETTING_KEYS.shiftConfig, { byTime: false, custodyMode: 'SINGLE_SHI
 const fallbackOpenedAt = new Date()
 const unscheduled = await custodyService.open({ userId: morningWitness, password: 'Morning3764!', countedCash: 0 })
 const unscheduledMeta = seed.one('SELECT templateId, scheduledEndAt, rolloverAt FROM "CustodyShiftMeta" WHERE shiftId=?', unscheduled.shiftId)
+// ۴-۱۸: مرز نشستِ بی‌برنامه ساعت ۲۴ (نیمه‌شب) است، نه ساعت ۵ صبح.
 const expectedCutover = new Date(fallbackOpenedAt)
-expectedCutover.setHours(5, 0, 0, 0)
+expectedCutover.setHours(0, 0, 0, 0)
 if (expectedCutover <= fallbackOpenedAt) expectedCutover.setDate(expectedCutover.getDate() + 1)
 eq('نشست بی‌برنامه template ندارد', unscheduledMeta?.templateId, null)
 eq('نشست بی‌برنامه scheduled end ندارد', unscheduledMeta?.scheduledEndAt, null)
-eq('فقط نشست بی‌برنامه از cutover fallback استفاده می‌کند', new Date(unscheduledMeta?.rolloverAt).getTime(), expectedCutover.getTime())
+eq('فقط نشست بی‌برنامه از مرز ساعت ۲۴ استفاده می‌کند (۴-۱۸)', new Date(unscheduledMeta?.rolloverAt).getTime(), expectedCutover.getTime())
 
 const source = readFileSync(new URL('../../src/renderer/src/components/CustodyChip.tsx', import.meta.url), 'utf8')
 eq('UI بازیابی صبح PIN شاهد را به IPC رسمی می‌فرستد', source.includes('CH.custodyUnattendedRecover') && source.includes('userId: selectedUserId'), true)
