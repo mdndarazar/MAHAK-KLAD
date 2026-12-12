@@ -11,6 +11,7 @@ import {
 import TerminalConnectionPanel from './TerminalConnectionPanel'
 import { faDigits, money, toJalaliDate, toJalaliDateTime } from '@shared/jalali'
 import { call, CH } from '../lib/api'
+import { autoConsolidateNoticeKey, shouldShowAutoConsolidateNotice } from '@shared/autoConsolidateUi'
 import { useManagerSession } from '../hooks/useManagerSession'
 import { useEffect, useMemo, useState } from 'react'
 import { StocktakeReminderChip } from './StocktakeReminderBadge'
@@ -71,8 +72,20 @@ function StaleUncountedBar() {
 }
 
 type AutoConsolidateStateShape = {
+  lastAutoAt?: string | null
+  lastAutoDays?: string[]
   lastAutoIncludesYesterday?: boolean
   clock?: { active?: boolean; beforeFirstInvoice?: boolean; lastInvoiceAt?: string | null }
+}
+
+const AUTO_CONSOLIDATE_DISMISSED_STORAGE_KEY = 'mahak:auto-consolidate-dismissed-event'
+
+function readDismissedAutoConsolidateKey(): string | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage.getItem(AUTO_CONSOLIDATE_DISMISSED_STORAGE_KEY)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -83,6 +96,7 @@ type AutoConsolidateStateShape = {
 export function AutoConsolidateBar() {
   const [state, setState] = useState<AutoConsolidateStateShape | null>(null)
   const [acking, setAcking] = useState(false)
+  const [dismissedAutoKey, setDismissedAutoKey] = useState<string | null>(readDismissedAutoConsolidateKey)
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -105,6 +119,17 @@ export function AutoConsolidateBar() {
   const clockActive = !!clock?.active
   const beforeFirst = !!clock?.beforeFirstInvoice
   const lastDay = clock?.lastInvoiceAt ? toJalaliDate(new Date(clock.lastInvoiceAt)) : null
+  const autoNoticeKey = autoConsolidateNoticeKey(state)
+  const showAutoNotice = shouldShowAutoConsolidateNotice(state, dismissedAutoKey)
+  const dismissAutoNotice = () => {
+    if (!autoNoticeKey) return
+    setDismissedAutoKey(autoNoticeKey)
+    try {
+      window.localStorage.setItem(AUTO_CONSOLIDATE_DISMISSED_STORAGE_KEY, autoNoticeKey)
+    } catch {
+      // In-memory dismissal still works until this renderer is closed.
+    }
+  }
   const pressClockOk = async () => {
     if (acking || !clock?.lastInvoiceAt) return
     setAcking(true)
@@ -119,7 +144,7 @@ export function AutoConsolidateBar() {
       setAcking(false)
     }
   }
-  if (!clockActive && !state?.lastAutoIncludesYesterday) return null
+  if (!clockActive && !showAutoNotice) return null
   return (
     <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs flex flex-wrap items-center gap-3" role="status">
       {clockActive && beforeFirst && <span>⚠️ ساعت رایانه را درست کنید</span>}
@@ -131,7 +156,20 @@ export function AutoConsolidateBar() {
           </button>
         </span>
       )}
-      {state?.lastAutoIncludesYesterday && <span>📦 تجمیع خودکار دیروز انجام شد</span>}
+      {showAutoNotice && (
+        <span className="inline-flex items-center gap-1 rounded bg-amber-200/70 px-1.5 py-0.5">
+          <span>📦 تجمیع خودکار دیروز انجام شد</span>
+          <button
+            type="button"
+            className="rounded px-1 font-bold leading-4 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800"
+            aria-label="بستن پیام تجمیع خودکار دیروز"
+            title="بستن این پیام"
+            onClick={dismissAutoNotice}
+          >
+            ×
+          </button>
+        </span>
+      )}
     </div>
   )
 }

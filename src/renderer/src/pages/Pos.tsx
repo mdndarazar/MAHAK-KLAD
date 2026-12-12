@@ -2160,6 +2160,13 @@ export default function Pos() {
             <span>جمع کل</span>
             <b>{money(totals.goods)}</b>
           </div>
+          <div
+            data-testid="pos-payable-summary"
+            className="flex justify-between items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-lg font-bold text-emerald-800"
+          >
+            <span>قابل پرداخت</span>
+            <b>{money(totals.payable)}</b>
+          </div>
           {/**
             * ================= بند ۳ — کادر تخفیف فاکتور =================
             * دو لایه‌ی مستقل، و هر دو لازم:

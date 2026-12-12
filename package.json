@@ -16,7 +16,9 @@
     "db:studio": "prisma studio",
     "dist:win": "npm run build && electron-builder --win --x64",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "check:syntax": "node tools/esbuild-check.mjs"
+    "check:syntax": "node tools/esbuild-check.mjs",
+    "branch:sync": "node tools/arena-branch-sync.mjs --sync",
+    "branch:ready": "node tools/arena-branch-sync.mjs --check"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
