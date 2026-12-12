@@ -1050,7 +1050,8 @@ export default function SalesReturn() {
     [
       lookup, selected, qty, note, allowRemoved, isFull, totals.qty, removedSelected.length,
       refundMethod, refundAmount, refundReference, refundNote, managerFullRefund, fullRefundPw, fullRefundReason,
-      lockPw, lockReason, loadHistory, lookupCode
+      lockPw, lockReason, loadHistory, lookupCode,
+      customerFullName, customerPhoneDigits, customerCardDigits, customerCardInvalid, customerAccountNo
     ]
   )
 
@@ -1282,7 +1283,8 @@ export default function SalesReturn() {
       exSplitCardAmount, exSplitTotal, exSplitCashMethodId, exSplitCardMethodId, repAutoCentral, exCharges, exScope,
       removedSelected.length, exRefundMode, exRefundPayoutAmount, exCreditCode, exCreditVerifiedCode, exCreditPreview, exCreditPreviewBusy,
       exCreditError, exCashDuePreview, exFundingPreview, exFundingPreviewBusy, exFundingPreviewError, discountTransferOption, priceOverrideOn,
-      managerPw, lockPw, lockReason, creditLimitNeeded, creditLimitPw, loadHistory, lookupCode
+      managerPw, lockPw, lockReason, creditLimitNeeded, creditLimitPw, loadHistory, lookupCode,
+      customerFullName, customerPhoneDigits, customerCardDigits, customerCardInvalid, customerAccountNo
     ]
   )
 
