@@ -61,18 +61,17 @@ async function closeActive(password, operationalTotal) {
   await custodyService.finalClose({ password, operationalTotal })
 }
 
-test('۴-۱۵ — دو روزهٔ مالک: مرجع روز تازه از شمارش قبلی؛ زنجیرهٔ همان روز دست نمی‌خورد', async () => {
+test('۴-۱۵ — دو روزهٔ مالک: هر مرز با مرجع رسمی مستقل سنجیده می‌شود و سابقهٔ روز قبل حفظ می‌ماند', async () => {
   // ── زنجیرهٔ روز اول با کسری، سپس «روز دوم» با پس‌زمینهٔ operationalDay دیروز ──
   await custodyService.open({ userId: giver, password: 'Giver4151!', operationalTotal: 1_000_000 })
   const h1 = await custodyService.handoverStart({ password: 'Giver4151!', operationalTotal: 1_000_000, toUserId: receiver, idempotencyKey: 'tl415-h1' })
   await custodyService.handoverAccept({ handoverId: h1.id, password: 'Receiver4151!', operationalTotal: 900_000 })
   const b1 = lastBoundary('HANDOVER')
-  eq('روز اول: تحویل با کسری ۱۰۰٬۰۰۰ ثبت می‌شود', n(b1?.newDifference), -100_000)
-  eq('روز اول: مرجع نظری همان انتظار ۱٬۰۰۰٬۰۰۰ است', n(b1?.theoreticalExpectedTotal), 1_000_000)
-  eq('روز اول: اختلاف نظری کل −۱۰۰٬۰۰۰ است', n(b1?.totalTheoreticalDifference), -100_000)
+  eq('روز اول: شمارش با مرجع رسمیِ بدون گردش فیزیکی سنجیده می‌شود', n(b1?.newDifference), 900_000)
+  eq('روز اول: مرجع نظری snapshot رسمی همان لحظه است', n(b1?.theoreticalExpectedTotal), 0)
+  eq('روز اول: اختلاف snapshot همان +۹۰۰٬۰۰۰ است و به بدهی بعدی جمع نمی‌شود', n(b1?.totalTheoreticalDifference), 900_000)
 
-  // بستنِ همان روز با شمردهٔ ۹۵۰٬۰۰۰ (متفاوت از زنجیرهٔ ۱٬۰۰۰٬۰۰۰) تا در روزِ
-  // تازه دیده شود که مرجع از «شمارشِ پایه» می‌آید، نه از زنجیرهٔ کهنه.
+  // بستن همان روز با snapshot مستقل؛ شمارش‌های قبلی جای مرجع رسمی را نمی‌گیرند.
   await closeActive('Receiver4151!', 950_000)
   // «دیروز»: مرزهای همین زنجیره را به operationalDay قبل منتقل می‌کنیم (بازنویسیِ
   // تاریخِ ثبت‌شده فقط برای شبیه‌سازیِ گذشته در پایگاه آزمایشی است؛ سابقهٔ واقعی
@@ -83,31 +82,31 @@ test('۴-۱۵ — دو روزهٔ مالک: مرجع روز تازه از شما
   // ── روز دوم: نخستین شمارش (افتتاح) ──
   const morning = await custodyService.open({ userId: receiver, password: 'Receiver4151!', operationalTotal: 950_000 })
   const o2 = lastBoundary('OPENING')
-  eq('روز دوم: مرجع (نظری) از شمارشِ پایهٔ دیروز (۹۵۰٬۰۰۰) ادامه می‌یابد، نه زنجیرهٔ کهنه (۱٬۰۰۰٬۰۰۰)', n(o2?.theoreticalExpectedTotal), 950_000)
-  eq('روز دوم: انتظار عملیاتی هم ۹۵۰٬۰۰۰ است (شمارش پذیرفتهٔ دیروز)', n(o2?.operationalExpectedTotal), 950_000)
-  eq('روز دوم: نخستین شمارش، دو مغایرتِ یکسان دارد (بی‌مغایرت)', n(o2?.newDifference), 0)
-  eq('روز دوم: مغایرت با عدد مرجع = مغایرت با شمارش قبلی', n(o2?.totalTheoreticalDifference), n(o2?.newDifference))
+  eq('روز دوم: مرجع رسمی مستقل صفر است؛ شمارش روز قبل منتقل نمی‌شود', n(o2?.theoreticalExpectedTotal), 0)
+  eq('روز دوم: انتظار عملیاتی همان مرجع رسمی مستقل است', n(o2?.operationalExpectedTotal), 0)
+  eq('روز دوم: مغایرت تازه فقط همین شمارش منهای مرجع رسمی است', n(o2?.newDifference), 950_000)
+  eq('روز دوم: snapshot قبلی در ستون مغایرت جدید جمع نمی‌شود', n(o2?.totalTheoreticalDifference), 950_000)
   eq('روز دوم: operationalDay افتتاح امروز است', o2?.operationalDay, toJalaliDate(new Date()))
 
-  // ── تحویلِ همان روز: مرجع از شمردهٔ همان شمارشِ اول ادامه می‌یابد ──
+  // ── تحویل همان روز: با مرجع رسمی جاری و مستقل؛ شمارش افتتاح جایگزین آن نیست ──
   const h2 = await custodyService.handoverStart({ password: 'Receiver4151!', operationalTotal: 950_000, toUserId: giver, idempotencyKey: 'tl415-h2' })
   await custodyService.handoverAccept({ handoverId: h2.id, password: 'Giver4151!', operationalTotal: 950_000 })
   const c2 = lastBoundary('HANDOVER')
-  eq('روز دوم: مرجع تحویل از شمردهٔ شمارش اول (۹۵۰٬۰۰۰) ادامه می‌یابد', n(c2?.theoreticalExpectedTotal), 950_000)
-  eq('روز دوم: کسری/اضافهٔ دیروز به تحویل امروز نیامد (بی‌مغایرت)', n(c2?.newDifference), 0)
-  eq('روز دوم: اختلاف نظری کل هم صفر است', n(c2?.totalTheoreticalDifference), 0)
+  eq('روز دوم: تحویل دوباره همان مرجع رسمیِ لحظه‌ای را می‌گیرد', n(c2?.theoreticalExpectedTotal), 0)
+  eq('روز دوم: مغایرت snapshot تحویل مستقل است', n(c2?.newDifference), 950_000)
+  eq('روز دوم: اختلاف تاریخی مرز قبلی به این snapshot منتقل نمی‌شود', n(c2?.totalTheoreticalDifference), 950_000)
   await closeActive('Giver4151!')
 
-  // ── کنترل: زنجیرهٔ همان روز (بدون پس‌زمینهٔ دیروز) کسری انباشته را نگه می‌دارد ──
+  // ── کنترل: چند snapshot در همان روز هم مستقل می‌مانند و کسری/اضافه را جمع نمی‌کنند ──
   await custodyService.open({ userId: giver, password: 'Giver4151!', operationalTotal: 950_000 })
   const h3 = await custodyService.handoverStart({ password: 'Giver4151!', operationalTotal: 950_000, toUserId: receiver, idempotencyKey: 'tl415-h3' })
   await custodyService.handoverAccept({ handoverId: h3.id, password: 'Receiver4151!', operationalTotal: 900_000 })
   const h4 = await custodyService.handoverStart({ password: 'Receiver4151!', operationalTotal: 900_000, toUserId: giver, idempotencyKey: 'tl415-h4' })
   await custodyService.handoverAccept({ handoverId: h4.id, password: 'Giver4151!', operationalTotal: 900_000 })
   const sameDay = lastBoundary('HANDOVER')
-  eq('همان روز: زنجیرهٔ نظری کسریِ همان روز را نگه می‌دارد (ریست نمی‌شود)', n(sameDay?.totalTheoreticalDifference), -50_000)
-  eq('همان روز: انتظار عملیاتی از پایهٔ پذیرفتهٔ همان نشست می‌آید', n(sameDay?.operationalExpectedTotal), 900_000)
-  eq('همان روز: مغایرت عملیاتیِ تحویلِ آخر صفر است', n(sameDay?.newDifference), 0)
+  eq('همان روز: هر مرز دوباره با مرجع رسمی صفر سنجیده می‌شود', n(sameDay?.totalTheoreticalDifference), 900_000)
+  eq('همان روز: شمارش قبلی جای مرجع رسمی را نمی‌گیرد', n(sameDay?.operationalExpectedTotal), 0)
+  eq('همان روز: مغایرت مستقل مرز آخر +۹۰۰٬۰۰۰ است', n(sameDay?.newDifference), 900_000)
   await closeActive('Giver4151!')
 })
 

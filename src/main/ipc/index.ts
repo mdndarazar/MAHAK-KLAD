@@ -27,6 +27,7 @@ import { variantPurgeService } from '../services/VariantPurgeService'
 import { cashboxService } from '../services/CashboxService'
 import { cashMovementService } from '../services/CashMovementService'
 import { custodyService } from '../services/CustodyService'
+import { midnightCloseService } from '../services/MidnightCloseService'
 import { custodyPlanService } from '../services/CustodyPlanService'
 import { fraudService } from '../services/FraudService'
 import { receiptGapReport } from '../services/receiptNo'
@@ -720,7 +721,11 @@ export function registerIpcHandlers(): void {
     return invoice
   }
 
-  handle(IPC.saleCreate, async (p) => afterSaleThankYou(salesService.create(await withVerifiedSaleOperator(p ?? {}))))
+  handle(IPC.saleCreate, async (p) => {
+    // Main enforces the midnight count window; the renderer overlay is not a gate.
+    await midnightCloseService.assertSaleAllowed()
+    return afterSaleThankYou(salesService.create(await withVerifiedSaleOperator(p ?? {})))
+  })
   handle(IPC.saleUpdate, async (p) => salesService.update(await withSessionActor(p ?? {}, 'ویرایش فاکتور فروش')))
   handle(IPC.saleList, (p) => salesService.list(p ?? {}))
   handle(IPC.saleGet, (p) => salesService.get(p.id))
@@ -826,6 +831,7 @@ export function registerIpcHandlers(): void {
     return salesService.previewExchangeFunding(p ?? {})
   })
   handle(IPC.saleExchangeCreate, async (p) => {
+    await midnightCloseService.assertSaleAllowed()
     await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'ثبت تعویض کالا')
     return salesService.createExchange(await withSessionActor(p ?? {}, 'ثبت تعویض کالا'))
   })
@@ -1336,6 +1342,14 @@ export function registerIpcHandlers(): void {
 
   // ---- حضانت صندوق / credential شخصی کارکنان (feature flag پیش‌فرض خاموش) ----
   handle(IPC.custodyStatus, () => custodyService.status())
+  // Local midnight count form: count and skip carry no invented staff identity.
+  handle(IPC.midnightCloseStatus, () => midnightCloseService.status())
+  handle(IPC.midnightCloseSubmit, (p) => midnightCloseService.submit(p?.countedTotal))
+  handle(IPC.midnightCloseSkip, () => midnightCloseService.skip())
+  handle(IPC.midnightCloseRecount, async (p) => {
+    const manager = await custodyService.verifyPin(p?.managerUserId, p?.managerPassword, { requireManager: true })
+    return midnightCloseService.recount({ boundaryId: p?.boundaryId, countedTotal: p?.countedTotal, managerUserId: manager.userId })
+  })
   handle(IPC.custodyConfigGet, async () => {
     await gateSession('custody-settings', () => assertManagerSession('دیدن تنظیمات ساختاری حضانت صندوق'))
     return custodyService.config()
@@ -1385,6 +1399,7 @@ export function registerIpcHandlers(): void {
   })
 
   handle(IPC.custodyOpen, (p) => custodyService.open(p ?? {}))
+  handle(IPC.custodyMorningStart, (p) => custodyService.startOfDayCount(p ?? {}))
   handle(IPC.custodyManagerEmergencyOpen, (p) => custodyService.managerEmergencyOpen(p ?? {}))
   /** Renderer may supply only the worker's own PIN/count acknowledgement and
    * optimistic snapshot. Main recomputes eligibility, legacy rows, expected

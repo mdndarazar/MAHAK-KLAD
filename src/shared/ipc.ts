@@ -347,6 +347,10 @@ export const IPC = {
   shiftCurrent: 'shift:current',
   // حضانت صندوق و رمز شخصی کارکنان؛ همه مسیرهای تازه‌اند و با feature flag فعال می‌شوند.
   custodyStatus: 'custody:status',
+  midnightCloseStatus: 'midnight-close:status',
+  midnightCloseSubmit: 'midnight-close:submit',
+  midnightCloseSkip: 'midnight-close:skip',
+  midnightCloseRecount: 'midnight-close:recount',
   custodyConfigGet: 'custody:config:get',
   custodyConfigSet: 'custody:config:set',
   custodyPinSet: 'custody:pin:set',
@@ -361,6 +365,7 @@ export const IPC = {
   custodyDiscrepancyExport: 'custody:discrepancy:export',
 
   custodyOpen: 'custody:open',
+  custodyMorningStart: 'custody:morning-start',
   /** ۴-۲۰ — باز کردن اضطراری مدیر (فقط مدیر، فقط وقتی صندوق بسته است). */
   custodyManagerEmergencyOpen: 'custody:manager-emergency-open',
   /** PIN-authenticated recovery of orphan Shift rows created before custody. */

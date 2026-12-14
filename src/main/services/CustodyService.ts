@@ -5,6 +5,7 @@ import { audit, auditOrThrow } from './AuditService'
 import { AuditAction } from '@shared/enums'
 import { cappedFirstShiftStart, DEFAULT_CUSTODY_CONFIG, isLastShiftOfDay, nextFirstShiftStartAfter, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, shiftEndPhase, shopKindOf, templateEndMinute, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
 import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, toLatinDigits, jalaliDateTimeText } from '@shared/jalali'
+import { tehranDateKey, tehranStartOfDay } from '@shared/tehranTime'
 import { shiftService } from './ShiftService'
 import { recordCashMovement } from './CashMovementService'
 import { cashboxService } from './CashboxService'
@@ -30,6 +31,7 @@ const PIN_LOCK_MS = 15 * 60 * 1000
  * this boundary a replacement is a true mid-day handover and needs its own
  * template permission. */
 const MIDDAY_HANDOVER_CUTOFF_MS = 15 * 60 * 1000
+const CUSTODY_PROCESS_STARTED_AT = Date.now()
 
 type Client = any
 export type CustodyFence = {
@@ -349,25 +351,27 @@ function templateStartMinute(template: { startTime: string }): number {
  * `YYYY/MM/DD` را دارد که شمارش‌های قدیمی ثبت کرده‌اند.
  */
 function custodyOperationalDay(now: Date, cfg: CustodyConfig, scheduling: ShiftConfig): string {
+  const dayKey = tehranDateKey(now)
+  if (!dayKey) throw new BusinessError('تاریخ تهران برای مرز مالی معتبر نیست.', 'CUSTODY_REFERENCE_INVALID')
+  const dayNoon = new Date(`${dayKey}T12:00:00.000Z`)
+  const weekday = dayNoon.getUTCDay()
   let dayStartMinute: number | null = null
   if (effectiveCustodyMode(cfg, scheduling) === 'MULTI_SHIFT') {
     const active = scheduling.templates.filter((template) => template.isActive)
-    const forDay = active.filter((template) => (template.daysMask & (1 << now.getDay())) !== 0)
+    const forDay = active.filter((template) => (template.daysMask & (1 << weekday)) !== 0)
     const pool = forDay.length ? forDay : active
     const starts = pool.map((template) => templateStartMinute(template)).sort((a, b) => a - b)
     if (starts.length) dayStartMinute = starts[0]
   }
-  const dayStart = new Date(now)
-  // ۴-۱۸ (اجرا شد): مرز تک‌شیفت/بی‌برنامه ساعت ۲۴ است؛ `dayCutoverMinute`
-  // ذخیره‌شده (۳۰۰) در تک‌شیفت نادیده گرفته می‌شود و هیچ تبدیلی نوشته نمی‌شود.
-  if (dayStartMinute == null) dayStart.setHours(0, 0, 0, 0)
-  else dayStart.setHours(Math.floor(dayStartMinute / 60), dayStartMinute % 60, 0, 0)
-  if (now < dayStart) {
-    const previous = new Date(now)
-    previous.setDate(previous.getDate() - 1)
-    return toJalaliDate(previous)
+  // تک‌شیفت مرز ۲۴:۰۰ دارد؛ چندشیفت از نخستین شروعِ روزِ تهران. روز باید با
+  // منطقهٔ زمانی ثابت فروشگاه محاسبه شود، نه timezone قابل‌تغییر رایانه.
+  const startAt = new Date(tehranStartOfDay(dayNoon).getTime() + (dayStartMinute ?? 0) * 60_000)
+  if (now < startAt) {
+    const [year, month, day] = dayKey.split('-').map(Number)
+    const previousNoon = new Date(Date.UTC(year, month - 1, day - 1, 12))
+    return toJalaliDate(previousNoon)
   }
-  return toJalaliDate(now)
+  return toJalaliDate(dayNoon)
 }
 
 async function custodyOperationalDayNow(client: Client = prisma, now = new Date()): Promise<string> {
@@ -375,16 +379,52 @@ async function custodyOperationalDayNow(client: Client = prisma, now = new Date(
   return custodyOperationalDay(now, cfg, scheduling)
 }
 
+function singleShiftStartAt(now: Date, scheduling: ShiftConfig): { dayKey: string; dayJalali: string; startAt: Date } | null {
+  const dayKey = tehranDateKey(now)
+  if (!dayKey) return null
+  const weekday = new Date(`${dayKey}T12:00:00.000Z`).getUTCDay()
+  const starts = scheduling.templates
+    .filter((template) => template.isActive && (template.daysMask & (1 << weekday)) !== 0)
+    .map((template) => templateStartMinute(template))
+    .sort((a, b) => a - b)
+  if (!starts.length) return null
+  const dayNoon = new Date(`${dayKey}T12:00:00.000Z`)
+  const startAt = new Date(tehranStartOfDay(dayNoon).getTime() + starts[0] * 60_000)
+  return { dayKey, dayJalali: toJalaliDate(dayNoon), startAt }
+}
+
 /**
  * ۴-۵/۴-۱۰۴ — انتظار تجمیعیِ یک نشستِ بسته: «شمارشِ پایهٔ همان نشست + گردشِ
  * همان نشست». نشستِ بدون پایهٔ تجمیعی (باز شدن نقدیِ قدیمی) ⇐ null تا فراخواننده
  * همان انتظار نقدیِ کهنه را نگه دارد (پرونده‌های نقدیِ ثبت‌شده بازنویسی نمی‌شوند).
  */
+async function officialCustodyReferenceForDay(day: string): Promise<number> {
+  // Use exactly the shared Cashbox control calculation; no custody-side formula.
+  return (await cashboxService.expectedPhysicalTotal({ fromJalali: day, toJalali: day })).total
+}
+
+async function officialCustodyReferenceAt(at = new Date()): Promise<number> {
+  // An observation is frozen at its own timestamp, not retroactively recalculated
+  // from later activity in the same calendar day.
+  const from = tehranStartOfDay(at).toISOString()
+  return (await cashboxService.expectedPhysicalTotal({ from, to: at.toISOString() })).total
+}
+
+/** Night recovery snapshots keep the accepted baseline and the complete
+ * physical movement of that same custody segment together. A date-scoped
+ * report alone drops the opening count (especially for aggregate drawer + POS
+ * custody, where the count must not be written as a cash-only opening float). */
 async function aggregateExpectedForClosedShift(client: Client, shiftId: number): Promise<number | null> {
+  const shift = await client.shift.findUnique({ where: { id: shiftId }, select: { closedAt: true } })
+  if (!shift?.closedAt) return null
   const baseline = await segmentAggregateBaseline(client, shiftId)
   if (!baseline) return null
+  const observed = Number(baseline.observedOperationalTotal)
   const movement = await physicalMovementForCustodyShift(shiftId)
-  return previewSegmentBoundary(baseline, movement, 0).operationalExpectedTotal
+  const expected = observed + movement - Number(baseline.sourceMovementOffset ?? 0)
+  if (![observed, movement, expected].every(Number.isSafeInteger) || expected < 0)
+    throw new BusinessError('عدد مورد انتظار بازیابی حضانت معتبر نیست.', 'CUSTODY_REFERENCE_INVALID')
+  return expected
 }
 
 /** A plan describes expected staffing only. Missing, late, or absent scheduled
@@ -642,6 +682,53 @@ async function writeEvent(client: Client, input: {
   })
 }
 
+/** A process crash during the tiny daily-boundary watermark phase must not
+ * leave monetary writers fenced forever. A freeze from an earlier process is
+ * append-only aborted and the unchanged custodian segment is restored. */
+async function recoverInterruptedMorningBoundary(client: Client = prisma): Promise<boolean> {
+  const state = await ensureState(client)
+  if (state.state !== 'HANDOVER_RECOUNT' || state.pendingHandoverId != null || !state.activeShiftId) return false
+  const freezes = await client.custodyEvent.findMany({
+    where: { type: 'MORNING_BOUNDARY_FREEZE', shiftId: state.activeShiftId },
+    orderBy: [{ id: 'desc' }],
+    take: 10
+  })
+  for (const freeze of freezes) {
+    let payload: any = null
+    try { payload = JSON.parse(String(freeze.payloadJson ?? '')) } catch {}
+    if (typeof payload?.dayKey !== 'string') continue
+    if (new Date(freeze.at).getTime() >= CUSTODY_PROCESS_STARTED_AT) return false
+    const later = await client.custodyEvent.findMany({
+      where: { type: { in: ['MORNING_BOUNDARY_ABORTED', 'MORNING_BOUNDARY_COMPLETED'] } },
+      orderBy: [{ id: 'desc' }],
+      take: 200
+    })
+    const resolved = later.some((event: any) => {
+      if (Number(event.id) <= Number(freeze.id)) return false
+      let eventPayload: any = null
+      try { eventPayload = JSON.parse(String(event.payloadJson ?? '')) } catch {}
+      if (eventPayload?.dayKey !== payload.dayKey) return false
+      return event.type === 'MORNING_BOUNDARY_ABORTED'
+        ? Number(event.shiftId) === Number(state.activeShiftId)
+        : Number(eventPayload?.fromShiftId) === Number(state.activeShiftId)
+    })
+    if (resolved) continue
+    return client.$transaction(async (tx: Client) => {
+      const current = await ensureState(tx)
+      if (current.state !== 'HANDOVER_RECOUNT' || current.pendingHandoverId != null || current.activeShiftId !== state.activeShiftId || current.epoch !== state.epoch) return false
+      const nextEpoch = Number(current.epoch) + 1
+      const changed = await tx.custodyState.updateMany({
+        where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: current.activeShiftId, pendingHandoverId: null, epoch: current.epoch },
+        data: { state: 'ACTIVE', epoch: nextEpoch, updatedAt: new Date() }
+      })
+      if (changed.count !== 1) return false
+      await writeEvent(tx, { type: 'MORNING_BOUNDARY_ABORTED', shiftId: current.activeShiftId, actorUserId: freeze.actorUserId ?? null, actorKind: 'SYSTEM_RECOVERY', authMethod: 'PROCESS_RESTART', epochBefore: current.epoch, epochAfter: nextEpoch, payload: { dayKey: payload.dayKey, reason: 'PROCESS_RESTART_RECOVERY', freezeEventId: Number(freeze.id) } })
+      return true
+    })
+  }
+  return false
+}
+
 async function credentialOf(client: Client, userId: number) {
   return client.custodyCredential.findFirst({ where: { userId, purpose: PURPOSE } })
 }
@@ -798,7 +885,10 @@ export const custodyService = {
 
   async status() {
     const cfg = await configOf(prisma)
-    if (cfg.enabled) await this.ensureRolledOver()
+    if (cfg.enabled) {
+      await recoverInterruptedMorningBoundary(prisma)
+      await this.ensureRolledOver()
+    }
     const state = await ensureState(prisma)
     const shift = state.activeShiftId ? await prisma.shift.findUnique({ where: { id: state.activeShiftId }, include: { user: true } }) : null
     const meta = state.activeShiftId ? await prisma.custodyShiftMeta.findUnique({ where: { shiftId: state.activeShiftId } }) : null
@@ -822,9 +912,13 @@ export const custodyService = {
     const reminderStart = scheduledEndAt ? new Date(scheduledEndAt.getTime() + overrunGraceMinutes * 60_000) : null
     const repeatMinutes = Math.max(5, Number(storedSchedule?.reminderRepeatMin ?? template?.reminderRepeatMin ?? scheduledPlan?.reminderRepeatMin ?? 15))
     const scheduleMode = effectiveCustodyMode(cfg, scheduling)
+    const now = Date.now()
+    const dailyStart = scheduleMode === 'SINGLE_SHIFT' ? singleShiftStartAt(new Date(now), scheduling) : null
+    const dailyStartBoundary = dailyStart && now >= dailyStart.startAt.getTime()
+      ? await prisma.custodyAggregateBoundary.findUnique({ where: { idempotencyKey: `aggregate-morning-opening:${dailyStart.dayKey}` }, select: { id: true } })
+      : null
     const remindersEnabled = storedSchedule?.reminderEnabled ?? (template ? scheduling.reminderEnabled : cfg.reminderEnabled)
     const snapshotIsMultiShift = storedSchedule?.mode === 'MULTI_SHIFT'
-    const now = Date.now()
     const reminderDue = !!((storedSchedule ? snapshotIsMultiShift : scheduleMode === 'MULTI_SHIFT') && remindersEnabled && reminderStart && now >= reminderStart.getTime())
     const reminderBucket = reminderDue ? Math.floor((now - reminderStart!.getTime()) / (repeatMinutes * 60_000)) : null
     const pendingRow = state.pendingHandoverId
@@ -878,6 +972,11 @@ export const custodyService = {
           ? scheduling.singleShiftCustodianUserId
           : null
       },
+      dailyBoundary: dailyStart ? {
+        day: dailyStart.dayJalali,
+        startAt: dailyStart.startAt.toISOString(),
+        due: state.state === 'ACTIVE' && now >= dailyStart.startAt.getTime() && !dailyStartBoundary
+      } : null,
       state: state.state,
       epoch: state.epoch,
       activeShiftId: state.activeShiftId,
@@ -913,6 +1012,162 @@ export const custodyService = {
         : null,
       unresolved: unresolved.map((row: any) => ({ id: row.id, shiftId: row.shiftId, openedAt: row.openedAt, nightExpectedCash: row.nightExpectedCash, evidence: row.evidence })),
       unresolvedCount: unresolved.length
+    }
+  },
+
+  /**
+   * Owner-approved single-shift day-start snapshot. Midnight closes the financial
+   * day but leaves the same custody segment and seller session active. At the
+   * configured first work-start, the current custodian may count and atomically
+   * rotate to a fresh segment; failure or omission never strands sales.
+   */
+  async startOfDayCount(input: { password: unknown; operationalTotal: unknown }) {
+    await recoverInterruptedMorningBoundary(prisma)
+    const operationalTotal = asCash(input.operationalTotal, 'مجموع واقعی نقد کشو و کارت‌خوان در شروع روز')
+    const boundaryAt = new Date()
+    const [, scheduling] = await Promise.all([configOf(prisma), shiftSchedulingOf(prisma)])
+    const start = singleShiftStartAt(boundaryAt, scheduling)
+    if (!start || boundaryAt < start.startAt)
+      throw new BusinessError('هنوز به ساعت شروع روز کاریِ تنظیم‌شده نرسیده است.', 'CUSTODY_MORNING_BOUNDARY_EARLY')
+    const idempotencyKey = `aggregate-morning-opening:${start.dayKey}`
+    const previous = await prisma.custodyAggregateBoundary.findUnique({ where: { idempotencyKey } })
+    if (previous) return { replayed: true, boundaryId: Number(previous.id), shiftId: Number(previous.toShiftId ?? 0), referenceTotal: Number(previous.theoreticalExpectedTotal) }
+
+    const initial = await ensureState(prisma)
+    const resumingMorningBoundary = initial.state === 'HANDOVER_RECOUNT' && initial.pendingHandoverId == null
+    if ((initial.state !== 'ACTIVE' && !resumingMorningBoundary) || !initial.activeShiftId)
+      throw new BusinessError('برای شمارش آغاز روز باید یک مسئول فعال صندوق حضور داشته باشد.', 'CUSTODY_NO_ACTIVE_CUSTODIAN')
+    const initialMeta = await prisma.custodyShiftMeta.findUnique({ where: { shiftId: initial.activeShiftId } })
+    if (!initialMeta) throw new BusinessError('اطلاعات حضانت نشست فعلی ناقص است.', 'CUSTODY_INVARIANT_BROKEN')
+    const actor = await this.verifyPin(initialMeta.custodianUserId, input.password)
+    if (actor.userId !== initialMeta.custodianUserId)
+      throw new BusinessError('فقط مسئول فعلی صندوق می‌تواند شمارش آغاز روز را ثبت کند.', 'CUSTODY_NOT_CUSTODIAN')
+
+    const frozen = await prisma.$transaction(async (tx: Client) => {
+      const state = await ensureState(tx)
+      if (state.activeShiftId !== initial.activeShiftId || state.epoch !== initial.epoch)
+        throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ شمارش آغاز روز را دوباره انجام دهید.', 'CUSTODY_STALE')
+      const existing = await tx.custodyAggregateBoundary.findUnique({ where: { idempotencyKey } })
+      if (existing) return { replayed: true as const, boundaryId: Number(existing.id), shiftId: Number(existing.toShiftId ?? 0), epoch: Number(state.epoch), sourceShiftId: Number(state.activeShiftId) }
+      if (state.state === 'HANDOVER_RECOUNT' && state.pendingHandoverId == null)
+        return { replayed: false as const, boundaryId: null, shiftId: 0, epoch: Number(state.epoch), sourceShiftId: Number(state.activeShiftId) }
+      if (state.state !== 'ACTIVE') throw new BusinessError('وضعیت صندوق برای شمارش آغاز روز آماده نیست.', 'CUSTODY_STALE')
+      const nextEpoch = Number(state.epoch) + 1
+      const changed = await tx.custodyState.updateMany({
+        where: { key: MAIN, state: 'ACTIVE', activeShiftId: state.activeShiftId, epoch: state.epoch },
+        data: { state: 'HANDOVER_RECOUNT', epoch: nextEpoch, updatedAt: boundaryAt }
+      })
+      if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ شمارش آغاز روز ثبت نشد.', 'CUSTODY_STALE')
+      await writeEvent(tx, { type: 'MORNING_BOUNDARY_FREEZE', shiftId: state.activeShiftId, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { dayKey: start.dayKey, operationalTotal } })
+      return { replayed: false as const, boundaryId: null, shiftId: 0, epoch: nextEpoch, sourceShiftId: Number(state.activeShiftId) }
+    })
+    if (frozen.replayed) return { replayed: true, boundaryId: frozen.boundaryId, shiftId: frozen.shiftId, referenceTotal: null }
+
+    const abort = async (reason: string) => {
+      await prisma.$transaction(async (tx: Client) => {
+        const state = await ensureState(tx)
+        if (state.state !== 'HANDOVER_RECOUNT' || state.activeShiftId !== frozen.sourceShiftId || state.epoch !== frozen.epoch) return
+        const nextEpoch = Number(state.epoch) + 1
+        const changed = await tx.custodyState.updateMany({
+          where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: frozen.sourceShiftId, epoch: state.epoch },
+          data: { state: 'ACTIVE', epoch: nextEpoch, updatedAt: new Date() }
+        })
+        if (changed.count === 1)
+          await writeEvent(tx, { type: 'MORNING_BOUNDARY_ABORTED', shiftId: frozen.sourceShiftId, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { dayKey: start.dayKey, reason } })
+      })
+    }
+
+    let officialReferenceTotal: number
+    let physicalMovement: number
+    try {
+      // Writers are fenced before both reads, so the official report and the
+      // segment movement describe the same frozen financial watermark.
+      officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
+      physicalMovement = await physicalMovementForCustodyShift(frozen.sourceShiftId)
+    } catch (error) {
+      await abort('REFERENCE_CALCULATION_FAILED')
+      throw error
+    }
+
+    try {
+      return await prisma.$transaction(async (tx: Client) => {
+        const state = await ensureState(tx)
+        if (state.state !== 'HANDOVER_RECOUNT' || state.activeShiftId !== frozen.sourceShiftId || state.epoch !== frozen.epoch)
+          throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ شمارش آغاز روز ثبت نشد.', 'CUSTODY_STALE')
+        const [shift, meta] = await Promise.all([
+          tx.shift.findUnique({ where: { id: frozen.sourceShiftId } }),
+          tx.custodyShiftMeta.findUnique({ where: { shiftId: frozen.sourceShiftId } })
+        ])
+        if (!shift || shift.closedAt || shift.userId !== actor.userId || !meta || meta.custodianUserId !== actor.userId)
+          throw new BusinessError('اطلاعات مسئول صندوق برای شمارش آغاز روز ناسازگار است.', 'CUSTODY_INVARIANT_BROKEN')
+        const nextEpoch = Number(state.epoch) + 1
+        const count = await tx.custodyCount.create({ data: {
+          shiftId: shift.id,
+          kind: 'MORNING_OPENING',
+          countedCash: BigInt(operationalTotal),
+          expectedCash: BigInt(officialReferenceTotal),
+          differenceCash: BigInt(operationalTotal - officialReferenceTotal),
+          countedByUserId: actor.userId,
+          authMethod: 'CUSTODY_PIN',
+          epochAtCount: nextEpoch,
+          idempotencyKey: `morning-opening-count:${start.dayKey}`,
+          operationalDay: start.dayJalali
+        } })
+        const closed = await shiftService.closeInTx(tx, { shiftId: shift.id, userId: actor.userId, note: 'مرز شمارش آغاز روز کاری' })
+        await tx.shift.update({ where: { id: shift.id }, data: { closedAt: boundaryAt } })
+        const next = await shiftService.createSession(tx, {
+          staffId: actor.userId,
+          staffConfirmed: true,
+          actorId: actor.userId,
+          mode: 'MANUAL',
+          day: start.dayJalali,
+          note: 'ادامهٔ مسئولیت در روز کاری جدید',
+          at: boundaryAt,
+          openIdempotencyKey: idempotencyKey,
+          openIdempotencyFingerprint: `morning-opening:${start.dayKey}:${shift.id}`
+        })
+        await tx.custodyShiftMeta.update({ where: { shiftId: shift.id }, data: { endKind: 'MORNING_BOUNDARY', endedAt: boundaryAt, countStatus: 'COUNTED' } })
+        await tx.custodyShiftMeta.create({ data: {
+          shiftId: next.id,
+          custodianUserId: actor.userId,
+          openAuth: 'MORNING_OPENING_CUSTODIAN_PIN',
+          templateId: null,
+          planId: null,
+          planTitle: 'شروع روز کاری',
+          scheduledEndAt: null,
+          scheduleSnapshotJson: null,
+          rolloverAt: rolloverAt(boundaryAt, await configOf(tx), await shiftSchedulingOf(tx), null),
+          dayCutoverSnapshot: (await configOf(tx)).dayCutoverMinute,
+          operationalDay: start.dayJalali,
+          countStatus: 'COUNTED',
+          openEpoch: nextEpoch
+        } })
+        const aggregateBoundary = await recordAggregateBoundary(tx, {
+          boundaryKind: 'MORNING_OPENING',
+          fromShiftId: shift.id,
+          toShiftId: next.id,
+          observedOperationalTotal: operationalTotal,
+          countedByUserId: actor.userId,
+          authMethod: 'CUSTODY_PIN',
+          idempotencyKey,
+          physicalMovement,
+          operationalDay: start.dayJalali,
+          officialReferenceTotal,
+          at: boundaryAt,
+          priorScope: 'SOURCE_SEGMENT',
+          bootstrapWithoutBaseline: true
+        })
+        const stateChanged = await tx.custodyState.updateMany({
+          where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: shift.id, epoch: state.epoch },
+          data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: boundaryAt }
+        })
+        if (stateChanged.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ مرز آغاز روز ثبت نشد.', 'CUSTODY_STALE')
+        await writeEvent(tx, { type: 'MORNING_BOUNDARY_COMPLETED', shiftId: next.id, actorUserId: actor.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { dayKey: start.dayKey, dayJalali: start.dayJalali, fromShiftId: shift.id, toShiftId: next.id, countId: count.id, aggregateBoundaryId: aggregateBoundary.id, countedTotal: operationalTotal, officialReferenceTotal, difference: operationalTotal - officialReferenceTotal, closedAt: closed.closedAt } })
+        return { replayed: false, boundaryId: aggregateBoundary.id, countId: count.id, shiftId: next.id, referenceTotal: officialReferenceTotal, difference: operationalTotal - officialReferenceTotal }
+      })
+    } catch (error) {
+      try { await abort('COMPLETION_FAILED') } catch { /* preserve original failure */ }
+      throw error
     }
   },
 
@@ -1134,7 +1389,6 @@ export const custodyService = {
         handovers: handovers.length,
         unresolvedOpen: resolutions.filter((row: any) => row.status === 'OPEN').length,
         dispositionPending: dispositions.filter((row: any) => row.confirmStatus !== 'CONFIRMED' && row.confirmStatus !== 'REVERSED').length,
-        totalCountDifference: counts.reduce((sum: bigint, row: any) => sum + BigInt(row.differenceCash ?? 0), BigInt(0)),
         operatorSales: saleOperators.length,
         operatorPinSales: saleOperators.filter((row: any) => row.operatorKind === 'OPERATOR_PIN').length,
         managerSessionSales: saleOperators.filter((row: any) => row.operatorKind === 'MANAGER_SESSION').length,
@@ -1627,18 +1881,17 @@ export const custodyService = {
      * cash-only field or opening float used by historical cash-close rows. */
     const operationalTotal = input.operationalTotal == null ? null : asCash(input.operationalTotal, 'مجموع کشو و کارت‌خوان')
     const countedCash = input.countedCash == null ? null : asCash(input.countedCash, 'شمارش نقدی')
-    /**
-     * ۴-۵ — افتتاح پس از «شب باز» (راه «ب» از دفتر): اگر آخرین نشستِ بستهٔ
-     * حضانت هیچ مرزِ پایانی نداشته باشد (بستن خودکار با هر سه پایان —
-     * `UNRESOLVED`، `EXPIRED_UNRESOLVED`، `CUSTODIAN_ARCHIVED_UNRESOLVED` — و نیز
-     * شبِ تعیین‌تکلیف‌شدهٔ مدیر `resolveUnresolved` و شبِ آرشیو، که هیچ‌کدام مرز
-     * تجمیعی نمی‌زنند)، مرزِ افتتاح به پایه و گردشِ همان نشست زنجیر می‌شود
-     * (همان الگوی `SOURCE_SEGMENT` که «بستن نهایی» به کار می‌برد) تا انتظارِ
-     * افتتاح = شمارشِ پایهٔ همان نشست + گردشِ کامل همان نشست باشد، نه عددِ
-     * نظریِ کهنهٔ دوره. مسیرهای دیگر (پس از بستن نهایی/تحویل/پوشش/ورود مدیر)
-     * همان `GLOBAL_LATEST` با حرکت صفر را نگه می‌دارند. فقط‌خواندنی، پیش از
-     * تراکنش؛ کلید یکتای مرز، بازپخش را بی‌اثر می‌کند.
-     */
+    const boundaryAt = new Date()
+    const officialReferenceTotal = operationalTotal == null ? null : await officialCustodyReferenceAt(boundaryAt)
+    const operationalDay = operationalTotal == null ? null : await custodyOperationalDayNow(prisma, boundaryAt)
+    // Every accepted opening snapshot uses the official Cashbox/Drawer+POS
+    // reference at this exact moment. Never carry a prior segment's observed
+    // balance into a new opening; unresolved earlier differences remain in
+    // their own historical boundary/case.
+    /** ۴-۵ (به‌روزرسانی براساس تصمیم مالک در §۴ و §۱۴): شبِ باز، آرشیوشده یا
+     * تعیین‌تکلیف‌شده در تاریخچه و پروندهٔ خودش می‌ماند؛ افتتاح جدید فقط با
+     * مرجع رسمی همان لحظه سنجیده می‌شود و از شمارش/گردش segment قبلی پایه
+     * نمی‌گیرد. */
     /** ۴-۲۵ — قفل «باز کردن صندوق بیرون از شیفت»؛ بیرون از IPC رفتار امروز (§۳-۸). */
     let gateInfo: { id: string; via: string | null } | null = null
     const resolveOpeningPlan = async (tx: Client) => {
@@ -1653,24 +1906,6 @@ export const custodyService = {
         const method = currentGateCall()?.method ?? null
         gateInfo = { id: gateId, via: method?.key ? GATE_METHOD_LABELS[method.key] ?? null : null }
         return openingPlanForActor(tx, actor, { allowUnscheduled: true })
-      }
-    }
-    let unboundedPriorClosedShiftId: number | null = null
-    let unboundedPriorPhysicalMovement = 0
-    if (operationalTotal != null) {
-      const recentClosed = await prisma.shift.findMany({ where: { closedAt: { not: null } }, orderBy: { id: 'desc' }, take: 25, select: { id: true } })
-      const closedIds = recentClosed.map((row: any) => row.id)
-      if (closedIds.length) {
-        const metas = await prisma.custodyShiftMeta.findMany({ where: { shiftId: { in: closedIds } }, select: { shiftId: true } })
-        const withMeta = new Set(metas.map((row: any) => row.shiftId))
-        const priorClosed = recentClosed.find((row: any) => withMeta.has(row.id)) ?? null
-        if (priorClosed) {
-          const endBoundary = await prisma.custodyAggregateBoundary.findFirst({ where: { fromShiftId: priorClosed.id }, select: { id: true } })
-          if (!endBoundary) {
-            unboundedPriorClosedShiftId = priorClosed.id
-            unboundedPriorPhysicalMovement = await physicalMovementForCustodyShift(priorClosed.id)
-          }
-        }
       }
     }
     return prisma.$transaction(async (tx: Client) => {
@@ -1705,22 +1940,20 @@ export const custodyService = {
         if (countedCash != null && countedCash > 0) await recordCashMovement(tx, { amount: countedCash, type: CashMovementType.OPENING_FLOAT, shiftId: shift.id, userId: actor.userId, refType: 'CustodyOpen', refId: count.id, description: 'موجودی اول صندوق حضانت' })
       }
       await tx.custodyShiftMeta.create({ data: { shiftId: shift.id, custodianUserId: actor.userId, openAuth: 'CUSTODY_PIN', openCountId: count?.id ?? null, templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: scheduleSnapshotJson(plan, scheduling, cfg), rolloverAt: rolloverAt(new Date(), cfg, scheduling, plan), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: countedCash == null && operationalTotal == null ? 'COUNT_PENDING' : 'COUNTED', openEpoch: nextEpoch } })
-      /** First aggregate adoption establishes an observed baseline, not a
-       * fabricated discrepancy against cash-only legacy history. After an
-       * unbounded closed night (۴-۵) the same OPENING boundary instead chains
-       * to that segment's baseline + its whole movement (`SOURCE_SEGMENT`). */
+      /** An opening is an independent snapshot against the official reference
+       * at the opening time. Historical prior boundaries remain linked by
+       * storage order for audit only; they never replace this reference or
+       * transfer an earlier-day shortage to the new custodian. */
       const openBoundary = operationalTotal != null ? await recordAggregateBoundary(tx, {
         boundaryKind: 'OPENING',
         toShiftId: shift.id,
-        ...(unboundedPriorClosedShiftId
-          ? { fromShiftId: unboundedPriorClosedShiftId, priorScope: 'SOURCE_SEGMENT' as const, bootstrapWithoutBaseline: true }
-          : {}),
         observedOperationalTotal: operationalTotal,
         countedByUserId: actor.userId,
         authMethod: 'CUSTODY_PIN',
         idempotencyKey: `aggregate-open:${shift.id}`,
-        physicalMovement: unboundedPriorClosedShiftId ? unboundedPriorPhysicalMovement : 0,
-        operationalDay: await custodyOperationalDayNow(tx)
+        physicalMovement: 0,
+        operationalDay: await custodyOperationalDayNow(tx),
+        ...(officialReferenceTotal != null ? { officialReferenceTotal, at: boundaryAt } : {})
       }) : null
       let legacyRecoveryId: number | null = null
       if (recovery) {
@@ -1779,9 +2012,8 @@ export const custodyService = {
         theoreticalExpectedTotal: openBoundary?.theoreticalExpectedTotal ?? null,
         totalTheoreticalDifference: openBoundary?.totalTheoreticalDifference ?? null,
         aggregateBoundarySource: openBoundary?.baselineSource ?? null,
-        unreconciledSegmentMovement: openBoundary && openBoundary.baselineSource === 'ADOPTION'
-          ? (unboundedPriorClosedShiftId ? unboundedPriorPhysicalMovement : 0)
-          : null
+        officialReferenceSnapshot: officialReferenceTotal != null,
+        unreconciledSegmentMovement: null
       } })
       return { shiftId: shift.id, epoch: nextEpoch, countStatus: countedCash == null && operationalTotal == null ? 'COUNT_PENDING' : 'COUNTED' }
     })
@@ -1794,10 +2026,15 @@ export const custodyService = {
   async ensureRolledOver(now = new Date()) {
     const state = await ensureState(prisma)
     if ((state.state !== 'ACTIVE' && state.state !== 'HANDOVER_PENDING') || !state.activeShiftId) return null
-    const [meta, scheduling] = await Promise.all([
+    const [meta, scheduling, cfg] = await Promise.all([
       prisma.custodyShiftMeta.findUnique({ where: { shiftId: state.activeShiftId } }),
-      shiftSchedulingOf(prisma)
+      shiftSchedulingOf(prisma),
+      configOf(prisma)
     ])
+    // تک‌شیفت یک مرز مالی در ۲۴:۰۰ دارد، اما شیفت/نشست حضانت در همان لحظه
+    // بسته نمی‌شود. مرز شمارش روز کاری با ثبت صریحِ شمارش آغاز روز انجام می‌شود؛
+    // جاافتادنش نباید فروش را به‌خاطر نبود مسئول فعال قفل کند.
+    if (effectiveCustodyMode(cfg, scheduling) === 'SINGLE_SHIFT') return null
     if (!meta || expiryAt(meta, scheduling) > now) return null
     const result = await prisma.$transaction(async (tx: Client) => {
       const live = await ensureState(tx)
@@ -2008,14 +2245,13 @@ export const custodyService = {
     const shift = await prisma.shift.findUnique({ where: { id: resolution.shiftId } })
     if (!shift?.closedAt) throw new BusinessError('پرونده فقط پس از بسته‌شدن نشست منقضی قابل بازیابی است.', 'CUSTODY_INVARIANT_BROKEN')
     const archivedCustodian = resolution.evidence === 'CUSTODIAN_ARCHIVED'
-    /** ۴-۱۰۴ — انتظار همان «شمارشِ پایهٔ همان نشست + گردشِ همان نشست» است؛
-     * فقط‌خواندنی، پیش از تراکنش (نشست بسته است و گردش‌اش ثابت). نشستِ
-     * نقدیِ بدون پایه، انتظار نقدیِ کهنه را نگه می‌دارد. */
-    const aggregateBaseline = await segmentAggregateBaseline(prisma, shift.id)
-    const aggregatePhysicalMovement = aggregateBaseline ? await physicalMovementForCustodyShift(shift.id) : 0
-    const aggregateExpected = aggregateBaseline
-      ? previewSegmentBoundary(aggregateBaseline, aggregatePhysicalMovement, 0).operationalExpectedTotal
-      : null
+    /** Every morning witness is a fresh snapshot against the one official
+     * Cashbox/Drawer+POS reference at this instant. The unresolved night case
+     * remains historical evidence; its baseline and movement never become a
+     * substitute reference or get transferred to this witness. */
+    const boundaryAt = new Date()
+    const officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
+    const aggregatePhysicalMovement = await physicalMovementForCustodyShift(shift.id)
 
     return cashboxService.close({
       shiftId: shift.id,
@@ -2028,7 +2264,7 @@ export const custodyService = {
       // The old segment is already closed by rollover and its owner may be
       // absent. This marker is stripped from every IPC payload.
       internalCustodyRecovery: true,
-      ...(aggregateExpected != null ? { expectedCashOverride: aggregateExpected } : {}),
+      expectedCashOverride: officialReferenceTotal,
       afterCloseInTx: async (tx: Client, session: any) => {
         const live = await tx.custodyResolution.findUnique({ where: { id: resolutionId } })
         if (!live || live.status !== 'OPEN' || live.shiftId !== shift.id)
@@ -2059,6 +2295,8 @@ export const custodyService = {
           idempotencyKey: `aggregate-witness:${resolutionId}:${session.id}`,
           physicalMovement: aggregatePhysicalMovement,
           operationalDay: await custodyOperationalDayNow(tx),
+          officialReferenceTotal,
+          at: boundaryAt,
           priorScope: 'SOURCE_SEGMENT',
           bootstrapWithoutBaseline: true
         })
@@ -2066,11 +2304,9 @@ export const custodyService = {
           where: { id: resolutionId, status: 'OPEN', shiftId: shift.id },
           data: {
             status: 'RESOLVED',
-            /** ۴-۱۰۴ — «نقد مورد انتظار» = همان عدد مرز (پایه + گردش نشست)؛
-             * نشستِ نقدیِ بدون پایه همان عددِ ثبت‌شده/نقدیِ کهنه را نگه می‌دارد. */
-            nightExpectedCash: witnessBoundary.baselineSource === 'CHAINED'
-              ? BigInt(witnessBoundary.operationalExpectedTotal)
-              : (live.nightExpectedCash ?? session.expectedCash),
+            /** انتظار تاریخیِ پرونده دست‌نخورده می‌ماند؛ مرجع/مغایرتِ همین شاهد
+             * فقط در شمارش و مرز مستقل خودش ثبت می‌شود. */
+            nightExpectedCash: live.nightExpectedCash ?? session.expectedCash,
             morningWitnessCountId: count.id,
             provisionalDifference: session.cashDifference,
             evidence: archivedCustodian ? 'CUSTODIAN_ARCHIVED_RECOVERED' : 'MORNING_WITNESS',
@@ -2127,8 +2363,11 @@ export const custodyService = {
         })
       }
       let physicalMovement: number
+      let officialReferenceTotal: number
+      const boundaryAt = new Date()
       try {
         physicalMovement = await physicalMovementForCustodyShift(frozen.shiftId)
+        officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
       } catch (error) {
         await restore('AGGREGATE_MOVEMENT_FAILED')
         throw error
@@ -2148,9 +2387,11 @@ export const custodyService = {
             idempotencyKey: `aggregate-final-close:${frozen.shiftId}:${frozen.epoch}`,
             physicalMovement,
             operationalDay: await custodyOperationalDayNow(tx),
-            /** Reconcile against this segment's own accepted baseline. A
-             * segment opened cash-only / before rollout closes neutrally
-             * (ADOPTION): no guessed expected, no historical delta, no case. */
+            officialReferenceTotal,
+            at: boundaryAt,
+            /** Final close is an independent snapshot, compared with the
+             * official cashbox reference frozen at this boundary. Prior segment
+             * counts and movements do not carry a discrepancy into this one. */
             priorScope: 'SOURCE_SEGMENT',
             bootstrapWithoutBaseline: true
           })
@@ -2359,15 +2600,22 @@ export const custodyService = {
      * handover therefore leaves only its immutable HANDOVER_OUT count.
      */
     const needsAdoption = !(await segmentAggregateBaseline(prisma, state.activeShiftId))
-    const movementAtGiverCount = needsAdoption || aggregateMode ? await physicalMovementForCustodyShift(state.activeShiftId) : null
-    /** ۴-۱۶ — در حالت تجمیعی، شمارش تحویل‌دهنده همان لحظه جفت عملیاتی (شمارش
-     * قبلی + فروش نشست) و جفت نظری (عدد مرجع صندوق) می‌گیرد — با همان قاعدهٔ
-     * مرز (پیش‌نمایشِ مشترک، بدون نوشتن). فقط برای نمایش و پیام است؛ پاسخ IPC
-     * به هیچ‌کدام از دو طرف این اعداد را نمی‌دهد (کورِ کارمند). */
-    const giverAggregateRaw = aggregateMode && !needsAdoption && movementAtGiverCount != null
-      ? await previewAggregateBoundary(prisma, { fromShiftId: state.activeShiftId, observedOperationalTotal: countedCash, physicalMovement: movementAtGiverCount, operationalDay: toJalaliDate(new Date()) })
+    const boundaryAt = new Date()
+    const movementAtGiverCount = await physicalMovementForCustodyShift(state.activeShiftId)
+    const officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
+    /** Every real count is paired with the official control reference from the
+     * same date/instant, including the first count after fresh install/adoption.
+     * No prior accepted count is substituted for the official number. */
+    const giverAggregateRaw = aggregateMode
+      ? await previewAggregateBoundary(prisma, {
+          fromShiftId: state.activeShiftId,
+          observedOperationalTotal: countedCash,
+          physicalMovement: movementAtGiverCount,
+          operationalDay: toJalaliDate(boundaryAt),
+          officialReferenceTotal
+        })
       : null
-    const giverAggregate = giverAggregateRaw && !giverAggregateRaw.bootstrap ? giverAggregateRaw : null
+    const giverAggregate = giverAggregateRaw ?? null
     const started = await prisma.$transaction(async (tx: Client) => {
       const live = await ensureState(tx)
       if (live.state !== 'ACTIVE' || live.activeShiftId !== state.activeShiftId || live.epoch !== state.epoch)
@@ -2383,7 +2631,8 @@ export const custodyService = {
         midDayPolicySource: handoverKind === 'MIDDAY' ? midDayPolicySource : null,
         receiverScheduled,
         incomingTemplateId: nextShiftPlan?.templateId ?? null,
-        aggregateAdoptionPending: needsAdoption,
+        aggregateAdoptionPending: needsAdoption && officialReferenceTotal == null,
+        officialReferenceSnapshot: officialReferenceTotal != null,
         /** ۴-۱۶ — جفت‌های شمارش تحویل‌دهنده برای پیام شروع تحویل و پیوند گزارش (بی ستون تازه). */
         aggregateMode,
         outCountId: count.id,
@@ -2392,7 +2641,9 @@ export const custodyService = {
         operationalExpectedTotal: giverAggregate?.operationalExpectedTotal ?? null,
         newDifference: giverAggregate?.newDifference ?? null,
         theoreticalExpectedTotal: giverAggregate?.theoreticalExpectedTotal ?? null,
-        totalTheoreticalDifference: giverAggregate?.totalTheoreticalDifference ?? null
+        totalTheoreticalDifference: giverAggregate?.totalTheoreticalDifference ?? null,
+        previousExpectedTotal: giverAggregate?.previousExpectedTotal ?? null,
+        previousDifference: giverAggregate?.previousDifference ?? null
       } })
       if (handoverKind === 'MIDDAY' && midDayPolicySource === 'CURRENT_SETTINGS') {
         await writeEvent(tx, { type: 'MIDDAY_POLICY_LIVE_APPLIED', shiftId: state.activeShiftId, handoverId: handover.id, actorUserId: giver.userId, actorKind: 'CUSTODIAN', authMethod: 'CUSTODY_PIN', epochBefore: nextEpoch, epochAfter: nextEpoch, payload: { templateId: fromMeta.templateId, snapshotAllowMidDayHandover: canonicalTemplate?.allowMidDayHandover === true, currentAllowMidDayHandover: true, receiverUserId: toUserId, receiverScheduled, segmentScheduledEndAt: scheduledEnd && Number.isFinite(scheduledEnd.getTime()) ? scheduledEnd.toISOString() : null } })
@@ -2520,6 +2771,8 @@ export const custodyService = {
     let expectedCash = frozen.expectedCash
     let differenceCash = frozen.differenceCash
     let aggregatePhysicalMovement: number | null = null
+    let officialReferenceTotal: number | null = null
+    let boundaryAt: Date | null = null
     /** CHAINED: segment baseline exists. ADOPT_GIVER: no baseline; the giver's
      * start count (candidate) is adopted inside the acceptance transaction and
      * the receiver is reconciled against it. ADOPT_RECEIVER: no baseline and no
@@ -2532,21 +2785,13 @@ export const custodyService = {
       try {
         if (aggregateMode) {
           aggregatePhysicalMovement = await physicalMovementForCustodyShift(frozen.fromShiftId)
-          /** Only this segment's own accepted baseline counts. A historic
-           * cash-only segment is never reinterpreted as a POS baseline and a
-           * stale boundary from another chain is never borrowed. */
+          boundaryAt = new Date()
+          officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
           const baseline = await segmentAggregateBaseline(prisma, frozen.fromShiftId)
-          if (baseline) {
-            const preview = previewSegmentBoundary(baseline, aggregatePhysicalMovement, frozen.countedCash)
-            expectedCash = preview.operationalExpectedTotal
-          } else if (adoptionCandidate && Number.isSafeInteger(Number(adoptionCandidate.observedOperationalTotal)) && Number.isSafeInteger(Number(adoptionCandidate.sourceMovementOffset))) {
+          if (!baseline && adoptionCandidate && Number.isSafeInteger(Number(adoptionCandidate.observedOperationalTotal)) && Number.isSafeInteger(Number(adoptionCandidate.sourceMovementOffset)))
             aggregateBootstrap = 'ADOPT_GIVER'
-            const preview = previewSegmentBoundary({ observedOperationalTotal: Number(adoptionCandidate.observedOperationalTotal), sourceMovementOffset: Number(adoptionCandidate.sourceMovementOffset) }, aggregatePhysicalMovement, frozen.countedCash)
-            expectedCash = preview.operationalExpectedTotal
-          } else {
-            aggregateBootstrap = 'ADOPT_RECEIVER'
-            expectedCash = frozen.countedCash
-          }
+          else if (!baseline) aggregateBootstrap = 'ADOPT_RECEIVER'
+          expectedCash = officialReferenceTotal
           differenceCash = frozen.countedCash - expectedCash
         } else {
           const expected = await cashboxService.expected({ shiftId: frozen.fromShiftId, countedCash: frozen.countedCash })
@@ -2713,11 +2958,12 @@ export const custodyService = {
               idempotencyKey: `aggregate-handover:${handoverId}`,
               physicalMovement: aggregatePhysicalMovement ?? 0,
               operationalDay: await custodyOperationalDayNow(tx),
+              ...(officialReferenceTotal != null ? { officialReferenceTotal, at: boundaryAt ?? undefined } : {}),
               priorScope: 'SOURCE_SEGMENT',
               bootstrapWithoutBaseline: aggregateBootstrap === 'ADOPT_RECEIVER'
             })
           : null
-        if (aggregateBoundary && (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource === 'ADOPTION') !== (aggregateBootstrap === 'ADOPT_RECEIVER')))
+        if (aggregateBoundary && (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource !== 'CHAINED') !== (aggregateBootstrap === 'ADOPT_RECEIVER')))
           throw new BusinessError('محاسبهٔ مرز حضانت هم‌زمان تغییر کرد؛ تحویل ثبت نشد.', 'CUSTODY_STALE')
         await tx.custodyShiftMeta.update({ where: { shiftId: live.fromShiftId }, data: { endKind: differenceCash === 0 ? 'HANDED_OVER' : 'HANDED_OVER_WITH_DIFFERENCE', endedAt: closed.closedAt } })
         await tx.custodyShiftMeta.create({ data: { shiftId: next.id, custodianUserId: receiver.userId, openAuth: 'HANDOVER_RECEIVER_PIN', templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: immutableScheduleSnapshot, rolloverAt: rolloverAtForSnapshot(new Date(), cfg, scheduling, plan, immutableScheduleSnapshot), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: 'COUNTED', openEpoch: nextEpoch } })
@@ -2735,6 +2981,7 @@ export const custodyService = {
           differenceAttributedToUserId: differenceCash === 0 ? null : live.fromUserId,
           frozenBlindCount: frozen.resumedDifference,
           aggregateBootstrap: aggregateMode ? aggregateBootstrap : null,
+          officialReferenceSnapshot: officialReferenceTotal != null,
           aggregateAdoptionBoundaryId: adoption?.id ?? null,
           aggregateBoundaryId: aggregateBoundary?.id ?? null,
           /** ۴-۱۶/۴-۲ — جفت‌های هر دو شمارش برای پیام تکمیل تحویل (کارمند پاسخ را نمی‌بیند). */
@@ -2890,17 +3137,18 @@ export const custodyService = {
 
     let expectedCash: number
     let aggregatePhysicalMovement: number
-    /** One aggregate count is enough. A live segment without its own
-     * aggregate baseline (opened cash-only / before rollout) is bootstrapped
-     * by this real count: no second count, no separate opening, no guessed
-     * expected amount, no historical delta and no case (ADOPTION). */
+    let officialReferenceTotal: number
+    const boundaryAt = new Date()
+    /** An unchained segment still gets an independent official snapshot; the
+     * no-baseline state affects attribution only, never the money comparison. */
     let aggregateBootstrap = false
     try {
       aggregatePhysicalMovement = await physicalMovementForCustodyShift(emergency.fromShiftId)
+      officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
       const baseline = await segmentAggregateBaseline(prisma, emergency.fromShiftId)
-      const preview = previewSegmentBoundary(baseline, aggregatePhysicalMovement, countedCash)
+      const preview = previewSegmentBoundary(baseline, aggregatePhysicalMovement, countedCash, officialReferenceTotal)
       aggregateBootstrap = preview.bootstrap
-      expectedCash = preview.operationalExpectedTotal
+      expectedCash = officialReferenceTotal
     } catch (error) {
       await restoreAfterFailure('EXPECTED_CALCULATION_FAILED')
       throw error
@@ -2939,17 +3187,19 @@ export const custodyService = {
           idempotencyKey: `aggregate-emergency:${emergency.handoverId}`,
           physicalMovement: aggregatePhysicalMovement,
           operationalDay: await custodyOperationalDayNow(tx),
+          officialReferenceTotal,
+          at: boundaryAt,
           priorScope: 'SOURCE_SEGMENT',
           bootstrapWithoutBaseline: true
         })
-        if (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource === 'ADOPTION') !== aggregateBootstrap)
+        if (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource !== 'CHAINED') !== aggregateBootstrap)
           throw new BusinessError('محاسبهٔ مرز پوشش اضطراری هم‌زمان تغییر کرد؛ عملیات ثبت نشد.', 'CUSTODY_STALE')
         await tx.custodyShiftMeta.update({ where: { shiftId: emergency.fromShiftId }, data: { endKind: 'EMERGENCY_COVERED', endedAt: closed.closedAt } })
         await tx.custodyShiftMeta.create({ data: { shiftId: next.id, custodianUserId: cover.userId, openAuth: 'EMERGENCY_COVER_PIN', templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: immutableScheduleSnapshot, rolloverAt: rolloverAtForSnapshot(new Date(), cfg, scheduling, plan, immutableScheduleSnapshot), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: 'COUNTED', openEpoch: nextEpoch } })
         await tx.custodyHandover.update({ where: { id: emergency.handoverId }, data: { status: 'COMPLETED', finalCustodianUserId: cover.userId, acceptedByUserId: cover.userId, resolutionKind: 'EMERGENCY_COVER_COMPLETED', resolutionReason: reason, expectedAtStart: BigInt(expectedCash), differenceCash: BigInt(differenceCash), ledgerWatermark: JSON.stringify({ aggregateMode: true, emergency: true, ready: true, accepted: true, expectedCash, countedCash, differenceCash, reason, differenceAttributedToUserId: aggregateBootstrap ? null : live.fromUserId, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, aggregateBaselineSource: aggregateBoundary.baselineSource, at: new Date().toISOString() }), toShiftId: next.id, finishedAt: new Date(), version: { increment: 1 } } })
         const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: emergency.fromShiftId, pendingHandoverId: emergency.handoverId, epoch: state.epoch }, data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
         if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ پوشش اضطراری ثبت نشد.', 'CUSTODY_STALE')
-        await writeEvent(tx, { type: 'EMERGENCY_COVER_COMPLETED', shiftId: emergency.fromShiftId, handoverId: emergency.handoverId, actorUserId: cover.userId, actorKind: 'EMERGENCY_COVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: emergency.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource } })
+        await writeEvent(tx, { type: 'EMERGENCY_COVER_COMPLETED', shiftId: emergency.fromShiftId, handoverId: emergency.handoverId, actorUserId: cover.userId, actorKind: 'EMERGENCY_COVER', authMethod: 'CUSTODY_PIN', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: emergency.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash, countedCash, differenceCash, reason, countId: emergency.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource, officialReferenceSnapshot: true } })
         return { handoverId: emergency.handoverId, shiftId: next.id, state: 'ACTIVE', resumed: emergency.resumed }
       })
     } catch (error) {
@@ -3080,17 +3330,17 @@ export const custodyService = {
 
     let expectedCash: number
     let aggregatePhysicalMovement: number
-    /** One aggregate count is enough. A live segment without its own
-     * aggregate baseline (opened cash-only / before rollout) is bootstrapped
-     * by this real count: no second count, no separate opening, no guessed
-     * expected amount, no historical delta and no case (ADOPTION). */
+    let officialReferenceTotal: number
+    const boundaryAt = new Date()
+    /** No chained baseline cannot suppress an official same-moment snapshot. */
     let aggregateBootstrap = false
     try {
       aggregatePhysicalMovement = await physicalMovementForCustodyShift(override.fromShiftId)
+      officialReferenceTotal = await officialCustodyReferenceAt(boundaryAt)
       const baseline = await segmentAggregateBaseline(prisma, override.fromShiftId)
-      const preview = previewSegmentBoundary(baseline, aggregatePhysicalMovement, countedCash)
+      const preview = previewSegmentBoundary(baseline, aggregatePhysicalMovement, countedCash, officialReferenceTotal)
       aggregateBootstrap = preview.bootstrap
-      expectedCash = preview.operationalExpectedTotal
+      expectedCash = officialReferenceTotal
     } catch (error) {
       await restoreAfterFailure('EXPECTED_CALCULATION_FAILED')
       throw error
@@ -3129,17 +3379,19 @@ export const custodyService = {
           idempotencyKey: `aggregate-master-override:${override.handoverId}`,
           physicalMovement: aggregatePhysicalMovement,
           operationalDay: await custodyOperationalDayNow(tx),
+          officialReferenceTotal,
+          at: boundaryAt,
           priorScope: 'SOURCE_SEGMENT',
           bootstrapWithoutBaseline: true
         })
-        if (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource === 'ADOPTION') !== aggregateBootstrap)
+        if (aggregateBoundary.newDifference !== differenceCash || (aggregateBoundary.baselineSource !== 'CHAINED') !== aggregateBootstrap)
           throw new BusinessError('محاسبهٔ مرز Master Override هم‌زمان تغییر کرد؛ عملیات ثبت نشد.', 'CUSTODY_STALE')
         await tx.custodyShiftMeta.update({ where: { shiftId: override.fromShiftId }, data: { endKind: 'MASTER_OVERRIDDEN', endedAt: closed.closedAt } })
         await tx.custodyShiftMeta.create({ data: { shiftId: next.id, custodianUserId: manager.id, openAuth: overrideMethod ? `MASTER_OVERRIDE_${overrideMethod}` : 'MASTER_OVERRIDE_MANAGER_PASSWORD', templateId: plan?.templateId ?? null, planId: plan?.legacyPlanId ?? null, planTitle: plan?.title ?? null, scheduledEndAt: plan?.scheduledEndAt ?? null, scheduleSnapshotJson: immutableScheduleSnapshot, rolloverAt: rolloverAtForSnapshot(new Date(), cfg, scheduling, plan, immutableScheduleSnapshot), dayCutoverSnapshot: cfg.dayCutoverMinute, operationalDay: toJalaliDate(new Date()), countStatus: 'COUNTED', openEpoch: nextEpoch } })
         await tx.custodyHandover.update({ where: { id: override.handoverId }, data: { status: 'COMPLETED', finalCustodianUserId: manager.id, acceptedByUserId: manager.id, resolutionKind: 'MASTER_OVERRIDE_COMPLETED', resolutionReason: reason, expectedAtStart: BigInt(expectedCash), differenceCash: BigInt(differenceCash), ledgerWatermark: JSON.stringify({ aggregateMode: true, masterOverride: true, ready: true, accepted: true, expectedCash, countedCash, differenceCash, reason, differenceAttributedToUserId: aggregateBootstrap ? null : live.fromUserId, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, aggregateBaselineSource: aggregateBoundary.baselineSource, at: new Date().toISOString() }), toShiftId: next.id, finishedAt: new Date(), version: { increment: 1 } } })
         const changed = await tx.custodyState.updateMany({ where: { key: MAIN, state: 'HANDOVER_RECOUNT', activeShiftId: override.fromShiftId, pendingHandoverId: override.handoverId, epoch: state.epoch }, data: { state: 'ACTIVE', activeShiftId: next.id, pendingHandoverId: null, epoch: nextEpoch, updatedAt: new Date() } })
         if (changed.count !== 1) throw new BusinessError('وضعیت صندوق هم‌زمان تغییر کرد؛ Master Override ثبت نشد.', 'CUSTODY_STALE')
-        await writeEvent(tx, { type: 'MASTER_OVERRIDE_COMPLETED', shiftId: override.fromShiftId, handoverId: override.handoverId, actorUserId: manager.id, actorKind: 'MASTER_OVERRIDE_MANAGER', authMethod: overrideMethod ?? 'MANAGER_SHARED_PASSWORD', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: override.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash: aggregateBootstrap ? null : expectedCash, countedCash, differenceCash, reason, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource } })
+        await writeEvent(tx, { type: 'MASTER_OVERRIDE_COMPLETED', shiftId: override.fromShiftId, handoverId: override.handoverId, actorUserId: manager.id, actorKind: 'MASTER_OVERRIDE_MANAGER', authMethod: overrideMethod ?? 'MANAGER_SHARED_PASSWORD', epochBefore: state.epoch, epochAfter: nextEpoch, payload: { fromShiftId: override.fromShiftId, toShiftId: next.id, priorCustodianUserId: live.fromUserId, expectedCash, countedCash, differenceCash, reason, countId: override.outCountId, aggregateBootstrap, aggregateBoundaryId: aggregateBoundary.id, unreconciledSegmentMovement: aggregateBootstrap ? aggregatePhysicalMovement : null, theoreticalExpectedTotal: aggregateBoundary.theoreticalExpectedTotal, totalTheoreticalDifference: aggregateBoundary.totalTheoreticalDifference, aggregateBoundarySource: aggregateBoundary.baselineSource, officialReferenceSnapshot: true } })
         return { handoverId: override.handoverId, shiftId: next.id, state: 'ACTIVE', resumed: override.resumed }
       })
     } catch (error) {
@@ -3162,7 +3414,7 @@ export const custodyService = {
     const skip = Math.min(50_000, Math.max(0, Math.trunc(Number(input.skip ?? 0)) || 0))
     const stores: any = prisma as any
     const where = { detectedAt: { gte: from, lte: to }, ...statusWhere }
-    const [rowsPlusOne, openSummary, closedSummary, allSummary, shortageSummary, overageSummary] = await Promise.all([
+    const [rowsPlusOne, openSummary, closedSummary, allSummary, shortageCases, overageCases] = await Promise.all([
       stores.custodyDiscrepancyCase.findMany({
         where,
         orderBy: [{ detectedAt: 'desc' }, { id: 'desc' }],
@@ -3170,11 +3422,11 @@ export const custodyService = {
         take: take + 1,
         include: { reviews: { orderBy: [{ at: 'asc' }, { id: 'asc' }] } }
       }),
-      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, status: 'OPEN' }, _count: { _all: true }, _sum: { differenceAmount: true } }),
-      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, status: 'CLOSED' }, _count: { _all: true }, _sum: { differenceAmount: true } }),
+      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, status: 'OPEN' }, _count: { _all: true } }),
+      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, status: 'CLOSED' }, _count: { _all: true } }),
       stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to } }, _count: { _all: true } }),
-      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, differenceAmount: { lt: BigInt(0) } }, _sum: { differenceAmount: true } }),
-      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, differenceAmount: { gt: BigInt(0) } }, _sum: { differenceAmount: true } })
+      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, differenceAmount: { lt: BigInt(0) } }, _count: { _all: true } }),
+      stores.custodyDiscrepancyCase.aggregate({ where: { detectedAt: { gte: from, lte: to }, differenceAmount: { gt: BigInt(0) } }, _count: { _all: true } })
     ])
     const rows = rowsPlusOne.slice(0, take)
     /** Boundary detail for each listed case, plus the evidence-neutral
@@ -3213,7 +3465,6 @@ export const custodyService = {
       ? await prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, displayName: true } })
       : []
     const names = new Map(users.map((row: any) => [row.id, row.displayName]))
-    const difference = (summary: any) => Number(summary?._sum?.differenceAmount ?? 0)
     return {
       from: fromJalali,
       to: toJalali,
@@ -3223,9 +3474,8 @@ export const custodyService = {
         allCases: Number(allSummary?._count?._all ?? 0),
         openCases: Number(openSummary?._count?._all ?? 0),
         closedCases: Number(closedSummary?._count?._all ?? 0),
-        net: difference(openSummary) + difference(closedSummary),
-        shortages: difference(shortageSummary),
-        overages: difference(overageSummary)
+        shortageCases: Number(shortageCases?._count?._all ?? 0),
+        overageCases: Number(overageCases?._count?._all ?? 0)
       },
       bootstrapBoundaries: {
         hasMore: adoptionRowsPlusOne.length > 200,
@@ -3294,8 +3544,8 @@ export const custodyService = {
     const result = await exportTableFile({
       fileName: 'گزارش-مغایرت-کشو-کارتخوان',
       sheetName: 'مغایرت حضانت',
-      title: `گزارش مغایرت کشو و کارت‌خوان · ${report.from} تا ${report.to} · وضعیت ${report.status}`,
-      headers: ['شناسه', 'روز عملیاتی', 'نوع مرز', 'شیفت قبلی', 'شیفت بعدی', 'وضعیت', 'نظری مدیر', 'انتظار عملیاتی', 'شمارش کور', 'مغایرت با شمارش قبلی', 'مغایرت با عدد مرجع', 'نتیجه فعلی', 'سابقه بازبینی'],
+      title: `گزارش snapshotهای مستقل مغایرت کشو و کارت‌خوان · ${report.from} تا ${report.to} · وضعیت ${report.status} · مبالغ با هم جمع نمی‌شوند`,
+      headers: ['شناسه', 'روز عملیاتی', 'نوع مرز', 'شیفت قبلی', 'شیفت بعدی', 'وضعیت', 'مرجع رسمی همان snapshot', 'مبنای مغایرت همان snapshot', 'شمارش کور', 'مغایرت مستقل همان snapshot', 'مغایرت مستقل با مرجع رسمی', 'نتیجه فعلی', 'سابقه بازبینی'],
       rows
     })
     await audit(prisma, { action: 'CUSTODY_DISCREPANCY_EXPORT', entity: 'CustodyDiscrepancyReport', userId: null, after: JSON.stringify({ outcome: result.canceled ? 'CANCELED' : 'SAVED', from: report.from, to: report.to, status: report.status, rows: result.rows }), note: 'خروجی پرونده‌های مغایرت با نشست مشترک مدیر؛ بدون انتساب هویت فردی مدیر' })
@@ -3378,6 +3628,7 @@ export const custodyService = {
   async actorForFinancialOperation(): Promise<CustodyFence | null> {
     const cfg = await configOf(prisma)
     if (!cfg.enabled) return null
+    await recoverInterruptedMorningBoundary(prisma)
     await this.ensureRolledOver()
     const state = await ensureState(prisma)
     /** A custody-enabled sale must never manufacture a fictional owner or a

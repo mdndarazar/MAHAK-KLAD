@@ -19,6 +19,7 @@ import { ShiftSessionChip } from './ShiftSessionModal'
 import { CustodyChip } from './CustodyChip'
 import { DebtReminderBanner } from './DebtReminderBanner'
 import { ShiftEndBar } from './ShiftEndBar'
+import { MidnightCloseDialog } from './MidnightCloseDialog'
 import PrinterPickerHost from './PrinterPickerModal'
 import GateUnlockDialog from './GateUnlockDialog'
 
@@ -412,6 +413,7 @@ export default function Shell() {
           <span className="text-[11px] opacity-90 whitespace-nowrap hidden 2xl:inline">{toJalaliDateTime(now)}</span>
         </div>
       </header>
+      {clientMode === 'terminal' ? null : <MidnightCloseDialog />}
       {clientMode === 'terminal' ? null : <ShiftEndBar now={now} />}
       {clientMode === 'terminal' ? null : <StaleUncountedBar />}
       {clientMode === 'terminal' ? null : <AutoConsolidateBar />}

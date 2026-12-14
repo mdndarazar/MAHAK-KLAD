@@ -7,7 +7,7 @@ import ReportFilterBar, { todayFilters, toServiceFilter, type ReportFilters } fr
 import ConfirmDialog from '../components/ConfirmDialog'
 import ShiftDetailModal from '../components/ShiftDetailModal'
 import ShiftSessionModal, { type SessionMode } from '../components/ShiftSessionModal'
-import { faDigits, money, isValidJalaliDate, jalaliStartOfDay, jalaliEndOfDay } from '@shared/jalali'
+import { faDigits, money, isValidJalaliDate, jalaliStartOfDay, jalaliEndOfDay, toLatinDigits } from '@shared/jalali'
 import type { SaleReportResult, SaleReportRow, ShiftInfo } from '@shared/types'
 /**
  * کار الف — سه ستون مقصد پول. هیچ عددی در این صفحه جمع نمی‌شود؛ تنها جای تبدیل
@@ -159,6 +159,7 @@ type CustodyTimeline = {
   countLedger?: Array<{
     key: string
     source: 'COUNT' | 'BOUNDARY'
+    boundaryId?: number | null
     at: string
     shiftId: number | null
     kind: string
@@ -167,6 +168,8 @@ type CustodyTimeline = {
     counted: number | null
     referenceTotal: number | null
     referenceDifference: number | null
+    provisionalDifference?: number | null
+    provisionalDifferenceText?: string | null
     previousTotal: number | null
     previousDifference: number | null
     notMeasured: boolean
@@ -295,6 +298,12 @@ export default function CashClose() {
   const [custodyUseSelectedDateRange, setCustodyUseSelectedDateRange] = useState(false)
   const [custodyReportSkip, setCustodyReportSkip] = useState(0)
   const [custodyExportBusy, setCustodyExportBusy] = useState(false)
+  const [midnightRecountTarget, setMidnightRecountTarget] = useState<NonNullable<CustodyTimeline['countLedger']>[number] | null>(null)
+  const [midnightRecountManagers, setMidnightRecountManagers] = useState<any[]>([])
+  const [midnightRecountManagerId, setMidnightRecountManagerId] = useState<number | ''>('')
+  const [midnightRecountManagerPassword, setMidnightRecountManagerPassword] = useState('')
+  const [midnightRecountAmount, setMidnightRecountAmount] = useState('')
+  const [midnightRecountBusy, setMidnightRecountBusy] = useState(false)
   /** The first report page anchors an exact server query interval. Paging to
    * older evidence must reuse it, otherwise new records could shift offsets. */
   const custodyReportRangeRef = useRef<{ from: string; to: string } | null>(null)
@@ -501,6 +510,27 @@ export default function CashClose() {
     }
   }, [isManager, custodyReportDays, custodyUseSelectedDateRange, filters.fromJalali, filters.toJalali])
   useEffect(() => { void loadCustodyTimeline(0, true) }, [loadCustodyTimeline])
+  useEffect(() => {
+    let alive = true
+    if (!midnightRecountTarget || !isManager) { setMidnightRecountManagers([]); return }
+    void call<any[]>(CH.custodyStaffList, {}).then((rows) => {
+      if (alive) setMidnightRecountManagers(rows.filter((row) => row.isActive && row.role === 'MANAGER' && row.hasCustodyPin && !row.mustChangePin))
+    }).catch(() => { if (alive) setMidnightRecountManagers([]) })
+    return () => { alive = false }
+  }, [midnightRecountTarget, isManager])
+  const submitMidnightRecount = async () => {
+    if (!midnightRecountTarget?.boundaryId || !midnightRecountManagerId) return setErr('مرز و مدیر تأییدکننده را انتخاب کنید.')
+    const raw = toLatinDigits(midnightRecountAmount).replace(/[٬,\s]/g, '')
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) return setErr('مجموع واقعیِ نقد و کارت‌خوان را به‌صورت عدد صحیح وارد کنید؛ برای صفر، ۰ را صریح بنویسید.')
+    setMidnightRecountBusy(true); setErr(null)
+    try {
+      const result = await call<any>(CH.midnightCloseRecount, { boundaryId: midnightRecountTarget.boundaryId, countedTotal: Number(raw), managerUserId: midnightRecountManagerId, managerPassword: midnightRecountManagerPassword })
+      setMsg(result.replayed ? 'این مرز قبلاً بازشماری شده است؛ سابقهٔ موجود حفظ شد.' : `بازشماری دیرهنگام به‌عنوان رویدادی جدا ثبت شد · مرجع رسمی همان لحظه ${money(result.reference)} · اختلاف ${money(result.difference)} ریال.`)
+      setMidnightRecountTarget(null); setMidnightRecountManagerPassword(''); setMidnightRecountAmount(''); setMidnightRecountManagerId('')
+      await loadCustodyTimeline(0, true)
+    } catch (error: any) { setErr(error?.message ?? 'بازشماری دیرهنگام ثبت نشد.') }
+    finally { setMidnightRecountBusy(false) }
+  }
   const exportCustodyTimeline = async () => {
     /** Main re-reads and serializes this exact bounded scope. Renderer supplies
      * no evidence rows, totals, names, notes or export title. */
@@ -1074,7 +1104,8 @@ export default function CashClose() {
             {custodySaleOperators.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.receiptNo == null ? `فاکتور ${faDigits(row.invoiceId)}` : `فیش ${faDigits(row.receiptNo)}`}</b> · {custodyOperatorLabel(row)} · مسئول کشو/مالی: <b>{row.custodianName ?? '—'}</b></div>)}
           </div></div> : null}
           {(custodyTerminalCounts.length || custodyResolutions.length || custodyDispositions.length) ? <div className="border-t border-indigo-200 pt-3 space-y-3"><div><h3 className="font-bold text-sm">شواهد نهایی و تطبیق</h3><p className="text-xs text-indigo-800">آخرین اسناد پایان/recovery در همهٔ segmentها نمایش داده می‌شود؛ این داده‌ها append-only سرورند، مبلغ موردانتظار هرگز در Renderer محاسبه نمی‌شود و این بخش هیچ عملیات مالی انجام نمی‌دهد.</p></div>
-            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.key} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.kindFa ?? custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · شمرده: <b>{row.counted == null ? '—' : money(row.counted)}</b> · عدد مرجع صندوق: {ledgerAmountCell(row.referenceTotal, row.notMeasured)} · مغایرت با عدد مرجع: {ledgerDiffCell(row.referenceDifference, row.notMeasured)} · شمارش قبلی + فروش نشست: {ledgerAmountCell(row.previousTotal, row.notMeasured)} · مغایرت با شمارش قبلی: {ledgerDiffCell(row.previousDifference, row.notMeasured)}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}</div>)}</div></div> : null}
+            {custodyTerminalCounts.length ? <div><h4 className="font-semibold text-sm mb-1">شمارش‌ها</h4><div className="space-y-1 text-sm">{custodyTerminalCounts.map((row) => <div key={row.key} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{row.kindFa ?? custodyCountKindLabel(row.kind)}</b> · شمارش‌کننده: {row.countedByName ?? '—'} · احراز: {custodyAuthMethodLabel(row.authMethod)} · شمرده: <b>{row.counted == null ? '—' : money(row.counted)}</b> · عدد مرجع صندوق: {row.kind === 'MIDNIGHT_SKIP' || row.kind === 'MIDNIGHT_TIMEOUT' ? row.referenceTotal == null ? '—' : money(row.referenceTotal) : ledgerAmountCell(row.referenceTotal, row.notMeasured)} · مغایرت واقعی با عدد مرجع: {ledgerDiffCell(row.referenceDifference, row.notMeasured)}{row.provisionalDifferenceText ? ` · ${row.provisionalDifferenceText}` : ''} · مرجع زنجیره‌ای قبلی (سوابق قدیمی): {ledgerAmountCell(row.previousTotal, row.notMeasured)} · مغایرت زنجیره‌ای (سوابق قدیمی): {ledgerDiffCell(row.previousDifference, row.notMeasured)}{row.note ? <div className="text-slate-600">یادداشت ثبت‌شده: {row.note}</div> : null}{isManager && row.source === 'BOUNDARY' && row.boundaryId && (row.kind === 'MIDNIGHT_SKIP' || row.kind === 'MIDNIGHT_TIMEOUT') ? <button className="mt-2 rounded border border-indigo-400 px-2 py-1 text-xs font-bold text-indigo-800" onClick={() => { setMidnightRecountTarget(row); setMidnightRecountAmount(''); setMidnightRecountManagerPassword(''); setMidnightRecountManagerId('') }}>بازشماری واقعیِ دیرهنگام با تأیید مدیر</button> : null}</div>)}</div></div> : null}
+            {midnightRecountTarget ? <div className="rounded border border-indigo-300 bg-white p-3 space-y-2"><b>بازشماری دیرهنگام · پیوند به {midnightRecountTarget.kindFa}</b><p className="text-xs leading-5">رویداد رد/timeout قبلی دست‌نخورده می‌ماند. شمارش تازه با مرجع رسمی همان لحظه مقایسه و به پروندهٔ تاریخی همان مرز پیوند می‌خورد؛ این اقدام به‌تنهایی بدهکاری کسی را تعیین نمی‌کند.</p><label className="block text-sm">مدیر تأییدکننده<select className="input mt-1 w-full" value={midnightRecountManagerId} onChange={(event) => setMidnightRecountManagerId(event.target.value ? Number(event.target.value) : '')}><option value="">انتخاب کنید…</option>{midnightRecountManagers.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label><label className="block text-sm">PIN شخصی مدیر<input className="input mt-1 w-full" type="password" autoComplete="current-password" value={midnightRecountManagerPassword} onChange={(event) => setMidnightRecountManagerPassword(event.target.value)} /></label><label className="block text-sm">شمارش واقعیِ فعلی · نقد کشو + کارت‌خوان<input className="input mt-1 w-full" inputMode="numeric" value={midnightRecountAmount} onChange={(event) => setMidnightRecountAmount(toLatinDigits(event.target.value).replace(/[^0-9٬,\s]/g, ''))} placeholder="۰" /></label><div className="flex gap-2"><button className="btn-secondary flex-1" disabled={midnightRecountBusy} onClick={() => setMidnightRecountTarget(null)}>لغو</button><button className="btn-primary flex-1" disabled={midnightRecountBusy || !midnightRecountManagerId || !midnightRecountManagerPassword || midnightRecountAmount.trim() === ''} onClick={() => void submitMidnightRecount()}>{midnightRecountBusy ? 'در حال ثبت…' : 'ثبت بازشماری جداگانه'}</button></div></div> : null}
             {custodyResolutions.length ? <div><h4 className="font-semibold text-sm mb-1">پرونده‌های بازیابی و تعیین‌تکلیف</h4><div className="space-y-1 text-sm">{custodyResolutions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyResolutionEvidenceLabel(row.evidence)}</b> · وضعیت: {custodyResolutionStatusLabel(row.status)}{row.nightExpectedCash != null ? ` · انتظار شب: ${money(row.nightExpectedCash)}` : ''}{row.provisionalDifference != null ? ` · اختلاف: ${money(row.provisionalDifference)}` : ''}<div className="text-slate-600">انتساب اختلاف: {custodyAttributionLabel(row.differenceAttribution)}{row.attributedToName ? ` · شخص منتسب: ${row.attributedToName}` : ''}{row.decisionByName ? ` · تصمیم‌گیرنده: ${row.decisionByName}` : ''}</div>{row.decisionReason ? <div className="text-slate-600">دلیل ثبت‌شده: {row.decisionReason}</div> : null}</div>)}</div></div> : null}
             {custodyDispositions.length ? <div><h4 className="font-semibold text-sm mb-1">تعیین‌تکلیف وجه</h4><div className="space-y-1 text-sm">{custodyDispositions.map((row) => <div key={row.id} className="rounded bg-white border border-indigo-100 px-2 py-1"><b>{custodyDispositionKindLabel(row.kind)}</b> · مبلغ: <b>{money(row.amount)}</b> · وضعیت: {custodyDispositionStatusLabel(row.confirmStatus)}{row.recipientName ? ` · گیرنده: ${row.recipientName}` : ''}{row.confirmedByName ? ` · تأییدکننده: ${row.confirmedByName}` : ''}{row.destinationLabel ? ` · مقصد: ${row.destinationLabel}` : ''}{row.trackingNo ? ` · پیگیری: ${row.trackingNo}` : ''}</div>)}</div></div> : null}
           </div> : null}

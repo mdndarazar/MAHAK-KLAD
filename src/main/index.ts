@@ -9,6 +9,7 @@ import { seed } from './db/seed'
 import { registerIpcHandlers } from './ipc'
 import { scheduleBackup } from './services/BackupService'
 import { schedulePriceAdjust } from './services/PriceAdjustService'
+import { midnightCloseService } from './services/MidnightCloseService'
 import { smsService, smsNotificationSender, setSmsReminderSource, setSmsOutcomeHook } from './services/sms'
 import { storeCreditService } from './services/StoreCreditService'
 import { setNotificationSender } from './services/NotificationSender'
@@ -142,6 +143,9 @@ app.whenReady().then(async () => {
     return
   }
   registerIpcHandlers()
+  // Runs independently of renderer activity so the 00:30 timeout is durable
+  // even when no page is polling the popup.
+  midnightCloseService.start()
   scheduleBackup()
   // همگام‌سازی خودکار موجودی سایت WooCommerce (فقط stock_quantity؛ خطایش فروشگاه را نمی‌خواباند)
   startWooSyncScheduler()

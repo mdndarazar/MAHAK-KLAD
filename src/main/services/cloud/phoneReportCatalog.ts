@@ -123,11 +123,11 @@ export const PHONE_REPORTS = Object.freeze({
   },
   custodycounts: {
     title: 'شمارش‌های صندوق', phase: 3, input: 'range', pageSize: 50, paged: true,
-    caption: `همهٔ شمارش‌های ثبت‌شدهٔ صندوق در بازه (آغاز، تحویل، بستن، پوشش اضطراری، شاهد صبح و…) با هر دو مغایرت؛ بستن خودکارِ بدون شمارش هم هست و «ثبت نشده» نشان داده می‌شود، نه صفر. این اعداد تاریخی‌اند و موجودی زندهٔ صندوق نیستند. ${RANGE_NOTE}`,
+    caption: `همهٔ snapshotهای صندوق در بازه با مرجع رسمی همان لحظه برای ثبت‌های جدید؛ رد دستی و timeout به‌عنوان شمارش واقعی نمایش داده نمی‌شوند و صفر فرضی بدهی قطعی نیست. سوابق قدیمی با روش ثبت زمان خود حفظ شده‌اند. این دفتر تاریخی است، نه موجودی زندهٔ صندوق. ${RANGE_NOTE}`,
     row: [['atText', 'ساعت', 'text'], ['kind', 'نوع', 'text'], ['countedByName', 'شمارنده', 'text?'],
-      ['counted', 'شمرده', 'amount?'], ['referenceTotal', 'عدد مرجع صندوق', 'amount?'],
-      ['referenceDifferenceText', 'مغایرت با عدد مرجع', 'text'], ['previousTotal', 'شمارش قبلی', 'amount?'],
-      ['previousDifferenceText', 'مغایرت با شمارش قبلی', 'text']],
+      ['counted', 'شمارش واقعی (رد/timeout شمارش نیست)', 'amount?'], ['referenceTotal', 'مرجع رسمی همان لحظه / مرجع تاریخی', 'amount?'],
+      ['referenceDifferenceText', 'مغایرت واقعی با مرجع snapshot', 'text'], ['provisionalDifferenceText', 'محاسبهٔ فرضی صفر (نه بدهی قطعی)', 'text?'], ['previousTotal', 'مرجع زنجیره‌ای (سوابق قدیمی)', 'amount?'],
+      ['previousDifferenceText', 'مغایرت زنجیره‌ای (سوابق قدیمی)', 'text']],
     totals: [['count', 'تعداد در بازه', 'int']]
   }
 } satisfies Record<string, PhoneReportSpec>)
@@ -212,9 +212,11 @@ function fieldValue(type: PhoneFieldType, value: unknown): PhoneValue {
 function record(fields: readonly PhoneField[], value: unknown): Record<string, PhoneValue> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid report record')
   const v = value as Record<string, unknown>
-  if (Object.keys(v).sort().join(',') !== fields.map(f => f[0]).sort().join(',')) throw new Error('Invalid report record')
+  const allowed = new Set(fields.map((field) => field[0]))
+  const required = new Set(fields.filter((field) => !field[2].endsWith('?')).map((field) => field[0]))
+  if (Object.keys(v).some((key) => !allowed.has(key)) || [...required].some((key) => !Object.hasOwn(v, key))) throw new Error('Invalid report record')
   const out: Record<string, PhoneValue> = {}
-  for (const [key, , type] of fields) out[key] = fieldValue(type, v[key])
+  for (const [key, , type] of fields) if (Object.hasOwn(v, key)) out[key] = fieldValue(type, v[key])
   return out
 }
 

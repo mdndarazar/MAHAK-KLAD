@@ -22,6 +22,7 @@ export interface StaffRowLike { userId: number | null; userName: string; invoice
 export interface SummaryDeps {
   db: MessengerDb
   salesSummary(filter: { fromJalali: string; toJalali: string; take?: number; skip?: number }): Promise<SalesSummaryLike>
+  physicalReference?(filter: { fromJalali: string; toJalali: string }): Promise<number>
   staffPerformance(filter: { fromJalali: string; toJalali: string }): Promise<{ rows: StaffRowLike[] }>
   abnormalDiscounts(filter: { fromJalali: string; toJalali: string }): Promise<{ rows: Array<{ userId: number | null }>; disabled?: boolean }>
   /** زمان آخرین بکاپ خودکار موفق (ms)، یا null */
@@ -66,6 +67,9 @@ export async function buildDailySummary(day: string, deps: SummaryDeps, ctx: { o
   const { from, to } = dayRange(day)
   const filter = { fromJalali: day, toJalali: day }
   const sales = await deps.salesSummary(filter)
+  const physicalReference = deps.physicalReference
+    ? await deps.physicalReference(filter).catch(() => null)
+    : null
   const staff = await deps.staffPerformance(filter)
   let abnormal: { rows: Array<{ userId: number | null }>; disabled?: boolean } = { rows: [], disabled: true }
   try { abnormal = await deps.abnormalDiscounts(filter) } catch {}
@@ -87,8 +91,18 @@ export async function buildDailySummary(day: string, deps: SummaryDeps, ctx: { o
     const t = Number(new Date(at as any))
     return Number.isFinite(t) ? fmtClock(t, ctx.offsetHours) : '—'
   }
-  const countLedgerLine = (r: (typeof mainCountRows)[number]): string =>
-    `  • ${clockOf(r.at)} · ${r.kindFa} · ${r.countedByName ?? 'نامشخص'} · شمرده: ${r.counted == null ? 'ثبت نشده' : rial(r.counted)} · عدد مرجع صندوق: ${r.referenceTotal == null ? '—' : rial(r.referenceTotal)} · مغایرت با عدد مرجع: ${r.referenceDifferenceText} · مغایرت با شمارش قبلی: ${r.previousDifferenceText}`
+  const countLedgerLine = (r: (typeof mainCountRows)[number]): string => {
+    const officialSnapshot = r.counted != null && r.previousTotal == null && r.referenceTotal != null
+    const midnightUncounted = r.kind === 'MIDNIGHT_SKIP' || r.kind === 'MIDNIGHT_TIMEOUT'
+    const referenceLabel = officialSnapshot || midnightUncounted ? 'مرجع رسمی همان لحظه' : 'عدد مرجع صندوق'
+    const referenceDiffLabel = midnightUncounted
+      ? 'محاسبهٔ فرضیِ صفر (نه مغایرت واقعی/بدهی قطعی)'
+      : officialSnapshot ? 'مغایرت با مرجع رسمی همان لحظه' : 'مغایرت با عدد مرجع'
+    const referenceDiff = r.provisionalDifferenceText ?? r.referenceDifferenceText
+    const previousDifference = r.counted == null ? 'ثبت نشده' : r.previousTotal == null ? 'سنجیده نشد' : r.previousDifferenceText
+    const previous = ` · مغایرت با شمارش قبلی: ${previousDifference}`
+    return `  • ${clockOf(r.at)} · ${r.kindFa} · ${r.countedByName ?? 'نامشخص'} · شمرده: ${r.counted == null ? 'ثبت نشده' : rial(r.counted)} · ${referenceLabel}: ${r.referenceTotal == null ? '—' : rial(r.referenceTotal)} · ${referenceDiffLabel}: ${referenceDiff}${previous}`
+  }
   const countSectionLines: string[] = [
     `شمارش‌های صندوق: ${num(mainCountRows.length)}`,
     ...mainCountRows.map(countLedgerLine),
@@ -139,6 +153,7 @@ export async function buildDailySummary(day: string, deps: SummaryDeps, ctx: { o
   const endAt = to.getTime()
   const lines: string[] = [
     `بازه: ${faDigits(day)}، ساعت ۰۰:۰۰ تا ۲۴:۰۰ (روز تقویمی گزارش‌های برنامه)`,
+    `عدد مرجع کنترل صندوق و کشو/کارت‌خوان: ${physicalReference == null ? 'در دسترس نیست' : rial(physicalReference)}`,
     `فروش: ${num(sales.count)} فاکتور · جمع ${rial(sales.grandTotal)}`,
     `نقد ${rial(sales.cashTotal)} · کارتخوان ${rial(sales.cardTotal)} · حساب مدیر ${rial(sales.managerAccountTotal)} · سایر (چک و…) ${rial(sales.otherTotal)} · نسیه ${rial(sales.creditTotal)}`,
     `برگشت: ${num(returns)} · تعویض: ${num(exchanges)}`,

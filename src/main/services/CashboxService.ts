@@ -1126,7 +1126,7 @@ export const cashboxService = {
    * این متد فقط می‌خواند و هیچ چیزی ثبت نمی‌کند.
    */
   async expected(
-    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; countedCash?: number | null; openingFloat?: number | null } = {}
+    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; countedCash?: number | null; openingFloat?: number | null } = {}
   ) {
     validateCashCloseInput(input)
     // ممیزی A114-02 — پیش‌نمایش = ثبت: بی‌نشست، تاریخ ''/نامعتبر/معکوس ⇒ همان خطای فارسی close
@@ -1136,8 +1136,16 @@ export const cashboxService = {
       input.shiftId != null
         ? await prisma.shift.findUnique({ where: { id: input.shiftId }, select: { id: true, openedAt: true, closedAt: true } })
         : null
+    const window =
+      selectedShift?.openedAt != null
+        ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
+        : { from: range.from, to: range.to }
     const filter: SaleReportFilter =
-      input.shiftId != null ? { shiftId: input.shiftId } : { fromJalali: range.fromJalali, toJalali: range.toJalali }
+      input.shiftId != null
+        ? { shiftId: input.shiftId }
+        : input.from != null || input.to != null
+          ? { from: window.from.toISOString(), to: window.to.toISOString() }
+          : { fromJalali: range.fromJalali, toJalali: range.toJalali }
     const report = await salesService.reportRows(filter)
     const acc = report.accounting ?? null
     /**
@@ -1145,10 +1153,6 @@ export const cashboxService = {
      * resolveReportPeriod فروش)، نه «امروز» پیش‌فرض resolveRange. قبلاً برای شیفت شب عبوری از
      * نیمه‌شب موجودی اول و برداشت دیروز از پیش‌نمایش حذف می‌شد و پیش‌نمایش ≠ ثبت نهایی بود.
      */
-    const window =
-      selectedShift?.openedAt != null
-        ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
-        : { from: range.from, to: range.to }
     const paymentMutations = await paymentMutationsInWindow(window.from, window.to)
     const movements = await cashMovementTotals({
       shiftId: input.shiftId ?? null,
@@ -1215,6 +1219,23 @@ export const cashboxService = {
         ...(unknownDestinationWarning(result.unknownDestinationOutside) ? [unknownDestinationWarning(result.unknownDestinationOutside)!] : [])
       ]
     }
+  },
+
+  /**
+   * مرجع رسمیِ مجموع کشو + کارت‌خوان، از همان خروجی/طبقه‌بندی «کنترل صندوق».
+   * `from`/`to` اجازه می‌دهند snapshot یک timestamp با همان موتور گزارش محدود شود؛
+   * در صورت استفاده از تاریخ شمسی، رفتار بازهٔ کامل روز حفظ می‌شود.
+   */
+  async expectedPhysicalTotal(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string } = {}) {
+    const report = await this.expected(input)
+    const cash = Number(report.expectedCash)
+    const card = Number(report.components?.cardExpected ?? 0)
+    const cardRefunds = Number(report.accounting?.returns?.cardRefunds ?? 0) +
+      Number(report.accounting?.returns?.exchangeCardRefunds ?? 0)
+    const total = cash + card - cardRefunds
+    if (![cash, card, cardRefunds, total].every(Number.isSafeInteger) || total < 0)
+      throw new BusinessError('عدد مرجع رسمی صندوق و کارت‌خوان معتبر نیست.', 'CASHBOX_PHYSICAL_REFERENCE_INVALID')
+    return { total, cash, card, cardRefunds, report }
   },
 
   /** سابقه‌ی بستن صندوق یک بازه. */

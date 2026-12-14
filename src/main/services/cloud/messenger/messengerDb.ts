@@ -198,12 +198,12 @@ export function createMessengerDb(client: Client = defaultPrisma) {
     for (const part of chunks([...boundaries])) {
       const rows = await db.custodyAggregateBoundary.findMany({
         where: { id: { in: part } },
-        select: { id: true, observedOperationalTotal: true, operationalExpectedTotal: true, theoreticalExpectedTotal: true, newDifference: true, totalTheoreticalDifference: true, baselineSource: true }
+        select: { id: true, observedOperationalTotal: true, operationalExpectedTotal: true, theoreticalExpectedTotal: true, newDifference: true, totalTheoreticalDifference: true, baselineSource: true, calculationVersion: true }
       })
       for (const b of rows) {
         data.boundaries.set(b.id, {
           observedOperationalTotal: b.observedOperationalTotal, operationalExpectedTotal: b.operationalExpectedTotal, theoreticalExpectedTotal: b.theoreticalExpectedTotal,
-          newDifference: b.newDifference, totalTheoreticalDifference: b.totalTheoreticalDifference, baselineSource: b.baselineSource ?? null
+          newDifference: b.newDifference, totalTheoreticalDifference: b.totalTheoreticalDifference, baselineSource: b.baselineSource ?? null, calculationVersion: b.calculationVersion ?? null
         })
       }
     }

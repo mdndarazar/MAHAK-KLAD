@@ -151,6 +151,7 @@ export interface AggregateBoundaryLite {
   newDifference: unknown
   totalTheoreticalDifference: unknown
   baselineSource: string | null
+  calculationVersion?: string | null
 }
 export const emptyLookups = (): LookupData => ({
   users: new Map(), shifts: new Map(), invoices: new Map(), customers: new Map(), payments: new Map(),
@@ -999,9 +1000,13 @@ function custodyPayload(ev: Pick<CustodyEventLite, 'payloadJson'>): Record<strin
   try { const p = ev.payloadJson ? JSON.parse(ev.payloadJson) : null; if (p && typeof p === 'object' && !Array.isArray(p)) return p } catch {}
   return {}
 }
-/** شناسهٔ مرز تجمیعی بستن نهایی (برای خواندن دسته‌ای عددهایش در `messengerDb`). */
+/** شناسهٔ مرزهای تجمیعیِ دارای پیام کامل (برای خواندن دسته‌ای عددها در `messengerDb`). */
 export function custodyBoundaryId(ev: Pick<CustodyEventLite, 'type' | 'payloadJson'>): number | null {
-  return ev.type === 'FINAL_AGGREGATE_CLOSE' ? intId(custodyPayload(ev).aggregateBoundaryId) : null
+  const payload = custodyPayload(ev)
+  if (ev.type === 'MIDNIGHT_LATE_COUNT') return intId(payload.boundaryId)
+  return ev.type === 'FINAL_AGGREGATE_CLOSE' || ev.type === 'MORNING_BOUNDARY_COMPLETED'
+    ? intId(payload.aggregateBoundaryId)
+    : null
 }
 /** دفتر آزمون ۴-۱۹ — مسئول صندوقِ بایگانی‌شده (فقط شناسه؛ «دلیل» متن آزاد است و خوانده نمی‌شود). */
 export function custodyTargetUserId(ev: Pick<CustodyEventLite, 'type' | 'payloadJson'>): number | null {
@@ -1018,12 +1023,16 @@ const NOT_MEASURED = 'سنجیده نشد؛ این نشست بی شمارش جم
 function aggregateCloseLines(b: AggregateBoundaryLite | undefined, payload: Record<string, unknown>): { lines: string[]; diff: number | null } {
   if (!b) return { lines: ['شمرده و مرجع: ثبت نشده'], diff: null }
   const counted = `شمرده (کشو + کارت‌خوان): ${rialOrMissing(b.observedOperationalTotal)}`
-  if (b.baselineSource === 'ADOPTION') {
+  const official = b.calculationVersion === 'aggregate-v3-official-reference'
+  if (b.baselineSource === 'ADOPTION' && !official) {
     const movement = n(payload.unreconciledSegmentMovement)
     return { lines: [counted, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`, movement !== null ? `گردش نقد و کارت‌خوان این نشست: ${rial(movement)}` : ''], diff: null }
   }
   const diff = n(b.newDifference)
-  /** ۴-۲ — هر دو مغایرت با نام ثابت؛ خط عدد مرجع صندوق دیگر مشروط به فرقِ دو مرجع نیست. */
+  if (official) return {
+    lines: [`${counted} · مرجع رسمی همان لحظه: ${rialOrMissing(b.operationalExpectedTotal)}`, `مغایرت با مرجع رسمی همان لحظه: ${differenceText(diff)}`],
+    diff
+  }
   const lines = [`${counted} · شمارش قبلی + فروش نشست: ${rialOrMissing(b.operationalExpectedTotal)}`, `مغایرت با شمارش قبلی: ${differenceText(diff)}`]
   const theoretical = n(b.theoreticalExpectedTotal)
   if (theoretical !== null)
@@ -1032,10 +1041,12 @@ function aggregateCloseLines(b: AggregateBoundaryLite | undefined, payload: Reco
 }
 /** پوشش اضطراری و Master Override: عددهای خود رویداد (در حالت شمارش پایه، مرجعی نیست). */
 function coverLines(payload: Record<string, unknown>): string[] {
-  if (payload.aggregateBootstrap === true) return [`شمرده: ${rialOrMissing(payload.countedCash)}`, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`]
+  if (payload.aggregateBootstrap === true && payload.officialReferenceSnapshot !== true) return [`شمرده: ${rialOrMissing(payload.countedCash)}`, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`]
   /** ۴-۲ — نام‌های ثابت + خط عدد مرجع صندوق وقتی مرز نظری ثبت شده است. */
-  const lines = [`شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`]
-  const theoretical = n(payload.theoreticalExpectedTotal)
+  const lines = payload.officialReferenceSnapshot === true
+    ? [`شمرده: ${rialOrMissing(payload.countedCash)} · مرجع رسمی همان لحظه: ${rialOrMissing(payload.expectedCash)} · مغایرت با مرجع رسمی همان لحظه: ${differenceText(n(payload.differenceCash))}`]
+    : [`شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`]
+  const theoretical = payload.officialReferenceSnapshot === true ? null : n(payload.theoreticalExpectedTotal)
   if (theoretical !== null)
     lines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
   return lines
@@ -1063,9 +1074,12 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
       const openLines: string[] = []
       if (intId(payload.aggregateBoundaryId)) {
         const counted = `شمرده (کشو + کارت‌خوان): ${rialOrMissing(payload.countedTotal)}`
-        if (payload.aggregateBoundarySource === 'ADOPTION') {
+        if (payload.aggregateBoundarySource === 'ADOPTION' && payload.officialReferenceSnapshot !== true) {
           const movement = n(payload.unreconciledSegmentMovement)
           openLines.push(counted, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`, movement !== null ? `گردش نقد و کارت‌خوان این نشست: ${rial(movement)}` : '')
+        } else if (payload.officialReferenceSnapshot === true) {
+          openLines.push(`${counted} · مرجع رسمی همان لحظه: ${rialOrMissing(payload.operationalExpectedTotal)}`)
+          openLines.push(`مغایرت با مرجع رسمی همان لحظه: ${differenceText(n(payload.newDifference))}`)
         } else {
           openLines.push(
             `${counted} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.operationalExpectedTotal)}`,
@@ -1089,7 +1103,7 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
       if (why) emLines.push(`دلیل: ${why}`)
       if (intId(payload.aggregateBoundaryId)) {
         emLines.push(`شمرده (کشو + کارت‌خوان): ${rialOrMissing(payload.countedTotal)}`)
-        if (payload.aggregateBoundarySource === 'ADOPTION') emLines.push(`مغایرت با شمارش قبلی: ${NOT_MEASURED}`)
+        if (payload.aggregateBoundarySource === 'ADOPTION' && payload.officialReferenceSnapshot !== true) emLines.push(`مغایرت با شمارش قبلی: ${NOT_MEASURED}`)
         else {
           emLines.push(`مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`)
           const theoretical = n(payload.theoreticalExpectedTotal)
@@ -1103,13 +1117,17 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
       const startLines: string[] = [`تحویل‌دهنده: ${who(handover?.fromUserId ?? ev.actorUserId)}`]
       if (payload.aggregateMode === true) {
         const giverCounted = rialOrMissing(handover?.countedAtStart)
-        if (payload.aggregateAdoptionPending === true) {
+        if (payload.aggregateAdoptionPending === true && payload.officialReferenceSnapshot !== true) {
           startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted}`, `مغایرت با شمارش قبلی: ${NOT_MEASURED}`)
         } else if (payload.operationalExpectedTotal != null || payload.theoreticalExpectedTotal != null) {
-          startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.operationalExpectedTotal)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`)
-          const theoretical = n(payload.theoreticalExpectedTotal)
-          if (theoretical !== null)
-            startLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+          if (payload.officialReferenceSnapshot === true) {
+            startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted} · مرجع رسمی همان لحظه: ${rialOrMissing(payload.operationalExpectedTotal)} · مغایرت با مرجع رسمی همان لحظه: ${differenceText(n(payload.newDifference))}`)
+          } else {
+            startLines.push(`شمارش تحویل‌دهنده · شمرده: ${giverCounted} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.operationalExpectedTotal)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.newDifference))}`)
+            const theoretical = n(payload.theoreticalExpectedTotal)
+            if (theoretical !== null)
+              startLines.push(`عدد مرجع صندوق (امروز): ${rial(theoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
+          }
         }
       }
       startLines.push('منتظر شمارش تحویل‌گیرنده')
@@ -1125,18 +1143,22 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
       const acceptLines: string[] = []
       const giverCounted = n(handover?.countedAtStart)
       const giverLine = payload.giverOperationalExpected != null || payload.giverNewDifference != null
-        ? `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.giverOperationalExpected)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.giverNewDifference))}`
+        ? payload.officialReferenceSnapshot === true
+          ? `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)} · مرجع رسمی همان لحظه: ${rialOrMissing(payload.giverOperationalExpected)} · مغایرت با مرجع رسمی همان لحظه: ${differenceText(n(payload.giverNewDifference))}`
+          : `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.giverOperationalExpected)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.giverNewDifference))}`
         : `شمارش تحویل‌دهنده: ${who(handover?.fromUserId)} · شمرده: ${rialOrMissing(handover?.countedAtStart)}`
       acceptLines.push(giverLine)
       const giverTheoretical = n(payload.giverTheoreticalExpectedTotal)
-      if (giverTheoretical !== null)
+      if (giverTheoretical !== null && payload.officialReferenceSnapshot !== true)
         acceptLines.push(`عدد مرجع صندوق (امروز): ${rial(giverTheoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.giverTotalTheoreticalDifference))}`)
       const receiverLine = payload.expectedCash == null || payload.differenceCash == null
         ? `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · مغایرت با شمارش قبلی: ${NOT_MEASURED}`
-        : `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`
+        : payload.officialReferenceSnapshot === true
+          ? `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · مرجع رسمی همان لحظه: ${rialOrMissing(payload.expectedCash)} · مغایرت با مرجع رسمی همان لحظه: ${differenceText(n(payload.differenceCash))}`
+          : `شمارش تحویل‌گیرنده: ${who(handover?.receiverUserId ?? ev.actorUserId)} · شمرده: ${rialOrMissing(payload.countedCash)} · شمارش قبلی + فروش نشست: ${rialOrMissing(payload.expectedCash)} · مغایرت با شمارش قبلی: ${differenceText(n(payload.differenceCash))}`
       acceptLines.push(receiverLine)
       const receiverTheoretical = n(payload.theoreticalExpectedTotal)
-      if (receiverTheoretical !== null)
+      if (receiverTheoretical !== null && payload.officialReferenceSnapshot !== true)
         acceptLines.push(`عدد مرجع صندوق (امروز): ${rial(receiverTheoretical)} · مغایرت با عدد مرجع: ${differenceText(n(payload.totalTheoreticalDifference))}`)
       const receiverCounted = n(payload.countedCash)
       if (giverCounted != null && receiverCounted != null)
@@ -1166,6 +1188,29 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
     }
     case 'CUSTODIAN_ARCHIVED_UNRESOLVED':
       return make('⚠️ مسئول صندوق بایگانی شد و صندوقش بسته نشده است', [shift ? `شیفت: ${shift}` : '', `مسئول صندوق: ${who(custodyTargetUserId(ev) ?? custodianOf())}`], { important: true })
+    case 'MIDNIGHT_LATE_COUNT': {
+      const boundaryId = intId(payload.boundaryId)
+      const boundary = boundaryId ? ctx.data.boundaries?.get(boundaryId) : undefined
+      return make('🧾 بازشماری دیرهنگام مرز نیمه‌شب با تأیید مدیر', [
+        `مدیر/شمارنده: ${who(ev.actorUserId)}`,
+        `مرز اصلی روز ${String(payload.dayKey ?? '—')}: ${payload.originalKind === 'MIDNIGHT_TIMEOUT' ? 'timeout خودکار' : 'رد دستی'}`,
+        `شمردهٔ واقعی: ${rialOrMissing(boundary?.observedOperationalTotal ?? payload.counted)}`,
+        `مرجع رسمی هنگام بازشماری: ${rialOrMissing(boundary?.theoreticalExpectedTotal ?? payload.officialReference)}`,
+        `مغایرت بازشماری: ${differenceText(boundary ? n(boundary.newDifference) : n(payload.difference))}`,
+        'سابقهٔ صفر فرضی/رد قبلی بدون تغییر و جداگانه در سابقه می‌ماند.'
+      ], { important: true })
+    }
+    case 'MORNING_BOUNDARY_COMPLETED': {
+      const boundaryId = intId(payload.aggregateBoundaryId)
+      const boundary = boundaryId ? ctx.data.boundaries?.get(boundaryId) : undefined
+      const diff = boundary ? n(boundary.newDifference) : n(payload.difference)
+      return make('🌅 شمارش آغاز روز کاری ثبت شد', [
+        `مسئول صندوق: ${who(ev.actorUserId)}`,
+        `شمرده (کشو + کارت‌خوان): ${rialOrMissing(boundary?.observedOperationalTotal ?? payload.countedTotal)}`,
+        `مرجع رسمی همان لحظه: ${rialOrMissing(boundary?.theoreticalExpectedTotal ?? payload.officialReferenceTotal)}`,
+        `مغایرت با مرجع رسمی همان لحظه: ${differenceText(diff)}`
+      ], { important: diff !== null && diff !== 0 })
+    }
     case 'FINAL_AGGREGATE_CLOSE': {
       const boundaryId = intId(payload.aggregateBoundaryId)
       const { lines, diff } = aggregateCloseLines(boundaryId ? ctx.data.boundaries?.get(boundaryId) : undefined, payload)
@@ -1187,7 +1232,7 @@ export function custodyEventToEvents(ev: CustodyEventLite, ctx: EventContext): M
 }
 
 /** شمارش‌هایی که خودشان بخشی از یک بستن صندوق‌اند؛ مغایرتشان در پیام همان بستن می‌آید. */
-const CLOSE_COUNT_KINDS: ReadonlySet<string> = new Set(['CLOSING', 'MORNING_WITNESS', 'ARCHIVED_CUSTODIAN_WITNESS', 'HANDOVER_RECOUNT_DIFFERENCE_PENDING', 'OPENING', 'MANAGER_EMERGENCY_OPENING'])
+const CLOSE_COUNT_KINDS: ReadonlySet<string> = new Set(['CLOSING', 'MORNING_OPENING', 'MORNING_WITNESS', 'ARCHIVED_CUSTODIAN_WITNESS', 'HANDOVER_RECOUNT_DIFFERENCE_PENDING', 'OPENING', 'MANAGER_EMERGENCY_OPENING'])
 
 /** هشدار مغایرت بزرگ حضانت (طرح §۲۵-۴ بند «د»): فقط عدد ثبت‌شده، با همان آستانه. */
 export function custodyCountToEvents(count: CustodyCountLite, ctx: EventContext): MessengerEvent[] {

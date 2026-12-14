@@ -104,6 +104,7 @@ export interface BotReportSources {
   includeCustomerName(): boolean
   /** همان `salesService.summary` («خلاصهٔ امروز» گوشی و گزارش فروش): جمع‌ها روی کل بازه، ردیف‌ها صفحه‌ای */
   sales(filter: { fromJalali: string; toJalali: string; take: number; skip: number }): Promise<SalesSummaryLike>
+  physicalReference(filter: { fromJalali: string; toJalali: string }): Promise<number>
   /** یک بخش گزارش گوشی (`readPhoneReport`، فقط فیلدهای ثابت `phoneReportCatalog.ts`) */
   phone(section: 'returns' | 'cashbox', request: { fromDay: string; toDay: string; page: number }, member: string): Promise<PhoneReportValue>
   saleLines(invoiceIds: number[]): Promise<Map<number, DocLineLite[]>>
@@ -546,8 +547,10 @@ export function createBotController(ctx: BotContext) {
       // همان گزارش فروش برنامه (salesService.summary): جمع‌ها روی کل بازه و فاکتورها صفحه‌به‌صفحه
       const res = await src.sales({ fromJalali: from, toJalali: to, take: INVOICES_PER_PAGE, skip: page * INVOICES_PER_PAGE })
       const count = Math.max(0, Math.trunc(amountOf(res.count)))
+      const physicalReference = page === 0 ? await src.physicalReference({ fromJalali: from, toJalali: to }) : null
       const rows = saleRows(res.rows)
       if (page === 0) lines.push(
+        `عدد مرجع کنترل صندوق و کشو/کارت‌خوان: ${rial(physicalReference!)}`,
         `شمار فاکتور: ${num(count)} · جمع فروش: ${rial(res.grandTotal)}`,
         `نقد: ${rial(res.cashTotal)} · کارتخوان: ${rial(res.cardTotal)} · حساب مدیر: ${rial(res.managerAccountTotal)}`,
         `سایر (چک و…): ${rial(res.otherTotal)} · نسیه: ${rial(res.creditTotal)}`

@@ -110,21 +110,22 @@ test('۴-۱۱ — خوانندهٔ بخش: ردیف‌ها و هر دو مغای
 
   const out = rows.find((r) => r.kind === 'شمارش تحویل‌دهنده')
   assert.ok(out, 'ردیف شمارش تحویل‌دهنده هست')
-  assert.equal(out.referenceDifferenceText, `${money(100)} ریال کسری`, 'مغایرت با عدد مرجع صندوق')
-  assert.equal(out.previousDifferenceText, `${money(100)} ریال کسری`, 'مغایرت با شمارش قبلی + فروش نشست')
-  assert.equal(out.referenceTotal, String(1000))
-  assert.equal(out.previousTotal, String(1000))
+  assert.equal(out.referenceDifferenceText, `${money(900)} ریال اضافه`, 'مغایرت مستقل با مرجع رسمی همان لحظه')
+  assert.equal(out.previousDifferenceText, `${money(900)} ریال اضافه`, 'ردیف گوشی همان snapshot رسمی را بدون جمع‌کردن مغایرت‌های قبلی نشان می‌دهد')
+  assert.equal(out.referenceTotal, String(0))
+  assert.equal(out.previousTotal, String(0))
 
   const close = rows.find((r) => r.kind === 'بستن نهایی')
   assert.ok(close, 'مرز بستن نهایی ردیف دارد')
-  assert.equal(close.previousDifferenceText, 'بی‌مغایرت', 'بستن با شمارش قبلی بی‌مغایرت')
-  assert.equal(close.referenceDifferenceText, `${money(100)} ریال کسری`, 'با عدد مرجع همچنان ۱۰۰ کسری')
+  assert.equal(close.previousDifferenceText, `${money(900)} ریال اضافه`, 'مغایرت بستن نهایی همان snapshot رسمی است')
+  assert.equal(close.referenceDifferenceText, `${money(900)} ریال اضافه`, 'مرجع رسمی و شمارش همین مرز مقایسه می‌شوند')
 
   const opening = rows.filter((r) => r.kind === 'شمارش آغاز')
   assert.ok(opening.length >= 1, 'افتتاح ردیف دارد')
   for (const row of opening) {
-    assert.equal(row.referenceDifferenceText, 'سنجیده نشد')
-    assert.equal(row.previousDifferenceText, 'سنجیده نشد')
+    assert.equal(row.referenceTotal, String(0), 'افتتاح هم snapshot رسمی همان لحظه را دارد')
+    assert.equal(row.referenceDifferenceText, `${money(900)} ریال اضافه`)
+    assert.equal(row.previousDifferenceText, `${money(900)} ریال اضافه`)
   }
 
   const auto = rows.find((r) => r.kind === 'بستن خودکار')
@@ -202,7 +203,7 @@ test('۴-۱۱ — از راه هاب واقعی: ۲۰۰ با تیک، ۴۰۳ ب�
   assert.equal(first.json.totals.count, 5)
   for (const code of ['HANDOVER', 'AUTO_CLOSE', 'MORNING_WITNESS', 'OPENING', 'FINAL_CLOSE']) assert.ok(!first.text.includes(code), `${code} در پاسخ هاب نباشد`)
   const out = first.json.rows.find((r) => r.kind === 'شمارش تحویل‌دهنده')
-  assert.ok(out && out.referenceDifferenceText === `${money(100)} ریال کسری`)
+  assert.ok(out && out.referenceDifferenceText === `${money(900)} ریال اضافه`)
   const auto = first.json.rows.find((r) => r.kind === 'بستن خودکار')
   assert.ok(auto && auto.counted === null && auto.referenceDifferenceText === 'ثبت نشده')
   // یک خواندن در هر ۳ ثانیه (همان قاعدهٔ هاب)

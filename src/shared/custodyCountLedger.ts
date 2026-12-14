@@ -24,7 +24,7 @@ export type CountLedgerPairs = {
 
 export type CountLedgerRow = CountLedgerPairs & {
   key: string
-  source: 'COUNT' | 'BOUNDARY' | 'AUTOCLOSE'
+  source: 'COUNT' | 'BOUNDARY' | 'AUTOCLOSE' | 'MIDNIGHT'
   countId: number | null
   boundaryId: number | null
   at: unknown
@@ -32,8 +32,11 @@ export type CountLedgerRow = CountLedgerPairs & {
   kind: string
   kindFa: string
   countedByName: string | null
-  /** null فقط برای «بستن خودکار» = شمارش ثبت نشده */
+  /** null برای «بستن خودکار» و رخدادهای رد/timeout = شمارش واقعی ثبت نشده */
   counted: number | null
+  /** برآوردِ مقایسه با صفر فرضی؛ هیچ‌گاه مغایرت واقعی/بدهی قطعی نیست. */
+  provisionalDifference?: number | null
+  provisionalDifferenceText?: string | null
   /** «۱۰۰۰ ریال کسری» / «بی‌مغایرت» / «سنجیده نشد» / «ثبت نشده» */
   referenceDifferenceText: string
   previousDifferenceText: string
@@ -60,7 +63,11 @@ export const CUSTODY_COUNT_KIND_FA: Record<string, string> = {
   MASTER_OVERRIDE_COUNT: 'شمارش تحویل اضطراری به مدیر',
   MASTER_OVERRIDE_AGGREGATE_COUNT: 'شمارش تجمیعی تحویل اضطراری به مدیر',
   MORNING_WITNESS: 'شمارش شاهد صبح',
-  ARCHIVED_CUSTODIAN_WITNESS: 'شمارش شاهدِ مسئول آرشیوشده'
+  ARCHIVED_CUSTODIAN_WITNESS: 'شمارش شاهدِ مسئول آرشیوشده',
+  MIDNIGHT_COUNT: 'شمارش واقعی پایان روز',
+  MIDNIGHT_SKIP: 'رد دستی · صفر فرضی',
+  MIDNIGHT_TIMEOUT: 'timeout · صفر فرضی',
+  MIDNIGHT_LATE_COUNT: 'بازشماری واقعی دیرهنگام'
 }
 
 export function custodyCountKindFa(kind: string): string {
@@ -134,12 +141,13 @@ export async function readCountLedger(db: any, window: CountLedgerWindow): Promi
   const take = Math.max(1, Math.trunc(Number(window.take ?? 150)) || 150)
   const queryTake = take + 1
 
-  const [counts, terminalBoundaries, closedShifts] = await Promise.all([
+  const [counts, terminalBoundaries, closedShifts, midnightEvents] = await Promise.all([
     db.custodyCount.findMany({ where: { at: { gte: from, lte: to } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
     db.custodyAggregateBoundary.findMany({ where: { at: { gte: from, lte: to }, boundaryKind: { in: ['FINAL_CLOSE', 'OPENING'] } }, orderBy: { at: 'desc' }, skip, take: queryTake }),
-    db.shift.findMany({ where: { closedAt: { gte: from, lte: to } }, orderBy: [{ closedAt: 'desc' }, { id: 'desc' }], select: { id: true, closedAt: true, userId: true } })
+    db.shift.findMany({ where: { closedAt: { gte: from, lte: to } }, orderBy: [{ closedAt: 'desc' }, { id: 'desc' }], select: { id: true, closedAt: true, userId: true } }),
+    db.custodyEvent.findMany({ where: { at: { gte: from, lte: to }, type: { in: ['MIDNIGHT_COUNT', 'MIDNIGHT_SKIP', 'MIDNIGHT_TIMEOUT', 'MIDNIGHT_LATE_COUNT'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], skip, take: queryTake })
   ])
-  const streamMore = counts.length > take || terminalBoundaries.length > take
+  const streamMore = counts.length > take || terminalBoundaries.length > take || midnightEvents.length > take
 
   // «بستن خودکار»: نشستِ بسته‌شدهٔ بازه بدون شمارشِ بستن/تحویل و بدون مرزِ از آن نشست.
   // همهٔ نشست‌های بازه خوانده می‌شوند: هم برای ردیفِ این صفحه، هم برای «تعداد در بازه».
@@ -156,9 +164,10 @@ export async function readCountLedger(db: any, window: CountLedgerWindow): Promi
   const autoCloseShifts = closedShifts.slice(skip, skip + queryTake).filter((row: any) => !evidenced.has(Number(row.id)) && row.closedAt != null)
   const autoTotal = closedIds.length - evidenced.size
   const hasMore = streamMore || closedShifts.length > skip + take
-  const [countsTotal, boundariesTotal] = await Promise.all([
+  const [countsTotal, boundariesTotal, midnightEventsTotal] = await Promise.all([
     db.custodyCount.count({ where: { at: { gte: from, lte: to } } }),
-    db.custodyAggregateBoundary.count({ where: { at: { gte: from, lte: to }, boundaryKind: { in: ['FINAL_CLOSE', 'OPENING'] } } })
+    db.custodyAggregateBoundary.count({ where: { at: { gte: from, lte: to }, boundaryKind: { in: ['FINAL_CLOSE', 'OPENING'] } } }),
+    db.custodyEvent.count({ where: { at: { gte: from, lte: to }, type: { in: ['MIDNIGHT_COUNT', 'MIDNIGHT_SKIP', 'MIDNIGHT_TIMEOUT', 'MIDNIGHT_LATE_COUNT'] } } })
   ])
 
   // پیوند شمارش ↔ مرز از payload رویدادها (همان روش گزارش مدیر؛ پارسِ تأییدشده، رویداد خراب پیوند نمی‌سازد).
@@ -282,6 +291,41 @@ export async function readCountLedger(db: any, window: CountLedgerWindow): Promi
       note: null
     }))
   }
+  for (const event of midnightEvents) {
+    let payload: any = null
+    try { payload = event.payloadJson ? JSON.parse(String(event.payloadJson)) : null } catch { /* خراب‌بودن payload نباید شمارش ساختگی بسازد */ }
+    if (!payload || typeof payload !== 'object') continue
+    const kind = String(event.type)
+    const late = kind === 'MIDNIGHT_LATE_COUNT'
+    const counted = kind === 'MIDNIGHT_COUNT' || late ? Number(payload.counted) : null
+    const reference = Number(late ? payload.officialReference : payload.reference)
+    const difference = Number(late ? payload.difference : payload.difference)
+    if (!Number.isSafeInteger(reference) || reference < 0 || !Number.isSafeInteger(difference)) continue
+    const provisional = counted == null ? difference : null
+    const provisionalText = provisional == null ? null
+      : `صرفاً محاسبهٔ فرضی با شمارش ۰: ${money(Math.abs(provisional))} ریال ${provisional < 0 ? 'کسری' : provisional > 0 ? 'اضافه' : 'بی‌مغایرت'}؛ نه شمارش واقعی است و نه کسری/بدهی قطعی؛ بازهٔ فاقد داده نامعلوم می‌ماند.`
+    rows.push(withTexts({
+      key: `m${event.id}`,
+      source: 'MIDNIGHT',
+      countId: null,
+      boundaryId: late && Number.isSafeInteger(Number(payload.boundaryId)) ? Number(payload.boundaryId) : null,
+      at: event.at,
+      shiftId: null,
+      kind,
+      kindFa: custodyCountKindFa(kind),
+      countedByName: null,
+      counted: counted != null && Number.isSafeInteger(counted) ? counted : null,
+      previousTotal: null,
+      previousDifference: null,
+      referenceTotal: reference,
+      referenceDifference: counted == null ? null : difference,
+      notMeasured: counted == null,
+      provisionalDifference: provisional,
+      provisionalDifferenceText: provisionalText,
+      authMethod: event.authMethod ?? null,
+      note: late ? `بازشماری پیوندخورده با مرز ${payload.originalKind === 'MIDNIGHT_TIMEOUT' ? 'timeout' : 'رد دستی'} · روز ${payload.dayKey ?? '—'}` : null
+    }))
+  }
   rows.sort((a, b) => Number(new Date(b.at as any)) - Number(new Date(a.at as any)) || String(b.key).localeCompare(String(a.key)))
-  return { rows, hasMore, totalCount: countsTotal + boundariesTotal + autoTotal }
+  return { rows, hasMore: hasMore || midnightEvents.length > take, totalCount: countsTotal + boundariesTotal + autoTotal + midnightEventsTotal }
 }

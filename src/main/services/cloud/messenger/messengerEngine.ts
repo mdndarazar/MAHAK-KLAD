@@ -157,6 +157,9 @@ export function createMessengerEngine(deps: EngineDeps) {
     reports: {
       includeCustomerName: () => !!settings?.includeCustomerName,
       sales: (filter) => deps.summary.salesSummary(filter),
+      physicalReference: (filter) => deps.summary.physicalReference
+        ? deps.summary.physicalReference(filter)
+        : Promise.reject(new Error('عدد مرجع کنترل صندوق در دسترس نیست')),
       phone: async (section, request, member) => parsePhoneReport(section, await readPhoneReport(section, request, member)),
       saleLines: (ids) => deps.db.botSaleLines(ids),
       debtorNames: (ids) => deps.db.botDebtorNames(ids),

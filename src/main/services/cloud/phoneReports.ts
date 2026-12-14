@@ -46,6 +46,7 @@ async function lastBackupAt(): Promise<number | null> {
 export function todaySummaryDeps(): Omit<SummaryDeps, 'db'> {
   return {
     salesSummary: (filter) => salesService.summary(filter) as never,
+    physicalReference: async (filter) => (await cashboxService.expectedPhysicalTotal(filter)).total,
     staffPerformance: (filter) => staffReportService.performance(filter) as never,
     abnormalDiscounts: (filter) => staffReportService.abnormalDiscounts(filter) as never,
     lastBackupAt
@@ -147,6 +148,7 @@ function custodyCountRow(c: any, offset: number): Row {
     counted: nullableAmountText(c.counted),
     referenceTotal: nullableAmountText(c.referenceTotal),
     referenceDifferenceText: clipText(c.referenceDifferenceText, 96),
+    ...(c.provisionalDifferenceText == null ? {} : { provisionalDifferenceText: clipText(c.provisionalDifferenceText, 256) }),
     previousTotal: nullableAmountText(c.previousTotal),
     previousDifferenceText: clipText(c.previousDifferenceText, 96)
   }

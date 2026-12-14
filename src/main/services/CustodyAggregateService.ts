@@ -4,6 +4,7 @@ import { salesService } from './SalesService'
 import { toJalaliDate } from '@shared/jalali'
 import {
   custodyPhysicalMovement,
+  reconcileCustodyAgainstReference,
   reconcileCustodyBoundary,
   type CustodyBoundaryReconciliation
 } from '@shared/custodyReconciliation'
@@ -28,12 +29,12 @@ export async function physicalMovementForCustodyShift(shiftId: number): Promise<
   })
 }
 
-export const AGGREGATE_CALCULATION_VERSION = 'aggregate-v2'
+export const AGGREGATE_CALCULATION_VERSION = 'aggregate-v3-official-reference'
 
 /** CHAINED = reconciled against the accepted baseline of the same source
  * segment. ADOPTION = first aggregate observation of a segment that had no
  * baseline: evidence-neutral (expected = observed, no delta, no case). */
-export type AggregateBaselineSource = 'CHAINED' | 'ADOPTION'
+export type AggregateBaselineSource = 'CHAINED' | 'ADOPTION' | 'OFFICIAL_REFERENCE'
 
 export type AggregateBoundaryInput = {
   /** OPENING | HANDOVER | EMERGENCY_COVER | MASTER_OVERRIDE | FINAL_CLOSE | MORNING_WITNESS | ARCHIVED_CUSTODIAN_WITNESS | MORNING_OPENING */
@@ -61,6 +62,12 @@ export type AggregateBoundaryInput = {
   /** SOURCE_SEGMENT without a baseline: true = record this real count as an
    * evidence-neutral ADOPTION; false = fail closed. */
   bootstrapWithoutBaseline?: boolean
+  /** Official Cashbox/Drawer+POS amount frozen for this exact observation. */
+  officialReferenceTotal?: number
+  /** Missed/declined midnight observations remain visible but are not shortage cases. */
+  suppressDiscrepancyCase?: boolean
+  /** Explicit source event time for scheduled midnight boundaries. */
+  at?: Date
 }
 
 export type AggregateBoundaryRecord = CustodyBoundaryReconciliation & {
@@ -92,9 +99,19 @@ export async function segmentAggregateBaseline(db: any, shiftId: number) {
 
 /** Pure preview used before a write transaction; the write re-derives and the
  * caller compares, so a concurrent change fails closed (CUSTODY_STALE). */
-export function previewSegmentBoundary(baseline: any | null, segmentMovement: number, observedTotal: number) {
+export function previewSegmentBoundary(baseline: any | null, segmentMovement: number, observedTotal: number, officialReferenceTotal?: number) {
   const observed = asWhole(observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const movement = asWhole(segmentMovement, 'حرکت فیزیکی', true)
+  if (officialReferenceTotal != null) {
+    const reference = asWhole(officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    return {
+      bootstrap: !baseline,
+      effectiveMovement: movement,
+      operationalExpectedTotal: reference,
+      theoreticalExpectedTotal: reference,
+      newDifference: observed - reference
+    }
+  }
   if (!baseline) {
     return { bootstrap: true as const, effectiveMovement: 0, operationalExpectedTotal: observed, newDifference: 0 }
   }
@@ -128,15 +145,10 @@ function replayRecord(replay: any, existingCase: any): AggregateBoundaryRecord {
  * Caller responsibility: have already fenced financial writers and calculated
  * `physicalMovement` from the source segment that is ending.
  */
-/** ۴-۱۵ — «عدد مرجع صندوق (امروز)» روزانه انتخاب می‌شود، نه از روی زنجیرهٔ کل
- * دوره (که کسری دیروز را به امروز می‌آورد):
- *   (الف) این شمارش روز تازه را شروع می‌کند، یا
- *   (ب) شمارشِ قبلیِ زنجیره خودش آغازِ همین روز بوده
- * ⇒ `priorTheoreticalTotal` از «شمارشِ پایه» (شمارش قبلی) ادامه می‌یابد؛
- * وگرنه همان زنجیرهٔ نظریِ امروز (که از پایهٔ همین روز آمده و مرزهای
- * میان‌روزی با همین قاعده ثبت شده‌اند). انتظار عملیاتی و
- * `custodyReconciliation.ts` دست نمی‌خورند؛ فقط همین یک انتخاب عوض می‌شود.
- * ۴-۱۶: همین تابع پیش‌نمایشِ شروع تحویل را هم تغذیه می‌کند — فرمول یک جاست. */
+/** مرجع نظری شمارشِ دارای گزارش رسمی، فقط از snapshot رسمی همان لحظه می‌آید؛
+ * زنجیرهٔ قبلی همچنان به‌عنوان دادهٔ مجزا برای ردیابی و مقایسه نگه‌داری می‌شود.
+ * نسخه‌های قدیمیِ بدون officialReferenceTotal با رفتار تاریخی‌شان replay می‌شوند.
+ * این preview برای نمایش اختلاف قبلی است و مرجع رسمی را تغییر نمی‌دهد. */
 export async function selectPriorTheoreticalTotal(stores: any, prior: any, operationalDay: string, observedOperationalTotal: number): Promise<number> {
   if (!prior) return observedOperationalTotal
   let priorTheoreticalTotal = Number(prior.theoreticalExpectedTotal)
@@ -157,10 +169,31 @@ export async function selectPriorTheoreticalTotal(stores: any, prior: any, opera
 /** ۴-۱۶ — پیش‌نمایش کامل یک مرزِ SOURCE_SEGMENT بدون نوشتن: همان انتظار
  * عملیاتی و همان مرجع روزی که `recordAggregateBoundary` ثبت می‌کند، برای
  * پرکردن شمارش تحویل‌دهنده و payload شروع تحویل. بدون پایه ⇒ پذیرش (بدون مرجع). */
-export async function previewAggregateBoundary(db: any, input: { fromShiftId: number; observedOperationalTotal: number; physicalMovement: number; operationalDay?: string }) {
+export async function previewAggregateBoundary(db: any, input: { fromShiftId: number; observedOperationalTotal: number; physicalMovement: number; operationalDay?: string; officialReferenceTotal?: number }) {
   const observedOperationalTotal = asWhole(input.observedOperationalTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const physicalMovement = asWhole(input.physicalMovement, 'حرکت فیزیکی', true)
   const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
+  if (input.officialReferenceTotal != null) {
+    const officialReferenceTotal = asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    const prior = await segmentAggregateBaseline(db, input.fromShiftId)
+    const sameDayPrior = prior && String(prior.operationalDay ?? '') === operationalDay ? prior : null
+    const previousExpectedTotal = sameDayPrior
+      ? Number(sameDayPrior.observedOperationalTotal) + physicalMovement - Number(sameDayPrior.sourceMovementOffset ?? 0)
+      : null
+    const previousDifference = previousExpectedTotal == null ? null : observedOperationalTotal - previousExpectedTotal
+    const reconciliation = reconcileCustodyAgainstReference({
+      officialReferenceTotal,
+      observedTotal: observedOperationalTotal,
+      physicalMovement
+    })
+    return {
+      bootstrap: !prior,
+      baselineSource: prior ? 'CHAINED' as const : 'OFFICIAL_REFERENCE' as const,
+      previousExpectedTotal,
+      previousDifference,
+      ...reconciliation
+    }
+  }
   const prior = await segmentAggregateBaseline(db, input.fromShiftId)
   if (!prior) {
     return {
@@ -169,7 +202,9 @@ export async function previewAggregateBoundary(db: any, input: { fromShiftId: nu
       operationalExpectedTotal: observedOperationalTotal,
       newDifference: 0,
       theoreticalExpectedTotal: observedOperationalTotal,
-      totalTheoreticalDifference: 0
+      totalTheoreticalDifference: 0,
+      previousExpectedTotal: null,
+      previousDifference: null
     }
   }
   const movement = physicalMovement - Number(prior.sourceMovementOffset ?? 0)
@@ -188,7 +223,9 @@ export async function previewAggregateBoundary(db: any, input: { fromShiftId: nu
     operationalExpectedTotal: reconciliation.operationalExpectedTotal,
     newDifference: reconciliation.newDifference,
     theoreticalExpectedTotal: reconciliation.theoreticalExpectedTotal,
-    totalTheoreticalDifference: reconciliation.totalTheoreticalDifference
+    totalTheoreticalDifference: reconciliation.totalTheoreticalDifference,
+    previousExpectedTotal: null,
+    previousDifference: null
   }
 }
 
@@ -218,19 +255,36 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
      * cash-only row is not silently reinterpreted as an aggregate POS count. */
     movement = prior ? physicalMovement : 0
   }
-  const baselineSource: AggregateBaselineSource = prior ? 'CHAINED' : 'ADOPTION'
-  const priorAcceptedObservedTotal = prior ? Number(prior.observedOperationalTotal) : observedOperationalTotal
   const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
-  /** ۴-۱۵ — انتخاب روزانهٔ مرجع نظری؛ همین یک جا (record و preview هر دو). */
-  const priorTheoreticalTotal = await selectPriorTheoreticalTotal(stores, prior, operationalDay, observedOperationalTotal)
-  const reconciliation = reconcileCustodyBoundary({
-    priorAcceptedObservedTotal,
-    priorTheoreticalTotal,
-    movement: movement >= 0
-      ? { cashReceived: movement }
-      : { cashRefunded: -movement },
-    observedTotal: observedOperationalTotal
-  })
+  const hasOfficialReference = input.officialReferenceTotal != null
+  const officialReferenceTotal = hasOfficialReference
+    ? asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    : null
+  const baselineSource: AggregateBaselineSource = hasOfficialReference
+    ? (scope === 'SOURCE_SEGMENT' && prior ? 'CHAINED' : 'OFFICIAL_REFERENCE')
+    : (prior ? 'CHAINED' : 'ADOPTION')
+  const priorAcceptedObservedTotal = hasOfficialReference
+    ? officialReferenceTotal!
+    : prior ? Number(prior.observedOperationalTotal) : observedOperationalTotal
+  /** Legacy v2 records retain their chain formula; every new counted boundary
+   * supplied by CustodyService uses the official same-moment Cashbox reference. */
+  const priorTheoreticalTotal = hasOfficialReference
+    ? officialReferenceTotal!
+    : await selectPriorTheoreticalTotal(stores, prior, operationalDay, observedOperationalTotal)
+  const reconciliation = hasOfficialReference
+    ? reconcileCustodyAgainstReference({
+        officialReferenceTotal: officialReferenceTotal!,
+        observedTotal: observedOperationalTotal,
+        physicalMovement: scope === 'SOURCE_SEGMENT' ? movement : physicalMovement
+      })
+    : reconcileCustodyBoundary({
+        priorAcceptedObservedTotal,
+        priorTheoreticalTotal,
+        movement: movement >= 0
+          ? { cashReceived: movement }
+          : { cashRefunded: -movement },
+        observedTotal: observedOperationalTotal
+      })
   const boundary = await stores.custodyAggregateBoundary.create({
     data: {
       boundaryKind: String(input.boundaryKind),
@@ -249,14 +303,15 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
       totalTheoreticalDifference: BigInt(reconciliation.totalTheoreticalDifference),
       countedByUserId,
       authMethod: String(input.authMethod),
-      calculationVersion: AGGREGATE_CALCULATION_VERSION,
+      calculationVersion: hasOfficialReference ? AGGREGATE_CALCULATION_VERSION : 'aggregate-v2-chained',
       idempotencyKey,
       operationalDay,
+      ...(input.at ? { at: input.at } : {}),
       baselineSource,
       sourceMovementOffset: BigInt(0)
     }
   })
-  const discrepancy = reconciliation.newDifference === 0
+  const discrepancy = reconciliation.newDifference === 0 || input.suppressDiscrepancyCase === true
     ? null
     : await stores.custodyDiscrepancyCase.create({
         data: {
@@ -330,7 +385,7 @@ export async function recordAdoptionBaseline(tx: any, input: {
       totalTheoreticalDifference: BigInt(0),
       countedByUserId,
       authMethod: String(input.authMethod),
-      calculationVersion: AGGREGATE_CALCULATION_VERSION,
+      calculationVersion: 'aggregate-v2-adoption-neutral',
       idempotencyKey,
       operationalDay: String(input.operationalDay ?? toJalaliDate(new Date())),
       baselineSource: 'ADOPTION',

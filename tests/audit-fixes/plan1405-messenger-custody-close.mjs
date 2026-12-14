@@ -70,24 +70,24 @@ test('final aggregate close: the message carries counted, reference and the reco
   assert.ok(Number.isSafeInteger(boundaryId) && boundaryId > 0, 'the event points at its aggregate boundary')
   assert.ok(data.boundaries.has(boundaryId), 'messengerDb loaded that boundary')
   const row = seed.one('SELECT observedOperationalTotal AS o, operationalExpectedTotal AS e, newDifference AS d FROM "CustodyAggregateBoundary" WHERE id=?', boundaryId)
-  assert.deepEqual([Number(row.o), Number(row.e), Number(row.d)], [18_000_000, 20_000_000, -2_000_000], 'the boundary recorded the shortage')
+  assert.deepEqual([Number(row.o), Number(row.e), Number(row.d)], [18_000_000, 0, 18_000_000], 'the boundary records one independent snapshot against official reference zero')
   const message = out.find((m) => m.code === `E-${first.id}`)
   assert.ok(message, 'the close has a message')
   assert.match(message.title, /بستن نهایی صندوق تجمیعی/)
-  assert.ok(message.lines.includes(`شمرده (کشو + کارت‌خوان): ${rial(18_000_000)} · شمارش قبلی + فروش نشست: ${rial(20_000_000)}`), message.lines.join(' | '))
-  assert.ok(message.lines.includes(`مغایرت با شمارش قبلی: ${rial(2_000_000)} کسری`), message.lines.join(' | '))
+  assert.ok(message.lines.includes(`شمرده (کشو + کارت‌خوان): ${rial(18_000_000)} · مرجع رسمی همان لحظه: ${rial(0)}`), message.lines.join(' | '))
+  assert.ok(message.lines.includes(`مغایرت با مرجع رسمی همان لحظه: ${rial(18_000_000)} اضافه`), message.lines.join(' | '))
   assert.equal(message.important, true, 'a non-zero difference is a sensitive (⚠️) event')
   assert.ok(renderItem({ ...message, maybeDup: false, sale: false, day: null }, message.at).startsWith('⚠️ '))
 })
 
-test('big-difference alert uses the same threshold as a normal cash close', async () => {
+test('snapshot-difference alert uses the same threshold as a normal cash close', async () => {
   const [first] = finals((await messages(0)).events)
   const alertCode = `E-${first.id}-D`
   const at1m = (await messages(1_000_000)).out.find((m) => m.code === alertCode)
-  assert.ok(at1m, 'a 2,000,000 shortage above a 1,000,000 limit raises the 🚨 alert')
+  assert.ok(at1m, 'an 18,000,000 snapshot difference above a 1,000,000 limit raises the 🚨 alert')
   assert.equal(at1m.system, true, 'the alert reaches every recipient, like the cash-close alert')
   assert.ok(at1m.lines.includes(`سقف مجاز مغایرت: ${rial(1_000_000)}`))
-  assert.equal((await messages(5_000_000)).out.some((m) => m.code === alertCode), false, 'no alert under the limit')
+  assert.equal((await messages(20_000_000)).out.some((m) => m.code === alertCode), false, 'no alert under the limit')
   assert.equal((await messages(0)).out.some((m) => m.code === alertCode), false, 'no alert when the limit is off')
 })
 
@@ -96,29 +96,37 @@ test('emergency cover: the message carries its own recorded amounts', async () =
   const ev = events.find((e) => e.type === 'EMERGENCY_COVER_COMPLETED')
   assert.ok(ev)
   const message = out.find((m) => m.code === `E-${ev.id}`)
-  assert.ok(message.lines.includes(`شمرده: ${rial(16_000_000)} · شمارش قبلی + فروش نشست: ${rial(18_000_000)} · مغایرت با شمارش قبلی: ${rial(2_000_000)} کسری`), message.lines.join(' | '))
+  assert.ok(message.lines.includes(`شمرده: ${rial(16_000_000)} · مرجع رسمی همان لحظه: ${rial(0)} · مغایرت با مرجع رسمی همان لحظه: ${rial(16_000_000)} اضافه`), message.lines.join(' | '))
 })
 
-test('a matched close says «تطبیق کامل» and is not marked ⚠️', async () => {
+test('the same physical count at a later boundary is independently compared with the official reference', async () => {
   const { events, out } = await messages(1)
   const second = finals(events)[1]
   const message = out.find((m) => m.code === `E-${second.id}`)
-  assert.ok(message.lines.includes(`مغایرت با شمارش قبلی: تطبیق کامل (۰)`), message.lines.join(' | '))
-  assert.equal(message.important, false)
-  assert.equal(out.some((m) => m.code === `E-${second.id}-D`), false)
+  assert.ok(message.lines.includes(`مغایرت با مرجع رسمی همان لحظه: ${rial(16_000_000)} اضافه`), message.lines.join(' | '))
+  assert.equal(message.important, true, 'a prior equal count does not erase this snapshot difference')
+  assert.ok(out.some((m) => m.code === `E-${second.id}-D`), 'the current snapshot still uses the same threshold')
 })
 
-test('a session opened with a cash-only count: the difference is «not measured», never zero, and no alert', async () => {
+test('a cash-only opening does not make the later aggregate snapshot neutral', async () => {
   const { events, out } = await messages(1)
   const third = finals(events)[2]
-  const row = seed.one('SELECT baselineSource AS s, newDifference AS d FROM "CustodyAggregateBoundary" WHERE id=?', custodyBoundaryId(third))
-  assert.deepEqual([row.s, Number(row.d)], ['ADOPTION', 0], 'the custody service recorded a baseline count, not a difference')
+  const row = seed.one('SELECT baselineSource AS s, newDifference AS d, calculationVersion AS v FROM "CustodyAggregateBoundary" WHERE id=?', custodyBoundaryId(third))
+  assert.deepEqual([row.s, Number(row.d), row.v], ['OFFICIAL_REFERENCE', 7_000_000, 'aggregate-v3-official-reference'])
   const message = out.find((m) => m.code === `E-${third.id}`)
-  assert.ok(message.lines.includes(`شمرده (کشو + کارت‌خوان): ${rial(7_000_000)}`), message.lines.join(' | '))
-  assert.ok(message.lines.some((l) => l.startsWith('مغایرت با شمارش قبلی: سنجیده نشد')), message.lines.join(' | '))
-  assert.equal(message.lines.some((l) => l.includes('تطبیق کامل')), false, 'never reported as a perfect match')
-  assert.equal(message.important, false)
-  assert.equal(out.some((m) => m.code === `E-${third.id}-D`), false)
+  assert.ok(message.lines.includes(`شمرده (کشو + کارت‌خوان): ${rial(7_000_000)} · مرجع رسمی همان لحظه: ${rial(0)}`), message.lines.join(' | '))
+  assert.ok(message.lines.includes(`مغایرت با مرجع رسمی همان لحظه: ${rial(7_000_000)} اضافه`), message.lines.join(' | '))
+  assert.equal(message.important, true)
+  assert.ok(out.some((m) => m.code === `E-${third.id}-D`))
+})
+
+test('late midnight recount is a separate manager message linked to its untouched timeout', () => {
+  const ctx = { offsetHours: 0, threshold: 0, includeCustomerName: false, data: { ...emptyLookups(), users: new Map([[manager, 'مدیر پیام حضانت']]), boundaries: new Map([[54, { observedOperationalTotal: 1_200, operationalExpectedTotal: 1_400, theoreticalExpectedTotal: 1_400, newDifference: -200, totalTheoreticalDifference: -200, baselineSource: 'CHAINED', calculationVersion: 'aggregate-v3-official-reference' }]]) } }
+  const [message] = custodyEventToEvents({ id: 88, type: 'MIDNIGHT_LATE_COUNT', shiftId: null, handoverId: null, actorUserId: manager, managerUserId: null, payloadJson: JSON.stringify({ dayKey: '2026-11-30', originalKind: 'MIDNIGHT_TIMEOUT', originalBoundaryId: 3, boundaryId: 54, counted: 1_200, officialReference: 1_400, difference: -200 }), at: Date.now() }, ctx)
+  assert.match(message.title, /بازشماری دیرهنگام/)
+  assert.ok(message.lines.some((line) => line.includes('مرز اصلی روز 2026-11-30: timeout خودکار')))
+  assert.ok(message.lines.some((line) => line.includes(`مغایرت بازشماری: ${rial(200)} کسری`)))
+  assert.ok(message.lines.some((line) => line.includes('سابقهٔ صفر فرضی/رد قبلی بدون تغییر')))
 })
 
 test('a boundary that cannot be read is written «ثبت نشده», never zero', () => {

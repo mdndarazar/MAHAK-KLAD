@@ -179,6 +179,7 @@ const engine = createMessengerEngine({
   dir, storage, db: createMessengerDb(),
   summary: {
     salesSummary: (f) => salesService.summary(f),
+    physicalReference: async (f) => (await cashboxService.expectedPhysicalTotal(f)).total,
     staffPerformance: (f) => staffReportService.performance(f),
     abnormalDiscounts: (f) => staffReportService.abnormalDiscounts(f),
     lastBackupAt: async () => null
@@ -311,6 +312,8 @@ test('sales: summary from the sales report, every line with name, size, colour, 
   const text = textSince(mark, 'telegram', V.chatId)
   const sum = await salesService.summary({ fromJalali: today, toJalali: today })
   assert.ok(text.startsWith(`🧾 فروش · ${faDigits(today)}\n${DIV}\n🕘 زمان گزارش: `), text.slice(0, 120))
+  const officialReference = await cashboxService.expectedPhysicalTotal({ fromJalali: today, toJalali: today })
+  assert.ok(text.includes(`عدد مرجع کنترل صندوق و کشو/کارت‌خوان: ${rialText(officialReference.total)}`), 'the same official drawer/POS reference as Cashbox control')
   assert.ok(text.includes(`شمار فاکتور: ${faDigits(sum.count)} · جمع فروش: ${rialText(sum.grandTotal)}`), 'the same numbers as the sales report')
   assert.ok(text.includes(`نقد: ${rialText(sum.cashTotal)} · کارتخوان: ${rialText(sum.cardTotal)} · حساب مدیر: ${rialText(sum.managerAccountTotal)}`))
   assert.ok(text.includes(`سایر (چک و…): ${rialText(sum.otherTotal)} · نسیه: ${rialText(sum.creditTotal)}`))
@@ -320,6 +323,8 @@ test('sales: summary from the sales report, every line with name, size, colour, 
   assert.ok(text.includes('فروشنده: فروشندهٔ ۴-۳۳'))
   assert.equal(text.includes('مشتری: '), false, 'no customer name without its tick')
   assert.equal(text.includes(`فاکتور ${faDigits(receipt(sOld.id))} ·`), false, 'yesterday\'s invoice is not today')
+  const baleToday = await report('bale', B.chatId, 's', 't')
+  assert.ok(baleToday.text.includes(`عدد مرجع کنترل صندوق و کشو/کارت‌خوان: ${rialText(officialReference.total)}`), 'Bale uses the same official reference for the same range')
   const y = await report('telegram', V.chatId, 's', 'y')
   const ySum = await salesService.summary({ fromJalali: yesterday, toJalali: yesterday })
   assert.ok(y.text.startsWith(`🧾 فروش · ${faDigits(yesterday)}`))

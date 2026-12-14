@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { call, CH } from '../lib/api'
 import { money } from '@shared/jalali'
@@ -19,6 +20,7 @@ type Status = {
   pendingHandover: { id: number; fromUserId: number; selectedRecipientUserId: number; startedAt: string; status?: string; resolutionKind?: string | null; countedAtStart?: number; resolutionReason?: string | null; blindCountedCash?: number | null } | null
   schedule: { planId: number; title: string; scheduledEndAt: string } | null
   schedulingPolicy?: { mode: 'SINGLE_SHIFT' | 'MULTI_SHIFT'; configured: boolean; singleShiftCustodianUserId: number | null }
+  dailyBoundary?: { day: string; startAt: string; due: boolean } | null
   reminder: { due: boolean; bucket: number | null; repeatMinutes: number; scheduledEndAt: string | null }
   /** ۴-۲۲ — نوار پایان شیفت (فقط نمایش؛ رندر در ShiftEndBar). */
   shiftEnd?: {
@@ -41,7 +43,7 @@ type Status = {
   legacyOpeningRequired?: boolean
 }
 
-type View = 'main' | 'open' | 'managerOpen' | 'handover' | 'accept' | 'emergency' | 'masterOverride' | 'close' | 'recover' | 'resolve' | 'changePin' | 'legacyRecovery'
+type View = 'main' | 'open' | 'managerOpen' | 'morningOpening' | 'handover' | 'accept' | 'emergency' | 'masterOverride' | 'close' | 'recover' | 'resolve' | 'changePin' | 'legacyRecovery'
 
 /**
  * Small, opt-in custody control surface. The old ShiftSessionChip remains the
@@ -97,7 +99,7 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
   // manually altered config row says disabled. Keep the PIN/count recovery UI
   // available; hiding it would strand the drawer after legacy paths close.
   const governed = status.governed === true || status.enabled === true
-  if (!governed) return isManager && showSetup ? <CustodySetup onReady={reload} /> : null
+  if (!governed) return isManager && showSetup ? <CustodySetup onReady={reload} policy={status.schedulingPolicy} /> : null
   if (!showOperations) return null
   const eligible = staff.filter((row) => row.isActive && row.hasCustodyPin && !row.mustChangePin && (row.role === 'CASHIER' || row.role === 'MANAGER'))
   /** Main is authoritative, but an explicitly configured single-shift dialog
@@ -207,6 +209,7 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
               {status.legacyBlock ? <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950"><b>نشست قدیمی نیازمند بازیابی است.</b><p className="mt-1">تا ثبت شمارش واقعی، فروش و افتتاح صندوق قفل است. بازیابی، مسئولیت فروش‌ها یا اختلاف‌های گذشته را به شما منتقل نمی‌کند؛ مسئولیت شما فقط پس از افتتاح جداگانهٔ صندوق جدید آغاز می‌شود.</p><button className="btn-primary mt-3 w-full" onClick={() => { reset('legacyRecovery'); setLegacyRecoveryKey(`legacy-${crypto.randomUUID()}`); setLegacyAcknowledged({ missedHandover: false, physicalCount: false, responsibilityBoundary: false }) }}>ثبت بازیابی شیفت قدیمی</button></div> : null}
               {status.state === 'NO_SESSION' && !status.legacyBlock ? <button className="w-full btn-primary py-3" onClick={() => reset('open')}>ورود مسئول و باز کردن صندوق</button> : null}
               {status.state === 'NO_SESSION' && !status.legacyBlock ? <button className="w-full py-3 mt-2 rounded font-bold border border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100" onClick={() => reset('managerOpen')}>باز کردن اضطراری مدیر</button> : null}
+              {status.dailyBoundary?.due ? <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm leading-6"><b>شمارش واقعی آغاز روز کاری ({status.dailyBoundary.day})</b><p className="mt-1">مرز مالی نیمه‌شب اعمال شده است. شیفت و فروش تا زمان ثبت شمارش بدون قفل ادامه دارند؛ این شمارش فقط مسئولیت بخش جدید را ثبت می‌کند و مغایرت بخش قبلی را به آن منتقل نمی‌کند.</p><button className="btn-primary mt-3 w-full" onClick={() => reset('morningOpening')}>ثبت شمارش کور کشو و کارت‌خوان</button></div> : null}
               {status.state === 'ACTIVE' ? <div className={`grid gap-3 ${isManager ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-3'}`}><button className="btn-secondary py-3" onClick={() => reset('handover')}>تحویل عادی</button><button className="btn-secondary py-3" onClick={() => reset('emergency')}>پوشش اضطراری</button>{isManager ? <button className="btn-secondary py-3 border-amber-400 text-amber-900" onClick={() => reset('masterOverride')}>تحویل اضطراری به مدیر</button> : null}<button className="btn-primary py-3" onClick={() => reset('close')}>بستن نهایی</button></div> : null}
               {status.state === 'HANDOVER_PENDING' ? <div className="grid grid-cols-2 gap-3"><button className="btn-primary py-3" onClick={() => reset('accept')}>تأیید تحویل‌گیرنده</button><button className="btn-secondary py-3" onClick={() => reset('handover')}>لغو با رمز تحویل‌دهنده</button></div> : null}
               {emergencyInProgress ? <div className="p-3 rounded bg-amber-50 text-sm leading-6">شمارش پوشش اضطراری برای <b>{nameOf(status.pendingHandover?.selectedRecipientUserId)}</b> موقتاً صندوق را متوقف کرده است. همان کارمند باید با همان PIN، شمارش و دلیل، ثبت را ادامه دهد.<button className="block mt-2 underline font-bold" onClick={resumeEmergency}>ادامهٔ پوشش اضطراری</button></div> : null}
@@ -217,6 +220,7 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
             {view === 'open' ? <CredentialForm staff={openingEligible} selected={selectedUserId} setSelected={setSelectedUserId} password={password} setPassword={setPassword} amount={countedCash} setAmount={setCountedCash} label="مجموع فیزیکی کشو و کارت‌خوان در افتتاح" submit="باز کردن صندوق" busy={busy} onBack={() => reset()} showNote={status.legacyOpeningRequired === true} note={note} setNote={setNote} noteLabel="اگر شمارش افتتاح با شمارش بازیابی متفاوت باشد، دلیل روشن (حداقل ۱۰ حرف)" onSubmit={() => run(async () => { if (!selectedUserId) throw new Error('مسئول صندوق را انتخاب کنید.'); await call(CH.custodyOpen, status.legacyOpeningRequired
               ? { userId: selectedUserId, password, countedCash: amount(), boundaryReason: note.trim() || undefined }
               : { userId: selectedUserId, password, operationalTotal: amount() }) })} /> : null}
+            {view === 'morningOpening' ? <PasswordOnly label={`برای روز کاری ${status.dailyBoundary?.day ?? 'امروز'} فقط مسئول فعلی، با PIN شخصی خودش شمارش واقعی را ثبت می‌کند. مرجع مالی از گزارش رسمی همان لحظه خوانده می‌شود؛ صفر فرضی یا شمارش نیمه‌شب جای این شمارش نیست.`} password={password} setPassword={setPassword} amount={countedCash} setAmount={setCountedCash} amountLabel="مجموع واقعی نقد کشو و کارت‌خوان" busy={busy} onBack={() => reset()} submit="ثبت شمارش آغاز روز" onSubmit={() => run(() => call(CH.custodyMorningStart, { password, operationalTotal: amount() }))} /> : null}
             {view === 'managerOpen' ? <ManagerEmergencyOpenForm staff={managers} selected={selectedUserId} setSelected={setSelectedUserId} password={password} setPassword={setPassword} amount={countedCash} setAmount={setCountedCash} reason={note} setReason={setNote} busy={busy} onBack={() => reset()} onSubmit={() => run(async () => { if (!selectedUserId) throw new Error('مدیر را انتخاب کنید.'); await call(CH.custodyManagerEmergencyOpen, { userId: selectedUserId, password, operationalTotal: amount(), reason: note.trim() }) })} /> : null}
             {view === 'legacyRecovery' && legacyBlock ? <LegacyRecoveryForm legacy={legacyBlock} staff={openingEligible} selected={selectedUserId} setSelected={setSelectedUserId} password={password} setPassword={setPassword} amount={countedCash} setAmount={setCountedCash} note={note} setNote={setNote} acknowledgements={legacyAcknowledged} setAcknowledgements={setLegacyAcknowledged} busy={busy} onBack={() => reset()} onSubmit={() => run(async () => { if (!selectedUserId) throw new Error('کارمند مجاز شیفت فعلی را انتخاب کنید.'); if (!legacyAcknowledged.missedHandover || !legacyAcknowledged.physicalCount || !legacyAcknowledged.responsibilityBoundary) throw new Error('هر سه تأیید بازیابی را بخوانید و تأیید کنید.'); await call(CH.custodyLegacyRecover, { userId: selectedUserId, password, countedCash: amount(), note: note.trim() || undefined, ackTextVersion: 'LEGACY_RECOVERY_V1', idempotencyKey: legacyRecoveryKey, seenEpoch: status.epoch, seenShiftIds: legacyBlock.shiftIds }) })} /> : null}
             {view === 'changePin' ? <ChangeTemporaryPinForm staff={staff.filter((row) => row.isActive && row.hasCustodyPin && row.mustChangePin)} selected={selectedUserId} setSelected={setSelectedUserId} temporaryPassword={password} setTemporaryPassword={setPassword} newPassword={newPassword} setNewPassword={setNewPassword} repeatNewPassword={repeatNewPassword} setRepeatNewPassword={setRepeatNewPassword} busy={busy} onBack={() => reset()} onSubmit={() => run(async () => { if (!selectedUserId) throw new Error('کارمند دارای رمز موقت را انتخاب کنید.'); if (newPassword !== repeatNewPassword) throw new Error('تکرار رمز جدید یکسان نیست.'); await call(CH.custodyPinSet, { userId: selectedUserId, currentPassword: password, newPassword }) })} /> : null}
@@ -237,21 +241,26 @@ export function CustodyChip({ showSetup = true, showOperations = true }: { showS
  * The main process still verifies the existing manager secret before it creates
  * the first personal manager credential, so this convenience UI is never the
  * security boundary. */
-function CustodySetup({ onReady }: { onReady: () => Promise<void> }) {
+function CustodySetup({ onReady, policy }: { onReady: () => Promise<void>; policy?: Status['schedulingPolicy'] }) {
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const activate = async () => {
     setBusy(true); setError(null)
     try {
-      /** The IPC handler derives manager authority from Main. A clean install
-       * starts with the deliberately simple, unscheduled single-shift mode. */
-      await call(CH.custodyConfigSet, { config: { enabled: true, mode: 'SINGLE_SHIFT' } })
+      // Re-read Main's canonical choice; never infer a default single-shift mode
+      // from an empty installation or trust renderer-submitted policy fields.
+      const current = await call<Status>(CH.custodyStatus, {})
+      if (current.schedulingPolicy?.configured !== true)
+        throw new Error('ابتدا روش تک‌شیفت/چندشیفت و برنامهٔ مربوط را در تنظیمات شیفت ذخیره کنید.')
+      await call(CH.custodyConfigSet, { config: { enabled: true, mode: current.schedulingPolicy.mode } })
       await onReady()
       setOpen(false)
     } catch (e: any) { setError(e?.message ?? 'راه‌اندازی انجام نشد.') } finally { setBusy(false) }
   }
-  return <><button className="text-xs px-2 py-1 rounded whitespace-nowrap font-bold bg-amber-500 hover:bg-amber-600" onClick={() => setOpen(true)}>راه‌اندازی حضانت صندوق</button>{open ? createPortal(<div className="fixed inset-0 z-[80] bg-black/55 flex justify-center items-start overflow-auto p-4"><section className="w-full max-w-lg bg-white rounded-lg shadow-xl p-5 mt-8 text-slate-800" dir="rtl"><h2 className="font-bold text-lg border-b pb-3">راه‌اندازی حضانت صندوق</h2><p className="text-sm leading-6 mt-3">حضانت ابتدا در حالت <b>تک‌شیفت</b> فعال می‌شود: تعریف کارمند یا برنامهٔ زمانی اجباری نیست. برای چندکارمندی، ابتدا در «مدیریت حضانت» کارکنان و رمزهای موقت را ثبت کنید، سپس برنامهٔ دارای کارمند بسازید و حالت چندشیفت را آگاهانه فعال کنید.</p><p className="text-xs leading-5 mt-3 text-slate-600">برای باز کردن نخستین صندوق، مدیر می‌تواند از مدیریت حضانت برای خودش رمز موقت صادر کند و از گزینهٔ «تغییر رمز موقت» در کنترل صندوق، آن را شخصی‌سازی کند.</p>{error ? <div className="my-3 p-2 rounded bg-red-50 text-red-700 text-sm">{error}</div> : null}<div className="flex gap-2 mt-5"><button className="btn-secondary flex-1" disabled={busy} onClick={() => setOpen(false)}>انصراف</button><button className="btn-primary flex-1" disabled={busy} onClick={() => void activate()}>{busy ? 'در حال فعال‌سازی…' : 'فعال‌سازی تک‌شیفت'}</button></div></section></div>, document.body) : null}</>
+  const goToShiftSettings = () => { setOpen(false); navigate('/settings') }
+  return <><button className="text-xs px-2 py-1 rounded whitespace-nowrap font-bold bg-amber-500 hover:bg-amber-600" onClick={() => setOpen(true)}>راه‌اندازی حضانت صندوق</button>{open ? createPortal(<div className="fixed inset-0 z-[80] bg-black/55 flex justify-center items-start overflow-auto p-4"><section className="w-full max-w-lg bg-white rounded-lg shadow-xl p-5 mt-8 text-slate-800" dir="rtl"><h2 className="font-bold text-lg border-b pb-3">راه‌اندازی حضانت صندوق</h2>{policy?.configured ? <><p className="text-sm leading-6 mt-3">روش انتخاب‌شده: <b>{policy.mode === 'SINGLE_SHIFT' ? 'تک‌شیفت' : 'چندشیفت'}</b>. حضانت فقط با همین انتخاب ذخیره‌شده فعال می‌شود؛ انتخاب یا برنامهٔ ضمنی نداریم.</p><p className="text-xs leading-5 mt-3 text-slate-600">پس از فعال‌سازی، مسئول مجاز با PIN شخصی و شمارش فیزیکی می‌تواند کار را آغاز کند. در چندشیفت، کارکنان و ساعت‌های هر شیفت از همان تنظیمات خوانده می‌شوند.</p></> : <><p className="text-sm leading-6 mt-3">پیش از شروع فروش، مدیر باید در <b>تنظیمات ← شیفت</b> صریحاً تک‌شیفت یا چندشیفت را انتخاب کند؛ در تک‌شیفت مسئول اصلی روزانه و در چندشیفت ساعت‌ها و کارکنان هر شیفت را ذخیره کند.</p><p className="text-xs leading-5 mt-3 text-slate-600">تا پیش از ذخیرهٔ این انتخاب، حضانت فعال و نخستین فروش آزاد نمی‌شود. پس از ذخیره به این بخش برگردید و حضانت را فعال کنید.</p></>}{error ? <div className="my-3 p-2 rounded bg-red-50 text-red-700 text-sm">{error}</div> : null}<div className="flex gap-2 mt-5"><button className="btn-secondary flex-1" disabled={busy} onClick={() => setOpen(false)}>انصراف</button>{policy?.configured ? <button className="btn-primary flex-1" disabled={busy} onClick={() => void activate()}>{busy ? 'در حال فعال‌سازی…' : `فعال‌سازی ${policy.mode === 'SINGLE_SHIFT' ? 'تک‌شیفت' : 'چندشیفت'}`}</button> : <button className="btn-primary flex-1" disabled={busy} onClick={goToShiftSettings}>رفتن به تنظیمات شیفت</button>}</div></section></div>, document.body) : null}</>
 }
 
 function ChangeTemporaryPinForm({ staff, selected, setSelected, temporaryPassword, setTemporaryPassword, newPassword, setNewPassword, repeatNewPassword, setRepeatNewPassword, busy, onBack, onSubmit }: any) {

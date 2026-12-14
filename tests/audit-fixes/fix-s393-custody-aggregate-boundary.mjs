@@ -8,6 +8,7 @@
  */
 import {
   custodyPhysicalMovement,
+  reconcileCustodyAgainstReference,
   reconcileCustodyBoundary
 } from '../../src/shared/custodyReconciliation.ts'
 
@@ -59,6 +60,13 @@ const secondNewDifference = reconcileCustodyBoundary({
 })
 eq('شمارش ۲۶ میلیونی در مرز دوم یک کسری تازهٔ ۲ میلیونی است', secondNewDifference.newDifference, -2_000_000)
 eq('مدیر مجموع نظری دو کسری را ۴ میلیون می‌بیند', secondNewDifference.totalTheoreticalDifference, -4_000_000)
+
+const officialFirst = reconcileCustodyAgainstReference({ officialReferenceTotal: 1_000, observedTotal: 900, physicalMovement: 100 })
+eq('snapshot مستقل با مرجع رسمی همان لحظه اختلاف ۱۰۰ کسری دارد', officialFirst.newDifference, -100)
+eq('مرجع نظری همان snapshot است، نه جمع مانده‌های قدیمی', officialFirst.theoreticalExpectedTotal, 1_000)
+const officialNext = reconcileCustodyAgainstReference({ officialReferenceTotal: 1_200, observedTotal: 1_100, physicalMovement: 900 })
+eq('snapshot بعدی مغایرتش را دوباره از مرجع ۱٬۲۰۰ می‌سنجد', officialNext.newDifference, -100)
+eq('مغایرت قبلی با مغایرت تازه جمع نمی‌شود', officialNext.totalTheoreticalDifference, -100)
 
 const creditOnly = custodyPhysicalMovement({ cashReceived: 0, posReceived: 0, cashRefunded: 0, posRefunded: 0 })
 eq('صدور یا مصرف اعتبار فروشگاهی بدون بخش نقد/پوز، حرکت فیزیکی نمی‌سازد', creditOnly, 0)
