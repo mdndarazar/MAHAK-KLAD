@@ -73,11 +73,11 @@ eq('پس از پذیرش، صندوق به حالت فعال برمی‌گردد
 eq('پذیرش مسئول را به گیرنده منتقل می‌کند', (await custodyService.status()).custodian?.id, receiver)
 eq('سند شمارش مغایرت در سابقه append-only ثبت می‌شود', seed.one('SELECT kind FROM "CustodyCount" WHERE handoverId=? ORDER BY id DESC LIMIT 1', handover.id)?.kind, 'HANDOVER_AGGREGATE_RECOUNT')
 const recorded363 = seed.one('SELECT differenceCash, resolutionKind FROM "CustodyHandover" WHERE id=?', handover.id)
-eq('اختلاف واقعی (شمارش ۰ در برابرِ انتظار ۱۰۰) در پرونده ثبت می‌شود', Number(recorded363?.differenceCash), -100)
+eq('اختلاف با مرجع رسمی همان لحظه (۱۰۰ واریز + ۱۰۰ فروش نقدی) ثبت می‌شود', Number(recorded363?.differenceCash), -200)
 eq('نتیجهٔ تحویل، پذیرش با مغایرت است', recorded363?.resolutionKind, 'RECEIVER_ACCEPTED_WITH_DIFFERENCE')
 const watermark = JSON.parse(seed.one('SELECT ledgerWatermark FROM "CustodyHandover" WHERE id=?', handover.id)?.ledgerWatermark ?? '{}')
 eq('watermark نهایی پذیرفته شده است', watermark.accepted, true)
-eq('watermark نهایی همان expected را نگه می‌دارد', watermark.expectedCash, 100)
+eq('watermark نهایی همان مرجع رسمی شامل واریز و فروش را نگه می‌دارد', watermark.expectedCash, 200)
 eq('watermark نهایی همان blind count را نگه می‌دارد', watermark.countedCash, 0)
 
 console.log(`\n${bad === 0 ? '✓' : '✗'} ${ok} بررسی موفق · ${bad} ناموفق`)

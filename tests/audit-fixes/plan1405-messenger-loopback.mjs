@@ -157,7 +157,12 @@ async function scenario(provider) {
   const prefix = PREFIX[provider]
   const dir = join(ROOT, `userdata-${provider}`)
   mkdirSync(dir, { recursive: true })
-  clock = Date.now()
+  // The test has many simulated minutes before its 24:00 assertion. Anchor its
+  // fake clock at local noon so host execution near midnight cannot consume the
+  // daily summary before the scenario reaches the explicit boundary.
+  const scenarioStart = new Date()
+  scenarioStart.setHours(12, 0, 0, 0)
+  clock = scenarioStart.getTime()
   // هر آداپتور شیفت خودش را دارد (بستن صندوق شیفت قبلی، «بستن دوباره» می‌شد)
   const shiftName = provider === 'telegram' ? 'صبح' : 'عصر'
   if (provider !== 'telegram') shiftId = seed.insert('Shift', { name: shiftName, number: 2, dayJalali: today, openedAt: Date.now() - 1_800_000, userId: seller, staffConfirmed: 1 })

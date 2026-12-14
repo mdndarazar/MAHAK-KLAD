@@ -4,7 +4,14 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+const DIR = mkdtempSync(join(tmpdir(), 'mahak-owner-bot-reference-'))
+process.env.HARNESS_DIR = DIR
+process.env.HARNESS_DB = join(DIR, 'shop.db')
 const { createBotController } = await import('../../src/main/services/cloud/messenger/messengerBot.ts')
+const { cashboxService } = await import('../../src/main/services/CashboxService.ts')
 
 function fakeApi() {
   const queue = []
@@ -87,4 +94,25 @@ await test('فروش مدیر در تلگرام و بله مرجع رسمی وا
 
   assert.equal(referenceReads.length, 2, 'each provider requests the reference from the same source once')
   assert.deepEqual(referenceReads[0], referenceReads[1], 'both provider reports use the exact same date filter')
+})
+
+await test('مرجع فیزیکی Cashbox از نقد خالص + کارت‌خوان − بازپرداخت کارت محاسبه می‌شود', async () => {
+  const original = cashboxService.expected
+  let seen = null
+  cashboxService.expected = async (filter) => {
+    seen = filter
+    return {
+      expectedCash: 74_000_000,
+      components: { cardExpected: 8_000_000 },
+      accounting: { returns: { cardRefunds: 2_000_000, exchangeCardRefunds: 0 } }
+    }
+  }
+  try {
+    const reference = await cashboxService.expectedPhysicalTotal({ fromJalali: '1405/09/08', toJalali: '1405/09/08' })
+    assert.equal(reference.cash, 74_000_000)
+    assert.equal(reference.card, 8_000_000)
+    assert.equal(reference.cardRefunds, 2_000_000)
+    assert.equal(reference.total, 80_000_000, '۷۴M نقد خالص + ۸M کارت − ۲M بازپرداخت کارت')
+    assert.deepEqual(seen, { fromJalali: '1405/09/08', toJalali: '1405/09/08' }, 'همان فیلتر گزارش رسمی به Cashbox می‌رسد')
+  } finally { cashboxService.expected = original }
 })

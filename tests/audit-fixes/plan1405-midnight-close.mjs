@@ -20,13 +20,24 @@ const { readCountLedger } = await import('../../src/shared/custodyCountLedger.ts
 const { PHONE_REPORT_READERS } = await import('../../src/main/services/cloud/phoneReports.ts')
 const { parsePhoneReportRequest } = await import('../../src/main/services/cloud/phoneReportCatalog.ts')
 const { buildDailySummary } = await import('../../src/main/services/cloud/messenger/messengerSummary.ts')
+const { custodyService } = await import('../../src/main/services/CustodyService.ts')
+const { settingsService } = await import('../../src/main/services/SettingsService.ts')
+const { parseShiftConfig } = await import('../../src/shared/receipt.ts')
+const { terminalChannelKind, validateTerminalRequest } = await import('../../src/main/services/terminal/terminalAllowlist.ts')
 
 // Controlled official report number: cash 1,000 + POS 500 − actual POS refund 100.
-cashboxService.expected = async () => ({
-  expectedCash: 1_000,
-  components: { cardExpected: 500 },
-  accounting: { returns: { cardRefunds: 100, exchangeCardRefunds: 0 } }
-})
+let officialCash = 1_000
+let officialCard = 500
+let officialCardRefund = 100
+const referenceReads = []
+cashboxService.expected = async (filter = {}) => {
+  referenceReads.push(filter)
+  return {
+    expectedCash: officialCash,
+    components: { cardExpected: officialCard },
+    accounting: { returns: { cardRefunds: officialCardRefund, exchangeCardRefunds: 0 } }
+  }
+}
 
 const settingKey = 'custody.midnight-close.install-day.v1'
 const atTehranMidnight = (gregorianDay) => new Date(`${gregorianDay}T20:30:00.000Z`)
@@ -47,7 +58,11 @@ await test('نیمه‌شب تهران، شمارش صفر، رد دستی، tim
   const open = await midnightCloseService.status(midnight)
   assert.equal(open.open, true, 'فرم دقیقاً از ۰۰:۰۰ تهران باز می‌شود')
   assert.equal(open.closeDay, midnightCloseInternals.jalaliDay('2026-11-28'), 'شمارش متعلق به روز قبل است')
+  const stillOpen = await midnightCloseService.status(new Date(midnight.getTime() + 60_000))
+  assert.equal(stillOpen.open, true, 'در ۰۰:۰۱ فرم هنوز باز است و timeout زودهنگام نداریم')
+  assert.equal(stillOpen.remainingMs, 29 * 60_000)
   await errCode(midnightCloseService.assertSaleAllowed(midnight), 'MIDNIGHT_CLOSE_REQUIRED')
+  await errCode(midnightCloseService.assertSaleAllowed(new Date(midnight.getTime() + 60_000)), 'MIDNIGHT_CLOSE_REQUIRED')
 
   const counted = await midnightCloseService.submit(0, new Date(midnight.getTime() + 5 * 60_000))
   assert.equal(counted.kind, 'MIDNIGHT_COUNT', 'صفر واردشده، شمارش واقعی و نه مقدار خالی است')
@@ -68,7 +83,8 @@ await test('نیمه‌شب تهران، شمارش صفر، رد دستی، tim
   await midnightCloseService.assertSaleAllowed(new Date(nextDayMidnight.getTime() + 2 * 60_000))
 
   const deadline = atTehranMidnight('2026-11-30') // 2026-12-01 00:00 Tehran
-  await midnightCloseService.reconcile(new Date(deadline.getTime() + 30 * 60_000))
+  const timeoutStatus = await midnightCloseService.status(new Date(deadline.getTime() + 30 * 60_000))
+  assert.equal(timeoutStatus.open, false, 'در ۰۰:۳۰ timeout فرم را می‌بندد')
   const timeoutEvent = await db.custodyEvent.findFirst({ where: { type: 'MIDNIGHT_TIMEOUT' } })
   const timeout = JSON.parse(timeoutEvent.payloadJson)
   assert.equal(timeout.kind, 'MIDNIGHT_TIMEOUT', 'در پایان ۰۰:۳۰ timeout ثبت می‌شود')
@@ -126,6 +142,23 @@ await test('نیمه‌شب تهران، شمارش صفر، رد دستی، tim
   assert.equal(phoneTimeout.counted, null, 'گزارش گوشی timeout را شمارش واقعی نمی‌نامد')
   assert.equal(phoneTimeout.referenceTotal, '1400')
   assert.match(phoneTimeout.provisionalDifferenceText ?? '', /نه شمارش واقعی است و نه کسری\/بدهی قطعی/)
+
+  // Simulate a multi-day power outage: every expired calendar boundary gets
+  // its own timeout and stable idempotency key; replay produces no duplicates.
+  const afterOutage = new Date('2026-12-04T21:05:00.000Z') // 00:35 Tehran, Dec 5
+  await midnightCloseService.reconcile(afterOutage)
+  const outageKeys = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+  for (const key of outageKeys) {
+    const event = await db.custodyEvent.findFirst({
+      where: { type: 'MIDNIGHT_TIMEOUT', payloadJson: { contains: `"dayKey":"${key}"` } }
+    })
+    assert.ok(event, `خاموشی برای مرز ${key} رویداد مستقل دارد`)
+    const boundary = await db.custodyAggregateBoundary.findUnique({ where: { idempotencyKey: `midnight-close:${key}` } })
+    assert.ok(boundary, `مرز ${key} در دفتر تجمیعی هم پایدار است`)
+  }
+  const timeoutCount = await db.custodyEvent.count({ where: { type: 'MIDNIGHT_TIMEOUT' } })
+  await midnightCloseService.reconcile(afterOutage)
+  assert.equal(await db.custodyEvent.count({ where: { type: 'MIDNIGHT_TIMEOUT' } }), timeoutCount, 'بازیابی تکراری timeoutهای چندروزه رویداد تکراری نمی‌سازد')
 })
 
 test('پنجرهٔ نیمه‌شب در Shell و Main متصل است و فروش فقط پشت همین فرم گیت می‌شود', async () => {
@@ -138,9 +171,19 @@ test('پنجرهٔ نیمه‌شب در Shell و Main متصل است و فرو�
   assert.ok(ipc.includes('handle(IPC.midnightCloseSkip'), 'رد دستی بدون PIN به سرویس Main می‌رسد')
   assert.ok(ipc.includes('handle(IPC.custodyMorningStart'), 'شمارش آغاز روز از مسیر IPC در دسترس است')
   assert.ok((ipc.match(/midnightCloseService\.assertSaleAllowed\(\)/g) ?? []).length >= 2, 'ثبت فروش و تعویض در Main پشت همان پنجره گیت می‌شوند')
-  assert.ok(shell.includes('<MidnightCloseDialog />'), 'فرم روی Shell اصلی نمایش داده می‌شود')
+  assert.ok(shell.includes('<MidnightCloseDialog />'), 'فرم روی Shell اصلی و صندوق فرعی mount می‌شود')
+  assert.ok(!shell.includes("clientMode === 'terminal' ? null : <MidnightCloseDialog />"), 'terminal دیگر از پنجرهٔ نیمه‌شب کنار گذاشته نشده است')
   assert.ok(dialog.includes('aria-modal="true"') && dialog.includes('رد شو (بدون PIN)'), 'فرم مزاحم است و رد دستی بدون PIN دارد')
   assert.ok(main.includes('midnightCloseService.start()'), 'بازیابی/timeout با شروع برنامه فعال می‌شود')
+  assert.ok(ipc.includes('if (terminalChannelKind(channel) && isTerminalMode())'), 'کانال‌های مجاز در صندوق فرعی به Main مرکزی فرستاده می‌شوند')
+  assert.equal(terminalChannelKind('midnight-close:status'), 'read')
+  assert.equal(terminalChannelKind('midnight-close:submit'), 'write')
+  assert.equal(terminalChannelKind('midnight-close:skip'), 'write')
+  assert.deepEqual(await validateTerminalRequest('midnight-close:status', {}), { ok: true })
+  assert.deepEqual(await validateTerminalRequest('midnight-close:skip', {}), { ok: true })
+  assert.deepEqual(await validateTerminalRequest('midnight-close:submit', { countedTotal: 2_500_000 }), { ok: true })
+  assert.equal((await validateTerminalRequest('midnight-close:submit', { countedTotal: 1, managerPassword: 'not-allowed' })).ok, false, 'صندوق فرعی نمی‌تواند فیلد ورود ناشناخته بفرستد')
+  assert.equal(terminalChannelKind('midnight-close:recount'), null, 'بازشماری مدیر از صندوق فرعی در دسترس نیست')
 })
 
 test('خلاصهٔ مدیر در پیام، برآورد صفر فرضی را از مغایرت واقعی جدا می‌کند', async () => {
@@ -171,4 +214,75 @@ test('خلاصهٔ مدیر در پیام، برآورد صفر فرضی را ا
   assert.ok(line.includes('مرجع رسمی همان لحظه: ۱٬۴۰۰'), line)
   assert.ok(line.includes(provisional), line)
   assert.ok(line.includes('مغایرت با شمارش قبلی: ثبت نشده'), line)
+})
+
+test('مرز شروع روز پس از برداشت شب، فقط مرجع رسمی همان روز را می‌گیرد و نشست را اتمی می‌چرخاند', async () => {
+  const custodian = seed.user('مسئول آغاز روز مستقل')
+  db.$harness.db.prepare('UPDATE "User" SET role=? WHERE id=?').run('CASHIER', custodian)
+
+  await custodyService.setPin({ userId: managerUserId, newPassword: 'ManagerMorning!', currentPassword: '1111' })
+  await custodyService.setConfig({ config: { enabled: true }, managerUserId, managerPassword: 'ManagerMorning!' })
+  await custodyService.setPin({ userId: custodian, newPassword: 'MorningTemp!', managerUserId, managerPassword: 'ManagerMorning!', reason: 'آزمون چرخش مرز آغاز روز' })
+  await custodyService.setPin({ userId: custodian, currentPassword: 'MorningTemp!', newPassword: 'MorningFinal!' })
+
+  const initial = parseShiftConfig(await settingsService.shiftConfig())
+  const template = {
+    ...initial.templates[0],
+    id: 'owner-morning-opening-test',
+    name: 'شروع روز',
+    startTime: '00:00',
+    endTime: '23:59',
+    isActive: true,
+    daysMask: 127,
+    staffIds: [custodian]
+  }
+  await settingsService.saveCustodySchedulingWorkflow({
+    shift: {
+      ...initial,
+      custodyMode: 'SINGLE_SHIFT',
+      custodyModeConfigured: true,
+      singleShiftCustodianUserId: custodian,
+      templates: [template]
+    },
+    reason: 'تنظیم آزمون مرز آغاز روز مستقل'
+  })
+
+  // مدلِ مرجع Cashbox: شب قبل ۸۰M برداشته شده؛ گردش روز جدید به‌تنهایی ۲٫۵M است.
+  officialCash = 1_000_000
+  officialCard = 1_500_000
+  officialCardRefund = 0
+  const night = await custodyService.open({ userId: custodian, password: 'MorningFinal!', operationalTotal: 80_000_000 })
+  const previousBoundary = await db.custodyAggregateBoundary.findFirst({ where: { toShiftId: night.shiftId }, orderBy: { id: 'desc' } })
+  assert.ok(previousBoundary)
+  assert.equal(Number(previousBoundary.observedOperationalTotal), 80_000_000, 'شمارش پایان شبِ تاریخی باقی می‌ماند')
+
+  // A true Cashbox reference snapshot is requested with [Tehran day start, now],
+  // not the previous aggregate count and not an all-day/future-inclusive range.
+  const { tehranStartOfDay } = await import('../../src/shared/tehranTime.ts')
+  const boundaryAt = new Date()
+  const dayStart = tehranStartOfDay(boundaryAt)
+  const result = await custodyService.startOfDayCount({ password: 'MorningFinal!', operationalTotal: 2_500_000 })
+  assert.equal(result.replayed, false)
+  assert.equal(result.referenceTotal, 2_500_000)
+  assert.equal(result.difference, 0)
+  const read = referenceReads.at(-1)
+  assert.equal(read.from, dayStart.toISOString(), 'مرجع از ابتدای روز ثابت تهران شروع می‌شود')
+  assert.ok(read.to && Math.abs(new Date(read.to).getTime() - boundaryAt.getTime()) < 5_000, 'مرجع تا همان timestamp شمارش محدود است')
+
+  const boundary = await db.custodyAggregateBoundary.findUnique({ where: { idempotencyKey: `aggregate-morning-opening:${midnightCloseInternals.dayKeyAt(boundaryAt)}` } })
+  assert.ok(boundary)
+  assert.equal(boundary.boundaryKind, 'MORNING_OPENING')
+  assert.equal(Number(boundary.theoreticalExpectedTotal), 2_500_000, 'مرجع رسمی روز جدید، نه شمارش ۸۰M شب')
+  assert.equal(Number(boundary.newDifference), 0, '۲٫۵M گردش و شمارش روز جدید منطبق‌اند')
+  assert.equal(Number(boundary.observedOperationalTotal), 2_500_000)
+  assert.notEqual(Number(boundary.theoreticalExpectedTotal), Number(previousBoundary.observedOperationalTotal), 'ماندهٔ روز قبل به روز جدید منتقل نمی‌شود')
+
+  const state = await db.custodyState.findUnique({ where: { key: 'MAIN' } })
+  assert.equal(state.state, 'ACTIVE', 'فروش پس از مرز آغاز روز در نشست تازه ادامه‌پذیر است')
+  assert.equal(Number(state.activeShiftId), Number(result.shiftId))
+  const replay = await custodyService.startOfDayCount({ password: 'MorningFinal!', operationalTotal: 99_000_000 })
+  assert.equal(replay.replayed, true, 'ارسال دوبارهٔ مرز idempotent است')
+  assert.equal(Number(replay.boundaryId), Number(result.boundaryId))
+  assert.equal(Number(replay.referenceTotal), 2_500_000, 'replay عدد snapshot اولیه را نگه می‌دارد')
+  assert.equal(await db.custodyAggregateBoundary.count({ where: { boundaryKind: 'MORNING_OPENING' } }), 1)
 })

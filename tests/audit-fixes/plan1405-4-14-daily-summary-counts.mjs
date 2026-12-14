@@ -1,9 +1,9 @@
 /**
  * طرح ۱۴۰۵ · مورد ۴-۱۴ — «شمارش‌های صندوق» در خلاصهٔ روز (معماری §۱۹-۲).
  *
- * همان جریان واقعی ۴-۲ روی پایگاه دادهٔ موقت (افتتاح ۹۰۰ → فروش ۱۰۰ → تحویل ۹۰۰ با
- * مغایرت ۱۰۰ کسری → پذیرش ۹۰۰ → بستن ۹۰۰) + شمارش شاهد صبح + تکلیفِ مدیر + نشستِ
- * بستهٔ بدون شمارش («بستن خودکار» با «ثبت نشده»):
+ * جریان حضانت روی پایگاه دادهٔ موقت (افتتاح ۹۰۰ → فروش ۱۰۰ → تحویل/پذیرش ۹۰۰ با
+ * snapshot رسمی مستقل Cashbox → بستن نهایی ۹۰۰) + شمارش شاهد صبح + تکلیفِ مدیر +
+ * نشستِ بستهٔ بدون شمارش («بستن خودکار» با «ثبت نشده»):
  *
  *  - بخش «شمارش‌های صندوق» بلافاصله پس از «بستن‌های صندوق»: ساعت، نوع فارسی، شمارنده،
  *    شمرده، عدد مرجع صندوق و هر دو مغایرت در همان خط؛ «بی‌مغایرت» و «سنجیده نشد» و
@@ -33,6 +33,7 @@ const { physicalMovementForCustodyShift } = await import('../../src/main/service
 const { createMessengerDb } = await import('../../src/main/services/cloud/messenger/messengerDb.ts')
 const { buildDailySummary } = await import('../../src/main/services/cloud/messenger/messengerSummary.ts')
 const { toJalaliDate, money } = await import('../../src/shared/jalali.ts')
+const diffText = (value) => value === 0 ? 'بی‌مغایرت' : `${money(Math.abs(value))} ریال ${value < 0 ? 'کسری' : 'اضافه'}`
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -113,13 +114,27 @@ test('۴-۱۴ — خلاصهٔ روز: بخش شمارش‌های صندوق پ�
 
   const outLine = countLines.find((l) => l.includes('شمارش تحویل‌دهنده'))
   assert.ok(outLine, 'خط شمارش تحویل‌دهنده هست')
-  assert.ok(outLine.includes(`مغایرت با عدد مرجع: ${money(100)} ریال کسری`), outLine)
-  assert.ok(outLine.includes(`مغایرت با شمارش قبلی: ${money(100)} ریال کسری`), outLine)
+  // Policy §14: the report row must use its frozen official Cashbox snapshot,
+  // not recompute the old chained shortage from a previous custody count.
+  const outBoundary = await db.custodyAggregateBoundary.findFirst({
+    where: { boundaryKind: 'HANDOVER', fromShiftId: flowShift },
+    orderBy: { id: 'asc' }
+  })
+  assert.ok(outBoundary, 'مرز تحویلِ ثبت‌شده برای تطبیق snapshot رسمی هست')
+  assert.ok(outLine.includes(`عدد مرجع صندوق: ${money(Number(outBoundary.theoreticalExpectedTotal))} ریال`), outLine)
+  assert.ok(outLine.includes(`مغایرت با عدد مرجع: ${diffText(Number(outBoundary.newDifference))}`), outLine)
+  assert.ok(outLine.includes(`مغایرت با شمارش قبلی: ${diffText(Number(outBoundary.observedOperationalTotal) - Number(outBoundary.operationalExpectedTotal))}`), outLine)
 
   const closeLine = countLines.find((l) => l.includes('بستن نهایی'))
   assert.ok(closeLine, 'خط مرز بستن نهایی هست')
-  assert.ok(closeLine.includes('مغایرت با شمارش قبلی: بی‌مغایرت'), closeLine)
-  assert.ok(closeLine.includes(`مغایرت با عدد مرجع: ${money(100)} ریال کسری`), closeLine)
+  const finalBoundary = await db.custodyAggregateBoundary.findFirst({
+    where: { boundaryKind: 'FINAL_CLOSE' },
+    orderBy: { id: 'desc' }
+  })
+  assert.ok(finalBoundary, 'مرز بستن نهایی برای تطبیق با snapshot رسمی ثبت شده است')
+  assert.ok(closeLine.includes(`عدد مرجع صندوق: ${money(Number(finalBoundary.theoreticalExpectedTotal))} ریال`), closeLine)
+  assert.ok(closeLine.includes(`مغایرت با عدد مرجع: ${diffText(Number(finalBoundary.newDifference))}`), closeLine)
+  assert.ok(closeLine.includes(`مغایرت با شمارش قبلی: ${diffText(Number(finalBoundary.observedOperationalTotal) - Number(finalBoundary.operationalExpectedTotal))}`), closeLine)
 
   const autoLine = countLines.find((l) => l.includes('بستن خودکار'))
   assert.ok(autoLine, 'خط بستن خودکار هست')
@@ -128,10 +143,18 @@ test('۴-۱۴ — خلاصهٔ روز: بخش شمارش‌های صندوق پ�
   assert.ok(autoLine.includes('مغایرت با شمارش قبلی: ثبت نشده'), autoLine)
 
   const openingLines = countLines.filter((l) => l.includes('شمارش آغاز'))
+  const openingBoundaries = await db.custodyAggregateBoundary.findMany({
+    where: { boundaryKind: 'OPENING' },
+    orderBy: { id: 'asc' }
+  })
   assert.ok(openingLines.length >= 1)
-  for (const l of openingLines) {
-    assert.ok(l.includes('مغایرت با عدد مرجع: سنجیده نشد'), l)
-    assert.ok(l.includes('مغایرت با شمارش قبلی: سنجیده نشد'), l)
+  assert.equal(openingLines.length, openingBoundaries.length, 'هر snapshot افتتاحی در خروجی دقیقاً یک خط دارد')
+  for (let index = 0; index < openingLines.length; index++) {
+    const line = openingLines[index]
+    const boundary = openingBoundaries[index]
+    assert.ok(line.includes(`عدد مرجع صندوق: ${money(Number(boundary.theoreticalExpectedTotal))} ریال`), line)
+    assert.ok(line.includes(`مغایرت با عدد مرجع: ${diffText(Number(boundary.newDifference))}`), line)
+    assert.ok(line.includes(`مغایرت با شمارش قبلی: ${diffText(Number(boundary.observedOperationalTotal) - Number(boundary.operationalExpectedTotal))}`), line)
   }
 
   // شاهد صبح: نام و نشست خودش، جدا از فهرست اصلی

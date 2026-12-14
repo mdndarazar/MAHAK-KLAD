@@ -29,6 +29,7 @@ const { settingsService } = await import('../../src/main/services/SettingsServic
 const { parseShiftConfig, shiftDayRuleLine, shopKindOf } = await import('../../src/shared/receipt.ts')
 const { SETTING_KEYS } = await import('@shared/receipt')
 const { toJalaliDate } = await import('@shared/jalali')
+const { tehranEndOfDayAfter } = await import('@shared/tehranTime')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -62,6 +63,7 @@ const midnightAhead = () => {
   if (out <= new Date()) out.setDate(out.getDate() + 1)
   return out
 }
+const nextTehranMidnight = (now = new Date()) => new Date(tehranEndOfDayAfter(now, 0).getTime() + 1)
 
 const nowMin = clock()
 if (nowMin < 66 || nowMin > 1399) {
@@ -242,7 +244,7 @@ const scheduledEndOf = (shiftId) => new Date(seed.one('SELECT scheduledEndAt FRO
   await custodyService.open({ userId: singleStaff, password: 'Single417417!', operationalTotal: 3_000_000 })
   const state = await custodyService.status()
   const roll = rolloverOf(state.activeShiftId)
-  eq('تک‌شیفت با dayCutoverMinute=300: انقضای نشست ساعت ۲۴ (نیمه‌شب) است، نه ساعت ۵', roll.getTime(), midnightAhead().getTime())
+  eq('تک‌شیفت با dayCutoverMinute=300: انقضا در نیمه‌شب تهران است، نه ساعت ۵ یا نیمه‌شب سیستم‌عامل', roll.getTime(), nextTehranMidnight().getTime())
   await closeActive('Single417417!')
   const closing = seed.one("SELECT operationalDay FROM \"CustodyAggregateBoundary\" WHERE boundaryKind='FINAL_CLOSE' ORDER BY id DESC LIMIT 1")
   eq('تک‌شیفت: مرزِ روزِ بستنِ نهایی امروز است', closing?.operationalDay, toJalaliDate(new Date()))

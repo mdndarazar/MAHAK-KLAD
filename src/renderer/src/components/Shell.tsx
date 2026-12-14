@@ -413,7 +413,7 @@ export default function Shell() {
           <span className="text-[11px] opacity-90 whitespace-nowrap hidden 2xl:inline">{toJalaliDateTime(now)}</span>
         </div>
       </header>
-      {clientMode === 'terminal' ? null : <MidnightCloseDialog />}
+      <MidnightCloseDialog />
       {clientMode === 'terminal' ? null : <ShiftEndBar now={now} />}
       {clientMode === 'terminal' ? null : <StaleUncountedBar />}
       {clientMode === 'terminal' ? null : <AutoConsolidateBar />}

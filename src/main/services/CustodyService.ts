@@ -5,7 +5,7 @@ import { audit, auditOrThrow } from './AuditService'
 import { AuditAction } from '@shared/enums'
 import { cappedFirstShiftStart, DEFAULT_CUSTODY_CONFIG, isLastShiftOfDay, nextFirstShiftStartAfter, parseCustodyConfig, parseShiftConfig, SETTING_KEYS, shiftEndPhase, shopKindOf, templateEndMinute, type CustodyConfig, type ShiftConfig, type ShiftTemplate } from '@shared/receipt'
 import { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay, isValidJalaliDate, toLatinDigits, jalaliDateTimeText } from '@shared/jalali'
-import { tehranDateKey, tehranStartOfDay } from '@shared/tehranTime'
+import { tehranDateKey, tehranEndOfDayAfter, tehranStartOfDay } from '@shared/tehranTime'
 import { shiftService } from './ShiftService'
 import { recordCashMovement } from './CashMovementService'
 import { cashboxService } from './CashboxService'
@@ -122,14 +122,16 @@ function sameHash(a: string, b: string): boolean {
  * a night-closing multi-shift shop rolls at the start of the next day's
  * first shift (free last-shift overtime, capped at 24h). */
 function cutoverRolloverAt(now: Date, config: CustodyConfig, scheduling?: ShiftConfig): Date {
-  if (scheduling && shopKindOf(scheduling, effectiveCustodyMode(config, scheduling)) === 'NIGHT_CLOSING') {
+  const activeTemplates = scheduling?.templates.filter((row) => row.isActive && row.staffIds.length > 0) ?? []
+  if (activeTemplates.length && scheduling && shopKindOf(scheduling, effectiveCustodyMode(config, scheduling)) === 'NIGHT_CLOSING') {
     const next = nextFirstShiftStartAfter(now, scheduling)
     if (next.getTime() > now.getTime()) return next
   }
-  const out = new Date(now)
-  out.setHours(0, 0, 0, 0)
-  if (out <= now) out.setDate(out.getDate() + 1)
-  return out
+  // A segment without a usable named schedule has no next-shift boundary to
+  // wait for. Its financial day still ends at 24:00 Tehran, independent of the
+  // workstation's local timezone; a missing roster must not invent a 24-hour
+  // extension or carry yesterday's drawer into a new operational day.
+  return new Date(tehranEndOfDayAfter(now, 0).getTime() + 1)
 }
 
 type CustodyPlanSnapshot = {

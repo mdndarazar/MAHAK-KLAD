@@ -2,8 +2,8 @@
  * طرح ۱۴۰۵ · مورد ۴-۱۴۳ (و ۷-۳/۷-۴) — فهرست مجازِ کانال/فیلد صندوق فرعی و
  * فرستندهٔ مجازی.
  *
- *  ۱) فقط کانال‌های ثبت‌شده (۱۳: فروش + ۸ خواندنیِ پنل + برگشت/تعویض و
- *     پیش‌نمایشهایشان)؛ نوع کانال برای صف نوشتن؛ بقیه ⇒ CHANNEL.
+ *  ۱) فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن؛ بقیه ⇒ CHANNEL. سه
+ *     کانال فرم مشترک نیمه‌شب (وضعیت/ثبت/رد) فقط به مرز مرکزی صندوق وصل‌اند.
  *  ۲) فیلد ناشناخته ⇒ رد (`FIELD:<name>`)؛ payload غیرشیء ⇒ PAYLOAD.
  *  ۳) قواعد بند ۴-۱۴۳: بدون نسیه (`allowPartial`)، بدون `debtor`، بدون تاریخِ
  *     دلخواه (`issuedAtJalali`)، موجودی همیشه کم شود (`deductInventory`)، فقط
@@ -51,8 +51,8 @@ const err = (r) => {
 }
 
 test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', async () => {
-  // فروش + ۸ خواندنیِ پنل + برگشت/تعویض + دو پیش‌نمایش + دو چاپ + رسید HTML = ۱۶؛ بقیه CHANNEL.
-  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 16)
+  // کانال‌های سابق + status/submit/skip نیمه‌شب = ۱۹؛ بقیه CHANNEL.
+  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 19)
   assert.equal(terminalChannelKind('sale:create'), 'write')
   assert.equal(terminalChannelKind('sale:return'), 'write')
   assert.equal(terminalChannelKind('sale:exchange:create'), 'write')
@@ -60,6 +60,14 @@ test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای ص
   assert.equal(terminalChannelKind('credit:seller-reprint'), 'write')
   assert.equal(terminalChannelKind('sale:return:preview'), 'read')
   assert.equal(terminalChannelKind('variant:byBarcode'), 'read')
+  assert.equal(terminalChannelKind('midnight-close:status'), 'read')
+  assert.equal(terminalChannelKind('midnight-close:submit'), 'write')
+  assert.equal(terminalChannelKind('midnight-close:skip'), 'write')
+  assert.equal(terminalChannelKind('midnight-close:recount'), null)
+  assert.equal((await validateTerminalRequest('midnight-close:status', {})).ok, true)
+  assert.equal((await validateTerminalRequest('midnight-close:submit', { countedTotal: 2_500_000 })).ok, true)
+  assert.equal((await validateTerminalRequest('midnight-close:skip', {})).ok, true)
+  assert.equal(err(await validateTerminalRequest('midnight-close:skip', { managerPassword: 'x' })), 'FIELD:managerPassword')
   assert.equal(terminalChannelKind('sale:delete'), null)
   assert.equal(err(await validateTerminalRequest('sale:delete', {})), 'CHANNEL')
   assert.equal(err(await validateTerminalRequest('sale:create', null)), 'PAYLOAD')

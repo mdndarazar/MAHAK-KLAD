@@ -286,6 +286,12 @@ async function validateExchange(
 }
 
 export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
+  // Midnight count is a shared central boundary, even when the cashier is on a
+  // paired terminal. Status is read-only; submit/skip are idempotent writes.
+  // Recount/admin and morning custody rotation are intentionally not exposed.
+  'midnight-close:status': { kind: 'read', validate: validateFields([]) },
+  'midnight-close:submit': { kind: 'write', validate: validateFields(['countedTotal']) },
+  'midnight-close:skip': { kind: 'write', validate: validateFields([]) },
   'sale:create': { kind: 'write', validate: validateSale },
   // خواندنی‌های پنل فروش (۴-۱۴۳: جست‌وجوی کالا/بارکد، مشتری، روش‌های پرداخت،
   // وضعیت نشست/حضورانت/قفل دوره، تخفیف‌های فعال — همه از دادهٔ برنامهٔ اصلی)

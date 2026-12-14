@@ -18,6 +18,7 @@ const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mj
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { custodyService } = await import('../../src/main/services/CustodyService.ts')
 const { SETTING_KEYS } = await import('@shared/receipt')
+const { tehranEndOfDayAfter } = await import('@shared/tehranTime')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -43,16 +44,24 @@ const startMinute = minutes(now) - 5
 const endMinute = minutes(now) + 5
 seed.setting(SETTING_KEYS.shiftConfig, {
   byTime: true,
-  custodyMode: 'SINGLE_SHIFT',
+  custodyMode: 'MULTI_SHIFT',
   overtimeMaxMinutes: 30,
   templates: [{
     id: 's376-scheduled', name: 'شیفت زمان‌بندی‌شدهٔ S376', startTime: hm(startMinute), endTime: hm(endMinute),
     isActive: true, daysMask: 127, staffIds: [nightWorker, morningWitness], reminderRepeatMin: 15, allowMidDayHandover: true
+  }, {
+    id: 's376-midnight-anchor', name: 'لنگر روز کاری S376', startTime: '00:00', endTime: '00:01',
+    isActive: true, daysMask: 127, staffIds: [], reminderRepeatMin: 15, allowMidDayHandover: false
   }]
 })
 
 await custodyService.setPin({ userId: manager, newPassword: 'Manager376!', currentPassword: '1111' })
-await custodyService.setConfig({ config: { enabled: true }, managerUserId: manager, managerPassword: 'Manager376!' })
+const legacyPlanId = seed.insert('ShiftPlan', {
+  title: 'برنامه آزمون S376', startMinute: 0, durationMinutes: 1439,
+  crossesMidnight: false, daysMask: 127, isActive: true
+})
+seed.insert('ShiftPlanStaff', { planId: legacyPlanId, userId: nightWorker })
+await custodyService.setConfig({ config: { enabled: true, mode: 'MULTI_SHIFT' }, managerUserId: manager, managerPassword: 'Manager376!' })
 for (const [id, temporary, permanent] of [[nightWorker, 'Night376!', 'Night3764!'], [morningWitness, 'Morning376!', 'Morning3764!']]) {
   await custodyService.setPin({ userId: id, newPassword: temporary, managerUserId: manager, managerPassword: 'Manager376!', reason: 'راه‌اندازی آزمون شب' })
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
@@ -133,9 +142,7 @@ const fallbackOpenedAt = new Date()
 const unscheduled = await custodyService.open({ userId: morningWitness, password: 'Morning3764!', countedCash: 0 })
 const unscheduledMeta = seed.one('SELECT templateId, scheduledEndAt, rolloverAt FROM "CustodyShiftMeta" WHERE shiftId=?', unscheduled.shiftId)
 // ۴-۱۸: مرز نشستِ بی‌برنامه ساعت ۲۴ (نیمه‌شب) است، نه ساعت ۵ صبح.
-const expectedCutover = new Date(fallbackOpenedAt)
-expectedCutover.setHours(0, 0, 0, 0)
-if (expectedCutover <= fallbackOpenedAt) expectedCutover.setDate(expectedCutover.getDate() + 1)
+const expectedCutover = new Date(tehranEndOfDayAfter(fallbackOpenedAt, 0).getTime() + 1)
 eq('نشست بی‌برنامه template ندارد', unscheduledMeta?.templateId, null)
 eq('نشست بی‌برنامه scheduled end ندارد', unscheduledMeta?.scheduledEndAt, null)
 eq('فقط نشست بی‌برنامه از مرز ساعت ۲۴ استفاده می‌کند (۴-۱۸)', new Date(unscheduledMeta?.rolloverAt).getTime(), expectedCutover.getTime())

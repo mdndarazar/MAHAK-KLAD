@@ -109,7 +109,7 @@ test('fixed read-only endpoint list: only desktop read functions, no database ac
   const src = read('src/main/services/cloud/phoneReports.ts')
   const calls = new Set([...src.matchAll(/\b(\w+Service)\.(\w+)\(/g)].map((m) => `${m[1]}.${m[2]}`))
   const allowed = new Set(['salesService.returnList', 'salesService.summary', 'staffReportService.performance', 'staffReportService.abnormalDiscounts',
-    'productService.list', 'secondaryStockService.list', 'storeCreditService.list', 'purchaseService.list', 'cashboxService.sessions',
+    'productService.list', 'secondaryStockService.list', 'storeCreditService.list', 'purchaseService.list', 'cashboxService.sessions', 'cashboxService.expectedPhysicalTotal',
     'shiftService.list', 'trendService.snapshot', 'backupService.list'])
   for (const call of calls) assert.ok(allowed.has(call), `${call} is a read function of the fixed list`)
   assert.ok(calls.size >= 11)
