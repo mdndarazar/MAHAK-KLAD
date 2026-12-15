@@ -153,8 +153,22 @@ function stripIssuedAt(where: Prisma.SaleInvoiceWhereInput): Prisma.SaleInvoiceW
 }
 
 /** همان `where` گزارش، بدون قید تاریخ صدور — مبنای همه‌ی کوئری‌های رویداد. */
+/**
+ * طرح صندوق فرعی — فیلتر مبدأ. `undefined` ⇒ بدون قید (گزارش رسمی کل).
+ * `'MAIN'`/`null` ⇒ بدون برچسب صندوق؛ عدد ⇒ همان صندوق. عدد نامعتبر ⇒ خطا.
+ */
+export function originFilterWhere(
+  sel: number | 'MAIN' | null | undefined
+): { originTerminalNumber?: number | null } {
+  if (sel === undefined) return {}
+  if (sel === null || sel === 'MAIN') return { originTerminalNumber: null }
+  if (!Number.isSafeInteger(sel) || sel <= 0) throw new Error('شمارهٔ صندوق برای فیلتر مبدأ معتبر نیست.')
+  return { originTerminalNumber: sel }
+}
+
+/** فاکتور (و هر چیزی که از فاکتور می‌آید: پرداخت، چک، نسیه) — با مبدأ فاکتور. */
 function eventWhere(scope: StatementScope): Prisma.SaleInvoiceWhereInput {
-  return eventInvoiceContextWhere(scope.filter)
+  return { ...eventInvoiceContextWhere(scope.filter), ...originFilterWhere(scope.filter.invoiceOrigin) }
 }
 
 function paymentScopeWhere(
@@ -169,12 +183,16 @@ function paymentScopeWhere(
  * دروازه‌ی DRAFT/CANCELED (reportEventInvoiceStatusWhere)، هم‌معنای تب برگشت/تعویض. قبلاً با وضعیت
  * «لغو شده» برگشتِ فاکتور لغوشده در پل شمرده می‌شد و تب خالی بود.
  */
+/** فاکتور مرجع برگشت: عمداً **بدون** فیلتر مبدأ فاکتور (برگشت متقاطع با مبدأ خودش شمرده می‌شود). */
 function returnInvoiceWhere(scope: StatementScope): Prisma.SaleInvoiceWhereInput {
-  return { ...eventWhere(scope), status: reportEventInvoiceStatusWhere(scope.filter.status) }
+  return { ...eventInvoiceContextWhere(scope.filter), status: reportEventInvoiceStatusWhere(scope.filter.status) }
 }
 
 function returnScopeWhere(scope: StatementScope): Prisma.SaleReturnWhereInput {
-  return returnEventOwnerWhere(scope.filter, scope.eventShiftIds ?? null)
+  return {
+    ...returnEventOwnerWhere(scope.filter, scope.eventShiftIds ?? null),
+    ...originFilterWhere(scope.filter.returnOrigin)
+  } as Prisma.SaleReturnWhereInput
 }
 
 function paymentEventWindowWhere(
@@ -2198,7 +2216,10 @@ export async function buildStatements(
   /** نشست ۱۷۱ · S171-D2 — وضعیت صریح لغو شده/پیش‌نویس: رویداد مالی نیست؛ مبلغش در هشدار صریح */
   const excludedWarning = await excludedStatusStatementWarning(scope.where, scope.filter)
   if (excludedWarning) warnings.push(excludedWarning)
-  const gatedScope = { ...scope, where: financialStatementInvoiceWhere(scope.where, scope.filter) }
+  const gatedScope = {
+    ...scope,
+    where: { ...financialStatementInvoiceWhere(scope.where, scope.filter), ...originFilterWhere(scope.filter.invoiceOrigin) }
+  }
   const resolvedScope =
     gatedScope.eventShiftIds !== undefined
       ? gatedScope

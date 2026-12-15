@@ -1126,9 +1126,17 @@ export const cashboxService = {
    * این متد فقط می‌خواند و هیچ چیزی ثبت نمی‌کند.
    */
   async expected(
-    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; countedCash?: number | null; openingFloat?: number | null } = {}
+    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; countedCash?: number | null; openingFloat?: number | null; box?: number | 'MAIN' | null } = {}
   ) {
     validateCashCloseInput(input)
+    /**
+     * طرح صندوق فرعی — عدد مرجع یک صندوق (`box`) با **همان** فرمول رسمی و فقط با فیلتر مبدأ.
+     * موجودی اول، واریز و برداشت صندوق اصلی‌اند؛ صندوق فرعی آن‌ها را ندارد (۰).
+     * `box` نبودن ⇒ عدد رسمی کل (بدون هیچ تغییری).
+     */
+    const isSubBox = typeof input.box === 'number'
+    const boxFilter: Partial<SaleReportFilter> =
+      input.box === undefined ? {} : { invoiceOrigin: input.box ?? 'MAIN', returnOrigin: input.box ?? 'MAIN' }
     // ممیزی A114-02 — پیش‌نمایش = ثبت: بی‌نشست، تاریخ ''/نامعتبر/معکوس ⇒ همان خطای فارسی close
     if (input.shiftId == null) input = destructiveRangeInput(input, 'بستن صندوق')
     const range = resolveRange(input as any)
@@ -1140,12 +1148,14 @@ export const cashboxService = {
       selectedShift?.openedAt != null
         ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
         : { from: range.from, to: range.to }
-    const filter: SaleReportFilter =
-      input.shiftId != null
+    const filter: SaleReportFilter = {
+      ...boxFilter,
+      ...(input.shiftId != null
         ? { shiftId: input.shiftId }
         : input.from != null || input.to != null
           ? { from: window.from.toISOString(), to: window.to.toISOString() }
-          : { fromJalali: range.fromJalali, toJalali: range.toJalali }
+          : { fromJalali: range.fromJalali, toJalali: range.toJalali })
+    }
     const report = await salesService.reportRows(filter)
     const acc = report.accounting ?? null
     /**
@@ -1160,8 +1170,9 @@ export const cashboxService = {
       to: window.to
     })
     const policy = await settingsService.accountingPolicy()
-    const openingFloat =
-      input.openingFloat != null
+    const openingFloat = isSubBox
+      ? 0
+      : input.openingFloat != null
         ? assertRecordedOpeningFloat(movements.openingFloat, input.openingFloat)
         : movements.openingFloat
     const handoverWarning = await cashHandoverWarning(selectedShift, openingFloat)
@@ -1170,8 +1181,8 @@ export const cashboxService = {
       openingFloat,
       acc,
       fallbackCash: report.totals.cashTotal,
-      deposits: movements.deposits,
-      withdrawals: movements.withdrawals
+      deposits: isSubBox ? 0 : movements.deposits,
+      withdrawals: isSubBox ? 0 : movements.withdrawals
     })
     /**
      * ⚠️ پیش‌نمایش و ثبتِ نهایی **باید** یک عدد بدهند، وگرنه کاربر عددی را تأیید
@@ -1226,7 +1237,7 @@ export const cashboxService = {
    * `from`/`to` اجازه می‌دهند snapshot یک timestamp با همان موتور گزارش محدود شود؛
    * در صورت استفاده از تاریخ شمسی، رفتار بازهٔ کامل روز حفظ می‌شود.
    */
-  async expectedPhysicalTotal(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string } = {}) {
+  async expectedPhysicalTotal(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; box?: number | 'MAIN' | null } = {}) {
     const report = await this.expected(input)
     const cash = Number(report.expectedCash)
     const card = Number(report.components?.cardExpected ?? 0)
@@ -1243,6 +1254,43 @@ export const cashboxService = {
       : null
     const warnings = warning ? [...(report.warnings ?? []), warning] : (report.warnings ?? [])
     return { total, cash, card, cardRefunds, negative, warning, warnings, report }
+  },
+
+  /**
+   * طرح صندوق فرعی — عدد مرجع **هر صندوق** (اصلی + فرعی‌ها) با همان فرمول رسمی و فیلتر مبدأ.
+   * مغایرت رسمی فقط با `total` (عدد کل) سنجیده می‌شود؛ این ردیف‌ها برای ردیابی کسری‌اند.
+   * اگر جمع صندوق‌ها با کل نخواند، اختلاف در `unattributed` دیده می‌شود و هشدار می‌دهد (پنهان نمی‌شود).
+   */
+  async boxReferences(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string } = {}) {
+    const [invGroups, retGroups] = await Promise.all([
+      prisma.saleInvoice.groupBy({ by: ['originTerminalNumber'], where: { originTerminalNumber: { not: null } }, _count: { _all: true } }),
+      prisma.saleReturn.groupBy({ by: ['originTerminalNumber'], where: { originTerminalNumber: { not: null } }, _count: { _all: true } })
+    ])
+    const numbers = [
+      ...new Set(
+        [...invGroups, ...retGroups]
+          .map((g: any) => Number(g.originTerminalNumber))
+          .filter((n) => Number.isSafeInteger(n) && n > 0)
+      )
+    ].sort((a, b) => a - b)
+    const official = await this.expectedPhysicalTotal(input)
+    const rows: Array<{ box: number | 'MAIN'; total: number; cash: number; card: number; cardRefunds: number; negative: boolean; warning: string | null }> = []
+    for (const box of ['MAIN' as const, ...numbers]) {
+      const r = await this.expectedPhysicalTotal({ ...input, box })
+      rows.push({ box, total: r.total, cash: r.cash, card: r.card, cardRefunds: r.cardRefunds, negative: r.negative, warning: r.warning })
+    }
+    const attributed = rows.reduce((sum, r) => sum + r.total, 0)
+    const unattributed = official.total - attributed
+    return {
+      total: official.total,
+      rows,
+      attributed,
+      unattributed,
+      balanced: unattributed === 0,
+      warnings: unattributed === 0
+        ? []
+        : [`جمع عدد مرجع صندوق‌ها با عدد کل برابر نیست (اختلاف ${unattributed} ریال)؛ داده‌ای بدون مبدأ قابل‌شناسایی است.`]
+    }
   },
 
   /** سابقه‌ی بستن صندوق یک بازه. */

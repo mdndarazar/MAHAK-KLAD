@@ -1010,6 +1010,16 @@ export interface SaleReportFilter {
   customerId?: number | null
   status?: string | null
   orderType?: string | null
+  /**
+   * طرح صندوق فرعی (عدد مرجع هر صندوق): فیلتر مبدأ **فاکتور** (پرداخت، چک، نسیه، فروش).
+   * عدد = همان صندوق؛ 'MAIN' یا null = صندوق اصلی (بدون برچسب صندوق). نبودن = بدون قید.
+   */
+  invoiceOrigin?: number | 'MAIN' | null
+  /**
+   * طرح صندوق فرعی: فیلتر مبدأ **سند برگشت/تعویض** (صندوقی که بازپرداخت را انجام داده).
+   * جدا از فاکتور است: برگشت متقاطع به صندوق بازپرداخت‌کننده منسوب می‌شود.
+   */
+  returnOrigin?: number | 'MAIN' | null
   receiptNo?: number | null
   returnCode?: string | null
   customerSearch?: string | null
