@@ -20,6 +20,7 @@ process.env.TZ = 'Asia/Tehran'
 const ROOT = mkdtempSync(join(tmpdir(), 'mahak-plan1405-4-148r-'))
 process.env.HARNESS_DIR = ROOT
 process.env.HARNESS_DB = join(ROOT, 'shop.db')
+process.env.HARNESS_SAFE_STORAGE = '1'
 
 const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const { createTerminalRegistry } = await import(
@@ -38,8 +39,15 @@ const { REASON_TEXT } = await import('../../src/main/terminalClient/terminalClie
 
 const KEY = '9'.repeat(64)
 let gateway = null
+let requestNumber = 0
 const call = (body) =>
-  terminalGatewayFetch(gateway.port, '/call', { number: 1, keyHash: KEY, version: APP_VERSION, ...body })
+  terminalGatewayFetch(gateway.port, '/call', {
+    number: 1,
+    keyHash: KEY,
+    version: APP_VERSION,
+    requestKey: (++requestNumber).toString(16).padStart(64, '0'),
+    ...body
+  })
 
 test('آماده‌سازی: جفت‌سازی + دسته‌کارهای چاپ', async () => {
   const registry = createTerminalRegistry({ file: join(ROOT, 'terminals.json') })

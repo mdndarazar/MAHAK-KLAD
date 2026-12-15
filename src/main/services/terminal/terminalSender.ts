@@ -12,6 +12,7 @@
 import { enqueueWrite } from './terminalWriteQueue'
 import { terminalChannelKind } from './terminalAllowlist'
 import { runWithTerminalNumber } from '../locks/callContext'
+import { runTerminalOperation } from './terminalOperationLedger'
 
 export type TerminalHandler = (payload: any) => Promise<any> | any
 
@@ -38,13 +39,45 @@ export function terminalHandlerChannels(): string[] {
 export async function dispatchTerminal(
   channel: string,
   payload: unknown,
-  terminalNumber?: number | null
+  terminalNumber?: number | null,
+  requestKey?: string | null
 ): Promise<any> {
   const kind = terminalChannelKind(channel)
   if (!kind) throw new Error(`کانال ناشناخته: ${channel}`)
   const handler = handlers.get(channel)
   if (!handler) throw new Error(`کانال ثبت‌نشده: ${channel}`)
-  const run = (): Promise<any> | any =>
-    runWithTerminalNumber(terminalNumber, () => handler(payload))
-  return kind === 'write' ? await enqueueWrite(run) : await run()
+  let forwardedPayload = payload
+  // A request key is accepted only from the authenticated /call envelope, never
+  // from renderer-controlled business payload. Domain services persist it in
+  // the same transaction as the invoice/return/exchange effects.
+  if (
+    kind === 'write' &&
+    typeof requestKey === 'string' && /^[0-9a-f]{64}$/i.test(requestKey) &&
+    typeof terminalNumber === 'number' && Number.isSafeInteger(terminalNumber) && terminalNumber > 0 &&
+    payload && typeof payload === 'object' && !Array.isArray(payload)
+  ) {
+    const scopedKey = `terminal-${terminalNumber}-${requestKey.toLowerCase()}`
+    const body = payload as Record<string, unknown>
+    if (channel === 'sale:create') forwardedPayload = { ...body, saleRequestIdempotencyKey: scopedKey }
+    else if (channel === 'sale:return') forwardedPayload = { ...body, requestIdempotencyKey: scopedKey }
+    else if (channel === 'sale:exchange:create') forwardedPayload = { ...body, requestIdempotencyKey: scopedKey }
+  }
+  const run = (operationPayload: unknown = forwardedPayload): Promise<any> | any =>
+    runWithTerminalNumber(terminalNumber, () => handler(operationPayload))
+  if (kind !== 'write') return await run()
+  return await enqueueWrite(() => {
+    if (
+      typeof requestKey === 'string' && /^[0-9a-f]{64}$/i.test(requestKey) &&
+      typeof terminalNumber === 'number' && Number.isSafeInteger(terminalNumber) && terminalNumber > 0
+    ) {
+      return runTerminalOperation({
+        terminalNumber,
+        requestKey: requestKey.toLowerCase(),
+        channel,
+        payload: forwardedPayload,
+        execute: (persistedPayload) => run(persistedPayload)
+      })
+    }
+    return run()
+  })
 }

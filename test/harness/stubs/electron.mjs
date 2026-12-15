@@ -19,7 +19,9 @@ export const app = {
   exit: () => {}
 }
 export const safeStorage = {
-  isEncryptionAvailable: () => false,
+  // Harness-only reversible stand-in; production Electron provides OS-backed
+  // encryption. Enable it only in tests explicitly exercising the terminal outbox.
+  isEncryptionAvailable: () => process.env.HARNESS_SAFE_STORAGE === '1',
   encryptString: (s) => Buffer.from(String(s), 'utf8'),
   decryptString: (b) => Buffer.from(b).toString('utf8')
 }

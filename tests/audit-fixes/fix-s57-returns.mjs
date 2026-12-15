@@ -167,5 +167,52 @@ console.log('\n— C1/و — صفحه‌ی برگشت همان عددی را ن�
   eq('ارزش خالص قلم در lookup', item.netLineValue, 900_000)
 }
 
+console.log('\n— C-02 · lookup کد پیگیری فروش commit‌شده')
+{
+  const v = variant()
+  const rawKey = 'f'.repeat(64)
+  const inv = await sale(
+    [{ variantId: v, qty: 1, unitPrice: 1_000, discount: 0, tax: 0 }],
+    { payments: [{ methodId: cash, amount: 1_000 }], saleRequestIdempotencyKey: `terminal-2-${rawKey}` }
+  )
+  const found = await salesService.lookupTerminalRequest({ terminalNumber: 2, requestKey: rawKey })
+  eq('کد پیگیری فروش وضعیت commit شده می‌دهد', found.status, 'COMMITTED')
+  eq('کد پیگیری به شمارهٔ فاکتور درست می‌رسد', found.receiptNo, Number(inv.receiptNo))
+  eq('کد پیگیری مبلغ فاکتور را نمایش می‌دهد', found.total, 1_000)
+}
+
+console.log('\n— C-02 · retry برگشت ساده با همان شناسه پس از ثبت')
+{
+  const v = variant()
+  const inv = await sale([{ variantId: v, qty: 2, unitPrice: 1_000, discount: 0, tax: 0 }], { payments: [{ methodId: cash, amount: 2_000 }] })
+  const id = itemsOf(inv.id)[0].id
+  const request = {
+    invoiceId: inv.id,
+    full: false,
+    lines: [{ saleItemId: id, qty: 1 }],
+    refundMethod: RefundMethod.NONE,
+    confirmOverpay: true,
+    userId,
+    requestIdempotencyKey: `terminal-1-${'d'.repeat(64)}`
+  }
+  const first = await salesService.createReturn(request)
+  const replay = await salesService.createReturn(request)
+  eq('Retry همان شناسه همان سند برگشت را برگرداند', replay.id, first.id)
+  eq('Retry علامت replay امن دارد', replay.idempotentReplay, true)
+  eq('Retry سند برگشت دوم نساخت', Number(seed.one('SELECT COUNT(*) AS c FROM "SaleReturn" WHERE invoiceId = ?', inv.id).c), 1)
+  const followup = await salesService.lookupTerminalRequest({ terminalNumber: 1, requestKey: 'd'.repeat(64) })
+  eq('کد پیگیری برگشت سند commit شده را پیدا می‌کند', followup.status, 'COMMITTED')
+  eq('کد پیگیری به همان سند برگشت می‌رسد', followup.documentId, first.id)
+  const unknownFollowup = await salesService.lookupTerminalRequest({ terminalNumber: 1, requestKey: 'e'.repeat(64) })
+  eq('نبودن نتیجه با ثبت‌نشدن قطعی اشتباه نمی‌شود', unknownFollowup.status, 'UNKNOWN')
+  eq('وضعیت نامعلوم دستور ساخت سند تازه نمی‌دهد', /درخواست تازه نسازید/.test(unknownFollowup.message), true)
+  eq('موجودی پس از replay فقط یک‌بار برگشت', Number(seed.one('SELECT stock FROM "ProductVariant" WHERE id = ?', v).stock), 99)
+  await throwsWith(
+    'همان شناسه با محتوای برگشت متفاوت رد می‌شود',
+    () => salesService.createReturn({ ...request, lines: [{ saleItemId: id, qty: 2 }] }),
+    'قبلاً'
+  )
+}
+
 console.log(`\n${bad ? '✗' : '✓'} ${ok} بررسی موفق · ${bad} ناموفق`)
 process.exitCode = bad ? 1 : 0

@@ -778,6 +778,22 @@ model PaymentChequeStatusHistory {
 }
 
 // --------------------------- برگشت از فروش ---------------------------
+model TerminalOperation {
+  id               Int      @id @default(autoincrement())
+  terminalNumber   Int
+  requestKey       String
+  channel          String
+  fingerprint      String
+  payloadEncrypted String
+  status           String   @default("PENDING")
+  resultEncrypted  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([terminalNumber, requestKey])
+  @@index([status, updatedAt])
+}
+
 model SaleReturn {
   id               Int         @id @default(autoincrement())
   invoiceId        Int
@@ -794,6 +810,11 @@ model SaleReturn {
   exchangeRequestKey         String? @unique
   exchangeRequestFingerprint String?
   exchangeRequestResultJson  String?
+  /// Stable idempotency receipt for a simple return submitted by a paired terminal.
+  /// Kept distinct from exchange keys so legacy exchange semantics do not change.
+  returnRequestKey         String? @unique
+  returnRequestFingerprint String?
+  returnRequestResultJson  String?
   /// Historical discount transfer policy selected and committed for this exchange.
   discountTransferOption     String?
   discountTransferAmount    BigInt   @default(0)

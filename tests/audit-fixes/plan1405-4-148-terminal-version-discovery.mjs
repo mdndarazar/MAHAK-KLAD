@@ -21,6 +21,7 @@ process.env.TZ = 'Asia/Tehran'
 const ROOT = mkdtempSync(join(tmpdir(), 'mahak-plan1405-4-148-'))
 process.env.HARNESS_DIR = ROOT
 process.env.HARNESS_DB = join(ROOT, 'shop.db')
+process.env.HARNESS_SAFE_STORAGE = '1'
 
 const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const { createTerminalRegistry } = await import(

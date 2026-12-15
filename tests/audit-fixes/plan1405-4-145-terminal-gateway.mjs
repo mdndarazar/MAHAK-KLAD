@@ -133,11 +133,12 @@ test('/call: کلید/کانال/فیلد، سپس اجرای همان دسته�
       keyHash: KEY,
       channel: 'sale:create',
       payload,
+      requestKey: '9'.repeat(64),
       version: APP_VERSION
     })
     assert.equal(ok.status, 200)
     assert.deepEqual(ok.json, { ok: true, data: { id: 7 } })
-    assert.deepEqual(seen, [payload], 'همان payload به دسته‌کار رسید')
+    assert.deepEqual(seen, [{ ...payload, saleRequestIdempotencyKey: `terminal-1-${'9'.repeat(64)}` }], 'شناسهٔ envelope با شمارهٔ صندوق به handler مالی رسید')
   } finally {
     unregisterTerminalChannel('sale:create')
   }

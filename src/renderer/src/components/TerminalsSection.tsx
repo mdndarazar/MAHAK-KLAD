@@ -40,6 +40,20 @@ interface GatewayStatus {
   url: string | null
   connected: number
 }
+type TerminalLookup = {
+  status: 'COMMITTED' | 'PENDING' | 'UNKNOWN'
+  kind?: string
+  channel?: string
+  message?: string
+  documentId?: number
+  invoiceId?: number
+  exchangeInvoiceId?: number | null
+  receiptNo?: number
+  dateJalali?: string
+  total?: number
+  documentStatus?: string
+  message?: string
+}
 
 /** مبلغ ریالی با جداساز هزارگانِ برنامه (قاعدهٔ ۴-۱۳۴: بدون toLocaleString). */
 const rialText = (value: number): string => `${money(value)} ریال`
@@ -58,6 +72,10 @@ export default function TerminalsSection() {
   const [joinCode, setJoinCode] = useState('')
   const [joinErr, setJoinErr] = useState<string | null>(null)
   const [joinBusy, setJoinBusy] = useState(false)
+  const [lookupNumber, setLookupNumber] = useState('1')
+  const [lookupKey, setLookupKey] = useState('')
+  const [lookupBusy, setLookupBusy] = useState(false)
+  const [lookupResult, setLookupResult] = useState<TerminalLookup | null>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -162,6 +180,43 @@ export default function TerminalsSection() {
     }
   }
 
+  const lookupRequest = async () => {
+    const terminalNumber = Number(lookupNumber)
+    const requestKey = lookupKey.trim().toLowerCase()
+    if (!Number.isSafeInteger(terminalNumber) || terminalNumber < 1 || !/^[0-9a-f]{64}$/.test(requestKey)) {
+      setMsg('شمارهٔ صندوق و کد پیگیری ۶۴رقمی را کامل و درست وارد کنید.')
+      return
+    }
+    setLookupBusy(true)
+    setLookupResult(null)
+    setMsg(null)
+    try {
+      const result = await call<TerminalLookup>(CH.terminalRequestLookup, { terminalNumber, requestKey })
+      setLookupResult(result)
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setLookupBusy(false)
+    }
+  }
+
+  const resumeRequest = async () => {
+    const terminalNumber = Number(lookupNumber)
+    const requestKey = lookupKey.trim().toLowerCase()
+    setLookupBusy(true)
+    setMsg(null)
+    try {
+      await call(CH.terminalRequestResume, { terminalNumber, requestKey })
+      const result = await call<TerminalLookup>(CH.terminalRequestLookup, { terminalNumber, requestKey })
+      setLookupResult(result)
+      if (result.status === 'COMMITTED') setMsg('همان درخواست در Main تعیین تکلیف شد؛ سند ثبت‌شده در بالا آمده است.')
+    } catch (e: any) {
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setLookupBusy(false)
+    }
+  }
+
   const active = list?.terminals.filter((t) => t.status === 'ACTIVE') ?? []
 
   return (
@@ -173,6 +228,47 @@ export default function TerminalsSection() {
         صندوق فرعی وارد کنید. شمارهٔ صندوق با نخستین جفت‌سازی داده می‌شود و فقط با
         «قطع این صندوق» آزاد می‌گردد.
       </p>
+
+      <section className="rounded border border-amber-300 bg-amber-50 p-3 space-y-2" data-testid="terminal-request-lookup">
+        <h3 className="font-bold text-sm">پیگیری درخواست بلاتکلیف صندوق فرعی</h3>
+        <p className="text-xs leading-5">
+          کد و شمارهٔ صندوق را از پنل اتصالِ همان صندوق بردارید. پیدا نشدن سند به‌تنهایی اثبات نمی‌کند که ثبت انجام نشده؛ در وضعیت نامعلوم درخواست تازه نسازید و همان عملیات را از صندوق مبدأ با همان کد پیگیری کنید.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            <span className="block text-xs opacity-70">شمارهٔ صندوق</span>
+            <input className="input input-bordered input-sm w-24" dir="ltr" value={lookupNumber} onChange={(e) => setLookupNumber(e.target.value)} />
+          </label>
+          <label className="text-sm flex-1 min-w-64">
+            <span className="block text-xs opacity-70">کد پیگیری</span>
+            <input className="input input-bordered input-sm w-full font-mono" dir="ltr" maxLength={64} value={lookupKey} onChange={(e) => setLookupKey(e.target.value)} placeholder="۶۴ رقم hex" />
+          </label>
+          <button className="btn btn-sm" onClick={() => void lookupRequest()} disabled={lookupBusy}>
+            {lookupBusy ? 'در حال بررسی…' : 'بررسی در Main'}
+          </button>
+        </div>
+        {lookupResult?.status === 'COMMITTED' ? (
+          <div className="rounded border border-emerald-400 bg-emerald-50 p-2 text-sm" role="status">
+            <strong>سند ثبت‌شده پیدا شد:</strong> {lookupResult.kind} · شناسهٔ سند {faDigits(lookupResult.documentId ?? 0)}
+            {lookupResult.receiptNo ? ` · فاکتور ${faDigits(lookupResult.receiptNo)}` : ''}
+            {lookupResult.invoiceId ? ` · فاکتور مبدأ ${faDigits(lookupResult.invoiceId)}` : ''}
+            {lookupResult.exchangeInvoiceId ? ` · فاکتور تعویض ${faDigits(lookupResult.exchangeInvoiceId)}` : ''}
+            {lookupResult.dateJalali ? ` · ${lookupResult.dateJalali}` : ''}
+            {lookupResult.total != null ? ` · ${rialText(lookupResult.total)}` : ''}
+          </div>
+        ) : null}
+        {lookupResult?.status === 'PENDING' ? (
+          <div className="rounded border border-amber-500 bg-white p-2 text-sm space-y-2" role="alert">
+            <div>{lookupResult.message} کانال: <code dir="ltr">{lookupResult.channel}</code></div>
+            <button className="btn btn-sm" onClick={() => void resumeRequest()} disabled={lookupBusy}>
+              {lookupBusy ? 'در حال ادامه…' : 'ادامهٔ همان درخواست در Main'}
+            </button>
+          </div>
+        ) : null}
+        {lookupResult?.status === 'UNKNOWN' ? (
+          <div className="rounded border border-amber-500 bg-white p-2 text-sm" role="alert">{lookupResult.message}</div>
+        ) : null}
+      </section>
 
       {/* نخستین جفت‌سازیِ رایانهٔ کناری — فقط همان رایانه از این فرم استفاده می‌کند؛
           صندوق اصلی هرگز لازم ندارد (بدون تغییر در صفحاتِ اصلی). */}

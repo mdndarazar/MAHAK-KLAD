@@ -20,7 +20,7 @@ import { createServer, request as httpsRequest, type Server as HttpsServer } fro
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { ensureTerminalCert } from './terminalCert'
-import { validateTerminalRequest, type AllowContext } from './terminalAllowlist'
+import { terminalChannelKind, validateTerminalRequest, type AllowContext } from './terminalAllowlist'
 import { dispatchTerminal } from './terminalSender'
 import { startTerminalDiscovery, type RunningDiscovery } from './terminalDiscovery'
 import { terminalDocumentOwnershipError } from './terminalOwnership'
@@ -196,9 +196,15 @@ export async function startTerminalGateway(
       return
     }
 
+    const requestKey =
+      typeof body?.requestKey === 'string' && /^[0-9a-f]{64}$/i.test(body.requestKey)
+        ? body.requestKey.toLowerCase()
+        : null
     const processCall = async (): Promise<{ status: number; body: any }> => {
       const allowed = await validateTerminalRequest(channel, body?.payload, allowCtx)
       if (!allowed.ok) return { status: 400, body: { ok: false, error: allowed.error } }
+      if (terminalChannelKind(channel) === 'write' && !requestKey)
+        return { status: 400, body: { ok: false, error: 'REQUEST_KEY_REQUIRED' } }
       // ۴-۱۴۸ — چاپ دوباره فقط برای سندهای همان صندوق (مرزِ صندوق فرعی).
       const ownership = await terminalDocumentOwnershipError(
         number,
@@ -208,7 +214,7 @@ export async function startTerminalGateway(
       if (ownership) return { status: 403, body: { ok: false, error: ownership } }
       try {
         // شمارهٔ صندوق همراهِ اجرا می‌رود تا برچسب `صندوق: N` روی اسناد و پیامها بنشیند (۴-۱۴۳).
-        const data = await dispatchTerminal(channel, body?.payload, number)
+        const data = await dispatchTerminal(channel, body?.payload, number, requestKey)
         lastSeen.set(number, now())
         syncConnected()
         return { status: 200, body: { ok: true, data } }
@@ -218,13 +224,10 @@ export async function startTerminalGateway(
       }
     }
 
-    const requestKey =
-      typeof body?.requestKey === 'string' && /^[0-9a-f]{64}$/i.test(body.requestKey)
-        ? body.requestKey.toLowerCase()
-        : null
     if (requestKey) {
       pruneIdem(now())
-      const hit = idem.get(requestKey)
+      const scopedRequestKey = `${number}:${requestKey}`
+      const hit = idem.get(scopedRequestKey)
       if (hit) {
         if (hit.channel !== channel || hit.fingerprint !== fingerprintOf(body?.payload)) {
           send(res, 400, { ok: false, error: 'IDEMPOTENCY_MISMATCH' })
@@ -240,12 +243,16 @@ export async function startTerminalGateway(
         at: now(),
         promise: processCall()
       }
-      idem.set(requestKey, entry)
+      idem.set(scopedRequestKey, entry)
       if (idem.size > 5000) {
         const oldest = idem.keys().next().value
         if (oldest) idem.delete(oldest)
       }
       const result = await entry.promise
+      // Do not pin transient server errors in the in-memory cache. Durable
+      // domain idempotency (invoice/return/exchange) resolves a retry after a
+      // potentially committed 5xx without replaying a stale failure forever.
+      if (result.status >= 500) idem.delete(scopedRequestKey)
       send(res, result.status, result.body)
       return
     }

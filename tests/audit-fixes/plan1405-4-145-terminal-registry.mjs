@@ -38,7 +38,7 @@ const {
   PAIR_TTL_MS,
   PAIR_MAX_ATTEMPTS
 } = await import('../../src/main/services/terminal/terminalRegistry.ts')
-const { enqueueWrite, setTerminalConnected, terminalConnectedCount } = await import(
+const { enqueueWrite, setTerminalConnected, terminalConnectedCount, terminalWriteQueueMetrics } = await import(
   '../../src/main/services/terminal/terminalWriteQueue.ts'
 )
 const { terminalName, MAIN_TERMINAL_NAME } = await import(
@@ -232,6 +232,12 @@ test('صف نوشتن: بی صندوق بی‌درنگ؛ با صندوق وصل 
     assert.equal(await after, 'after', 'خطای یک کار صف را نمی‌شکند')
     assert.equal(await slow, 'slow')
     assert.deepEqual(order, ['slow', 'fail', 'after'], 'کارها پشت سر هم اجرا می‌شوند')
+    const metrics = terminalWriteQueueMetrics()
+    assert.equal(metrics.waiting, 0)
+    assert.equal(metrics.inFlight, 0)
+    assert.ok(metrics.samples >= 4, 'latency نمونه‌ها در صف جمع شده‌اند')
+    assert.ok(metrics.queueWaitMs.max >= 10, 'انتظار صف از زمان اجرای task جدا اندازه‌گیری می‌شود')
+    assert.ok(metrics.executionMs.max >= 15, 'زمان اجرای task جدا اندازه‌گیری می‌شود')
   } finally {
     setTerminalConnected(-1)
   }

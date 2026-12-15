@@ -87,12 +87,13 @@ import { PANEL_KEYS } from '@shared/panels'
 import { blankGateMarkers, runInGateCall } from '../services/locks/callContext'
 // دستهٔ۱۰ — صندوق فرعی: allowlist، فرستنده، رجیستری و دروازه (۴-۱۴۵)
 import { terminalChannelKind } from '../services/terminal/terminalAllowlist'
-import { registerTerminalChannel } from '../services/terminal/terminalSender'
+import { registerTerminalChannel, dispatchTerminal } from '../services/terminal/terminalSender'
 import { terminalRegistry } from '../services/terminal/terminalRegistry'
 import { runningTerminalGateway } from '../services/terminal/terminalGateway'
-import { terminalConnectedCount } from '../services/terminal/terminalWriteQueue'
+import { terminalConnectedCount, terminalWriteQueueMetrics } from '../services/terminal/terminalWriteQueue'
+import { getTerminalOperation } from '../services/terminal/terminalOperationLedger'
 // حالت صندوق فرعی (۴-۱۴۳/۷-۷): وصل‌شدنِ این رایانه به برنامهٔ اصلی
-import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, forgetTerminalClient } from '../terminalClient/terminalClient'
+import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, retryPendingTerminalRequest, forgetTerminalClient } from '../terminalClient/terminalClient'
 import { clearGateTickets } from '../services/locks/tickets'
 import { gateAction, gateSession } from '../services/locks/gate'
 import { registerLockHandlers } from '../services/locks/lockIpc'
@@ -2273,6 +2274,18 @@ export function registerIpcHandlers(): void {
   // طرح ۱۴۰۵ · مرحلهٔ ۸ (§۴-۲): «صفر کردن برنامه» — دروازه (قفل کار `system.factory-reset`) در خود سرویس
   registerFactoryResetHandlers(handle, { preview: IPC.factoryResetPreview, run: IPC.factoryResetRun, relaunch: IPC.factoryResetRelaunch }, withOptionalSessionActor)
   // دستهٔ۱۰ — صندوق فرعی (۴-۱۴۵): مدیریت جفت‌سازی از تب «صندوق‌های فرعی» تنظیمات
+  handle(IPC.terminalRequestLookup, (p) => salesService.lookupTerminalRequest({
+    terminalNumber: p?.terminalNumber,
+    requestKey: p?.requestKey
+  }))
+  handle(IPC.terminalRequestResume, async (p) => {
+    const terminalNumber = Number(p?.terminalNumber)
+    const requestKey = String(p?.requestKey ?? '').trim().toLowerCase()
+    const operation = await getTerminalOperation(terminalNumber, requestKey)
+    if (!operation) throw new Error('درخواست در دفتر مرکزی پیدا نشد؛ این به معنی ثبت‌نشدن قطعی نیست. از صندوق مبدأ همان درخواست را پیگیری کنید.')
+    if (operation.status === 'COMMITTED') return operation.result
+    return dispatchTerminal(operation.channel, operation.payload, terminalNumber, requestKey)
+  })
   handle(IPC.terminalPairBegin, () => terminalRegistry().beginPairing())
   handle(IPC.terminalList, () => {
     const registry = terminalRegistry()
@@ -2286,13 +2299,18 @@ export function registerIpcHandlers(): void {
       running: !!gateway,
       port: gateway?.port ?? null,
       url: gateway?.url ?? null,
-      connected: terminalConnectedCount()
+      connected: terminalConnectedCount(),
+      writeQueue: terminalWriteQueueMetrics()
     }
   })
   // سمت صندوق فرعی: جفت‌سازی با صندوق اصلی و مدیریتِ وصل (۷-۷)
   handle(IPC.terminalPairWithMain, (p) =>
     pairWithMain({ host: String(p?.host ?? ''), port: Number(p?.port), code: String(p?.code ?? '') }))
   handle(IPC.terminalClientStatus, () => terminalClientStatus())
+  handle(IPC.terminalClientRetryPending, () => {
+    if (!isTerminalMode()) throw new Error('این رایانه صندوق فرعیِ جفت‌شده نیست.')
+    return retryPendingTerminalRequest()
+  })
   handle(IPC.terminalClientForget, () => {
     forgetTerminalClient()
     return { forgotten: true }

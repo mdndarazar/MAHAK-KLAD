@@ -16,10 +16,11 @@
  */
 import { createHash, randomBytes, X509Certificate } from 'node:crypto'
 import { APP_VERSION } from '@shared/appVersion'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request as httpsRequest } from 'node:https'
 import { dirname, join } from 'node:path'
-import { app } from 'electron'
+import { app, safeStorage } from 'electron'
+import { terminalChannelKind } from '../services/terminal/terminalAllowlist'
 
 export interface TerminalClientConfig {
   host: string
@@ -46,12 +47,71 @@ export const REASON_TEXT: Record<string, string> = {
   DISPATCH: 'اجرای کار در صندوق اصلی شکست خورد.',
   INTERNAL: 'خطای داخلی در برنامهٔ اصلی.',
   IDEMPOTENCY_MISMATCH: 'همان کلید درخواست برای درخواستِ دیگری آمد؛ هر درخواست کلید خودش را دارد.',
+  REQUEST_KEY_REQUIRED: 'شناسهٔ پیگیری پایدار نرسید؛ عملیات ثبت نشد و باید دوباره از همین صندوق تلاش شود.',
   VERSION_MISMATCH:
     'نسخهٔ این صندوق با برنامهٔ اصلی فرق دارد؛ همان نسخهٔ برنامهٔ اصلی را روی این رایانه نصب کنید.',
   OWNERSHIP: 'چاپ دوباره فقط برای سندهای همین صندوق است.'
 }
 
 const configPath = (): string => join(app.getPath('userData'), 'terminal-config.json')
+const pendingRequestPath = (): string => join(app.getPath('userData'), 'terminal-pending-request.json')
+
+type PendingTerminalRetry = { channel: string; fp: string; key: string; payload: unknown }
+let pendingRetry: PendingTerminalRetry | null | undefined = undefined
+let terminalWriteTail: Promise<void> = Promise.resolve()
+
+function loadPendingRetry(): PendingTerminalRetry | null {
+  if (pendingRetry !== undefined) return pendingRetry
+  const path = pendingRequestPath()
+  if (!existsSync(path)) {
+    pendingRetry = null
+    return null
+  }
+  try {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('secure storage unavailable')
+    const envelope = JSON.parse(readFileSync(path, 'utf8')) as { version?: number; data?: string }
+    if (envelope.version !== 1 || typeof envelope.data !== 'string') throw new Error('invalid envelope')
+    const row = JSON.parse(safeStorage.decryptString(Buffer.from(envelope.data, 'base64'))) as Partial<PendingTerminalRetry>
+    if (
+      typeof row.channel !== 'string' || terminalChannelKind(row.channel) !== 'write' ||
+      typeof row.fp !== 'string' || !/^[0-9a-f]{64}$/i.test(row.fp) ||
+      typeof row.key !== 'string' || !/^[0-9a-f]{64}$/i.test(row.key) ||
+      row.payload === undefined || fingerprintOf(row.payload) !== row.fp.toLowerCase()
+    ) throw new Error('invalid pending request')
+    pendingRetry = { channel: row.channel, fp: row.fp.toLowerCase(), key: row.key.toLowerCase(), payload: row.payload }
+    return pendingRetry
+  } catch {
+    // Never silently generate a replacement identity when the durable record
+    // might describe an operation already committed by Main.
+    throw new Error('پروندهٔ پیگیری درخواست صندوق فرعی خوانده نشد؛ عملیات تازه نسازید و وضعیت را در صندوق اصلی بررسی کنید.')
+  }
+}
+
+function persistPendingRetry(row: PendingTerminalRetry): void {
+  if (!safeStorage.isEncryptionAvailable())
+    throw new Error('ذخیره‌سازی امن این دستگاه در دسترس نیست؛ برای جلوگیری از ذخیرهٔ ناامن، عملیات ارسال نشد.')
+  const path = pendingRequestPath()
+  mkdirSync(dirname(path), { recursive: true })
+  const tmp = `${path}.tmp`
+  const data = safeStorage.encryptString(JSON.stringify(row)).toString('base64')
+  const fd = openSync(tmp, 'w', 0o600)
+  try {
+    writeFileSync(fd, JSON.stringify({ version: 1, data }) + '\n', 'utf8')
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+  renameSync(tmp, path)
+  pendingRetry = row
+}
+
+function clearPendingRetry(): void {
+  const path = pendingRequestPath()
+  try { unlinkSync(path) } catch (error: any) {
+    if (error?.code !== 'ENOENT') throw new Error('پروندهٔ درخواست بلاتکلیف پاک نشد؛ عملیات تازه نسازید و وضعیت را بررسی کنید.')
+  }
+  pendingRetry = null
+}
 
 let configCache: TerminalClientConfig | null | undefined = undefined
 
@@ -96,16 +156,28 @@ export function isTerminalMode(): boolean {
 export function terminalClientStatus(): {
   mode: 'main' | 'terminal'
   config: { host: string; port: number; number: number } | null
+  pendingRequest: { channel: string; requestKey: string } | null
+  pendingError: string | null
 } {
   const cfg = loadConfig()
-  return cfg
-    ? { mode: 'terminal', config: { host: cfg.host, port: cfg.port, number: cfg.number } }
-    : { mode: 'main', config: null }
+  let pending: PendingTerminalRetry | null = null
+  let pendingError: string | null = null
+  try { pending = loadPendingRetry() } catch (error: any) {
+    pendingError = String(error?.message ?? 'پروندهٔ پیگیری درخواست خوانده نشد.')
+  }
+  return {
+    mode: cfg ? 'terminal' : 'main',
+    config: cfg ? { host: cfg.host, port: cfg.port, number: cfg.number } : null,
+    pendingRequest: pending ? { channel: pending.channel, requestKey: pending.key } : null,
+    pendingError
+  }
 }
 
 /** فقط برای آزمون‌ها: کشِ حالت را خالی می‌کند. */
 export function __resetTerminalClientForTest(): void {
   configCache = undefined
+  pendingRetry = undefined
+  terminalWriteTail = Promise.resolve()
 }
 
 interface TlsResponse {
@@ -123,6 +195,7 @@ function tlsRequest(opts: {
   /** فقط برای نخستین تماس جفت‌سازی؛ بعد از آن همیشه true. */
   rejectUnauthorized?: boolean
   ca?: string[]
+  timeoutMs?: number
 }): Promise<TlsResponse> {
   const data = opts.body === undefined ? '' : JSON.stringify(opts.body)
   return new Promise((resolve, reject) => {
@@ -165,6 +238,15 @@ function tlsRequest(opts: {
         })
       }
     )
+    const timer = opts.timeoutMs
+      ? setTimeout(() => {
+          const error: any = new Error('درخواست از مهلت پاسخ گذشت؛ نتیجه ممکن است در صندوق اصلی ثبت شده باشد.')
+          error.code = 'TERMINAL_REQUEST_TIMEOUT'
+          req.destroy(error)
+        }, opts.timeoutMs)
+      : undefined
+    timer?.unref?.()
+    req.on('close', () => { if (timer) clearTimeout(timer) })
     req.on('error', (e) => reject(e))
     if (data) req.write(data)
     req.end()
@@ -191,6 +273,8 @@ export async function pairWithMain(input: {
   port: number
   code: string
 }): Promise<{ number: number; changeFloat: number }> {
+  if (loadPendingRetry())
+    throw new Error('درخواست قبلی هنوز تعیین تکلیف نشده است؛ پیش از جفت‌سازی مجدد، همان شناسهٔ پیگیری را در صندوق اصلی بررسی کنید.')
   const host = String(input?.host ?? '').trim()
   const port = Number(input?.port)
   const code = String(input?.code ?? '').trim().toUpperCase()
@@ -246,22 +330,30 @@ export async function pairWithMain(input: {
  * (قطعی شبکه)، همان درخواستِ بعدی با **همان کلید** می‌رود تا صندوق اصلی فاکتورِ
  * دوم نسازد؛ پاسخِ رسیده (هر نوع) این کلید را تمام می‌کند.
  */
-let pendingRetry: { channel: string; fp: string; key: string } | null = null
 const fingerprintOf = (payload: unknown): string =>
   createHash('sha256').update(JSON.stringify(payload ?? null)).digest('hex')
 
 /** فقط برای آزمون‌ها. */
-export function __pendingTerminalRetryForTest(): { channel: string; fp: string; key: string } | null {
-  return pendingRetry ? { ...pendingRetry } : null
+export function __pendingTerminalRetryForTest(): Omit<PendingTerminalRetry, 'payload'> | null {
+  const row = loadPendingRetry()
+  return row ? { channel: row.channel, fp: row.fp, key: row.key } : null
 }
 
 /** فراخوانی یک کانالِ مجاز روی دروازهٔ صندوق اصلی (با پینِ گواهی). */
-export async function callTerminal(channel: string, payload: unknown): Promise<any> {
+async function callTerminalUnlocked(channel: string, payload: unknown): Promise<any> {
   const cfg = loadConfig()
   if (!cfg) throw new Error('این رایانه هنوز با صندوق اصلی جفت‌سازی نشده است.')
   const fp = fingerprintOf(payload)
-  const reuse = pendingRetry !== null && pendingRetry.channel === channel && pendingRetry.fp === fp
-  const requestKey = reuse && pendingRetry ? pendingRetry.key : randomBytes(32).toString('hex')
+  const isWrite = terminalChannelKind(channel) === 'write'
+  const pending = isWrite ? loadPendingRetry() : null
+  if (pending && (pending.channel !== channel || pending.fp !== fp)) {
+    throw new Error('یک درخواست قبلی هنوز نتیجهٔ قطعی ندارد؛ پیش از عملیات تازه، همان درخواست را با همان اطلاعات پیگیری کنید یا کد پیگیری را به صندوق اصلی بدهید.')
+  }
+  const requestKey = pending?.key ?? randomBytes(32).toString('hex')
+  // Persist identity and the exact retry payload before the first network byte.
+  // The whole outbox record is protected by Electron safeStorage; never fall
+  // back to writing payment/customer fields in plaintext.
+  if (isWrite && !pending) persistPendingRetry({ channel, fp, key: requestKey, payload: payload ?? {} })
   let res: TlsResponse
   try {
     res = await tlsRequest({
@@ -278,15 +370,32 @@ export async function callTerminal(channel: string, payload: unknown): Promise<a
         version: APP_VERSION
       },
       rejectUnauthorized: true,
-      ca: [cfg.cert]
+      ca: [cfg.cert],
+      timeoutMs: isWrite ? 30_000 : 10_000
     })
-  } catch (e) {
-    // پاسخ نرسید ⇒ همین کلید برای تلاشِ بعدی نگه داشته می‌شود (T3).
-    pendingRetry = { channel, fp, key: requestKey }
+  } catch (e: any) {
+    const code = String(e?.code ?? '')
+    const safeToForget = ['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'EAI_AGAIN', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_TLS_CERT_ALTNAME_INVALID', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code)
+    if (isWrite && safeToForget) {
+      clearPendingRetry()
+      throw new Error('درخواست به صندوق اصلی ارسال نشد؛ ثبت انجام نشده است. شبکه/آدرس صندوق اصلی را بررسی کنید و سپس از همین صندوق اقدام کنید.')
+    }
+    if (isWrite) {
+      // The server may have committed before the response was lost. Keep the
+      // same durable key and block a different write until this one is retried.
+      throw new Error(`وضعیت ثبت نامعلوم است؛ عملیات تازه ثبت نکنید. شناسهٔ پیگیری: ${requestKey}. برای تعیین تکلیف، همان درخواست را با همان اطلاعات دوباره پیگیری کنید.`)
+    }
     throw networkError(e)
   }
-  pendingRetry = null
-  if (res.status === 200 && res.json?.ok === true) return res.json.data
+  if (res.status === 200 && res.json?.ok === true) {
+    if (isWrite) clearPendingRetry()
+    return res.json.data
+  }
+  // These responses are issued before a business write begins; a 5xx or an
+  // unreadable 200 is outcome-unknown and must retain the same operation key.
+  if (isWrite && [400, 401, 403, 404, 409, 413].includes(res.status)) clearPendingRetry()
+  if (isWrite && (res.status >= 500 || res.status === 200))
+    throw new Error(`پاسخ قطعی از صندوق اصلی نرسید؛ ثبت ممکن است انجام شده باشد. عملیات تازه ثبت نکنید. شناسهٔ پیگیری: ${requestKey}.`)
   const message = typeof res.json?.message === 'string' && res.json.message ? res.json.message : ''
   const reason = String(res.json?.error ?? '')
   throw new Error(
@@ -296,13 +405,30 @@ export async function callTerminal(channel: string, payload: unknown): Promise<a
   )
 }
 
+/** نوشتن‌های این دستگاه را هم صف می‌کند تا دو IPC هم‌زمان دفتر Outbox را overwrite نکنند. */
+export function callTerminal(channel: string, payload: unknown): Promise<any> {
+  if (terminalChannelKind(channel) !== 'write') return callTerminalUnlocked(channel, payload)
+  const next = terminalWriteTail.then(() => callTerminalUnlocked(channel, payload))
+  terminalWriteTail = next.then(() => undefined, () => undefined)
+  return next
+}
+
+/** ارسال دوبارهٔ دقیق همان درخواست پایدار پس از Restart/قطع پاسخ. */
+export async function retryPendingTerminalRequest(): Promise<any> {
+  const pending = loadPendingRetry()
+  if (!pending) throw new Error('درخواست بلاتکلیفی برای پیگیری وجود ندارد.')
+  return callTerminal(pending.channel, pending.payload)
+}
+
 /** پاک‌کردن جفت‌سازی (برای شروع تازه یا فروشگاهی که صندوق اصلی‌اش عوض شده). */
 export function forgetTerminalClient(): void {
+  if (loadPendingRetry())
+    throw new Error('درخواست ثبت‌نشده یا بلاتکلیف باقی مانده است؛ پیش از فراموش‌کردن جفت‌سازی، همان درخواست را تعیین تکلیف کنید.')
   try {
     if (existsSync(configPath())) unlinkSync(configPath())
   } catch {
     /* فایل نبود یا پاک نشد؛ کش در هر حال صفر می‌شود */
   }
   configCache = null
-  pendingRetry = null
+  clearPendingRetry()
 }

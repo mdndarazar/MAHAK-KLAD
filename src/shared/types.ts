@@ -704,6 +704,8 @@ export interface PrintLabel {
 export interface ReturnSaleInput {
   invoiceId: number
   full: boolean
+  /** Main-injected, stable request key used only for terminal replay protection. */
+  requestIdempotencyKey?: string | null
   lines?: { saleItemId: number; qty: number }[]
   note?: string
   userId?: number | null

@@ -156,7 +156,7 @@ import { notifyCardTransferCreated } from './cloud/messenger/cardTransferNotify'
 import { SETTING_KEYS, parseSaleDefaults } from '@shared/receipt'
 import { discountCeilingFor, fixedDiscountFor } from '@shared/priceAdjust'
 import { computeCharges, type ChargeBreakdown } from '@shared/charges'
-import { toNumberRial, toRial, type RialLike } from '@shared/money'
+import { stripBigInts, toNumberRial, toRial, type RialLike } from '@shared/money'
 import type {
   CreateSaleInput,
   ReturnSaleInput,
@@ -730,6 +730,38 @@ function exchangeRequestFingerprint(input: ExchangeSaleInput): string {
     ...businessInput
   } = input as any
   return createHash('sha256').update(JSON.stringify(stableExchangeValue(businessInput))).digest('hex')
+}
+
+function returnRequestFingerprint(input: ReturnSaleInput): string {
+  const {
+    requestIdempotencyKey: _requestKey,
+    userId: _userId,
+    managerPassword: _managerPassword,
+    overpayManagerPassword: _overpayManagerPassword,
+    overrideReason: _overrideReason,
+    cardPosOverride: _cardPosOverride,
+    ...businessInput
+  } = input as any
+  return createHash('sha256').update(JSON.stringify(stableExchangeValue(businessInput))).digest('hex')
+}
+
+async function replayReturnRequest(key: string, fingerprint: string): Promise<any | null> {
+  const prior: any = await (prisma.saleReturn as any).findUnique({
+    where: { returnRequestKey: key },
+    select: { returnRequestFingerprint: true, returnRequestResultJson: true }
+  })
+  if (!prior) return null
+  if (!prior.returnRequestFingerprint || prior.returnRequestFingerprint !== fingerprint)
+    throw new BusinessError('این شناسهٔ درخواست قبلاً برای برگشت دیگری استفاده شده است؛ هیچ برگشت تازه‌ای ثبت نشد.')
+  if (!prior.returnRequestResultJson)
+    throw new BusinessError('برگشت با این شناسه ثبت شده، اما پاسخ امن آن در دفتر موجود نیست؛ سند قبلی را از گزارش برگشت بازیابی کنید و درخواست تازه نسازید.')
+  let result: any
+  try { result = JSON.parse(String(prior.returnRequestResultJson)) } catch {
+    throw new BusinessError('پاسخ ثبت‌شدهٔ برگشت قابل‌خواندن نیست؛ برای جلوگیری از اثر مالی تکراری، درخواست دوباره اجرا نشد.')
+  }
+  if (!result || typeof result !== 'object' || !Number(result.id))
+    throw new BusinessError('پاسخ ثبت‌شدهٔ برگشت ناقص است؛ درخواست تکراری اجرا نشد.')
+  return { ...result, idempotentReplay: true }
 }
 
 async function discountTransferProtectionEnabled(client: Client): Promise<boolean> {
@@ -5756,6 +5788,12 @@ async function runReturn(
         returnedAtTime: toClock(now),
         /** RETURN = برگشت ساده · EXCHANGE = این برگشت، پایه‌ی یک سند تعویض است */
         kind: opts.kind ?? ReturnKind.RETURN,
+        ...(opts.kind !== ReturnKind.EXCHANGE && input.requestIdempotencyKey
+          ? {
+              returnRequestKey: input.requestIdempotencyKey,
+              returnRequestFingerprint: returnRequestFingerprint(input)
+            }
+          : {}),
         userId: input.userId ?? null,
         shiftId: await shiftService.currentId(tx, input.userId ?? null, (input as any).custodyFence ?? null),
         hasRemovedItems,
@@ -6283,6 +6321,47 @@ function managerDepositType(p: {
 }
 
 export const salesService = {
+  /** Lookup safe receipt metadata from a terminal follow-up code; never claims NOT_FOUND as final. */
+  async lookupTerminalRequest(input: { terminalNumber?: unknown; requestKey?: unknown } = {}) {
+    const terminalNumber = Number(input.terminalNumber)
+    const requestKey = String(input.requestKey ?? '').trim().toLowerCase()
+    if (!Number.isSafeInteger(terminalNumber) || terminalNumber < 1 || !/^[0-9a-f]{64}$/.test(requestKey))
+      throw new BusinessError('شمارهٔ صندوق یا کد پیگیری معتبر نیست.')
+    const scopedKey = `terminal-${terminalNumber}-${requestKey}`
+    const operation = await (prisma as any).terminalOperation.findFirst({
+      where: { terminalNumber, requestKey },
+      select: { channel: true, status: true, createdAt: true }
+    })
+    if (operation?.status === 'PENDING') return {
+      status: 'PENDING', channel: operation.channel, createdAt: operation.createdAt,
+      message: 'درخواست در دفتر Main دریافت شده اما هنوز پاسخ قطعی ندارد. با «ادامهٔ همان درخواست» همان payload و همان شناسه دوباره اجرا می‌شود؛ درخواست تازه نسازید.'
+    }
+    const sale = await prisma.saleInvoice.findUnique({
+      where: { saleRequestKey: scopedKey },
+      select: { id: true, receiptNo: true, issuedAtJalali: true, grandTotal: true, status: true }
+    })
+    if (sale) return {
+      status: 'COMMITTED', kind: 'SALE', documentId: Number(sale.id), receiptNo: Number(sale.receiptNo),
+      dateJalali: sale.issuedAtJalali, total: toNumberRial(sale.grandTotal), documentStatus: sale.status
+    }
+    const ret = await (prisma.saleReturn as any).findFirst({
+      where: { OR: [{ returnRequestKey: scopedKey }, { exchangeRequestKey: scopedKey }] },
+      select: { id: true, invoiceId: true, total: true, returnedAtJalali: true, kind: true, exchangeInvoiceId: true, exchangeReceiptNo: true }
+    })
+    if (ret) return {
+      status: 'COMMITTED', kind: ret.kind === 'EXCHANGE' ? 'EXCHANGE' : 'RETURN', documentId: Number(ret.id),
+      invoiceId: Number(ret.invoiceId), exchangeInvoiceId: ret.exchangeInvoiceId == null ? null : Number(ret.exchangeInvoiceId),
+      exchangeReceiptNo: ret.exchangeReceiptNo == null ? null : Number(ret.exchangeReceiptNo),
+      dateJalali: ret.returnedAtJalali, total: toNumberRial(ret.total)
+    }
+    if (operation?.status === 'COMMITTED') return {
+      status: 'COMMITTED', kind: operation.channel, message: 'دفتر پایدار Main ثبت موفق این درخواست را تأیید می‌کند.'
+    }
+    return {
+      status: 'UNKNOWN',
+      message: 'سندِ ثبت‌شده‌ای با این کد پیدا نشد؛ این پاسخ اثباتِ ثبت‌نشدن نیست. درخواست می‌تواند در حال اجرا باشد یا پاسخ هنوز نرسیده باشد. درخواست تازه نسازید و همان درخواست را از صندوق مبدأ با همین کد پیگیری کنید.'
+    }
+  },
   /**
    * ثبت فاکتور فروش (POS و فاکتور فروش عمده).
    * کل عملیات (فاکتور + اقلام + پرداخت‌ها + کسر انبار + کد فاکتور) در یک تراکنش
@@ -8575,6 +8654,14 @@ export const salesService = {
    */
   async createReturn(input: ReturnSaleInput) {
     validateReturnMutation(input)
+    const requestKey = String(input.requestIdempotencyKey ?? '').trim() || null
+    if (requestKey && (requestKey.length < 8 || requestKey.length > 160))
+      throw new BusinessError('شناسهٔ درخواست برگشت معتبر نیست؛ عملیات هیچ تغییری نکرد.')
+    const requestFingerprint = requestKey ? returnRequestFingerprint(input) : null
+    if (requestKey && requestFingerprint) {
+      const replay = await replayReturnRequest(requestKey, requestFingerprint)
+      if (replay) return replay
+    }
     // دفتر آزمون ۴-۷۷ — سد «یک برگشت یا تعویض» پیش از هر نوشتن و پیش از هر رمز.
     const singleBlock477 = await singleReturnBlockMessage(prisma, Number(input?.invoiceId ?? 0))
     if (singleBlock477) throw new BusinessError(singleBlock477)
@@ -8632,7 +8719,9 @@ export const salesService = {
             'صدور اعتبار از اضافه‌دریافت برگشت (بالاتر از سقف اعتبار)'
           )
         : false
-    const result = await prisma.$transaction(async (tx) => {
+    let result: any
+    try {
+      result = await prisma.$transaction(async (tx) => {
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
@@ -8727,7 +8816,7 @@ export const salesService = {
           }
         })
       }
-      return {
+      const response = {
         ...res,
         /** فقط مرجع امنِ اعتبار صادرشده برای برگشت. */
         storeCredit: rawStoreCredit ? shapeStoreCreditSafe(rawStoreCredit) : null,
@@ -8735,7 +8824,22 @@ export const salesService = {
         overpayCredit: shapeOverpayCreditSafe(rawOverpayCredit),
         cardTransfer
       }
+      if (requestKey && requestFingerprint && (_rec as any)?.id) {
+        await tx.saleReturn.update({
+          where: { id: Number((_rec as any).id) },
+          data: { returnRequestResultJson: JSON.stringify(stripBigInts(response)) }
+        })
+      }
+      return response
     }, TX_OPTIONS)
+    } catch (error: any) {
+      const uniqueCollision = error?.code === 'P2002' || /unique constraint/i.test(String(error?.message ?? ''))
+      if (requestKey && requestFingerprint && uniqueCollision) {
+        const replay = await replayReturnRequest(requestKey, requestFingerprint)
+        if (replay) return replay
+      }
+      throw error
+    }
     // اعلام «درخواست کارت‌به‌کارت تازه» — بعد از commit (قلاب پیام‌رسان؛ بدون سینک بی‌صدا)
     notifyCardTransferCreated((result as any)?.cardTransfer)
     return result

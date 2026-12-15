@@ -868,5 +868,8 @@ export const IPC = {
   // سمت صندوق فرعی (۴-۱۴۳/۷-۷): جفت‌سازی با صندوق اصلی، وضعیت و پاک‌کردن
   terminalPairWithMain: 'terminal:pairWithMain',
   terminalClientStatus: 'terminal:clientStatus',
+  terminalClientRetryPending: 'terminal:clientRetryPending',
+  terminalRequestLookup: 'terminal:requestLookup',
+  terminalRequestResume: 'terminal:requestResume',
   terminalClientForget: 'terminal:clientForget'
 } as const

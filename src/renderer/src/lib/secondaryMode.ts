@@ -55,6 +55,8 @@ export function secondaryChipTitle(number: number | null | undefined): string {
 export interface ClientStatus {
   mode: ClientMode
   config: { host: string; port: number; number: number } | null
+  pendingRequest?: { channel: string; requestKey: string } | null
+  pendingError?: string | null
 }
 
 /** اعتبارسنجی فرم جفت‌سازیِ پنجرهٔ «اتصال و چاپگر» (مورد ۸) — خالص تا تست شود. */

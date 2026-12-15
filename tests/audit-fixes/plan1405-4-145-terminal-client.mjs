@@ -20,6 +20,7 @@ process.env.TZ = 'Asia/Tehran'
 const ROOT = mkdtempSync(join(tmpdir(), 'mahak-plan1405-4-145client-'))
 process.env.HARNESS_DIR = ROOT
 process.env.HARNESS_DB = join(ROOT, 'shop.db')
+process.env.HARNESS_SAFE_STORAGE = '1'
 
 const { createTerminalRegistry } = await import(
   '../../src/main/services/terminal/terminalRegistry.ts'
@@ -117,7 +118,7 @@ test('جدول allowlist: خواندنی‌ها فقط فیلدهای خودشا
   )
 })
 
-test('قطع دروازه ⇒ پیام فارسی ارتباط؛ فراموشی ⇒ حالت صندوق اصلی', async () => {
+test('قطع دروازه ⇒ وضعیت نامعلوم پایدار؛ حذف جفت‌سازی تا تعیین تکلیف مسدود است', async () => {
   // جفت‌سازی دوباره پس از فراموشی (دروازه هنوز روشن است)
   forgetTerminalClient()
   __resetTerminalClientForTest()
@@ -133,18 +134,16 @@ test('قطع دروازه ⇒ پیام فارسی ارتباط؛ فراموشی 
   gateway = null
   await assert.rejects(
     () => callTerminal('sale:create', {}),
-    /ارتباط با صندوق اصلی (برقرار نشد|وسط کار قطع شد)/,
+    /(ارتباط با صندوق اصلی (برقرار نشد|وسط کار قطع شد)|درخواست به صندوق اصلی ارسال نشد|وضعیت ثبت نامعلوم)/,
     'هر دو حالتِ قطعِ شبکه پیام فارسیِ روشن دارند'
   )
 
-  forgetTerminalClient()
-  __resetTerminalClientForTest()
-  assert.equal(terminalClientStatus().mode, 'main')
-  assert.equal(existsSync(join(ROOT, 'terminal-config.json')), false)
+  assert.throws(() => forgetTerminalClient(), /درخواست ثبت‌نشده یا بلاتکلیف/)
+  assert.equal(terminalClientStatus().mode, 'terminal', 'جفت‌سازی تا تعیین تکلیف حفظ می‌شود')
+  assert.ok(existsSync(join(ROOT, 'terminal-pending-request.json')), 'Outbox پس از قطع باقی می‌ماند')
 })
 
 after(async () => {
   if (gateway) await gateway.close().catch(() => {})
-  forgetTerminalClient()
   __resetTerminalClientForTest()
 })

@@ -30,6 +30,7 @@ export default function TerminalConnectionPanel({
   const [status, setStatus] = useState<ClientStatus | null>(null)
   const [online, setOnline] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const [retryBusy, setRetryBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
 
   const [host, setHost] = useState('')
@@ -111,6 +112,21 @@ export default function TerminalConnectionPanel({
     }
   }
 
+  const doRetryPending = async () => {
+    setRetryBusy(true)
+    try {
+      const result = await call(CH.terminalClientRetryPending, {})
+      flash('نتیجهٔ درخواست قبلی از صندوق اصلی دریافت شد؛ درخواست تازه‌ای ساخته نشد.')
+      await loadStatus()
+      return result
+    } catch (e: any) {
+      flash(e?.message || 'وضعیت هنوز روشن نیست؛ درخواست تازه ثبت نکنید.', false)
+      await loadStatus()
+    } finally {
+      setRetryBusy(false)
+    }
+  }
+
   const doForget = async () => {
     if (!window.confirm('جفت‌سازی فراموش شود؟ برای وصل دوباره باید کد تازه از برنامهٔ اصلی بگیرید.')) return
     setBusy(true)
@@ -185,7 +201,22 @@ export default function TerminalConnectionPanel({
                 اگر نشانی رایانهٔ اصلی عوض شود (مثلاً با خاموش و روشن شدن مودم)، برنامه خودش آن را در
                 همان شبکهٔ داخلی پیدا می‌کند (۴-۱۴۸) و فقط به همین رایانهٔ جفت‌شده وصل می‌شود.
               </p>
-              <button className="btn" onClick={() => void doForget()} disabled={busy}>
+              {status?.pendingError ? (
+                <div className="border border-red-400 bg-red-50 rounded p-3 text-sm" role="alert">
+                  {status.pendingError} جفت‌سازی را پاک نکنید و درخواست تازه نفرستید؛ دسترسی امن سیستم‌عامل را بررسی کنید.
+                </div>
+              ) : null}
+              {status?.pendingRequest ? (
+                <div className="border border-amber-400 bg-amber-50 rounded p-3 space-y-2" role="alert">
+                  <strong>نتیجهٔ یک درخواست قبلی هنوز قطعی نیست.</strong>
+                  <p className="text-xs">درخواست تازه نسازید. برنامه همان درخواست و شناسهٔ پیگیری را دوباره از صندوق اصلی می‌پرسد.</p>
+                  <code dir="ltr" className="block text-xs break-all">{status.pendingRequest.requestKey}</code>
+                  <button className="btn" onClick={() => void doRetryPending()} disabled={retryBusy || busy}>
+                    {retryBusy ? 'در حال بررسی…' : 'پیگیری همان درخواست'}
+                  </button>
+                </div>
+              ) : null}
+              <button className="btn" onClick={() => void doForget()} disabled={busy || !!status?.pendingRequest || !!status?.pendingError}>
                 فراموش کردن جفت‌سازی (کد تازه لازم است)
               </button>
             </>

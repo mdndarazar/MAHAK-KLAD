@@ -25,6 +25,7 @@ process.env.TZ = 'Asia/Tehran'
 const ROOT = mkdtempSync(join(tmpdir(), 'mahak-plan1405-4-147-'))
 process.env.HARNESS_DIR = ROOT
 process.env.HARNESS_DB = join(ROOT, 'shop.db')
+process.env.HARNESS_SAFE_STORAGE = '1'
 
 const { APP_VERSION } = await import('../../src/shared/appVersion.ts')
 const { createTerminalRegistry } = await import(
@@ -38,6 +39,8 @@ const { registerTerminalChannel, unregisterTerminalChannel } = await import(
 )
 const {
   callTerminal,
+  retryPendingTerminalRequest,
+  terminalClientStatus,
   forgetTerminalClient,
   __resetTerminalClientForTest,
   __pendingTerminalRetryForTest
@@ -70,19 +73,28 @@ test('آماده‌سازی: جفت‌سازی + دسته‌کارِ شمارش�
   gateway = await startTerminalGateway({ registry, certDir: ROOT, port: 0, heartbeatMs: 0 })
 
   let count = 0
-  registerTerminalChannel('sale:create', async () => {
+  let lastPayload = null
+  registerTerminalChannel('sale:create', async (payload) => {
+    lastPayload = payload
     count += 1
     await new Promise((r) => setTimeout(r, 40))
     return { n: count }
   })
-  // شمارنده را برای بقیهٔ تست‌ها نگه می‌داریم
+  // شمارنده و payload را برای بقیهٔ تست‌ها نگه می‌داریم
   globalThis.__saleCount = () => count
+  globalThis.__salePayload = () => lastPayload
 })
 
 test('همان کلید ⇒ یک بار اجرا و همان پاسخ؛ کلیدِ دیگر ⇒ اجرای تازه', async () => {
+  const missingKey = await call({ ...withKey(K1), requestKey: undefined })
+  assert.equal(missingKey.status, 400)
+  assert.equal(missingKey.json.error, 'REQUEST_KEY_REQUIRED', 'نوشتن بدون شناسهٔ پایدار fail-closed است')
+
   const first = await call(withKey(K1))
   assert.equal(first.status, 200)
   assert.deepEqual(first.json, { ok: true, data: { n: 1 } })
+  assert.equal(globalThis.__salePayload().saleRequestIdempotencyKey, `terminal-1-${K1}`)
+  assert.deepEqual(globalThis.__salePayload().lines, SALE.lines, 'شناسهٔ داخلی، دادهٔ فروش را تغییر نمی‌دهد')
 
   const replay = await call(withKey(K1))
   assert.equal(replay.status, 200)
@@ -143,8 +155,8 @@ test('کلاینت: پاسخِ نرسیده ⇒ کلید نگه داشته می�
 
   await assert.rejects(
     () => callTerminal('sale:create', SALE),
-    /ارتباط با صندوق اصلی/,
-    'قطعی شبکه پیام فارسی دارد'
+    /وضعیت ثبت نامعلوم/,
+    'قطع پاسخ پس از ارسال، وضعیت را نامعلوم اعلام می‌کند'
   )
   const pending = __pendingTerminalRetryForTest()
   assert.ok(pending, 'کلیدِ تلاشِ ناتمام نگه داشته شد')
@@ -152,6 +164,22 @@ test('کلاینت: پاسخِ نرسیده ⇒ کلید نگه داشته می�
   assert.equal(bodies.length, 1)
   const firstKey = bodies[0].requestKey
   assert.match(firstKey, /^[0-9a-f]{64}$/)
+
+  // Simulate terminal process restart: caches are discarded and the durable
+  // pending identity must be loaded from userData before retry.
+  __resetTerminalClientForTest()
+  const afterRestart = __pendingTerminalRetryForTest()
+  assert.equal(afterRestart.key, firstKey, 'Restart نباید شناسهٔ درخواست را عوض کند')
+  assert.equal(terminalClientStatus().pendingRequest?.requestKey, firstKey, 'کد پیگیری برای پنل بازیابی قابل‌نمایش است')
+  assert.equal(afterRestart.fp, pending.fp)
+  const durableRecord = readFileSync(join(ROOT, 'terminal-pending-request.json'), 'utf8')
+  assert.ok(!durableRecord.includes('payments') && !durableRecord.includes('lines'), 'فایل پیگیری payload حساس را نگه نمی‌دارد')
+  await assert.rejects(
+    () => callTerminal('sale:create', { lines: [{ qty: 2 }], payments: [] }),
+    /درخواست قبلی هنوز نتیجهٔ قطعی ندارد/,
+    'با نامعلوم‌بودن درخواست قبلی، payload متفاوت عملیات تازه نمی‌سازد'
+  )
+  assert.equal(bodies.length, 1, 'عملیات تازه تا تعیین تکلیف ارسال نشد')
 
   await new Promise((r) => serverA.close(r))
   // همان پورت، سرورِ سالم: درخواستِ دوم باید همان کلید را بفرستد
@@ -167,21 +195,25 @@ test('کلاینت: پاسخِ نرسیده ⇒ کلید نگه داشته می�
   })
   await new Promise((r) => serverB.listen(port, '127.0.0.1', r))
 
-  const ok = await callTerminal('sale:create', SALE)
+  const ok = await retryPendingTerminalRequest()
   assert.deepEqual(ok, { v: 1 })
   assert.equal(served.length, 1)
   assert.equal(served[0].requestKey, firstKey, 'همان کلیدِ ناتمام دوباره رفت (T3)')
   assert.equal(__pendingTerminalRetryForTest(), null, 'پاسخِ رسیده کلید را تمام کرد')
 
-  // تغییرِ سبد ⇒ کلیدِ تازه (همان کلید برای درخواستِ دیگر نمی‌ماند):
-  // سرور را می‌بندیم تا باز هم پاسخ نرسد و کلیدِ درخواستِ جدید را ببینیم.
+  // خرید مستقل با payload دیگر پس از پاسخ قطعی ⇒ شناسهٔ مستقل.
+  const nextResult = await callTerminal('sale:create', { lines: [{ qty: 9 }], payments: [] })
+  assert.deepEqual(nextResult, { v: 1 })
+  assert.equal(served.length, 2)
+  assert.notEqual(served[1].requestKey, firstKey, 'خرید مستقل = کلیدِ مستقل')
+  const independent = await Promise.all([
+    callTerminal('sale:create', { lines: [{ qty: 3 }], payments: [] }),
+    callTerminal('sale:create', { lines: [{ qty: 3 }], payments: [] })
+  ])
+  assert.deepEqual(independent, [{ v: 1 }, { v: 1 }])
+  assert.equal(served.length, 4)
+  assert.notEqual(served[2].requestKey, served[3].requestKey, 'دو ارسال هم‌زمان از یک صندوق درخواست‌های مستقل می‌مانند')
   await new Promise((r) => serverB.close(r))
-  await assert.rejects(
-    () => callTerminal('sale:create', { lines: [{ qty: 9 }], payments: [] }),
-    /ارتباط با صندوق اصلی/
-  )
-  const pendingNext = __pendingTerminalRetryForTest()
-  assert.notEqual(pendingNext.key, firstKey, 'سبدِ دیگر = کلیدِ دیگر')
 
   forgetTerminalClient()
   __resetTerminalClientForTest()
