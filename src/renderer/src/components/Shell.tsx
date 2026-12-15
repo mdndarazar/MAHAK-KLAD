@@ -67,10 +67,11 @@ function StaleUncountedBar() {
   }, [])
   if (!info) return null
   const who = info.userName ? ` · ${info.userName}` : ''
+  // یادآوری آرام: فروش را متوقف نمی‌کند و فقط نشان می‌دهد تکلیف نشست دیروز با مدیر است.
   return (
-    <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs" role="status">
-      ⚠️ نشست دیروز ({faDigits(info.dayJalali)}
-      {who}) شمرده نشد؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+    <div className="bg-red-50 text-red-900 border-b border-red-200 px-3 py-1 text-xs" role="status" data-testid="stale-uncounted-bar">
+      ❌ نشست دیروز ({faDigits(info.dayJalali)}
+      {who}) شمرده نشده است؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} تکلیف این نشست با مدیر است. فروش عادی ادامه دارد.
     </div>
   )
 }
