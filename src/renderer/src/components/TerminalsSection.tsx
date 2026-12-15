@@ -44,7 +44,6 @@ type TerminalLookup = {
   status: 'COMMITTED' | 'PENDING' | 'UNKNOWN'
   kind?: string
   channel?: string
-  message?: string
   documentId?: number
   invoiceId?: number
   exchangeInvoiceId?: number | null

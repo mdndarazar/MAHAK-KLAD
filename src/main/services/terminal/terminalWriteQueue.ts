@@ -70,7 +70,8 @@ export function enqueueWrite<T>(task: WriteTask): Promise<T> {
       remember(executionSamples, performance.now() - startedAt)
     }
   }
-  if (connected <= 0) return run()
+  // همیشه سریال: ترتیب نوشتن نباید به شمارندهٔ «وصل‌بودن» صندوق‌ها وابسته باشد؛
+  // درخواست اولِ یک صندوق پیش از به‌روزشدن شمارنده هم باید پشت صف بایستد.
   const step = tail.then(run, run)
   tail = step.then(() => undefined, () => undefined)
   return step

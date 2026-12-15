@@ -304,6 +304,9 @@ export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
   'priceAdjust:activeDiscounts': { kind: 'read', validate: validateFields(['variantIds']) },
   'sale:periodLock:status': { kind: 'read', validate: validateFields(['at', 'atJalali']) },
   // برگشت/تعویض و پیش‌نمایشهایشان (۴-۱۴۳ — «بدون نسیه و چک»)
+  // جست‌وجوی فاکتور/رسید از روی بارکد یا شمارهٔ فاکتور در **همهٔ** صندوق‌ها (طرح §۳-۱ و §۵):
+  // فقط خواندن؛ کدِ فاکتور از دادهٔ مرکزی خوانده می‌شود و هیچ سند یا پرداختی تغییر نمی‌کند.
+  'sale:byReturnCode': { kind: 'read', validate: validateFields(['code']) },
   'sale:return:preview': {
     kind: 'read',
     validate: validateFields(['invoiceId', 'full', 'lines'])

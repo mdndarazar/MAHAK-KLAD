@@ -98,7 +98,8 @@ export async function runTerminalOperation<T>(input: {
     data: { status: 'COMMITTED', resultEncrypted, updatedAt: new Date() }
   })
   if (updated.count !== 1) throw new Error('رسید مرکزی هم‌زمان تغییر کرده است؛ درخواست تازه نسازید و وضعیت را بررسی کنید.')
-  return result
+  // همان شکل کانونیِ replay را برمی‌گردانیم (Date ⇒ رشته و مانند آن)، تا اولین پاسخ و retry یکی باشند.
+  return decryptJson(resultEncrypted) as T
 }
 
 export async function getTerminalOperation(terminalNumber: number, requestKey: string): Promise<{
