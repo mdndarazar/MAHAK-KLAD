@@ -702,6 +702,18 @@ export const cashboxService = {
     if (!shift) input = destructiveRangeInput(input, 'بستن صندوق')
     const range = resolveRange(input as any)
     /**
+     * ۴-۱۵۷ — بازهٔ تاریخی بدون انتخاب نشست نباید به نشست باز امروز منسوب شود.
+     * اگر شیفت باز (امروز) از مسیر پیش‌فرض آمده و بازه‌ی درخواستی روز آن را شامل نمی‌شود،
+     * شمارش رد می‌شود؛ مدیر باید نشست قبلی (مثلاً دیروز) را از فیلتر «نشست» انتخاب کند.
+     */
+    if (shift && input.shiftId == null && !input.explicitShift && !input.internalCustodyRecovery && shift.dayJalali) {
+      if (range.toJalali < shift.dayJalali || range.fromJalali > shift.dayJalali)
+        throw new BusinessError(
+          `بازه‌ی انتخابی شامل روز نشست باز (${faDigits(shift.dayJalali)}) نیست و شمارش آن به نشست امروز منسوب می‌شود. برای شمارش یک نشست قبلی، آن نشست را از فیلتر «نشست» انتخاب کنید.`,
+          'SHIFT_RANGE_MISMATCH'
+        )
+    }
+    /**
      * بند ۴-۴۷ — بستن دوباره بی‌صدا ممنوع است.
      *
      * CashSession یک snapshot حسابرسی است و اجرای دوم در صورت تأیید مجاز

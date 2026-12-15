@@ -71,7 +71,7 @@ function StaleUncountedBar() {
   return (
     <div className="bg-red-50 text-red-900 border-b border-red-200 px-3 py-1 text-xs" role="status" data-testid="stale-uncounted-bar">
       ❌ نشست دیروز ({faDigits(info.dayJalali)}
-      {who}) شمرده نشده است؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} تکلیف این نشست با مدیر است. فروش عادی ادامه دارد.
+      {who}) شمرده نشده است؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} تکلیف این نشست با مدیر است؛ فروش عادی ادامه دارد. برای شمارش، در «بستن صندوق» نشست دیروز را از فیلتر «نشست» انتخاب کنید.
     </div>
   )
 }
