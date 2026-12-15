@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { call, CH } from '../lib/api'
 import { pairFormError } from '../lib/secondaryMode'
+import TerminalHandoffForm from './TerminalHandoffForm'
 import { faDigits, jalaliToday, money, toJalaliDateTime } from '@shared/jalali'
 
 /**
@@ -268,6 +269,17 @@ export default function TerminalsSection() {
             {lookupBusy ? 'در حال بررسی…' : 'بررسی در Main'}
           </button>
         </div>
+        {lookupResult?.status === 'UNKNOWN' && (
+          <TerminalHandoffForm
+            terminalNumber={Number(lookupNumber)}
+            requestKey={lookupKey.trim().toLowerCase()}
+            onDone={() => {
+              void call<TerminalLookup>(CH.terminalRequestLookup, { terminalNumber: Number(lookupNumber), requestKey: lookupKey.trim().toLowerCase() })
+                .then(setLookupResult)
+                .catch(() => undefined)
+            }}
+          />
+        )}
         {lookupResult?.status === 'COMMITTED' ? (
           <div className="rounded border border-emerald-400 bg-emerald-50 p-2 text-sm" role="status">
             <strong>سند ثبت‌شده پیدا شد:</strong> {lookupResult.kind} · شناسهٔ سند {faDigits(lookupResult.documentId ?? 0)}

@@ -26,6 +26,8 @@ const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { registerTerminalChannel, unregisterTerminalChannel, dispatchTerminal } = await import(
   '../../src/main/services/terminal/terminalSender.ts'
 )
+const { handoffTerminalWrite } = await import('../../src/main/services/terminal/terminalHandoff.ts')
+const { shiftService } = await import('../../src/main/services/ShiftService.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -98,4 +100,25 @@ test('ج) برگشت از صندوق فرعی هم مسئول Main را می‌�
   } finally {
     unregisterTerminalChannel('sale:return')
   }
+})
+
+test('د) فرم تحویل (شکل ارسال UI): شیفت از shiftService؛ userId=null ⇒ مسئول Main؛ مقصد از نوع روش', async () => {
+  const cur = await shiftService.current(null)
+  assert.equal(Number(cur.id), shiftId, 'شیفت باز Main')
+  const v = variant(5)
+  const key = hex(0xd5)
+  const uiPayload = {
+    userId: null,
+    shiftId: cur.id,
+    lines: [{ variantId: v, qty: 1, unitPrice: PRICE, discount: 0, tax: 0 }],
+    payments: [{ methodId: cash, amount: PRICE, destination: 'CASH' }]
+  }
+  registerTerminalChannel('sale:create', (p) => salesService.create(p))
+  const out = await handoffTerminalWrite({
+    terminalNumber: 6, requestKey: key, channel: 'sale:create', payload: uiPayload, dispatch: dispatchTerminal
+  })
+  assert.equal(out.status, 'TAKEN_OVER')
+  const inv = sql.prepare('SELECT userId, shiftId FROM "SaleInvoice" WHERE "saleRequestKey" = ?').get(`terminal-6-${key}`)
+  assert.equal(Number(inv.userId), sellerMain, 'userId=null از فرم ⇒ مسئول نشست بازِ Main')
+  assert.equal(Number(inv.shiftId), shiftId)
 })
