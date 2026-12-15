@@ -35,9 +35,12 @@ test('ب) جدول تفکیکی فقط با صندوق فرعی جفت‌شده 
 test('ج) جدول از گزارش مبدأ فروش و از عدد مرجع قفل‌دار استفاده می‌کند؛ بدون قفل ستون عدد نمی‌آید', () => {
   assert.match(table, /CH\.terminalOriginReport/)
   assert.match(table, /CH\.cashboxBoxReferences/)
-  assert.match(table, /setRefsLocked\(true\)/)
-  assert.match(table, /!refsLocked && <th/)
-  assert.match(table, /برای کسی نمایش داده می‌شود که قفل پنل «بستن صندوق» را باز کرده است/)
+  // عدد مرجع فقط داخل گیت قفل پنل بستن صندوق رندر می‌شود، و درخواست عدد قبل از باز شدن قفل فرستاده نمی‌شود.
+  assert.match(table, /<ManagerGate\s+panel=\{PANEL_KEYS\.cashClose\}/)
+  assert.match(table, /<RefsTable/)
+  const gate = table.indexOf('<ManagerGate')
+  const refsCall = table.indexOf('CH.cashboxBoxReferences')
+  assert.ok(gate > 0 && refsCall > 0 && refsCall > table.indexOf('function RefsTable'), 'درخواست عدد داخل RefsTable است')
 })
 
 test('د) دکمهٔ «جمع کل» و ردیف جمع کل با عدد رسمی کل (refs.total)', () => {
@@ -45,5 +48,6 @@ test('د) دکمهٔ «جمع کل» و ردیف جمع کل با عدد رسم�
   assert.doesNotMatch(sales, />\s*همه کنار هم\s*</)
   assert.match(table, /data-testid="terminal-breakdown-total"/)
   assert.match(table, /sales\.all\.invoiceGrandTotal/)
+  assert.match(table, /data-testid="terminal-breakdown-refs-total"/)
   assert.match(table, /money\(refs\.total\)/)
 })
