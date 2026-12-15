@@ -11,6 +11,7 @@ import { exportTable } from '../lib/exportCsv'
 import { pageOfOutput, readAllReportPages, type ReadAllPagedResult } from '../lib/reportOutput'
 import ReportFilterBar, { channelsLabel, makeFilters, toServiceFilter, type ReportFilters } from '../components/ReportFilterBar'
 import ManagerGate from '../components/ManagerGate'
+import TerminalBreakdownTable from '../components/TerminalBreakdownTable'
 
 /** دفتر آزمون ۴-۶۴: راهنمای قفل «نسیه» برای پنجرهٔ پرداختی‌ها و تب «چک‌ها» */
 const CREDIT_PAYMENTS_LOCK_HINT = 'این پنجره قفل بخش «نسیه» را دارد. رمز مدیر یا رمز دوم بخش «نسیه» را اینجا وارد کنید تا باز شود.'
@@ -2467,6 +2468,9 @@ export default function SalesReports() {
             </button>
           ))}
         </div>
+      )}
+      {hasPairedTerminal && appliedFilters.fromJalali && appliedFilters.toJalali && (
+        <TerminalBreakdownTable fromJalali={appliedFilters.fromJalali} toJalali={appliedFilters.toJalali} />
       )}
       <ReportFilterBar value={filters} onChange={setFilters} onSubmit={() => void load()} busy={busy} showChannels>
         {/*

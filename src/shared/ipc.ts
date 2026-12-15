@@ -120,6 +120,8 @@ export const IPC = {
   cashboxMovementList: 'cashbox:movement:list',
   /** پیش‌نمایش شفافِ فرمول expectedCash قبل از زدن دکمه‌ی نهایی بستن صندوق */
   cashboxExpected: 'cashbox:expected',
+  /** تفکیک عدد مرجع هر صندوق (اصلی + فرعی) در یک بازه؛ پشت قفل پنل بستن صندوق */
+  cashboxBoxReferences: 'cashbox:boxReferences',
   /** بند ۷ — بخش هشدارهای مدیریتی (ضدتقلب) */
   saleFraudReview: 'sale:fraud:review',
   /** بند ۴-۱۶ — شماره‌های جاافتاده/باطل‌شده‌ی فیش (فقط خواندنی) */

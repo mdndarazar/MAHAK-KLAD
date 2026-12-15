@@ -1,0 +1,41 @@
+/**
+ * گزارش فروش: تفکیک صندوق‌ها کنار هم + عدد مرجع هر صندوق (پشت قفل پنل بستن صندوق).
+ *  الف) کانال cashbox:boxReferences تعریف شده و پیش از خواندن، قفل پنل cashClose را می‌گیرد.
+ *  ب) جدول تفکیکی فقط وقتی در گزارش فروش نشان داده می‌شود که صندوق فرعی جفت شده باشد.
+ *  ج) ستون عدد مرجع فقط وقتی قفل باز است نشان داده می‌شود (بدون قفل، عدد نمی‌آید).
+ *
+ *     node --import ./test/harness/register.mjs tests/audit-fixes/plan1405-4-155-terminal-breakdown-report.mjs
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
+const ipcShared = read('src/shared/ipc.ts')
+const ipcMain = read('src/main/ipc/index.ts')
+const table = read('src/renderer/src/components/TerminalBreakdownTable.tsx')
+const sales = read('src/renderer/src/pages/SalesReports.tsx')
+
+test('الف) کانال عدد مرجع صندوق‌ها تعریف و پشت قفل پنل بستن صندوق است', () => {
+  assert.match(ipcShared, /cashboxBoxReferences: 'cashbox:boxReferences'/)
+  const start = ipcMain.indexOf('handle(IPC.cashboxBoxReferences')
+  assert.ok(start > 0, 'handler پیدا شد')
+  const end = ipcMain.indexOf('\n  handle(', start + 10)
+  const body = ipcMain.slice(start, end > 0 ? end : start + 400)
+  const gate = body.indexOf('assertPanelUnlocked(PANEL_KEYS.cashClose')
+  const read = body.indexOf('cashboxService.boxReferences')
+  assert.ok(gate >= 0 && gate < read, 'قفل قبل از خواندن اجرا می‌شود')
+})
+
+test('ب) جدول تفکیکی فقط با صندوق فرعی جفت‌شده در گزارش فروش نشان داده می‌شود', () => {
+  assert.match(sales, /hasPairedTerminal && appliedFilters\.fromJalali && appliedFilters\.toJalali && \(\s*<TerminalBreakdownTable/)
+  assert.match(sales, /import TerminalBreakdownTable from '\.\.\/components\/TerminalBreakdownTable'/)
+})
+
+test('ج) جدول از گزارش مبدأ فروش و از عدد مرجع قفل‌دار استفاده می‌کند؛ بدون قفل ستون عدد نمی‌آید', () => {
+  assert.match(table, /CH\.terminalOriginReport/)
+  assert.match(table, /CH\.cashboxBoxReferences/)
+  assert.match(table, /setRefsLocked\(true\)/)
+  assert.match(table, /!refsLocked && <th/)
+  assert.match(table, /برای کسی نمایش داده می‌شود که قفل پنل «بستن صندوق» را باز کرده است/)
+})

@@ -932,6 +932,11 @@ export function registerIpcHandlers(): void {
     await custodyService.assertExpectedCashRead(p ?? {})
     return cashboxService.expected(p ?? {})
   })
+  // عدد مرجع هر صندوق (اصلی + فرعی) — همان قفل پنل؛ جدول تفکیکی گزارش فروش فقط وقتی قفل باز است عدد می‌گیرد.
+  handle(IPC.cashboxBoxReferences, async (p) => {
+    await assertPanelUnlocked(PANEL_KEYS.cashClose, 'مشاهدهٔ عدد مرجع صندوق‌ها')
+    return cashboxService.boxReferences({ fromJalali: p?.fromJalali, toJalali: p?.toJalali })
+  })
   // نشست ۱۷۹ (S179-D2) — مرور خواندنی است و نشست باز نمی‌خواهد؛ ولی actor Audit فقط از نشست باز main
   // (بدون نشست ⇒ null)، و actorId ارسالی رندرر هرگز پذیرفته نمی‌شود. userId payload فیلتر کارمند می‌ماند.
   handle(IPC.saleFraudReview, async (p) => {
