@@ -102,9 +102,26 @@ export default function TerminalBreakdownTable({ fromJalali, toJalali }: { fromJ
                 </tr>
               )
             })}
+            <tr className="border-t-2 font-bold" data-testid="terminal-breakdown-total">
+              <td className="py-1">جمع کل</td>
+              <td className="py-1">{faDigits(sales.all.invoiceCount)}</td>
+              <td className="py-1">{money(sales.all.invoiceGrandTotal)}</td>
+              <td className="py-1">{faDigits(sales.all.returnCount)}</td>
+              <td className="py-1">{money(sales.all.returnTotal)}</td>
+              {!refsLocked && (
+                <td className="py-1" title="عدد رسمی کل؛ مغایرت شمارش با همین عدد سنجیده می‌شود">
+                  {refs ? money(refs.total) : '—'}
+                </td>
+              )}
+            </tr>
           </tbody>
         </table>
       </div>
+      {!refsLocked && refs && (
+        <div className="text-xs text-slate-700">
+          ردیف «جمع کل» عدد رسمی کل سیستم است؛ مغایرت صندوق با همین عدد سنجیده می‌شود. عدد هر صندوق برای ردیابی کسری است.
+        </div>
+      )}
       {refsLocked && (
         <div className="text-xs text-amber-900">
           عدد مرجع هر صندوق فقط برای کسی نمایش داده می‌شود که قفل پنل «بستن صندوق» را باز کرده است.

@@ -2444,7 +2444,7 @@ export default function SalesReports() {
               void load({ terminalScope: undefined })
             }}
           >
-            همه کنار هم
+            جمع کل
           </button>
           <button
             className={`btn ${appliedFilters.terminalScope === 'MAIN' ? 'btn-primary' : ''}`}

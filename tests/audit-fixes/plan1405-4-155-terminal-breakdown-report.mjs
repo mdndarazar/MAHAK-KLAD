@@ -39,3 +39,11 @@ test('ج) جدول از گزارش مبدأ فروش و از عدد مرجع ق�
   assert.match(table, /!refsLocked && <th/)
   assert.match(table, /برای کسی نمایش داده می‌شود که قفل پنل «بستن صندوق» را باز کرده است/)
 })
+
+test('د) دکمهٔ «جمع کل» و ردیف جمع کل با عدد رسمی کل (refs.total)', () => {
+  assert.match(sales, />\s*جمع کل\s*</)
+  assert.doesNotMatch(sales, />\s*همه کنار هم\s*</)
+  assert.match(table, /data-testid="terminal-breakdown-total"/)
+  assert.match(table, /sales\.all\.invoiceGrandTotal/)
+  assert.match(table, /money\(refs\.total\)/)
+})
