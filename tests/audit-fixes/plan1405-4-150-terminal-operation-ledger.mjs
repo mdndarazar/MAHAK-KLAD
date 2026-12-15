@@ -23,6 +23,12 @@ process.env.HARNESS_DB = join(ROOT, 'shop.db')
 process.env.HARNESS_SAFE_STORAGE = '1'
 
 const { prisma } = await import('../../src/main/db/client.ts')
+const { TERMINAL_CHANNELS, terminalChannelKind } = await import(
+  '../../src/main/services/terminal/terminalAllowlist.ts'
+)
+const { registerTerminalChannel, unregisterTerminalChannel, dispatchTerminal } = await import(
+  '../../src/main/services/terminal/terminalSender.ts'
+)
 const {
   runTerminalOperation,
   getTerminalOperation,
@@ -138,3 +144,32 @@ test('۶) همان کد روی صندوق دیگر مستقل است', async () 
   assert.deepEqual(result, { receiptNo: 9009 })
   assert.deepEqual((await getTerminalOperation(1, K1)).result, { receiptNo: 1001, lines: 1 })
 })
+
+test('۷) هر کانال نوشتن از دفتر عبور می‌کند: یک اجرا، replay همان نتیجه، و تعارض کلید', async () => {
+  const writeChannels = Object.keys(TERMINAL_CHANNELS).filter((c) => terminalChannelKind(c) === 'write')
+  assert.ok(writeChannels.length >= 5, 'فهرست کانال‌های نوشتن باید شناخته شود')
+  for (const [i, channel] of writeChannels.entries()) {
+    let calls = 0
+    registerTerminalChannel(channel, () => {
+      calls += 1
+      return { channel, n: calls }
+    })
+    try {
+      const key = (i + 10).toString(16).padStart(64, 'a')
+      const payload = { probe: channel }
+      const first = await dispatchTerminal(channel, payload, 5, key)
+      const again = await dispatchTerminal(channel, payload, 5, key)
+      assert.deepEqual(again, first, `${channel}: replay باید همان نتیجه را بدهد`)
+      assert.equal(calls, 1, `${channel}: handler باید یک بار اجرا شود`)
+      await assert.rejects(
+        () => dispatchTerminal(channel, { probe: `${channel}-other` }, 5, key),
+        (err) => err.code === 'IDEMPOTENCY_MISMATCH',
+        `${channel}: همان کلید با محتوای دیگر باید رد شود`
+      )
+      assert.equal(calls, 1, `${channel}: تعارض نباید اجرای دوم بسازد`)
+    } finally {
+      unregisterTerminalChannel(channel)
+    }
+  }
+})
+
