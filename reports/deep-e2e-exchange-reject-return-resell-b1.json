@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-15T12:05:23.903Z",
-  "isolatedDatabase": "/tmp/mahak-b-exchange-return-resell-aqGyQS/isolated.db",
+  "generatedAt": "2026-12-01T17:16:28.834Z",
+  "isolatedDatabase": "/tmp/mahak-b-exchange-return-resell-XM5fiF/isolated.db",
   "suite": "Rejected restricted-credit B exchange; then full B return to two distinct store-credit codes; resell B1 from POS with selected returned code(s).",
   "totals": {
     "cases": 4,
@@ -55,35 +55,35 @@
             "credits": [
               {
                 "id": 1,
-                "code": "CRVTLG9C",
+                "code": "CRJD8L7J",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
-                "code": "CRB7BEBK",
+                "code": "CRYF6V22",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
-                "code": "CRREA4KT",
+                "code": "CRV6ECD8",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 4,
-                "code": "CRA6JZYT",
+                "code": "CRX4HD94",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -143,35 +143,35 @@
             "credits": [
               {
                 "id": 1,
-                "code": "CRVTLG9C",
+                "code": "CRJD8L7J",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
-                "code": "CRB7BEBK",
+                "code": "CRYF6V22",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
-                "code": "CRREA4KT",
+                "code": "CRV6ECD8",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 4,
-                "code": "CRA6JZYT",
+                "code": "CRX4HD94",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -228,10 +228,10 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 1,
-          "code": "CRVTLG9C",
+          "code": "CRJD8L7J",
           "amount": 50000,
           "scope": "B only",
-          "expiry": 1799958599999
+          "expiry": 1798748999999
         }
       },
       "error": "Expected the direct B exchange to hit the reproduced prior-A gate; it unexpectedly succeeded, so stop this workaround branch for review.",
@@ -277,35 +277,35 @@
             "credits": [
               {
                 "id": 6,
-                "code": "CRCCYQMG",
+                "code": "CR3PUCHP",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
-                "code": "CR3UYV4J",
+                "code": "CRPGMGAM",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 8,
-                "code": "CRWQUN26",
+                "code": "CRBFT24V",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 9,
-                "code": "CR6EETXW",
+                "code": "CRDD7TTV",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -365,35 +365,35 @@
             "credits": [
               {
                 "id": 6,
-                "code": "CRCCYQMG",
+                "code": "CR3PUCHP",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
-                "code": "CR3UYV4J",
+                "code": "CRPGMGAM",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 8,
-                "code": "CRWQUN26",
+                "code": "CRBFT24V",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 9,
-                "code": "CR6EETXW",
+                "code": "CRDD7TTV",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -450,10 +450,10 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 6,
-          "code": "CRCCYQMG",
+          "code": "CR3PUCHP",
           "amount": 50000,
           "scope": "B only",
-          "expiry": 1799958599999
+          "expiry": 1798748999999
         }
       },
       "error": "Expected the direct B exchange to hit the reproduced prior-A gate; it unexpectedly succeeded, so stop this workaround branch for review.",
@@ -499,35 +499,35 @@
             "credits": [
               {
                 "id": 11,
-                "code": "CRNHDX9B",
+                "code": "CR9HCV6U",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 12,
-                "code": "CR9JQWGM",
+                "code": "CR23JGXN",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 13,
-                "code": "CR8Z6T83",
+                "code": "CRBXHCWH",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 14,
-                "code": "CRLAEPR8",
+                "code": "CRH7Z7VJ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -587,35 +587,35 @@
             "credits": [
               {
                 "id": 11,
-                "code": "CRNHDX9B",
+                "code": "CR9HCV6U",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 12,
-                "code": "CR9JQWGM",
+                "code": "CR23JGXN",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 13,
-                "code": "CR8Z6T83",
+                "code": "CRBXHCWH",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 14,
-                "code": "CRLAEPR8",
+                "code": "CRH7Z7VJ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -672,10 +672,10 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 11,
-          "code": "CRNHDX9B",
+          "code": "CR9HCV6U",
           "amount": 50000,
           "scope": "B only",
-          "expiry": 1799958599999
+          "expiry": 1798748999999
         }
       },
       "error": "Expected the direct B exchange to hit the reproduced prior-A gate; it unexpectedly succeeded, so stop this workaround branch for review.",
@@ -693,7 +693,7 @@
           "issued": [
             {
               "id": 21,
-              "code": "EPRR6N",
+              "code": "ENY2R7",
               "amount": 20000,
               "usedAmount": 0,
               "status": "ACTIVE",
@@ -736,35 +736,35 @@
             "credits": [
               {
                 "id": 17,
-                "code": "CREGVRFA",
+                "code": "CRQP68HZ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 18,
-                "code": "CRAC2N3J",
+                "code": "CRHGADK9",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 19,
-                "code": "CRDHL84F",
+                "code": "CRQE2H73",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
-                "code": "CRQ8BGUZ",
+                "code": "CRCTLLFJ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -831,35 +831,35 @@
             "credits": [
               {
                 "id": 17,
-                "code": "CREGVRFA",
+                "code": "CRQP68HZ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 18,
-                "code": "CRAC2N3J",
+                "code": "CRHGADK9",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 19,
-                "code": "CRDHL84F",
+                "code": "CRQE2H73",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
-                "code": "CRQ8BGUZ",
+                "code": "CRCTLLFJ",
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1799958599999
+                "expiresAt": 1798748999999
               }
             ],
             "invoices": [
@@ -923,10 +923,10 @@
         "cashPaid": 800000,
         "bSource": {
           "id": 17,
-          "code": "CREGVRFA",
+          "code": "CRQP68HZ",
           "amount": 50000,
           "scope": "B only",
-          "expiry": 1799958599999
+          "expiry": 1798748999999
         }
       },
       "error": "Expected the direct B exchange to hit the reproduced prior-A gate; it unexpectedly succeeded, so stop this workaround branch for review.",

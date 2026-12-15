@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-15T12:01:00.987Z",
-  "isolatedDatabase": "/tmp/mahak-e100-018-control-IY2hWN/isolated.db",
+  "generatedAt": "2026-12-01T17:13:58.680Z",
+  "isolatedDatabase": "/tmp/mahak-e100-018-control-duu3j4/isolated.db",
   "scenario": "E100-018 no-B-exchange control; all credits scope ALL; A returned first; directly exchange C+D without B exchange.",
   "sale": {
     "invoiceId": 1,
@@ -11,37 +11,37 @@
     "credits": [
       {
         "id": 1,
-        "code": "CR3HVYXA",
+        "code": "CR7T23C3",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 2,
-        "code": "CR3U3TXN",
+        "code": "CREY9P2V",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 3,
-        "code": "CRNN3DN7",
+        "code": "CRXL7TM2",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 4,
-        "code": "CRCBWXFZ",
+        "code": "CRFUMRAK",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 5,
-        "code": "CR89DBXT",
+        "code": "CRCULTMV",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 6,
-        "code": "CR3UBYJY",
+        "code": "CRAMNDZG",
         "amount": 100000,
         "scope": "ALL"
       }
@@ -175,9 +175,9 @@
     "issued": [
       {
         "id": 9,
-        "code": "CR3T66QQ",
+        "code": "CRNHW8KF",
         "amount": 20000,
-        "expiresAt": 1799958599999,
+        "expiresAt": 1798748999999,
         "status": "ACTIVE"
       }
     ],

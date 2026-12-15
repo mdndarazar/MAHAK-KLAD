@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-15T12:01:20.875Z",
-  "isolatedDatabase": "/tmp/mahak-discounted-invoice-exchange-chain-9RtmbN/isolated.db",
+  "generatedAt": "2026-10-28T12:59:04.156Z",
+  "isolatedDatabase": "/tmp/mahak-discounted-invoice-exchange-chain-9kbDzn/isolated.db",
   "verdict": "PASS",
   "checks": {
     "firstInvoiceHas2mDiscountAnd18mNet": true,

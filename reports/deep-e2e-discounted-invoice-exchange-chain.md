@@ -1,7 +1,7 @@
 # زنجیرهٔ برگشت و تعویض روی فاکتور تخفیف‌خورده
 
 **نتیجه:** PASS؛ 9/9 تطبیق درست.
-**DB:** SQLite موقت ایزوله (/tmp/mahak-discounted-invoice-exchange-chain-9RtmbN/isolated.db).
+**DB:** SQLite موقت ایزوله (/tmp/mahak-discounted-invoice-exchange-chain-9kbDzn/isolated.db).
 
 ## سناریو و ارزش خالص
 - خرید اولیه: دو قلم ۱۰٬۰۰۰٬۰۰۰ + ۱۰٬۰۰۰٬۰۰۰ = ۲۰٬۰۰۰٬۰۰۰ ریال.
