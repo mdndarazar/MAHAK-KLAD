@@ -603,6 +603,9 @@ model SaleInvoice {
   @@index([exchangeReturnId])
   @@index([sourceInvoiceId])
   @@index([voidedAt])
+  /// طرح صندوق فرعی (§۶): صندوق مبدأ فروش؛ null = صندوق اصلی یا سند قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 model SaleInvoiceItem {
@@ -904,6 +907,9 @@ model SaleReturn {
   /// جلسه ۴۰ · کار ب — کوئری «معلق‌های برگشتی» فقط همین ستون را فیلتر می‌کند
   @@index([voidedAt])
   @@index([restockPending])
+  /// طرح صندوق فرعی (§۶): صندوق مبدأ برگشت/تعویض؛ null = صندوق اصلی یا سند قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 /// Append-only provenance ledger for historical discount windows consumed by
@@ -1811,6 +1817,9 @@ model CardTransferRequest {
   @@index([userId])
   @@index([shiftId])
   @@index([adjustsRequestId])
+  /// طرح صندوق فرعی (§۷): صندوق مبدأ درخواست؛ null = صندوق اصلی یا قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 /// یک جلسه‌ی «شمارش فیزیکی دوره‌ای انبار» در یک تاریخ مشخص.
@@ -2639,4 +2648,27 @@ model LegacyRecoveryOpeningLink {
   at                  DateTime @default(now())
 
   @@index([openingCountId])
+}
+
+/// طرح صندوق فرعی §۷ — outbox اعلان پیام‌رسان (بله/تلگرام).
+/// رخداد در همان تراکنش ثبت سند نوشته می‌شود؛ ارسال بعد از commit و با retry.
+/// eventKey یکتا: یک رخداد حتی با retry درخواست فقط یک ردیف دارد.
+model TerminalNotifyOutbox {
+  id          Int      @id @default(autoincrement())
+  /// کلید رخداد، مثلاً `card-transfer:<id>`
+  eventKey    String   @unique
+  /// CARD_TRANSFER | …
+  channel     String
+  /// snapshot پیام (JSON)؛ تغییر بعدیِ سند متن تاریخی را عوض نمی‌کند
+  payloadJson String
+  /// PENDING → SENDING (با lease) → SENT | SKIPPED
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  /// برای PENDING: زمان تلاش بعدی؛ برای SENDING: پایان lease (بازیابی پس از crash)
+  nextAttemptAt DateTime
+  lastError   String?
+  createdAt   DateTime @default(now())
+  sentAt      DateTime?
+
+  @@index([status, nextAttemptAt])
 }

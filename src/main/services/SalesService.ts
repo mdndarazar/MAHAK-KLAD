@@ -17,7 +17,7 @@ import {
   verifyManagerCorrectionApproval
 } from './AuthService'
 import { gateAction, gateProbe } from './locks/gate'
-import { currentGateFrame } from './locks/callContext'
+import { currentGateFrame, currentTerminalNumber } from './locks/callContext'
 import { setPendingGateDetail } from './RemoteGrantRegistry'
 import { wholesaleDiscountCeilingFor } from '@shared/priceAdjust'
 import { categoryAncestryPath, categoryParentMap } from '@shared/categoryAncestry'
@@ -5777,6 +5777,7 @@ async function runReturn(
     const ret = await tx.saleReturn.create({
       data: {
         invoiceId: invoice.id,
+        originTerminalNumber: terminalOriginOrNull(),
         isFull: !!input.full,
         total: returnTotal,
         // Explicit zero distinguishes new pooled-policy returns from legacy rows.
@@ -6320,6 +6321,12 @@ function managerDepositType(p: {
   return { key: 'SALE', label: 'فروش' }
 }
 
+/** طرح صندوق فرعی §۶: شمارهٔ صندوق مبدأ همین فراخوانی؛ صندوق اصلی ⇒ null. */
+function terminalOriginOrNull(): number | null {
+  const n = currentTerminalNumber()
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
 export const salesService = {
   /** Lookup safe receipt metadata from a terminal follow-up code; never claims NOT_FOUND as final. */
   async lookupTerminalRequest(input: { terminalNumber?: unknown; requestKey?: unknown } = {}) {
@@ -6737,6 +6744,7 @@ export const salesService = {
         data: {
           receiptNo: await nextReceiptNo(tx),
           customerId,
+          originTerminalNumber: terminalOriginOrNull(),
           userId: input.userId ?? null,
           shiftId,
           issuedAt,
@@ -9865,6 +9873,7 @@ export const salesService = {
         data: {
           receiptNo: await nextReceiptNo(tx),
           customerId: source.customerId ?? null,
+          originTerminalNumber: terminalOriginOrNull(),
           userId: input.userId ?? null,
           shiftId,
           issuedAt: now,

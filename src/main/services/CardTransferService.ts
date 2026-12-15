@@ -1,4 +1,6 @@
 import { prisma } from '../db/client'
+import { currentTerminalNumber } from './locks/callContext'
+import { queueCardTransferNotice } from './cloud/messenger/cardTransferNotify'
 import { toJalaliDate, toClock, jalaliStartOfDay, jalaliEndOfDay, jalaliToday, faDigits, money } from '@shared/jalali'
 import { reportDayInput } from './reportDate'
 import {
@@ -148,7 +150,8 @@ export async function createCardTransferRequest(client: any, input: CreateCardTr
   const amount = assertCtInteger(input.amount, 'مبلغ کارت‌به‌کارت')
 
   const now = input.at ?? new Date()
-  return client.cardTransferRequest.create({
+  const originTerminal = currentTerminalNumber()
+  const row = await client.cardTransferRequest.create({
     data: {
       kind: CardTransferKind.REQUEST,
       status: CardTransferStatus.PENDING,
@@ -174,9 +177,13 @@ export async function createCardTransferRequest(client: any, input: CreateCardTr
           customerFullName: input.customerFullName ?? null,
           customerPhone: input.customerPhone ?? null,
           customerAccountNo: input.customerAccountNo ?? null,
-          note: input.note ?? null
+          note: input.note ?? null,
+          originTerminalNumber: typeof originTerminal === 'number' && originTerminal > 0 ? originTerminal : null
         }
   })
+  // رخداد اعلان در همین تراکنش: rollback سند ⇒ rollback اعلان؛ ارسال بعد از commit.
+  await queueCardTransferNotice(client, row)
+  return row
 }
 
 const shapeRow = (r: any) => ({

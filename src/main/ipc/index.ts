@@ -93,6 +93,7 @@ import { runningTerminalGateway } from '../services/terminal/terminalGateway'
 import { terminalConnectedCount, terminalWriteQueueMetrics } from '../services/terminal/terminalWriteQueue'
 import { getTerminalOperation } from '../services/terminal/terminalOperationLedger'
 import { enqueueCreditReprintToOrigin, listPendingPrintJobs, ackPrintJob } from '../services/terminal/terminalPrintJobs'
+import { handoffTerminalWrite } from '../services/terminal/terminalHandoff'
 // حالت صندوق فرعی (۴-۱۴۳/۷-۷): وصل‌شدنِ این رایانه به برنامهٔ اصلی
 import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, retryPendingTerminalRequest, forgetTerminalClient } from '../terminalClient/terminalClient'
 import { clearGateTickets } from '../services/locks/tickets'
@@ -2293,6 +2294,16 @@ export function registerIpcHandlers(): void {
     if (!operation) throw new Error('درخواست در دفتر مرکزی پیدا نشد؛ این به معنی ثبت‌نشدن قطعی نیست. از صندوق مبدأ همان درخواست را پیگیری کنید.')
     if (operation.status === 'COMMITTED') return operation.result
     return dispatchTerminal(operation.channel, operation.payload, terminalNumber, requestKey)
+  })
+  handle(IPC.terminalRequestHandoff, async (p) => {
+    await gateSession('terminal.handoff', () => assertManagerSession('تحویل درخواست صندوق فرعی'))
+    return handoffTerminalWrite({
+      terminalNumber: Number(p?.terminalNumber),
+      requestKey: String(p?.requestKey ?? ''),
+      channel: String(p?.channel ?? ''),
+      payload: p?.payload,
+      dispatch: dispatchTerminal
+    })
   })
   handle(IPC.terminalPairBegin, () => terminalRegistry().beginPairing())
   handle(IPC.terminalList, () => {

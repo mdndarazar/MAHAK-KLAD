@@ -81,7 +81,8 @@ export function installMessengerHooks(): void {
   const e = messengerEngine()
   // دستور مالک ۲۰۲۶-۱۲-۰۹: قلاب اعلان «درخواست کارت‌به‌کارت تازه» بعد از commit ثبت برگشت/تعویض.
   // موتور خاموش/بدون گیرنده ⇒ خودش بی‌صدا میگذرد؛ هر خطا بی‌صدا — ثبتِ برگشت نباید بیفتد.
-  setCardTransferNoticeSink((notice) => { try { e.sendCardTransferNotice(notice) } catch { /* خاموشی پیامرسان ثبت را نمیشکند */ } })
+  // بله/تلگرام: رخداد فقط وقتی «ارسال‌شده» می‌شود که موتور پذیرفته باشد؛ وگرنه در outbox می‌ماند و retry می‌شود.
+  setCardTransferNoticeSink(async (notice) => { try { return await e.sendCardTransferNotice(notice) } catch { return false } })
   // مرحلهٔ ۸ (§۴-۲): صفر کردن هم از همین راه می‌آید، با `kind: 'reset'`.
   setDesktopBackupHooks({
     before: (kind) => e.beforeDatabaseOperation(kind === 'reset' ? 'reset' : 'backup'),

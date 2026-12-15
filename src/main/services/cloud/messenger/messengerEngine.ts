@@ -663,11 +663,12 @@ export function createMessengerEngine(deps: EngineDeps) {
      * یا بدون گیرنده ⇒ بی‌صدا. برخلاف گزارشها scrub نمیشود تا تلفنِ خواستهشدهٔ مالک بماند
      * (گیرندهها فقط خصوصیاند — استثنا با دستور مالک ۲۰۲۶-۱۲-۰۹ مستند).
      */
-    sendCardTransferNotice: (notice: CardTransferNotice) => exclusive(async () => {
+    /** `true` = رسیده به بات (یا گیرنده‌ای نیست)؛ `false` = موتور خاموش/خطا ⇒ رخداد در outbox می‌ماند. */
+    sendCardTransferNotice: (notice: CardTransferNotice): Promise<boolean> => exclusive(async (): Promise<boolean> => {
       try {
-        if (!running || !settings?.enabled) return
+        if (!running || !settings?.enabled) return false
         const targets = settings.recipients.filter((r) => r.active && r.canApprove === true)
-        if (!targets.length) return
+        if (!targets.length) return true
         const row: CardTransferPayView = {
           id: Number(notice.id) || 0,
           operationKind: String(notice.operationKind ?? 'RETURN'),
@@ -681,21 +682,28 @@ export function createMessengerEngine(deps: EngineDeps) {
           customerFullName: notice.customerFullName ?? null,
           customerPhone: notice.customerPhone ?? null,
           customerAccountNo: notice.customerAccountNo ?? null,
-          customerCard: notice.customerCard ?? null
+          customerCard: notice.customerCard ?? null,
+          originTerminalNumber: notice.originTerminalNumber ?? null
         }
         const text = buildCardTransferPayText(row)
-        await Promise.all(targets.map(async (r) => {
+        const delivered = await Promise.all(targets.map(async (r) => {
           const api = botApi(r.provider)
-          if (!api) return
+          if (!api) return false
           try {
             const result = await api.sendMessage(r.chatId, text, { inline_keyboard: [
               [{ text: '✅ پرداخت شد', callback_data: `ct:pay:${r.id}:${row.id}` }],
               [{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]
             ] })
-            if (result && result.kind !== 'ok') log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label} (${result.kind})`)
-          } catch (error) { log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label}`, error) }
+            if (result && result.kind !== 'ok') {
+              log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label} (${result.kind})`)
+              return false
+            }
+            return true
+          } catch (error) { log(`card-transfer notice failed: ${PROVIDER_INFO[r.provider].label}`, error); return false }
         }))
-      } catch (error) { log('card-transfer notice failed', error) }
+        // حداقل یک بات باید بپذیرد؛ وگرنه رخداد برای تلاش بعدی در outbox می‌ماند.
+        return delivered.some(Boolean)
+      } catch (error) { log('card-transfer notice failed', error); return false }
     }),
 
     saveBot: (provider: MessengerProvider, token: string, proxyRaw: unknown) => exclusive(async () => {

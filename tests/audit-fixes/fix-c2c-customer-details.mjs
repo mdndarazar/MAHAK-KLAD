@@ -26,7 +26,7 @@ const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { cardTransferService } = await import('../../src/main/services/CardTransferService.ts')
 const { normalizeCustomerPhone, normalizeCustomerFullName, normalizeCustomerAccountNo } = await import('../../src/shared/customerContact.ts')
-const { setCardTransferNoticeSink } = await import('../../src/main/services/cloud/messenger/cardTransferNotify.ts')
+const { setCardTransferNoticeSink, flushCardTransferOutbox } = await import('../../src/main/services/cloud/messenger/cardTransferNotify.ts')
 const { createBotRemoteBridge } = await import('../../src/main/services/cloud/botRemoteBridge.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 
@@ -168,7 +168,10 @@ test('C2C-DETAILS — ذخیرهٔ سه فیلد در تعویض', async () => {
 
 test('C2C-DETAILS — قلاب اعلان: فقط درخواست کارت‌به‌کارت، بعد از commit، با سینک', async () => {
   const seen = []
-  setCardTransferNoticeSink((row) => seen.push(row))
+  setCardTransferNoticeSink(async (row) => { seen.push(row); return true })
+  // بک‌لاگ تست‌های قبلی (بدون سینک ماندند) را تخلیه کن تا فقط رویدادهای همین تست شمرده شوند.
+  await flushCardTransferOutbox()
+  seen.length = 0
   try {
     const invCash = await sale([L(vShirt, 700_000)], [{ methodId: cash, amount: 700_000, destination: 'CASH' }])
     await salesService.createReturn({
@@ -176,6 +179,7 @@ test('C2C-DETAILS — قلاب اعلان: فقط درخواست کارت‌به
       lines: [{ saleItemId: itemOf(invCash.id, vShirt), qty: 1 }],
       refundDecision: 'METHOD', refundMethod: 'CASH'
     })
+    await flushCardTransferOutbox()
     assert.equal(seen.length, 0, 'برگشت نقدی خبر نمیدهد')
 
     const invC2C = await sale([L(vPants, 1_500_000)], [{ methodId: card, amount: 1_500_000, destination: 'CARD' }])
@@ -188,8 +192,11 @@ test('C2C-DETAILS — قلاب اعلان: فقط درخواست کارت‌به
       customerAccountNo: '11223344',
       customerCardNumber: '6037991234567893'
     })
-    assert.equal(seen.length, 1, 'درخواست کارت‌به‌کارت خبر میدهد')
-    const notice = seen[0]
+    // اعلان از outbox و پس از commit ارسال می‌شود (ارسال بادوام، نه همزمان): منتظر تحویل می‌مانیم.
+    await flushCardTransferOutbox()
+    const mine = seen.filter((n) => Number(n.id) === Number(ret.cardTransfer.id))
+    assert.equal(mine.length, 1, 'درخواست کارت‌به‌کارت خبر میدهد (یک بار)')
+    const notice = mine[0]
     assert.equal(Number(notice.id), Number(ret.cardTransfer.id))
     assert.equal(notice.customerPhone, '09351112233', 'تلفن در خبر هست')
     assert.equal(notice.customerFullName, 'کامران')

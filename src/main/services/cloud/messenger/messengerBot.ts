@@ -283,6 +283,8 @@ export interface CardTransferPayView {
   customerPhone?: string | null
   customerAccountNo?: string | null
   customerCard?: string | null
+  /** برچسب صندوق مبدأ (طرح صندوق فرعی §۷) */
+  originTerminalNumber?: number | null
 }
 
 /** دامنهٔ درخواست: برگشت یا تعویض (همان عبارتهای گزارش k). */
@@ -306,6 +308,7 @@ export function buildCardTransferPayText(row: CardTransferPayView, opts: { paid?
   ]
   if (row.createdAtJalali)
     lines.push(`ثبت: ${faDigits(row.createdAtJalali)}${row.createdAtTime ? ` ساعت ${faDigits(row.createdAtTime)}` : ''}`)
+  if (row.originTerminalNumber) lines.push(`صندوق مبدأ: ${faDigits(String(row.originTerminalNumber))}`)
   lines.push('')
   if (row.customerFullName) lines.push(`👤 نام مشتری: ${row.customerFullName}`, '')
   const block = (label: string, value?: string | null) => {
