@@ -660,9 +660,15 @@ export const cardTransferService = {
           paidShiftId: payload.shiftId ?? null,
           paidShiftName: payload.shiftName ?? null,
           adjustsRequestId: base.id,
-          adjustReason: reason
+          adjustReason: reason,
+          originTerminalNumber: (() => {
+            const t = currentTerminalNumber()
+            return typeof t === 'number' && t > 0 ? t : null
+          })()
         }
       })
+      // اعلان تنظیم دستی در همین تراکنش (رخداد جدا با کلید card-transfer:<id> ⇒ بدون تکرار).
+      await queueCardTransferNotice(tx, created)
       // ردیف قبلی *پاک یا بازنویسی نمی‌شود*؛ فقط نشان می‌دهد اصلاحی دارد.
       await tx.cardTransferRequest.update({
         where: { id: base.id },

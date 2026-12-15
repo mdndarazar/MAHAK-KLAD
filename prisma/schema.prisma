@@ -450,11 +450,14 @@ model CashMovement {
   refId            Int?
   auditLogId       Int?
   createdAt        DateTime @default(now())
+  /// طرح صندوق فرعی: شمارهٔ صندوقی که گردش در آن رخ داده (null = صندوق اصلی/قدیمی). فقط برچسب است.
+  originTerminalNumber Int?
 
   @@index([shiftId])
   @@index([occurredAt])
   @@index([type])
   @@index([refType, refId])
+  @@index([originTerminalNumber])
 }
 
 /// «تجمیع و انتقال»: بستن نهایی حساب یک بازه + قطعی‌کردن کسر انبار

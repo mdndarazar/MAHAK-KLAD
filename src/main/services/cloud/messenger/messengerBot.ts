@@ -299,10 +299,13 @@ export function cardTransferScopeLine(row: CardTransferPayView): string {
  * (دستور مالک ۲۰۲۶-۱۲-۰۹: هر سه داخل پیام باشد). گیرندگان فقط گفتگوی خصوصیاند؛
  * برخلاف گزارشها اینجا scrub نمیشود تا تلفنِ خواستهشده بماند.
  */
-export function buildCardTransferPayText(row: CardTransferPayView, opts: { paid?: boolean } = {}): string {
+export function buildCardTransferPayText(row: CardTransferPayView, opts: { paid?: boolean; adjustment?: boolean } = {}): string {
   const amount = row.amount == null ? '—' : rial(Number(row.amount))
+  const header = opts.adjustment
+    ? '🔁 تنظیم دستی کارت‌به‌کارت · پرداخت جدیدی انجام نشده است'
+    : opts.paid ? '✅ پرداخت شد — درخواست کارت‌به‌کارت مدیر' : '💳 درخواست کارت‌به‌کارت مدیر · در انتظار پرداخت'
   const lines = [
-    opts.paid ? '✅ پرداخت شد — درخواست کارت‌به‌کارت مدیر' : '💳 درخواست کارت‌به‌کارت مدیر · در انتظار پرداخت',
+    header,
     cardTransferScopeLine(row),
     `مبلغ: ${amount}${row.userName ? ` · فروشنده: ${row.userName}` : ''}`
   ]

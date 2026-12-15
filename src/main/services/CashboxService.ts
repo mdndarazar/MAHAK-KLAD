@@ -1167,7 +1167,9 @@ export const cashboxService = {
     const movements = await cashMovementTotals({
       shiftId: input.shiftId ?? null,
       from: window.from,
-      to: window.to
+      to: window.to,
+      // طرح صندوق فرعی: هر صندوق فقط گردش‌های برچسب‌خورده با شماره‌ی خودش را می‌بیند؛ اصلی = بی‌برچسب.
+      originTerminalNumber: input.box === undefined ? undefined : isSubBox ? (input.box as number) : null
     })
     const policy = await settingsService.accountingPolicy()
     const openingFloat = isSubBox
@@ -1181,8 +1183,8 @@ export const cashboxService = {
       openingFloat,
       acc,
       fallbackCash: report.totals.cashTotal,
-      deposits: isSubBox ? 0 : movements.deposits,
-      withdrawals: isSubBox ? 0 : movements.withdrawals
+      deposits: movements.deposits,
+      withdrawals: movements.withdrawals
     })
     /**
      * ⚠️ پیش‌نمایش و ثبتِ نهایی **باید** یک عدد بدهند، وگرنه کاربر عددی را تأیید

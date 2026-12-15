@@ -2564,11 +2564,14 @@ export async function cashMovementTotals(input: {
   userId?: number | null
   from?: Date | null
   to?: Date | null
+  /** طرح صندوق فرعی: `undefined` = همه؛ `null` = صندوق اصلی؛ عدد = همان صندوق فرعی. */
+  originTerminalNumber?: number | null
 }): Promise<{ openingFloat: number; withdrawals: number; deposits: number; refunds: number }> {
   const where: Prisma.CashMovementWhereInput = {
     ...(input.shiftId != null ? { shiftId: input.shiftId } : {}),
     ...(input.userId != null ? { userId: input.userId } : {}),
-    ...(input.from != null || input.to != null ? { occurredAt: dateRange(input.from ?? null, input.to ?? null) } : {})
+    ...(input.from != null || input.to != null ? { occurredAt: dateRange(input.from ?? null, input.to ?? null) } : {}),
+    ...(input.originTerminalNumber !== undefined ? { originTerminalNumber: input.originTerminalNumber } : {})
   }
   const rows = await prisma.cashMovement.groupBy({ by: ['type'], where, _sum: { amount: true } })
   const by = new Map(rows.map((r) => [r.type, n(r._sum.amount)]))

@@ -685,12 +685,14 @@ export function createMessengerEngine(deps: EngineDeps) {
           customerCard: notice.customerCard ?? null,
           originTerminalNumber: notice.originTerminalNumber ?? null
         }
-        const text = buildCardTransferPayText(row)
+        // تنظیم دستی (ADJUSTMENT) از قبل PAID است: پیام بدون دکمهٔ «پرداخت شد».
+        const adjustment = notice.kind === 'ADJUSTMENT'
+        const text = buildCardTransferPayText(row, { adjustment, paid: adjustment })
         const delivered = await Promise.all(targets.map(async (r) => {
           const api = botApi(r.provider)
           if (!api) return false
           try {
-            const result = await api.sendMessage(r.chatId, text, { inline_keyboard: [
+            const result = await api.sendMessage(r.chatId, text, adjustment ? { inline_keyboard: [[{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]] } : { inline_keyboard: [
               [{ text: '✅ پرداخت شد', callback_data: `ct:pay:${r.id}:${row.id}` }],
               [{ text: '📋 پرداختهای باز', callback_data: `ct:list:${r.id}:0` }]
             ] })
