@@ -212,6 +212,13 @@ const AUTO_CLOSE_UNCOUNTED_NOTE = 'بسته‌شده، شمرده‌نشده'
  * صندوق، تجمیع، بستن صندوق، کارت‌به‌کارت). پرداخت با `createdAt` نشست سنجیده
  * می‌شود تا «وصول نسیه»ِ فاکتورِ روزهای قبل هم سندِ همین نشست باشد.
  */
+/** ۴-۱۵۸ — آیا شمارش واقعی همان روز در فرم نیمه‌شب (MIDNIGHT_COUNT) ثبت شده است؟ */
+async function dayCountedAtMidnight(client: Client | any, dayJalali: string | null | undefined): Promise<boolean> {
+  if (!dayJalali) return false
+  const n = await client.custodyEvent.count({ where: { type: 'MIDNIGHT_COUNT', operationalDay: dayJalali } })
+  return n > 0
+}
+
 async function staleSessionHasDocs(
   client: Client,
   row: { id: number; openedAt: Date; closedAt: Date | null }
@@ -780,6 +787,8 @@ export const shiftService = {
         // با ثبت F10 همان نشست (CashSession) خط زرد می‌افتد؛ یادداشت برای سابقه می‌ماند.
         const counted = await prisma.cashSession.count({ where: { shiftId: row.id } })
         if (counted) continue
+        // ۴-۱۵۸ — روزی که در فرم نیمه‌شب شمرده شده، «شمرده‌نشده» نیست.
+        if (await dayCountedAtMidnight(prisma, row.dayJalali)) continue
         const summary = await staleSummaryOf(prisma, row)
         if (summary) return summary
       }
@@ -816,7 +825,7 @@ export const shiftService = {
     }
     const docs = await staleSessionHasDocs(client, leftover)
     const empty = docs.total === 0
-    const alreadyCounted = docs.cashSessions > 0
+    const alreadyCounted = docs.cashSessions > 0 || (await dayCountedAtMidnight(client, leftover.dayJalali))
     const note = empty ? AUTO_CLOSE_EMPTY_NOTE : alreadyCounted ? null : AUTO_CLOSE_UNCOUNTED_NOTE
     const changed = await client.shift.updateMany({
       where: { id: leftover.id, closedAt: null },

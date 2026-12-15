@@ -144,17 +144,13 @@ test('۴-۱۰۲ ب — نخستین فروشِ صبح بدون رمز ثبت م�
   assert.equal(events[0].important, true)
   assert.ok(events[0].lines.some((l) => l.includes('نقد مورد انتظار')), 'نقد مورد انتظار در پیام هست')
 
-  // F10ِ دیروز توسط مدیر مجاز است (بی تعویض اجباری) و خط زرد با شمارش می‌افتد
-  const counted = await cashboxService.close({
-    shiftId: stale,
-    explicitShift: true,
-    userId: manager,
-    countedCash: 1_800_000,
-    closeShift: false
-  })
-  assert.ok(counted.session.id > 0, 'مدیر نشست دیروز را شمرد')
+  // ۴-۱۵۸ — شمارش دیرهنگام نشست بسته‌شده ممنوع است؛ حتی مدیر. تنها استثنا فرم نیمه‌شب (۰۰:۰۰–۰۰:۳۰) است.
+  await assert.rejects(
+    () => cashboxService.close({ shiftId: stale, explicitShift: true, userId: manager, countedCash: 1_800_000, closeShift: false }),
+    (e) => e?.code === 'SHIFT_CLOSED_UNCOUNTED'
+  )
   const st2 = await shiftService.status()
-  assert.equal(st2.uncounted ?? null, null, 'خط زرد با شمارش افتاد')
+  assert.equal(st2.uncounted?.id, stale, 'خط زرد با شمارش دیرهنگام نمی‌افتد')
 
   // مالکیت نشستِ باز همچنان سخت‌گیرانه؛ نشستِ بسته فقط کارمند خودش یا مدیر
   await assert.rejects(

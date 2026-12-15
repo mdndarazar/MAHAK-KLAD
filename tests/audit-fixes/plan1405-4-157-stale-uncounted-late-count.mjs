@@ -1,7 +1,6 @@
 /**
  * ۴-۱۵۷ — نشست دیروزِ «شمرده‌نشده» که امروز شمرده می‌شود.
- *  الف) شمارش با انتخاب خود نشست دیروز ⇒ همان نشست دیروز ثبت شود، خط زرد بیفتد،
- *      شیفت امروز باز بماند و فروش امروز در شمارش دیروز نیاید.
+ *  الف) شمارش دیرهنگام نشست بسته‌شده (حتی با انتخاب نشست) رد می‌شود؛ شیفت امروز دست‌نخورده است.
  *  ب) شمارش با انتخاب «بازه دیروز» (بدون انتخاب شیفت) ⇒ نباید به شیفت امروز منسوب شود،
  *      نباید شیفت امروز را ببندد، و خط زرد باید بیفتد (نشست دیروز شمرده شده).
  *  ج) در هر حال، بنر/یادآوری مانع فروش امروز نشود (فروش امروز ثبت می‌شود).
@@ -91,53 +90,31 @@ async function setupStaleAndToday(staleDay, staleNumber) {
   return { stale, todayShift: todayShift.id }
 }
 
-test('۴-۱۵۷ الف — شمارش با انتخاب نشست دیروز: همان نشست دیروز، خط زرد می‌افتد، شیفت امروز باز می‌ماند', async () => {
+test('۴-۱۵۷ الف — شمارش دیرهنگام نشست دیروز (با انتخاب نشست) رد می‌شود؛ شیفت امروز و یادآوری دست‌نخورده', async () => {
   const { stale, todayShift } = await setupStaleAndToday(yesterday, 5)
-  const before = (await shiftService.status()).uncounted
-  assert.equal(before?.id, stale, 'قبل از شمارش خط زرد هست')
-
-  const res = await cashboxService.close({
-    shiftId: stale,
-    explicitShift: true,
-    userId: manager,
-    countedCash: 1_800_000,
-    closeShift: false
-  })
-  assert.ok(res.session.id > 0)
-  assert.equal(res.session.shiftId, stale, 'شمارش به نشست دیروز منسوب است')
+  await assert.rejects(
+    () => cashboxService.close({ shiftId: stale, explicitShift: true, userId: manager, countedCash: 1_800_000, closeShift: false }),
+    (e) => e?.code === 'SHIFT_CLOSED_UNCOUNTED'
+  )
+  assert.equal(sessionsOf(stale).length, 0, 'هیچ شمارشی برای دیروز ثبت نشد')
   assert.equal(sessionsOf(todayShift).length, 0, 'شیفت امروز شمرده نشده است')
   assert.equal(shiftRow(todayShift).closedAt, null, 'شیفت امروز باز مانده')
-  assert.equal((await shiftService.status()).uncounted ?? null, null, 'خط زرد افتاد')
-  assert.equal(Number(res.session.cashTotal), 1_800_000, 'فقط فروش دیروز در شمارش دیروز است، فروش امروز نیامده')
+  assert.equal((await shiftService.status()).uncounted?.id, stale, 'یادآوری باقی است تا مدیر تکلیفش را روشن کند')
 })
 
-test('۴-۱۵۷ ب — شمارش با «بازه دیروز» بدون انتخاب نشست: رد می‌شود، به شیفت امروز منسوب نمی‌شود، شیفت امروز بسته نمی‌شود', async () => {
+test('۴-۱۵۷ ب — شمارش با «بازه دیروز» بدون انتخاب نشست: رد می‌شود و به شیفت امروز منسوب نمی‌شود', async () => {
   const dayBefore = twoDaysAgo
   const { stale, todayShift } = await setupStaleAndToday(dayBefore, 6)
-  sql.prepare('UPDATE "Shift" SET userId = ? WHERE id = ?').run(seller, todayShift) // صاحب شیفت امروز = فروشنده
+  sql.prepare('UPDATE "Shift" SET userId = ? WHERE id = ?').run(seller, todayShift)
   const sessionsBefore = sql.prepare('SELECT COUNT(*) AS n FROM "CashSession"').get().n
   await assert.rejects(
     () =>
-      cashboxService.close({
-        shiftId: null,
-        explicitShift: false,
-        fromJalali: dayBefore,
-        toJalali: dayBefore,
-        userId: seller,
-        countedCash: 1_800_000,
-        closeShift: false
-      }),
-    (e) => e?.code === 'SHIFT_RANGE_MISMATCH' && e.message.includes('فیلتر «نشست»')
+      cashboxService.close({ shiftId: null, explicitShift: false, fromJalali: dayBefore, toJalali: dayBefore, userId: seller, countedCash: 1_800_000, closeShift: false }),
+    (e) => e?.code === 'SHIFT_RANGE_MISMATCH' || e?.code === 'SHIFT_CLOSED_UNCOUNTED'
   )
   assert.equal(shiftRow(todayShift).closedAt, null, 'شیفت امروز بسته نشد')
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM "CashSession"').get().n, sessionsBefore, 'هیچ شمارشی ثبت نشد')
-  assert.equal((await shiftService.status()).uncounted?.id, stale, 'خط زرد نشست دیروز هنوز هست (شمرده نشده)')
-
-  // مسیر درست: همان شمارش با انتخاب نشست قبلی از فیلتر
-  const ok = await cashboxService.close({ shiftId: stale, explicitShift: true, userId: manager, countedCash: 1_800_000, closeShift: false })
-  assert.equal(ok.session.shiftId, stale, 'با انتخاب نشست، شمارش به همان روز منسوب است')
-  assert.equal(shiftRow(todayShift).closedAt, null, 'شیفت امروز همچنان باز است')
-  assert.equal((await shiftService.status()).uncounted ?? null, null, 'خط زرد با شمارش درست افتاد')
+  assert.equal((await shiftService.status()).uncounted?.id, stale, 'یادآوری باقی است')
 })
 
 test('۴-۱۵۷ ج — یادآوری مانع فروش امروز نمی‌شود', async () => {
