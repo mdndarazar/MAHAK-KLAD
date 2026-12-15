@@ -2306,6 +2306,7 @@ export function registerIpcHandlers(): void {
       dispatch: dispatchTerminal
     })
   })
+  handle(IPC.terminalWriteQueueStatus, () => terminalWriteQueueMetrics())
   handle(IPC.terminalOriginReport, async (p) => {
     await gateSession('terminal.origin-report', () => assertManagerSession('گزارش صندوق‌های فرعی'))
     return terminalOriginReportRows(prisma, { fromJalali: p?.fromJalali, toJalali: p?.toJalali })

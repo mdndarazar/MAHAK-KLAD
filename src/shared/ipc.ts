@@ -878,6 +878,8 @@ export const IPC = {
   terminalRequestHandoff: 'terminal:requestHandoff',
   /** مدیر: گزارش تفکیکی بر اساس صندوق مبدأ (§۶) */
   terminalOriginReport: 'terminal:originReport',
+  /** صف نوشتن صندوق‌های فرعی (فقط عدد؛ بدون payload) — §۴: انتظار و زمان ثبت جدا */
+  terminalWriteQueueStatus: 'terminal:writeQueueStatus',
   /** مدیر: چاپ مجدد اعتباری که از صندوق فرعی صادر شده، روی چاپگر همان صندوق */
   creditReprintToOrigin: 'credit:reprint:toOrigin',
   terminalClientForget: 'terminal:clientForget'

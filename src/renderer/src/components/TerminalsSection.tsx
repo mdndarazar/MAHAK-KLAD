@@ -93,10 +93,14 @@ export default function TerminalsSection() {
     void refresh()
   }, [refresh])
 
+  const [queue, setQueue] = useState<any | null>(null)
   useEffect(() => {
     const t = setInterval(() => {
       void call<GatewayStatus>(CH.terminalGatewayStatus)
         .then(setGw)
+        .catch(() => undefined)
+      void call(CH.terminalWriteQueueStatus)
+        .then(setQueue)
         .catch(() => undefined)
     }, 5000)
     return () => clearInterval(t)
@@ -424,6 +428,13 @@ export default function TerminalsSection() {
         <div className="text-sm opacity-70">
           همهٔ صندوق‌ها قطع شده‌اند؛ جفت‌سازیِ تازه همان شماره‌ها را دوباره می‌دهد.
         </div>
+      )}
+      {queue && (
+        <p className="text-xs opacity-80">
+          صف نوشتن صندوق‌های فرعی: در انتظار {faDigits(String(queue.waiting))} · در حال ثبت {faDigits(String(queue.inFlight))}
+          {' '}— انتظار در صف p95 {faDigits(String(queue.queueWaitMs.p95))}ms · زمان ثبت p95 {faDigits(String(queue.executionMs.p95))}ms
+          {' '}(نمونه: {faDigits(String(queue.samples))})
+        </p>
       )}
       <div className="space-y-2 border-t pt-3">
         <h3 className="font-semibold">گزارش به تفکیک صندوق مبدأ</h3>
