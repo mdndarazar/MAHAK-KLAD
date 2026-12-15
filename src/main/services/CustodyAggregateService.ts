@@ -103,7 +103,7 @@ export function previewSegmentBoundary(baseline: any | null, segmentMovement: nu
   const observed = asWhole(observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const movement = asWhole(segmentMovement, 'حرکت فیزیکی', true)
   if (officialReferenceTotal != null) {
-    const reference = asWhole(officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    const reference = asWhole(officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان', true)
     return {
       bootstrap: !baseline,
       effectiveMovement: movement,
@@ -174,7 +174,7 @@ export async function previewAggregateBoundary(db: any, input: { fromShiftId: nu
   const physicalMovement = asWhole(input.physicalMovement, 'حرکت فیزیکی', true)
   const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
   if (input.officialReferenceTotal != null) {
-    const officialReferenceTotal = asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    const officialReferenceTotal = asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان', true)
     const prior = await segmentAggregateBaseline(db, input.fromShiftId)
     const sameDayPrior = prior && String(prior.operationalDay ?? '') === operationalDay ? prior : null
     const previousExpectedTotal = sameDayPrior
@@ -258,7 +258,7 @@ export async function recordAggregateBoundary(tx: any, input: AggregateBoundaryI
   const operationalDay = String(input.operationalDay ?? toJalaliDate(new Date()))
   const hasOfficialReference = input.officialReferenceTotal != null
   const officialReferenceTotal = hasOfficialReference
-    ? asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+    ? asWhole(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان', true)
     : null
   const baselineSource: AggregateBaselineSource = hasOfficialReference
     ? (scope === 'SOURCE_SEGMENT' && prior ? 'CHAINED' : 'OFFICIAL_REFERENCE')

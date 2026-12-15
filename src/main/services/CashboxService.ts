@@ -1233,9 +1233,16 @@ export const cashboxService = {
     const cardRefunds = Number(report.accounting?.returns?.cardRefunds ?? 0) +
       Number(report.accounting?.returns?.exchangeCardRefunds ?? 0)
     const total = cash + card - cardRefunds
-    if (![cash, card, cardRefunds, total].every(Number.isSafeInteger) || total < 0)
+    if (![cash, card, cardRefunds, total].every(Number.isSafeInteger))
       throw new BusinessError('عدد مرجع رسمی صندوق و کارت‌خوان معتبر نیست.', 'CASHBOX_PHYSICAL_REFERENCE_INVALID')
-    return { total, cash, card, cardRefunds, report }
+    // عدد منفی یعنی بازپرداخت از پول روز قبل (مدیر کشو را خالی نکرده). ثبت و نمایش می‌شود؛
+    // فروش، برگشت، تعویض و تحویل شیفت متوقف نمی‌شوند.
+    const negative = total < 0
+    const warning = negative
+      ? `عدد مرجع منفی است (${total}): بازپرداخت بیش از پول موجود در کشو/کارت‌خوان ثبت شده؛ احتمالاً مدیر صندوق روز قبل را خالی نکرده است.`
+      : null
+    const warnings = warning ? [...(report.warnings ?? []), warning] : (report.warnings ?? [])
+    return { total, cash, card, cardRefunds, negative, warning, warnings, report }
   },
 
   /** سابقه‌ی بستن صندوق یک بازه. */

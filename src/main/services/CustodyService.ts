@@ -424,7 +424,7 @@ async function aggregateExpectedForClosedShift(client: Client, shiftId: number):
   const observed = Number(baseline.observedOperationalTotal)
   const movement = await physicalMovementForCustodyShift(shiftId)
   const expected = observed + movement - Number(baseline.sourceMovementOffset ?? 0)
-  if (![observed, movement, expected].every(Number.isSafeInteger) || expected < 0)
+  if (![observed, movement, expected].every(Number.isSafeInteger))
     throw new BusinessError('عدد مورد انتظار بازیابی حضانت معتبر نیست.', 'CUSTODY_REFERENCE_INVALID')
   return expected
 }
@@ -2735,7 +2735,7 @@ export const custodyService = {
         const expectedCash = Number((snapshot as any).expectedCash)
         const differenceCash = Number((snapshot as any).differenceCash)
         const pendingCountId = asSafeId((snapshot as any).countId, 'شناسه شمارش فریز‌شده')
-        if (!Number.isSafeInteger(expectedCash) || expectedCash < 0 || !Number.isSafeInteger(differenceCash) || submittedCash !== countedCash)
+        if (!Number.isSafeInteger(expectedCash) || !Number.isSafeInteger(differenceCash) || submittedCash !== countedCash)
           throw new BusinessError('شمارش فریز‌شده قابل تغییر نیست؛ همان مبلغ را با دلیل مغایرت ثبت کنید یا تحویل‌دهنده آن را لغو کند.', 'HANDOVER_RECOUNT_RETRY_MISMATCH')
         return { fromShiftId: live.fromShiftId, epoch: Number(state.epoch), countedCash, expectedCash, differenceCash, pendingCountId, resumedDifference: true }
       }
@@ -2805,7 +2805,7 @@ export const custodyService = {
         throw error
       }
     }
-    if (expectedCash == null || differenceCash == null || !Number.isSafeInteger(expectedCash) || expectedCash < 0 || !Number.isSafeInteger(differenceCash))
+    if (expectedCash == null || differenceCash == null || !Number.isSafeInteger(expectedCash) || !Number.isSafeInteger(differenceCash))
       throw new BusinessError('مبلغ انتظاری تحویل قابل محاسبه نیست.', 'CUSTODY_INVARIANT_BROKEN')
 
     /** The receiver never supplies an explanation for a discrepancy. A legacy

@@ -56,7 +56,7 @@ export function reconcileCustodyAgainstReference(input: {
   observedTotal: number | bigint
   physicalMovement?: number | bigint
 }): CustodyBoundaryReconciliation {
-  const officialReferenceTotal = wholeRial(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان')
+  const officialReferenceTotal = wholeRial(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان', true)
   const observedTotal = wholeRial(input.observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const physicalMovement = wholeRial(input.physicalMovement ?? 0, 'حرکت فیزیکی', true)
   const difference = observedTotal - officialReferenceTotal
@@ -103,7 +103,7 @@ export function custodyPhysicalMovement(input: CustodyPhysicalMovementInput = {}
  */
 export function reconcileCustodyBoundary(input: CustodyBoundaryInput): CustodyBoundaryReconciliation {
   const priorAcceptedObservedTotal = wholeRial(input.priorAcceptedObservedTotal, 'شمارش پذیرفته‌شدهٔ قبلی')
-  const priorTheoreticalTotal = wholeRial(input.priorTheoreticalTotal, 'مبلغ نظری قبلی')
+  const priorTheoreticalTotal = wholeRial(input.priorTheoreticalTotal, 'مبلغ نظری قبلی', true)
   const observedTotal = wholeRial(input.observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const physicalMovement = custodyPhysicalMovement(input.movement)
   const operationalExpectedTotal = priorAcceptedObservedTotal + physicalMovement
