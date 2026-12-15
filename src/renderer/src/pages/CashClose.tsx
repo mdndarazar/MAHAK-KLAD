@@ -343,7 +343,7 @@ export default function CashClose() {
    * ۴-۱۰۲ — خط زرد «نشست دیروز شمرده نشد»: از `shift:status.uncounted` می‌آید و
    * با ثبت F10 (شمارش همان نشست) خودبه‌خود می‌افتد. فقط نمایش.
    */
-  const [uncounted, setUncounted] = useState<{ id: number; dayJalali: string; userName: string | null; expected: number | null } | null>(null)
+  const [uncounted, setUncounted] = useState<{ id: number; dayJalali: string; userName: string | null; expected: number | null; visible: boolean } | null>(null)
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -356,12 +356,14 @@ export default function CashClose() {
           return
         }
         let expected: number | null = null
+        let visible = true
         try {
           expected = (await call<any>(CH.cashboxExpected, { shiftId: u.id }))?.expectedCash ?? null
         } catch {
           expected = null
+          visible = false
         }
-        if (alive) setUncounted({ id: u.id, dayJalali: u.dayJalali, userName: u.userName ?? null, expected })
+        if (alive) setUncounted({ id: u.id, dayJalali: u.dayJalali, userName: u.userName ?? null, expected, visible })
       } catch {
         if (alive) setUncounted(null)
       }
@@ -1123,7 +1125,7 @@ export default function CashClose() {
       {uncounted && (
         <div className="rounded border-2 border-amber-500 bg-amber-50 px-3 py-2 text-amber-900" role="status">
           ⚠️ نشست دیروز ({faDigits(uncounted.dayJalali)}
-          {uncounted.userName ? ` · ${uncounted.userName}` : ''}) شمرده نشد؛ نقد مورد انتظار {uncounted.expected == null ? 'ثبت نشده' : money(uncounted.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+          {uncounted.userName ? ` · ${uncounted.userName}` : ''}) شمرده نشد؛ {uncounted.visible ? `نقد مورد انتظار ${uncounted.expected == null ? 'ثبت نشده' : money(uncounted.expected)} ریال.` : 'مبلغ مورد انتظار قفل است.'} پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
         </div>
       )}
 

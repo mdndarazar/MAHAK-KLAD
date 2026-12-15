@@ -23,7 +23,7 @@ import { MidnightCloseDialog } from './MidnightCloseDialog'
 import PrinterPickerHost from './PrinterPickerModal'
 import GateUnlockDialog from './GateUnlockDialog'
 
-type UncountedInfo = { id: number; sessionLabel: string; dayJalali: string; userName: string | null; expected: number | null }
+type UncountedInfo = { id: number; sessionLabel: string; dayJalali: string; userName: string | null; expected: number | null; visible: boolean }
 
 /**
  * ۴-۱۰۲ — خط زرد نوار بالا: نشست دیروز «شمرده نشد» تا وقتی با F10 شمارش ثبت
@@ -44,13 +44,16 @@ function StaleUncountedBar() {
           return
         }
         let expected: number | null = null
+        let visible = true
         try {
           const exp = await call<any>(CH.cashboxExpected, { shiftId: u.id })
           expected = exp?.expectedCash ?? null
         } catch {
+          // قفل پنل بستن صندوق بسته است: مبلغ نشان داده نمی‌شود.
           expected = null
+          visible = false
         }
-        if (alive) setInfo({ id: u.id, sessionLabel: u.sessionLabel, dayJalali: u.dayJalali, userName: u.userName ?? null, expected })
+        if (alive) setInfo({ id: u.id, sessionLabel: u.sessionLabel, dayJalali: u.dayJalali, userName: u.userName ?? null, expected, visible })
       } catch {
         if (alive) setInfo(null)
       }
@@ -67,7 +70,7 @@ function StaleUncountedBar() {
   return (
     <div className="bg-amber-100 text-amber-950 border-b border-amber-300 px-3 py-1 text-xs" role="status">
       ⚠️ نشست دیروز ({faDigits(info.dayJalali)}
-      {who}) شمرده نشد؛ نقد مورد انتظار {info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال. پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+      {who}) شمرده نشد؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
     </div>
   )
 }

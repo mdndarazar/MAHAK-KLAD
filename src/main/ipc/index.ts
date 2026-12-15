@@ -927,6 +927,8 @@ export function registerIpcHandlers(): void {
   // oracle. CustodyService only permits the currently active responsibility
   // segment and hides it throughout a blind handover count.
   handle(IPC.cashboxExpected, async (p) => {
+    // فروشنده بدون قفل پنل «بستن صندوق» مبلغ مورد انتظار را نمی‌بیند (همان سیاست فعلی صفحه).
+    await assertPanelUnlocked(PANEL_KEYS.cashClose, 'مشاهدهٔ مبلغ مورد انتظار صندوق')
     await custodyService.assertExpectedCashRead(p ?? {})
     return cashboxService.expected(p ?? {})
   })
