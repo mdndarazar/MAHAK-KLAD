@@ -1212,6 +1212,24 @@ model SecondaryStockLog {
 /// migration اول کدهای تکراریِ تاریخی را با پسوند `X<id>` بی‌تصادم می‌کند و کد
 /// اصلی‌شان را در `legacyCode` نگه می‌دارد (هیچ سابقه‌ای پاک نمی‌شود).
 /// ---------------------------------------------------------------------------
+/// صف چاپ Main → صندوق فرعی (طرح §۷): چاپ مجدد اعتبار صادرشده از صندوق فرعی روی چاپگر همان صندوق.
+/// چاپ فقط داده‌ی سند قبلی را بازچاپ می‌کند؛ هیچ اعتبار یا سند تازه‌ای نمی‌سازد.
+model TerminalPrintJob {
+  id             Int      @id @default(autoincrement())
+  terminalNumber Int
+  requestKey     String
+  kind           String   @default("CREDIT_PRINT")
+  refId          Int
+  copies         Int      @default(1)
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  doneAt         DateTime?
+
+  @@unique([terminalNumber, requestKey])
+  @@index([terminalNumber, status])
+}
+
 model StoreCredit {
   id         Int     @id @default(autoincrement())
   /// کد کوتاه (حروف بزرگ + عدد) که روی سند اعتبار چاپ و بعداً اسکن می‌شود.
@@ -1335,9 +1353,13 @@ model StoreCredit {
   note   String?
   userId Int?
 
+  /// طرح صندوق فرعی (معیار ۱۴): شمارهٔ صندوقی که این اعتبار را صادر کرده. null ⇒ صدور از صندوق اصلی/قدیمی.
+  issuedTerminalNumber Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([issuedTerminalNumber])
   @@index([status])
   @@index([issuedAt])
   @@index([usedInvoiceId])

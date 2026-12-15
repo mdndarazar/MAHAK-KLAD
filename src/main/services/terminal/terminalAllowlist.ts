@@ -307,6 +307,9 @@ export const TERMINAL_CHANNELS: Record<string, TerminalChannelSpec> = {
   // جست‌وجوی فاکتور/رسید از روی بارکد یا شمارهٔ فاکتور در **همهٔ** صندوق‌ها (طرح §۳-۱ و §۵):
   // فقط خواندن؛ کدِ فاکتور از دادهٔ مرکزی خوانده می‌شود و هیچ سند یا پرداختی تغییر نمی‌کند.
   'sale:byReturnCode': { kind: 'read', validate: validateFields(['code']) },
+  // صف چاپ صندوق مبدأ (معیار ۱۴): فقط کارهای همین صندوق؛ تأیید چاپ idempotent است.
+  'print:jobs:pending': { kind: 'read', validate: validateFields([]) },
+  'print:job:ack': { kind: 'write', validate: validateFields(['jobId']) },
   'sale:return:preview': {
     kind: 'read',
     validate: validateFields(['invoiceId', 'full', 'lines'])

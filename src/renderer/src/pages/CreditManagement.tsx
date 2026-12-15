@@ -416,9 +416,37 @@ export default function CreditManagement() {
    * (قاعده‌ی ضدتقلبِ §۲۴)، `ask`/`reveal`، و متنِ سقف‌خوردگی در پنج نقطه‌ی JSX
    * دستی نوشته می‌شدند و بندهای ۱۷/۲۲/۲۳ هارنس ۲۵ فقط رشته‌هایشان را می‌دیدند.
    */
+  /** معیار ۱۴ — اعتباری که صندوق فرعی صادر کرده، روی چاپگر همان صندوق چاپ می‌شود. */
+  const originTerminalOf = (id: number): number | null => {
+    const fromRows = (rows as Array<{ id: number; issuedTerminalNumber?: number | null }>).find((r) => r.id === id)
+    const fromDetail = detail?.credit.id === id ? detail.credit.issuedTerminalNumber : undefined
+    const origin = fromRows?.issuedTerminalNumber ?? fromDetail ?? null
+    return origin && origin > 0 ? origin : null
+  }
+
+  const reprintToOrigin = async (id: number, copies: number, terminalNumber: number) => {
+    // کلید تصادفیِ همین کلیک: تکرار همان درخواست (شبکه/دوباره‌کلیک) یک کار می‌سازد، نه دو کار.
+    const bytes = new Uint8Array(32)
+    crypto.getRandomValues(bytes)
+    const requestKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    printingRef.current = true
+    setPrinting(true)
+    try {
+      await call(CH.creditReprintToOrigin, { id, copies, requestKey })
+      flash(`چاپ به صندوق ${faDigits(terminalNumber)} فرستاده شد؛ پس از چاپ در آن صندوق تأیید می‌شود.`)
+    } catch (e: any) {
+      setErr(e.message)
+    } finally {
+      printingRef.current = false
+      setPrinting(false)
+    }
+  }
+
   const printOne = async (id: number, copies = 1) => {
     if (!isManager) return setErr('چاپ کد اعتبار فقط با نشست فعال مدیر مجاز است.')
     if (printingRef.current) return
+    const origin = originTerminalOf(id)
+    if (origin) return reprintToOrigin(id, copies, origin)
     const req = creditPrintOpRequest('print', { id, copies })
     if (!req) return
     printingRef.current = true

@@ -84,7 +84,7 @@ import {
   CREDIT_READ_PANEL
 } from '../services/panelSession'
 import { PANEL_KEYS } from '@shared/panels'
-import { blankGateMarkers, runInGateCall } from '../services/locks/callContext'
+import { blankGateMarkers, currentTerminalNumber, runInGateCall } from '../services/locks/callContext'
 // دستهٔ۱۰ — صندوق فرعی: allowlist، فرستنده، رجیستری و دروازه (۴-۱۴۵)
 import { terminalChannelKind } from '../services/terminal/terminalAllowlist'
 import { registerTerminalChannel, dispatchTerminal } from '../services/terminal/terminalSender'
@@ -92,6 +92,7 @@ import { terminalRegistry } from '../services/terminal/terminalRegistry'
 import { runningTerminalGateway } from '../services/terminal/terminalGateway'
 import { terminalConnectedCount, terminalWriteQueueMetrics } from '../services/terminal/terminalWriteQueue'
 import { getTerminalOperation } from '../services/terminal/terminalOperationLedger'
+import { enqueueCreditReprintToOrigin, listPendingPrintJobs, ackPrintJob } from '../services/terminal/terminalPrintJobs'
 // حالت صندوق فرعی (۴-۱۴۳/۷-۷): وصل‌شدنِ این رایانه به برنامهٔ اصلی
 import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, retryPendingTerminalRequest, forgetTerminalClient } from '../terminalClient/terminalClient'
 import { clearGateTickets } from '../services/locks/tickets'
@@ -1154,6 +1155,13 @@ export function registerIpcHandlers(): void {
   handle(IPC.creditPdf, async (p) => {
     await gateSession('credit-print', () => assertManagerSession('خروجی PDF اعتبار خرید'))
     return printService.creditPdf(await withOptionalSessionActor(p ?? {}))
+  })
+  // معیار ۱۴ — صف چاپ صندوق مبدأ. شمارهٔ صندوق فقط از دروازه‌ی احرازشده می‌آید، نه از payload.
+  handle(IPC.terminalPrintJobsPending, async () => listPendingPrintJobs(currentTerminalNumber()))
+  handle(IPC.terminalPrintJobAck, async (p) => ackPrintJob(currentTerminalNumber(), p?.jobId))
+  handle(IPC.creditReprintToOrigin, async (p) => {
+    await gateSession('credit-print', () => assertManagerSession('چاپ مجدد اعتبار در صندوق مبدأ'))
+    return enqueueCreditReprintToOrigin({ creditId: p?.id, requestKey: p?.requestKey, copies: p?.copies })
   })
   handle(IPC.creditPreviewHtml, async (p) => {
     await gateSession('credit-print', () => assertManagerSession('پیش‌نمایش چاپی اعتبار خرید'))

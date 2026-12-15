@@ -1,5 +1,6 @@
 /** نشست ۱۸۱ (S181-D1) — اولین چیزی که در فرایند main بار می‌شود: پچ BigInt→JSON. */
 import '@shared/bigintJson'
+import { isTerminalMode, callTerminal } from './terminalClient/terminalClient'
 import { app, BrowserWindow, Menu, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -143,6 +144,17 @@ app.whenReady().then(async () => {
     return
   }
   registerIpcHandlers()
+  // معیار ۱۴ — صندوق فرعی: کارهای چاپ صندوق مبدأ را از Main می‌گیرد و روی چاپگر همین دستگاه چاپ می‌کند.
+  if (isTerminalMode()) {
+    const { createTerminalPrintPump } = await import('./terminalClient/terminalPrintPump')
+    const { printHtml } = await import('./print/printer')
+    createTerminalPrintPump({
+      call: callTerminal,
+      printHtml: async (html: string) => {
+        await printHtml(html)
+      }
+    }).start(15_000)
+  }
   // Runs independently of renderer activity so the 00:30 timeout is durable
   // even when no page is polling the popup.
   midnightCloseService.start()

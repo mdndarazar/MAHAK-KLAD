@@ -871,5 +871,10 @@ export const IPC = {
   terminalClientRetryPending: 'terminal:clientRetryPending',
   terminalRequestLookup: 'terminal:requestLookup',
   terminalRequestResume: 'terminal:requestResume',
+  /** صف چاپ صندوق مبدأ (معیار ۱۴): کارهای در انتظار همین صندوق و تأیید چاپ */
+  terminalPrintJobsPending: 'print:jobs:pending',
+  terminalPrintJobAck: 'print:job:ack',
+  /** مدیر: چاپ مجدد اعتباری که از صندوق فرعی صادر شده، روی چاپگر همان صندوق */
+  creditReprintToOrigin: 'credit:reprint:toOrigin',
   terminalClientForget: 'terminal:clientForget'
 } as const

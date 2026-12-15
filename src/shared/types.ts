@@ -2306,6 +2306,8 @@ export interface ExchangeSaleInput {
 export interface StoreCreditRow {
   id: number
   code: string
+  /** طرح صندوق فرعی (معیار ۱۴): صندوق صادرکننده؛ null یعنی از صندوق اصلی/قدیمی */
+  issuedTerminalNumber?: number | null
   amount: number
   status: string
   statusLabel: string

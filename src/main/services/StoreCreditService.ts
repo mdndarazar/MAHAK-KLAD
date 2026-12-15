@@ -23,6 +23,7 @@ import {
   noteCreditCodeSuccess
 } from './AuthService'
 import { gateAction, gateSession } from './locks/gate'
+import { currentTerminalNumber } from './locks/callContext'
 import {
   AuditAction,
   PaymentKind,
@@ -903,6 +904,12 @@ function resolveRules(
  * یکتایی کد: تصادم UNIQUE INDEX ⇒ کد تازه و retry (§۶). هیچ‌وقت «اعتبار بدون
  * کد» یا «کد بدون اعتبار» باقی نمی‌ماند، چون ساخت رکورد و کد یک دستور است (§۲۴).
  */
+/** شمارهٔ صندوق فرعیِ صادرکنندهٔ این عملیات (یا null برای صدور از صندوق اصلی/سیستم). */
+function originTerminalNumber(): number | null {
+  const n = currentTerminalNumber()
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
 export async function issueStoreCredit(client: Client, input: IssueCreditInput): Promise<any> {
   // نشست ۱۴۳ — بدون گرد/clamp بی‌صدا؛ ورودی نامعتبر پیش از هر نوشتن رد می‌شود.
   validateIssueNumbers(input)
@@ -986,7 +993,9 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
     customerId: input.customerId ?? null,
     customerName: input.customerName ?? null,
     note: input.note ?? null,
-    userId: input.userId ?? null
+    userId: input.userId ?? null,
+    // طرح صندوق فرعی (معیار ۱۴): مبدأ صدور = صندوقی که عملیات از دروازه‌اش آمده؛ خارج از دروازه null.
+    issuedTerminalNumber: originTerminalNumber()
   }
 
   /**

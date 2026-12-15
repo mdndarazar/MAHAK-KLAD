@@ -51,9 +51,12 @@ const err = (r) => {
 }
 
 test('فقط کانال‌های ثبت‌شده؛ نوع کانال برای صف نوشتن', async () => {
-  // کانال‌های سابق + status/submit/skip نیمه‌شب = ۱۹؛ + جست‌وجوی فاکتور به‌کمک بارکد (sale:byReturnCode، فقط خواندنی) = ۲۰؛ بقیه CHANNEL.
-  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 20)
+  // کانال‌های سابق + status/submit/skip نیمه‌شب = ۱۹؛ + جست‌وجوی فاکتور (sale:byReturnCode) = ۲۰ + صف چاپ صندوق مبدأ = ۲۲؛ بقیه CHANNEL.
+  // + صف چاپ صندوق مبدأ (print:jobs:pending خواندنی، print:job:ack نوشتنی) = ۲۲ (معیار ۱۴).
+  assert.equal(Object.keys(TERMINAL_CHANNELS).length, 22)
   assert.equal(terminalChannelKind('sale:byReturnCode'), 'read')
+  assert.equal(terminalChannelKind('print:jobs:pending'), 'read')
+  assert.equal(terminalChannelKind('print:job:ack'), 'write')
   assert.equal(terminalChannelKind('sale:create'), 'write')
   assert.equal(terminalChannelKind('sale:return'), 'write')
   assert.equal(terminalChannelKind('sale:exchange:create'), 'write')
