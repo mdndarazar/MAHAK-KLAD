@@ -39,6 +39,7 @@ import {
 import { usePendingRestock, pendingToneBox } from '../hooks/usePendingRestock'
 import { PENDING_RESTOCK_EXPLAINER, PENDING_RESTOCK_LABEL } from '@shared/pendingRestock'
 import { useManagerSession } from '../hooks/useManagerSession'
+import { dismissUncountedBanner, isUncountedBannerDismissed } from '../lib/uncountedBanner'
 
 /**
  * ===================== بستن صندوق (پایان شیفت) =====================
@@ -1122,10 +1123,14 @@ export default function CashClose() {
         </div>
       )}
 
-      {uncounted && (
-        <div className="rounded border-2 border-amber-500 bg-amber-50 px-3 py-2 text-amber-900" role="status">
-          ⚠️ نشست دیروز ({faDigits(uncounted.dayJalali)}
+      {uncounted && !isUncountedBannerDismissed(uncounted.id) && (
+        <div className="flex items-start gap-2 rounded border-2 border-red-300 bg-red-50 px-3 py-2 text-red-900" role="status" data-testid="stale-uncounted-bar-cashclose">
+          <span className="flex-1">
+            ❌ نشست دیروز ({faDigits(uncounted.dayJalali)}
           {uncounted.userName ? ` · ${uncounted.userName}` : ''}) شمرده نشد؛ {uncounted.visible ? `نقد مورد انتظار ${uncounted.expected == null ? 'ثبت نشده' : money(uncounted.expected)} ریال.` : 'مبلغ مورد انتظار قفل است.'} پولش هنوز در کشوست: از «بستن صندوق» با تاریخ دیروز آن را بشمارید.
+          </span>
+          <button type="button" aria-label="بستن یادآوری" title="بستن یادآوری" className="shrink-0 font-bold px-1"
+            onClick={() => { if (uncounted) dismissUncountedBanner(uncounted.id); setUncounted(null) }}>✕</button>
         </div>
       )}
 

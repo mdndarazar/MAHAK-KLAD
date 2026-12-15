@@ -22,6 +22,7 @@ import { ShiftEndBar } from './ShiftEndBar'
 import { MidnightCloseDialog } from './MidnightCloseDialog'
 import PrinterPickerHost from './PrinterPickerModal'
 import GateUnlockDialog from './GateUnlockDialog'
+import { dismissUncountedBanner, isUncountedBannerDismissed } from '../lib/uncountedBanner'
 
 type UncountedInfo = { id: number; sessionLabel: string; dayJalali: string; userName: string | null; expected: number | null; visible: boolean }
 
@@ -32,6 +33,7 @@ type UncountedInfo = { id: number; sessionLabel: string; dayJalali: string; user
  */
 function StaleUncountedBar() {
   const [info, setInfo] = useState<UncountedInfo | null>(null)
+  const [dismissedId, setDismissedId] = useState<number | null>(null)
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -67,11 +69,27 @@ function StaleUncountedBar() {
   }, [])
   if (!info) return null
   const who = info.userName ? ` · ${info.userName}` : ''
-  // یادآوری آرام: فروش را متوقف نمی‌کند و فقط نشان می‌دهد تکلیف نشست دیروز با مدیر است.
+  // یادآوری آرام: فروش را متوقف نمی‌کند؛ با ✕ بسته می‌شود و تعیین تکلیف برای مدیر اجباری نیست.
+  if (isUncountedBannerDismissed(info.id) || dismissedId === info.id) return null
   return (
-    <div className="bg-red-50 text-red-900 border-b border-red-200 px-3 py-1 text-xs" role="status" data-testid="stale-uncounted-bar">
-      ❌ نشست دیروز ({faDigits(info.dayJalali)}
-      {who}) شمرده نشده است؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} تکلیف این نشست با مدیر است؛ فروش عادی ادامه دارد. برای شمارش، در «بستن صندوق» نشست دیروز را از فیلتر «نشست» انتخاب کنید.
+    <div className="bg-red-50 text-red-900 border-b border-red-200 px-3 py-1 text-xs flex items-start gap-2" role="status" data-testid="stale-uncounted-bar">
+      <span className="flex-1">
+        ❌ نشست دیروز ({faDigits(info.dayJalali)}
+        {who}) شمرده نشده است؛ {info.visible ? `نقد مورد انتظار ${info.expected == null ? 'ثبت نشده' : money(info.expected)} ریال.` : 'مبلغ مورد انتظار فقط برای مدیر نمایش داده می‌شود.'} فروش عادی ادامه دارد. برای شمارش، در «بستن صندوق» نشست دیروز را از فیلتر «نشست» انتخاب کنید.
+      </span>
+      <button
+        type="button"
+        aria-label="بستن یادآوری"
+        title="بستن یادآوری"
+        data-testid="stale-uncounted-bar-close"
+        className="shrink-0 font-bold text-red-900 hover:text-red-700 px-1"
+        onClick={() => {
+          dismissUncountedBanner(info.id)
+          setDismissedId(info.id)
+        }}
+      >
+        ✕
+      </button>
     </div>
   )
 }
