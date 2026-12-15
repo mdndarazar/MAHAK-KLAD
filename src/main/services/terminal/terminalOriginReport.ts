@@ -105,3 +105,21 @@ export async function originReport(client: any, range: { fromJalali: string; toJ
 export function originSlice(report: OriginReport, key: OriginKey): OriginTotals {
   return { ...(report.byOrigin.get(key) ?? empty()) }
 }
+
+/** نقطهٔ ورودی IPC (فقط مدیر): بازهٔ `yyyy/MM/dd` را اعتبارسنجی و خلاصهٔ هر مبدأ را برمی‌گرداند. */
+export async function terminalOriginReportRows(
+  client: any,
+  input: { fromJalali?: unknown; toJalali?: unknown }
+): Promise<{ range: { fromJalali: string; toJalali: string }; rows: Array<{ origin: OriginKey } & OriginTotals>; all: OriginTotals }> {
+  const pattern = /^\d{4}\/\d{2}\/\d{2}$/
+  const from = String(input.fromJalali ?? '').trim()
+  const to = String(input.toJalali ?? '').trim()
+  if (!pattern.test(from) || !pattern.test(to) || from > to) {
+    throw new Error('بازهٔ تاریخ معتبر نیست؛ تاریخ شمسی به شکل ۱۴۰۵/۰۹/۰۸ و شروع ≤ پایان لازم است.')
+  }
+  const report = await originReport(client, { fromJalali: from, toJalali: to })
+  const rows = [...report.byOrigin.entries()]
+    .sort(([a], [b]) => (a === 'main' ? -1 : b === 'main' ? 1 : (a as number) - (b as number)))
+    .map(([origin, totals]) => ({ origin, ...totals }))
+  return { range: { fromJalali: from, toJalali: to }, rows, all: report.all }
+}

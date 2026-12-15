@@ -138,7 +138,8 @@ test('/call: کلید/کانال/فیلد، سپس اجرای همان دسته�
     })
     assert.equal(ok.status, 200)
     assert.deepEqual(ok.json, { ok: true, data: { id: 7 } })
-    assert.deepEqual(seen, [{ ...payload, saleRequestIdempotencyKey: `terminal-1-${'9'.repeat(64)}` }], 'شناسهٔ envelope با شمارهٔ صندوق به handler مالی رسید')
+    // §۶ طرح: userId از Main خوانده می‌شود (بدون شیفت باز ⇒ null)، نه از payload صندوق فرعی.
+    assert.deepEqual(seen, [{ ...payload, userId: null, saleRequestIdempotencyKey: `terminal-1-${'9'.repeat(64)}` }], 'شناسهٔ envelope با شمارهٔ صندوق به handler مالی رسید')
   } finally {
     unregisterTerminalChannel('sale:create')
   }

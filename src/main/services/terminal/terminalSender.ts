@@ -36,6 +36,15 @@ export function terminalHandlerChannels(): string[] {
  * پیام ربات): داخل بافتِ اجرا می‌نشیند تا هر ردیفِ AuditLogِ همین فراخوانی
  * خطِ ثابت `صندوق: N` بگیرد.
  */
+const TERMINAL_ACTOR_CHANNELS = new Set(['sale:create', 'sale:return', 'sale:exchange:create'])
+
+/** کارمند نشست بازِ Main (همان منبعی که صندوق اصلی استفاده می‌کند). */
+export async function mainActorForTerminal(): Promise<number | null> {
+  const { shiftService } = await import('../ShiftService')
+  const id = await shiftService.currentStaffId()
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 export async function dispatchTerminal(
   channel: string,
   payload: unknown,
@@ -47,6 +56,11 @@ export async function dispatchTerminal(
   const handler = handlers.get(channel)
   if (!handler) throw new Error(`کانال ثبت‌نشده: ${channel}`)
   let forwardedPayload = payload
+  // §۶ طرح: مسئول فروش/برگشت/تعویض صندوق فرعی از **Main** خوانده می‌شود، نه از payload.
+  // کارمند اعلامی صندوق فرعی هرگز ذخیره نمی‌شود؛ اگر شیفت بازی در Main نباشد null (نامشخص) می‌ماند.
+  if (kind === 'write' && TERMINAL_ACTOR_CHANNELS.has(channel) && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    forwardedPayload = { ...(payload as Record<string, unknown>), userId: await mainActorForTerminal() }
+  }
   // A request key is accepted only from the authenticated /call envelope, never
   // from renderer-controlled business payload. Domain services persist it in
   // the same transaction as the invoice/return/exchange effects.
@@ -57,7 +71,7 @@ export async function dispatchTerminal(
     payload && typeof payload === 'object' && !Array.isArray(payload)
   ) {
     const scopedKey = `terminal-${terminalNumber}-${requestKey.toLowerCase()}`
-    const body = payload as Record<string, unknown>
+    const body = forwardedPayload as Record<string, unknown>
     if (channel === 'sale:create') forwardedPayload = { ...body, saleRequestIdempotencyKey: scopedKey }
     else if (channel === 'sale:return') forwardedPayload = { ...body, requestIdempotencyKey: scopedKey }
     else if (channel === 'sale:exchange:create') forwardedPayload = { ...body, requestIdempotencyKey: scopedKey }

@@ -34,7 +34,7 @@ const { queueCardTransferNotice, setCardTransferNoticeSink, flushCardTransferOut
   await import('../../src/main/services/cloud/messenger/cardTransferNotify.ts')
 const { buildCardTransferPayText } = await import('../../src/main/services/cloud/messenger/messengerBot.ts')
 const { flushNotifyOutbox, NOTIFY_LEASE_MS } = await import('../../src/main/services/terminal/notifyOutbox.ts')
-const { originReport, originSlice } = await import('../../src/main/services/terminal/terminalOriginReport.ts')
+const { originReport, originSlice, terminalOriginReportRows } = await import('../../src/main/services/terminal/terminalOriginReport.ts')
 
 const db = harnessClient()
 const sql = db.$harness.db
@@ -203,4 +203,18 @@ test('ط) گزارش تفکیکی: جمع مبدأها = کل؛ برگشت زی�
   assert.equal(t3.invoiceCount, 1, 'فروش صندوق ۳ زیر ۳ شمرده می‌شود')
   assert.equal(originSlice(report, 'main').returnCount, 1, 'برگشت صندوق اصلی زیر main')
   assert.equal(originSlice(report, 99).invoiceCount, 0, 'صندوق ناشناخته: صفر، نه حدس')
+})
+
+test('ی) نقطهٔ IPC گزارش: بازهٔ نامعتبر رد؛ ردیف‌ها «اصلی» اول و صندوق‌ها به ترتیب شماره', async () => {
+  await assert.rejects(() => terminalOriginReportRows(db, { fromJalali: '1405/9/1', toJalali: '1405/09/08' }), /بازهٔ تاریخ معتبر نیست/)
+  await assert.rejects(() => terminalOriginReportRows(db, { fromJalali: '1405/09/08', toJalali: '1405/09/01' }), /بازهٔ تاریخ معتبر نیست/)
+  await assert.rejects(() => terminalOriginReportRows(db, {}), /بازهٔ تاریخ معتبر نیست/)
+  const out = await terminalOriginReportRows(db, { fromJalali: '1400/01/01', toJalali: '1500/12/29' })
+  const origins = out.rows.map((r) => r.origin)
+  assert.equal(origins[0], 'main', 'صندوق اصلی اول')
+  const numbered = origins.slice(1)
+  assert.deepEqual(numbered, [...numbered].sort((a, b) => a - b), 'صندوق‌ها به ترتیب شماره')
+  assert.ok(numbered.includes(3) && numbered.includes(5))
+  const sumCount = out.rows.reduce((n, r) => n + r.invoiceCount, 0)
+  assert.equal(sumCount, out.all.invoiceCount, 'جمع ردیف‌ها = کل')
 })

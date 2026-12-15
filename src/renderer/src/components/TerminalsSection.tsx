@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { call, CH } from '../lib/api'
 import { pairFormError } from '../lib/secondaryMode'
-import { faDigits, money, toJalaliDateTime } from '@shared/jalali'
+import { faDigits, jalaliToday, money, toJalaliDateTime } from '@shared/jalali'
 
 /**
  * طرح ۱۴۰۵ · دستهٔ ۱۰ (۴-۱۴۵) — تب «صندوق‌های فرعی» تنظیمات.
@@ -216,6 +216,24 @@ export default function TerminalsSection() {
     }
   }
 
+  // گزارش تفکیکی بر اساس صندوق مبدأ (§۶): جمع همهٔ ردیف‌ها با «کل» برابر است.
+  const [originFrom, setOriginFrom] = useState(() => jalaliToday())
+  const [originTo, setOriginTo] = useState(() => jalaliToday())
+  const [originBusy, setOriginBusy] = useState(false)
+  const [originData, setOriginData] = useState<any | null>(null)
+  const loadOrigin = async () => {
+    setOriginBusy(true)
+    setMsg(null)
+    try {
+      setOriginData(await call(CH.terminalOriginReport, { fromJalali: originFrom, toJalali: originTo }))
+    } catch (e: any) {
+      setOriginData(null)
+      setMsg(String(e?.message ?? e))
+    } finally {
+      setOriginBusy(false)
+    }
+  }
+  const originLabel = (o: unknown) => (o === 'main' ? 'صندوق اصلی' : `صندوق ${faDigits(String(o))}`)
   const active = list?.terminals.filter((t) => t.status === 'ACTIVE') ?? []
 
   return (
@@ -407,6 +425,45 @@ export default function TerminalsSection() {
           همهٔ صندوق‌ها قطع شده‌اند؛ جفت‌سازیِ تازه همان شماره‌ها را دوباره می‌دهد.
         </div>
       )}
+      <div className="space-y-2 border-t pt-3">
+        <h3 className="font-semibold">گزارش به تفکیک صندوق مبدأ</h3>
+        <div className="flex flex-wrap items-end gap-2 text-sm">
+          <label className="flex flex-col">از (شمسی)
+            <input className="input input-sm" dir="ltr" value={originFrom} onChange={(e) => setOriginFrom(e.target.value)} placeholder="۱۴۰۵/۰۹/۰۱" />
+          </label>
+          <label className="flex flex-col">تا (شمسی)
+            <input className="input input-sm" dir="ltr" value={originTo} onChange={(e) => setOriginTo(e.target.value)} placeholder="۱۴۰۵/۰۹/۰۸" />
+          </label>
+          <button className="btn btn-sm" onClick={() => void loadOrigin()} disabled={originBusy}>نمایش گزارش</button>
+        </div>
+        {originData && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-right border-b">
+                  <th className="p-1">مبدأ</th><th className="p-1">فاکتور</th><th className="p-1">جمع فاکتور</th>
+                  <th className="p-1">برگشت/تعویض</th><th className="p-1">جمع برگشت</th>
+                  <th className="p-1">کارت‌به‌کارت</th><th className="p-1">اعتبار صادرشده</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...(originData.rows as any[]), { origin: 'all', ...originData.all }].map((r) => (
+                  <tr key={String(r.origin)} className={`border-b ${r.origin === 'all' ? 'font-bold' : ''}`}>
+                    <td className="p-1">{r.origin === 'all' ? 'کل' : originLabel(r.origin)}</td>
+                    <td className="p-1">{faDigits(String(r.invoiceCount))}</td>
+                    <td className="p-1">{money(r.invoiceGrandTotal)}</td>
+                    <td className="p-1">{faDigits(String(r.returnCount))}</td>
+                    <td className="p-1">{money(r.returnTotal)}</td>
+                    <td className="p-1">{faDigits(String(r.cardTransferCount))} · {money(r.cardTransferAmount)}</td>
+                    <td className="p-1">{faDigits(String(r.creditCount))} · {money(r.creditAmount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-xs opacity-70 mt-1">هر سند زیر یک مبدأ شمرده می‌شود؛ جمع ردیف‌های مبدأ برابر «کل» است. این گزارش شمارش مالی رسمی مستقل نیست.</p>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

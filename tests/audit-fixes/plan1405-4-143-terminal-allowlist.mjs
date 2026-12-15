@@ -261,7 +261,8 @@ test('فرستنده: ثبت/اجرا/خطا و عبورِ نوشتن از صف'
     assert.deepEqual(terminalHandlerChannels(), ['sale:create'])
     const r = await dispatchTerminal('sale:create', okSale)
     assert.deepEqual(r, { id: 42 })
-    assert.deepEqual(seen, [okSale])
+    // §۶ طرح: مسئول از Main خوانده می‌شود (بدون شیفت باز ⇒ null)؛ بقیهٔ payload دست‌نخورده.
+    assert.deepEqual(seen, [{ ...okSale, userId: null }])
 
     // با روشن‌بودن صف: دو نوشتن پشت سر هم (ترتیبی) اجرا می‌شوند.
     setTerminalConnected(1)

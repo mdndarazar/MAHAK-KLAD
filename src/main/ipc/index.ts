@@ -94,6 +94,7 @@ import { terminalConnectedCount, terminalWriteQueueMetrics } from '../services/t
 import { getTerminalOperation } from '../services/terminal/terminalOperationLedger'
 import { enqueueCreditReprintToOrigin, listPendingPrintJobs, ackPrintJob } from '../services/terminal/terminalPrintJobs'
 import { handoffTerminalWrite } from '../services/terminal/terminalHandoff'
+import { terminalOriginReportRows } from '../services/terminal/terminalOriginReport'
 // حالت صندوق فرعی (۴-۱۴۳/۷-۷): وصل‌شدنِ این رایانه به برنامهٔ اصلی
 import { isTerminalMode, callTerminal, pairWithMain, terminalClientStatus, retryPendingTerminalRequest, forgetTerminalClient } from '../terminalClient/terminalClient'
 import { clearGateTickets } from '../services/locks/tickets'
@@ -2304,6 +2305,10 @@ export function registerIpcHandlers(): void {
       payload: p?.payload,
       dispatch: dispatchTerminal
     })
+  })
+  handle(IPC.terminalOriginReport, async (p) => {
+    await gateSession('terminal.origin-report', () => assertManagerSession('گزارش صندوق‌های فرعی'))
+    return terminalOriginReportRows(prisma, { fromJalali: p?.fromJalali, toJalali: p?.toJalali })
   })
   handle(IPC.terminalPairBegin, () => terminalRegistry().beginPairing())
   handle(IPC.terminalList, () => {

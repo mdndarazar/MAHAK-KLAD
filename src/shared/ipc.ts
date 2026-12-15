@@ -876,6 +876,8 @@ export const IPC = {
   terminalPrintJobAck: 'print:job:ack',
   /** مسئول Main: تحویل درخواست صندوق فرعی که به دفتر نرسیده یا پاسخش گم شده (§۵) */
   terminalRequestHandoff: 'terminal:requestHandoff',
+  /** مدیر: گزارش تفکیکی بر اساس صندوق مبدأ (§۶) */
+  terminalOriginReport: 'terminal:originReport',
   /** مدیر: چاپ مجدد اعتباری که از صندوق فرعی صادر شده، روی چاپگر همان صندوق */
   creditReprintToOrigin: 'credit:reprint:toOrigin',
   terminalClientForget: 'terminal:clientForget'
