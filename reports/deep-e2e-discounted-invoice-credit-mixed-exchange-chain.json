@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-12-01T17:15:41.898Z",
-  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-k34qRf/isolated.db",
+  "generatedAt": "2026-12-16T16:28:42.141Z",
+  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-cAmqVb/isolated.db",
   "verdict": "FAIL_FINANCIAL_RECONCILIATION",
   "checks": {
     "gross20mDiscount2mNet18m": true,
     "originalBarcodeFullyUsedAndStaysUsed": true,
     "firstReturnAtDiscountedNet9m": true,
     "firstReplacement8_5mDiffNegative500k": true,
-    "firstSurplusIsSourceCreditNotCash": false,
+    "firstSurplusIsSourceCreditNotCash": true,
     "secondReturnAtDiscountedNet9m": true,
     "secondReplacement9_5mCollects500kCash": true,
     "firstReplacementReturnSucceededAt8500k": true,
-    "secondReplacementReturnBlockedWithTraceabilityError": false,
+    "secondReplacementReturnBlockedWithTraceabilityError": true,
     "rejectedB1ReturnCreatedNoDocument": true,
     "allOriginalItemsReturnAtNet18m": true,
     "oldBarcodeStillUsedAfterChain": true,
@@ -21,17 +21,11 @@
     "returnPolicyPlanConfirms2mCreditAnd7mMoney": true,
     "firstReturnUses2mCreditAnd7mActualCash": true,
     "replacementConsumes1_5mCreditAndLeaves500kSurplus": true,
-    "only500kOfCreditReturnRecordedAtRoot": false,
-    "reconstructionOverstatesCashRemovalBy1_5m": false,
-    "reconstructionLeaves7_5mInsteadOf9mCash": false
+    "only500kOfCreditReturnRecordedAtRoot": true,
+    "reconstructionCashRemovalMatches7m": true,
+    "reconstructionCashRemainingMatches9m": true
   },
-  "legacyOracleFailures": [
-    "firstSurplusIsSourceCreditNotCash",
-    "secondReplacementReturnBlockedWithTraceabilityError",
-    "only500kOfCreditReturnRecordedAtRoot",
-    "reconstructionOverstatesCashRemovalBy1_5m",
-    "reconstructionLeaves7_5mInsteadOf9mCash"
-  ],
+  "legacyOracleFailures": [],
   "financialReconciliation": {
     "returnedOriginalNetEqualsSaleNet": true,
     "bothReplacementInvoicesFullyReturned": false,
@@ -108,7 +102,7 @@
           "amount": 500000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1798748999999,
+          "expiresAt": 1800044999999,
           "source": "MANUAL",
           "returnId": 1
         }
@@ -181,15 +175,16 @@
       ]
     },
     "firstExchangeReturn": 9000000,
-    "firstExchangeCreditAllocationRecorded": 1500000,
+    "firstExchangeCreditConsumed": 1500000,
+    "firstExchangeCreditRestored": 500000,
     "expectedCashFromFirstReturn": 7000000,
     "firstReplacement": 8500000,
     "creditConsumedByReplacement": 1500000,
     "creditSurplusSuccessor": 500000,
-    "reconstructedCashRemoval": 7500000,
-    "reconstructedCashRemaining": 8500000,
+    "reconstructedCashRemoval": 7000000,
+    "reconstructedCashRemaining": 9000000,
     "expectedCashRemaining": 9000000,
-    "unexplainedCashGap": 500000
+    "unexplainedCashGap": 0
   },
   "childReturns": [
     {
@@ -233,7 +228,7 @@
   "sourceBarcodeBefore": {
     "amount": 2000000,
     "scope": "ALL",
-    "expiresAt": "1405/10/10"
+    "expiresAt": "1405/10/25"
   },
   "sourceBarcodeAfter": {
     "amount": 2000000,
@@ -246,7 +241,7 @@
       "amount": 2000000,
       "usedAmount": 2000000,
       "status": "USED",
-      "expiresAtJalali": "1405/10/10",
+      "expiresAtJalali": "1405/10/25",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": null
@@ -256,7 +251,7 @@
       "amount": 500000,
       "usedAmount": 0,
       "status": "ACTIVE",
-      "expiresAtJalali": "1405/10/10",
+      "expiresAtJalali": "1405/10/25",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": 1
@@ -266,7 +261,7 @@
       "amount": 1500000,
       "usedAmount": 0,
       "status": "ACTIVE",
-      "expiresAtJalali": "1405/10/10",
+      "expiresAtJalali": "1405/10/25",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": 3
