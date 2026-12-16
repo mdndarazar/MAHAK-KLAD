@@ -30,6 +30,7 @@ export interface GuidanceNotice {
     | 'EXCHANGE_POSITIVE'
     | 'EXCHANGE_NEGATIVE'
     | 'EXCHANGE_ZERO'
+    | 'ZERO_CASH_SHARE'
   tone: 'info' | 'warn' | 'danger'
   text: string
   amountRef?: 'cashLikeRefundableNow' | 'remainingDebt' | 'redemptionsTotal'
@@ -42,7 +43,79 @@ export interface ReturnGuidance {
   suggestedAmountRef: 'cashLikeRefundableNow' | null
 }
 
+/**
+ * قاعدهٔ مالک (طرح بارکد/بازپرداخت): وقتی سهم نقدی واقعیِ باقی‌مانده‌ی این فاکتور
+ * (در کل زنجیره) صفر است، بازپرداخت «نقدی»، «کارتخان» و «کارت‌به‌کارت مدیر»
+ * خاموش می‌شوند؛ فقط «بارکد اعتباری» و «بدون بازپرداخت» می‌مانند.
+ * فقط نمایش است: محاسبهٔ مالی سرور دست‌نخورده می‌ماند.
+ */
+export function hasZeroCashShare(p?: InvoiceSettlementProfile | null): boolean {
+  return !!p && Number(p.cashLikeRefundableNow ?? 0) <= 0
+}
+
+export const ZERO_CASH_SHARE_REASON =
+  'برای این فاکتور پول نقدی یا کارتی واقعی برای بازپرداخت باقی نمانده؛ فقط «بارکد اعتباری» یا «بدون بازپرداخت» (با دلیل) ممکن است.'
+
+const ZERO_CASH_SHARE_NOTICE: GuidanceNotice = {
+  code: 'ZERO_CASH_SHARE',
+  tone: 'warn',
+  text: 'سهم نقدی این فاکتور صفر است؛ بازپرداخت نقدی، کارتی و کارت‌به‌کارت خاموش شده است. اگر مبلغی برای مشتری مانده، بارکد اعتباری بدهید یا «بدون بازپرداخت» را با دلیل ثبت کنید.'
+}
+
 export function guideReturn(input: {
+  profile?: InvoiceSettlementProfile | null
+  isFullReturn: boolean
+}): ReturnGuidance {
+  const base = baseGuideReturn(input)
+  if (!hasZeroCashShare(input.profile)) return base
+  return applyZeroCashShare(base, input.profile)
+}
+
+function applyZeroCashShare(
+  g: ReturnGuidance,
+  p: InvoiceSettlementProfile | null | undefined
+): ReturnGuidance {
+  const blocked: MethodAvailability = {
+    state: 'BLOCKED',
+    reasonCode: 'NO_CASHLIKE',
+    reason: ZERO_CASH_SHARE_REASON
+  }
+  const cashLikeRecommended =
+    g.recommended === 'CASH' || g.recommended === 'CARD' || g.recommended === 'CARD_TO_CARD'
+  // پیشنهاد سیستم هرگز نقد/کارت نیست؛ بارکد فقط وقتی پیشنهاد می‌شود که بدهی صفر باشد.
+  const storeCreditPossible =
+    g.methods.STORE_CREDIT.state !== 'BLOCKED' && Number(p?.remainingDebt ?? 0) <= 0
+  const recommended: RefundMethodValue = cashLikeRecommended
+    ? storeCreditPossible
+      ? 'STORE_CREDIT'
+      : 'NONE'
+    : g.recommended
+  const methods: ReturnGuidance['methods'] = {
+    NONE: g.methods.NONE,
+    CASH: blocked,
+    CARD: blocked,
+    CARD_TO_CARD: blocked,
+    STORE_CREDIT: g.methods.STORE_CREDIT
+  }
+  // ستاره‌ی «پیشنهاد سیستم» فقط روی روش پیشنهادی بماند تا با برچسب‌ها همخوان باشد.
+  for (const key of ['NONE', 'STORE_CREDIT'] as const) {
+    const m = methods[key]
+    if (m.state === 'BLOCKED') continue
+    const reason = m.reason
+    methods[key] = recommended === key
+      ? { state: 'RECOMMENDED', reason: key === 'STORE_CREDIT' ? 'صدور بارکد اعتبار جدید برای مبلغ قابل برگشت این فاکتور.' : reason }
+      : { state: 'ALLOWED', reason }
+  }
+  return {
+    ...g,
+    recommended,
+    methods,
+    notices: [ZERO_CASH_SHARE_NOTICE, ...g.notices],
+    suggestedAmountRef: null
+  }
+}
+
+function baseGuideReturn(input: {
   profile?: InvoiceSettlementProfile | null
   isFullReturn: boolean
 }): ReturnGuidance {
@@ -253,7 +326,7 @@ export function guideExchange(input: {
     }
   }
 
-  return {
+  const base: ExchangeStep = {
     step: 'WE_OWE',
     recommended: 'CARD_TO_CARD',
     options: {
@@ -274,5 +347,28 @@ export function guideExchange(input: {
       }
     },
     text: 'فروشگاه بدهکار است؛ روش تسویه مابه‌التفاوت منفی را انتخاب کنید.'
+  }
+  if (!hasZeroCashShare(p)) return base
+  // قاعدهٔ سهم نقدی صفر: نقد/کارت/کارت‌به‌کارت خاموش؛ بارکد و کاهش بدهی می‌مانند.
+  const blocked: MethodAvailability = {
+    state: 'BLOCKED',
+    reasonCode: 'NO_CASHLIKE',
+    reason: ZERO_CASH_SHARE_REASON
+  }
+  const recommendedCashLike = base.recommended === 'CASH' || base.recommended === 'CARD' || base.recommended === 'CARD_TO_CARD'
+  const recommended = recommendedCashLike ? 'STORE_CREDIT' : base.recommended
+  return {
+    ...base,
+    recommended,
+    options: {
+      ...base.options,
+      CASH: blocked,
+      CARD: blocked,
+      CARD_TO_CARD: blocked,
+      STORE_CREDIT:
+        recommended === 'STORE_CREDIT'
+          ? { state: 'RECOMMENDED', reason: 'صدور بارکد اعتبار خرید بعدی برای مابه‌التفاوت.' }
+          : base.options.STORE_CREDIT
+    }
   }
 }

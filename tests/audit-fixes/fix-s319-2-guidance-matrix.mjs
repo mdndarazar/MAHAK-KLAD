@@ -37,8 +37,9 @@ const gCredit = guideReturn({
 })
 eq('CREDIT_ONLY: پیشنهاد NONE است', gCredit.recommended, 'NONE')
 eq('CREDIT_ONLY: گزینه NONE دارای state RECOMMENDED است', gCredit.methods.NONE.state, 'RECOMMENDED')
-eq('CREDIT_ONLY: گزینه CASH دارای state MANAGER_ONLY است', gCredit.methods.CASH.state, 'MANAGER_ONLY')
-eq('CREDIT_ONLY: گزینه CARD دارای state MANAGER_ONLY است', gCredit.methods.CARD.state, 'MANAGER_ONLY')
+// قاعدهٔ سهم نقدی صفر (طرح بارکد/بازپرداخت): پول واقعی نیست، پس نقد/کارت حتی برای مدیر خاموش است
+eq('CREDIT_ONLY: گزینه CASH دارای state BLOCKED است (سهم نقدی صفر)', gCredit.methods.CASH.state, 'BLOCKED')
+eq('CREDIT_ONLY: گزینه CARD دارای state BLOCKED است (سهم نقدی صفر)', gCredit.methods.CARD.state, 'BLOCKED')
 eq('CREDIT_ONLY: گزینه STORE_CREDIT دارای state BLOCKED است', gCredit.methods.STORE_CREDIT.state, 'BLOCKED')
 eq('CREDIT_ONLY: گزینه CARD_TO_CARD دارای state BLOCKED است', gCredit.methods.CARD_TO_CARD.state, 'BLOCKED')
 check('CREDIT_ONLY: اعلان CREDIT_INVOICE_DEBT_ONLY دارد', gCredit.notices.some((n) => n.code === 'CREDIT_INVOICE_DEBT_ONLY'))

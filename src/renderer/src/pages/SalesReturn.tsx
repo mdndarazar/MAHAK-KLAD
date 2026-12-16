@@ -37,6 +37,7 @@ import SmartSettlementPanel from '../components/returns/SmartSettlementPanel'
 import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import CardPosOverrideDialog from '../components/returns/CardPosOverrideDialog'
 import { useReturnGuidance } from '../hooks/useReturnGuidance'
+import { hasZeroCashShare, ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { usePanelLock, usePanelOpen } from '../hooks/usePanelLocks'
 import { useManagerSession } from '../hooks/useManagerSession'
 import { PANEL_KEYS, lockName } from '@shared/panels'
@@ -278,6 +279,17 @@ export default function SalesReturn() {
   const [cardPosDialog, setCardPosDialog] = useState(false)
   const [cardPosOverride, setCardPosOverride] = useState<CardPosOverrideInput | null>(null)
   const guidance = useReturnGuidance(lookup, qty)
+  /**
+   * قاعدهٔ سهم نقدی صفر (طرح بارکد/بازپرداخت): وقتی پول نقدی/کارتی واقعی برای این
+   * فاکتور (در کل زنجیره) نمانده، «نقدی»، «کارتی» و «کارت‌به‌کارت» خاموش‌اند.
+   */
+  const zeroCashShare = hasZeroCashShare(lookup?.settlementProfile)
+  useEffect(() => {
+    if (!zeroCashShare) return
+    const cashLikeOff = (m: string | null) => m === 'CASH' || m === 'CARD' || m === 'CARD_TO_CARD'
+    setRefundMethod((m) => (cashLikeOff(m) ? null : m))
+    setExRefundMode((m) => (cashLikeOff(m) ? null : m))
+  }, [zeroCashShare])
   // ---- بخش ۶: تعویض کالا ----
   /** حالت تعویض روشن است؟ (خاموش = همان برگشت ساده‌ی همیشگی، دست‌نخورده) */
   const [exchangeMode, setExchangeMode] = useState(false)
@@ -2306,11 +2318,19 @@ export default function SalesReturn() {
                     </div>
                     {/* جلسه ۱۷ · بند ۱ — چهار ستون، چون گزینه‌ی «کارت‌به‌کارت توسط مدیر» اضافه شد */}
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
-                      {EXCHANGE_REFUND_CHOICES.map((c) => (
+                      {zeroCashShare && (
+                        <div className="kbd rounded border border-sky-300 bg-sky-50 p-2 md:col-span-2 xl:col-span-4">
+                          {ZERO_CASH_SHARE_REASON}
+                        </div>
+                      )}
+                      {EXCHANGE_REFUND_CHOICES.map((c) => {
+                        const off = zeroCashShare && c.value !== 'STORE_CREDIT'
+                        return (
                         <label
                           key={c.value}
-                          className={`flex items-start gap-2 p-2 rounded border-2 cursor-pointer ${
-                            exRefundMode === c.value ? 'bg-emerald-50 border-emerald-500' : 'border-slate-300'
+                          aria-disabled={off}
+                          className={`flex items-start gap-2 p-2 rounded border-2 ${off ? 'cursor-not-allowed opacity-50 bg-slate-100 border-slate-200' : 'cursor-pointer'} ${
+                            exRefundMode === c.value ? 'bg-emerald-50 border-emerald-500' : off ? '' : 'border-slate-300'
                           }`}
                         >
                           <input
@@ -2318,7 +2338,9 @@ export default function SalesReturn() {
                             className="w-4 h-4 mt-1"
                             name="exchangeRefundMode"
                             checked={exRefundMode === c.value}
+                            disabled={off}
                             onChange={() => {
+                              if (off) return
                               setExRefundMode(c.value)
                               if (c.value === 'CARD_TO_CARD') setC2cDialog(true)
                               if (c.value !== 'CASH' && c.value !== 'CARD') setExRefundPayoutAmount('')
@@ -2329,7 +2351,8 @@ export default function SalesReturn() {
                             <div className="kbd leading-5">{c.hint}</div>
                           </span>
                         </label>
-                      ))}
+                        )
+                      })}
                     </div>
                     {exRefundMode === 'CARD_TO_CARD' && (
                       <div className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
