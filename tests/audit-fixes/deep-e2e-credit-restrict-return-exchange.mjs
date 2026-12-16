@@ -151,7 +151,13 @@ async function sale(lines, { credits = [], customerId = null, payments = [] } = 
 }
 
 /** برگشتِ کاملِ فاکتور (پوششِ کاملِ همهٔ قلمها). targets: [{itemIndex, qty}] */
-async function doReturn(invoiceId, targets, { refundMethod = 'CASH' } = {}) {
+/** شرط مالک (سهم نقدی صفر): فاکتور بدون پرداخت واقعی (فقط بارکد) نقد ندارد؛ روش پیش‌فرض بارکد است. */
+const realMoneyOf = invoiceId => n(seed.one(`SELECT COALESCE(SUM(p.amount),0) s FROM "Payment" p JOIN "PaymentMethod" m ON m.id=p.methodId
+  WHERE p."invoiceId"=? AND p."voidedAt" IS NULL AND m.kind IN ('CASH','CARD')`, invoiceId).s)
+const defaultRefundFor = invoiceId => (realMoneyOf(invoiceId) > 0 ? 'CASH' : 'STORE_CREDIT')
+
+async function doReturn(invoiceId, targets, { refundMethod = null } = {}) {
+  refundMethod = refundMethod ?? defaultRefundFor(invoiceId)
   const invoice = invRow(invoiceId)
   const rows = itemRows(invoiceId)
   const lines = targets.map(({ itemIndex, qty }) => {
@@ -165,7 +171,8 @@ async function doReturn(invoiceId, targets, { refundMethod = 'CASH' } = {}) {
 }
 
 /** برگشتِ جزئی (سهمی از فاکتور). */
-async function doPartialReturn(invoiceId, targets, { refundMethod = 'CASH' } = {}) {
+async function doPartialReturn(invoiceId, targets, { refundMethod = null } = {}) {
+  refundMethod = refundMethod ?? defaultRefundFor(invoiceId)
   const rows = itemRows(invoiceId)
   const lines = targets.map(({ itemIndex, qty }) => {
     const row = rows[itemIndex]
@@ -516,7 +523,7 @@ await run('G2-02 برگشتِ جزئیِ ۵۰۰هزار از فاکتورِ ۱م
   const invoiceId = await sale([{ variantId: v, qty: 2 }], { credits: [{ code, requestedAmount: 1000000 }] })
   const before = usableOf(code)
   assert.equal(money(creditRow(code).usedAmount), 1000000, 'پیششرط: کل ۱م مصرف شده باشد')
-  const ret = await doPartialReturn(invoiceId, [{ itemIndex: 0, qty: 1 }], { refundMethod: 'CASH' })
+  const ret = await doPartialReturn(invoiceId, [{ itemIndex: 0, qty: 1 }])
   const row = returnRow(ret.id)
   const after = usableOf(code)
   assert.equal(after - before, 500000,

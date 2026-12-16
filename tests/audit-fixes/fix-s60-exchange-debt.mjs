@@ -165,7 +165,7 @@ const exchangeCashEffect = async (retId) => {
 console.log('\n— ۱) نسیه‌ی پرداخت‌نشده ۱٬۰۰۰، تعویض ۶۰۰ ⇒ ۲۰۰ با انتخاب «نقد» (پیش‌فرض UI)')
 {
   let src = null, res = null, preview = null
-  const { d, after } = await step('تعویض روی نسیه', async () => { const x = await exch(0, 200, 'CASH'); src = x.inv; res = x.r; preview = x.preview })
+  const { d, after } = await step('تعویض روی نسیه', async () => { const x = await exch(0, 200, null); src = x.inv; res = x.r; preview = x.preview }) // سهم نقدی صفر: روش نقد ارسال نمی‌شود
   eq('پیش‌نمایش debtCut = ۴۰۰', preview?.debtReduction, 400)
   eq('پیش‌نمایش و ثبت: اختلاف مؤثر = ۰', preview?.effectiveDiff, 0)
   const r = src ? retOf(src.id) : null
@@ -302,7 +302,7 @@ console.log('\n— ۹) نسیه‌ی پرداخت‌نشده‌ی دو روز پ
   let src = null
   const { d, after } = await step('دوره‌ی قبل', async () => {
     const inv = await twoItemSale(0); back(inv.id); src = inv
-    await salesService.createExchange({ invoiceId: inv.id, lines: [{ saleItemId: itemsOf(inv.id)[0].id, qty: 1 }], replacements: [{ variantId: variant(200), qty: 1 }], refundMode: 'CASH', userId, shiftId })
+    await salesService.createExchange({ invoiceId: inv.id, lines: [{ saleItemId: itemsOf(inv.id)[0].id, qty: 1 }], replacements: [{ variantId: variant(200), qty: 1 }], userId, shiftId })
   })
   const r = src ? retOf(src.id) : null
   eq('هیچ پولی از کشو خارج نشد', r ? cashMoveOf(r.id) : -1, 0)

@@ -253,8 +253,8 @@ const unpaidAItem = saleItems(unpaidA.id)[0]
 const unpaidExchange = await salesService.createExchange({
   userId, shiftId, invoiceId: unpaidA.id,
   lines: [{ saleItemId: unpaidAItem.id, qty: 1 }],
-  replacements: [{ variantId: variant(productB, 800_000), qty: 1 }],
-  refundMode: 'CASH'
+  replacements: [{ variantId: variant(productB, 800_000), qty: 1 }]
+  // سهم نقدی صفر: روش نقد ارسال نمی‌شود؛ ۲۰۰٬۰۰۰ مابه‌التفاوت فقط بدهی را کم می‌کند.
 })
 assert.equal(unpaidExchange.debtReduction, 200_000)
 assert.equal((await invoiceRemaining(db, unpaidA.id, 1_000_000, 0)).remaining, 800_000,
@@ -314,7 +314,11 @@ assert.equal(barcodeExchange.diff, 0, 'restored source credit is separate from e
 assert.equal(barcodeExchange.sourceCreditRestoredAmount, 200_000)
 assert.equal(barcodeExchange.cashRefunded, 0)
 const barcodeB = saleItems(barcodeExchange.exchangeInvoiceId)[0]
-const returnedBarcodeB = await returnLine(barcodeExchange.exchangeInvoiceId, barcodeB.id, 800_000, 800_000)
+// فاکتور کاملاً بارکدی: روش نقد رد می‌شود (سهم نقدی صفر)؛ برگشت با «بدون بازپرداخت» و دلیل ثبت می‌شود.
+const returnedBarcodeB = await salesService.createReturn({
+  invoiceId: barcodeExchange.exchangeInvoiceId, lines: [{ saleItemId: barcodeB.id, qty: 1 }],
+  refundMethod: 'NONE', refundDecision: 'DECLINED', refundNote: 'برگشت بارکدی — بدون نقد', refundAmount: 800_000, userId, shiftId
+})
 assert.equal(returnedBarcodeB.refundMethod, 'NONE')
 assert.equal(Number(returnedBarcodeB.refundAmount), 0)
 assert.equal(Number(returnedBarcodeB.returnCreditAmount), 800_000)

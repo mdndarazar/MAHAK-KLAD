@@ -69,8 +69,12 @@ const credit = await salesService.create({ debtor: { firstName: 'مشتری', la
 const [c1] = itemIds(credit.id)
 const before = drawerOut()
 const r3 = await attempt(() => salesService.createReturn({ invoiceId: credit.id, full: false, lines: [{ saleItemId: c1, qty: 1 }], refundMethod: RefundMethod.CASH, ...pw }))
-eq('A73-01: override نقدی روی نسیه‌ی پرداخت‌نشده ثبت شد اما ردِ پولی نساخت', !!r3.error, false)
-eq('A73-01: بازپرداخت نقدی فقط تا پول واقعاً دریافت‌شده سقف شد', Number(r3.value?.refundAmount ?? -1), 0)
+// شرط مالک (سهم نقدی صفر): نسیه‌ی بدون پول، حتی با override مدیر، روش نقدی ندارد و رد می‌شود.
+eq('A73-01: override نقدی روی نسیه‌ی پرداخت‌نشده رد شد (سهم نقدی صفر)', !!r3.error, true)
+eq('A73-01: هیچ پولی از کشو خارج نشد پس از رد', drawerOut(), before)
+const r4 = await attempt(() => salesService.createReturn({ invoiceId: credit.id, full: false, lines: [{ saleItemId: c1, qty: 1 }], refundMethod: RefundMethod.NONE, ...pw }))
+eq('A73-01: همان برگشت بدون روش نقد پذیرفته شد', !!r4.error, false)
+eq('A73-01: بازپرداخت نقدی فقط تا پول واقعاً دریافت‌شده سقف شد', Number(r4.value?.refundAmount ?? -1), 0)
 eq('A73-01: هیچ پولی از کشو خارج نشد', drawerOut(), before)
 console.log(`\n✓ ${ok} بررسی موفق · ${bad} ناموفق`)
 if (bad) process.exitCode = 1

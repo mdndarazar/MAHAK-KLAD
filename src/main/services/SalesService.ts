@@ -75,6 +75,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
+import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
   allocateRialShares,
@@ -5623,6 +5624,18 @@ async function runReturn(
        * afterNone.overpaid > ۰ است، ولی پول واقعی صفر است — همان کاهش بدهی.
        */
       const debtOnly = refundingAsked && (afterNone.remaining > 0 || receivedOnInvoice <= 0 || realMoneyEntitlement <= 0)
+      /**
+       * شرط مالک (سهم نقدی صفر): اگر فاکتور هیچ پول واقعی (نقد/کارت/چک پاس‌شده) ندارد،
+       * بازپرداخت نقدی، کارتی و کارت‌به‌کارت پذیرفته نمی‌شود. همان تعریفی که صفحه با
+       * `settlementProfile.cashLikeRefundableNow` به کار می‌برد. این کنترل در سرویس
+       * است، نه فقط در صفحه؛ پیام صریح است و هیچ تغییری ثبت نمی‌شود. مدیر هم نمی‌تواند
+       * این روش‌ها را باز کند.
+       */
+      if (
+        [RefundMethod.CASH, RefundMethod.CARD, RefundMethod.CARD_TO_CARD].includes(askedMethod as any) &&
+        receivedOnInvoice <= 0
+      )
+        throw new BusinessError(`${ZERO_CASH_SHARE_REASON} هیچ تغییری ثبت نشد.`)
       refund = resolveRefund({
         method: debtOnly ? RefundMethod.NONE : (input.refundMethod ?? null),
         requested: debtOnly ? null : (input.refundAmount ?? null),
@@ -10150,6 +10163,17 @@ export const salesService = {
       const exchangeCreditCode = String(input.exchangeCreditCode ?? '').trim()
       if (exchangeCreditCode && diff <= 0)
         throw new BusinessError('بارکد اعتبار فقط برای پوشش مابه‌التفاوت مثبت تعویض قابل استفاده است.')
+      // شرط مالک (سهم نقدی صفر) برای تعویض: اگر فاکتور مبدأ هیچ پول واقعی ندارد و
+      // مابه‌التفاوت به نفع مشتری است، روش نقدی/کارتی/کارت‌به‌کارت انتخاب‌شده رد می‌شود.
+      if (diff <= 0 && refundMode != null && [RefundMethod.CASH, RefundMethod.CARD, RefundMethod.CARD_TO_CARD].includes(refundMode as any)) {
+        const sourcePrevAdj = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(tx, [Number(source.id)]), Number(source.id))
+        const sourceCashLikeNow = await cashLikeRefundableOf(
+          tx,
+          { id: Number(source.id), paidTotal: source.paidTotal, sourceInvoiceId: source.sourceInvoiceId ?? null },
+          Math.max(0, Math.round(sourcePrevAdj.refundFromReceived ?? 0))
+        )
+        if (sourceCashLikeNow <= 0) throw new BusinessError(`${ZERO_CASH_SHARE_REASON} هیچ تغییری ثبت نشد.`)
+      }
 
       if (diff > 0) {
         if (exchangeCreditCode) {

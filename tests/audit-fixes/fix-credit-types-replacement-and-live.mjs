@@ -128,14 +128,14 @@ function trackCodes(rows) {
 }
 
 // ---------------------------------------------------------------------------
-console.log('۱) ALL — بارکد عمومی، دو بارکد، برگشت کامل با نقد')
+console.log('۱) ALL — بارکد عمومی، دو بارکد، برگشت کامل با بارکد (بدون نقد)')
 {
   const vX = variant(categoryA.id ?? categoryA, 60_000)
   const vY = variant(categoryA.id ?? categoryA, 40_000)
   const A = await issue({ amount: 60_000, label: 'A-ALL' })
   const B = await issue({ amount: 100_000, label: 'B-ALL' })
   const sale = await sell({ items: [vX, vY], credits: [A, B], spends: [60_000, 40_000] })
-  const r = await returnOf({ sale, idxs: [0, 1], method: 'CASH' })
+  const r = await returnOf({ sale, idxs: [0, 1], method: 'STORE_CREDIT' })
   const succ = seed.rows('SELECT id,code,amount,status,restrictScope FROM "StoreCredit" WHERE returnId=? ORDER BY id', r.ret.id)
   say('ALL جانشین‌ها', succ.map((x) => ({ amount: n(x.amount), status: x.status, scope: x.restrictScope })))
   const liveB = credit(B.id)
@@ -189,7 +189,7 @@ console.log('۳) هدیه — بارکد محدود به یک کالا (VARIANTS
   const G = await issue({ amount: 60_000, label: 'G-gift', restrictScope: 'VARIANTS', variantIds: [vGift.id] })
   const B = await issue({ amount: 100_000, label: 'B3-ALL' })
   const sale = await sell({ items: [vGift, vOther], credits: [G, B], spends: [60_000, 40_000] })
-  const r = await returnOf({ sale, idxs: [0, 1], method: 'CASH' })
+  const r = await returnOf({ sale, idxs: [0, 1], method: 'STORE_CREDIT' })
   const succ = seed.rows('SELECT id,code,amount,status,restrictScope,restrictVariantIdsJson FROM "StoreCredit" WHERE returnId=? ORDER BY id', r.ret.id)
   say('هدیه جانشین‌ها', succ.map((x) => ({ amount: n(x.amount), scope: x.restrictScope, variants: x.restrictVariantIdsJson })))
   assert.equal(r.cashDelta, 0, 'بدون خروج نقد')

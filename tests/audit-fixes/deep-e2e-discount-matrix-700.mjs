@@ -47,6 +47,10 @@ const shiftId = seed.insert('Shift', {
   dayJalali: toJalaliDate(new Date()), openedAt: Date.now(), userId
 })
 const cashId = seed.insert('PaymentMethod', { key: 'DM700-CASH', label: 'نقدی', kind: 'CASH', isActive: 1, sortOrder: 1 })
+/** شرط مالک (سهم نقدی صفر): فاکتور بدون پرداخت نقدی/کارتی واقعی (فقط بارکد) نقد برنمی‌گرداند. */
+const realMoneyOfInvoice = invoiceId => Number(seed.one(`SELECT COALESCE(SUM(p.amount),0) s FROM "Payment" p JOIN "PaymentMethod" m ON m.id=p.methodId
+  WHERE p.invoiceId=? AND p.voidedAt IS NULL AND m.kind IN ('CASH','CARD')`, invoiceId).s)
+const refundFor = invoiceId => (realMoneyOfInvoice(invoiceId) > 0 ? 'CASH' : 'STORE_CREDIT')
 const cardId = seed.insert('PaymentMethod', { key: 'DM700-CARD', label: 'کارت', kind: 'CARD', isActive: 1, sortOrder: 2 })
 const today = toJalaliDate(new Date())
 const DEBTOR = { firstName: 'مشتری', lastName: 'کمپین تخفیف', phone: '09120000000' }
@@ -331,11 +335,11 @@ function declinedInput(invoiceId) {
       const full = declinedInput(sale.id)
       full.full = true
       full.lines = items.map((it) => ({ saleItemId: n(it.id), qty: 1 }))
-      if (S2_FULL.has(st)) { full.refundDecision = 'METHOD'; full.refundMethod = 'CASH'; delete full.refundNote; delete full.confirmOverpay }
+      if (S2_FULL.has(st) && st !== 'CREDIT1') { full.refundDecision = 'METHOD'; full.refundMethod = 'CASH'; delete full.refundNote; delete full.confirmOverpay }
       const op = await salesService.createReturn(full)
       const row = returnRow(op.id)
       assert.equal(n(row.total), FIX_NET, 'مبلغِ برگشت = خالصِ فاکتور (تخفیف کسر شد)')
-      if (S2_FULL.has(st)) {
+      if (S2_FULL.has(st) && st !== 'CREDIT1') {
         // قاعدهٔ محصول (دیاگ ۴-۱۵۴): سهمِ بارکدیِ پرداخت اول به اعتبار اصلی برمیگردد؛
         // نقدِ باقیمانده = paidTotal − creditFunded. اعتبارِ محض ⇒ صفر نقد.
         const creditFunded = n(parts.CREDIT)
@@ -360,11 +364,11 @@ function declinedInput(invoiceId) {
       const items = itemRows(sale.id)
       const input = declinedInput(sale.id)
       input.lines = [{ saleItemId: n(items[0].id), qty: 1 }]
-      if (S2_FULL.has(st)) { input.refundDecision = 'METHOD'; input.refundMethod = 'CASH'; delete input.refundNote; delete input.confirmOverpay }
+      if (S2_FULL.has(st) && st !== 'CREDIT1') { input.refundDecision = 'METHOD'; input.refundMethod = 'CASH'; delete input.refundNote; delete input.confirmOverpay }
       const op = await salesService.createReturn(input)
       const row = returnRow(op.id)
       assert.equal(n(row.total), FIX_NET_A, 'سهمِ قلم A از تخفیفِ فاکتوری کسر شد')
-      if (S2_FULL.has(st)) {
+      if (S2_FULL.has(st) && st !== 'CREDIT1') {
         // برگشتِ جزئی روی فاکتورِ دارایِ بارکد: کلِ سهم به اعتبار برمیگردد، نقد صفر.
         const expectedCash = Math.max(0, FIX_NET_A - n(parts.CREDIT))
         assert.equal(n(row.refundAmount), expectedCash, 'بازپرداخت = سهمِ خالصِ A منهای سهمِ بارکد (کفِ صفر)')
@@ -383,11 +387,11 @@ function declinedInput(invoiceId) {
       const items = itemRows(sale.id)
       const input = declinedInput(sale.id)
       input.lines = [{ saleItemId: n(items[1].id), qty: 1 }]
-      if (S2_FULL.has(st)) { input.refundDecision = 'METHOD'; input.refundMethod = 'CASH'; delete input.refundNote; delete input.confirmOverpay }
+      if (S2_FULL.has(st) && st !== 'CREDIT1') { input.refundDecision = 'METHOD'; input.refundMethod = 'CASH'; delete input.refundNote; delete input.confirmOverpay }
       const op = await salesService.createReturn(input)
       const row = returnRow(op.id)
       assert.equal(n(row.total), FIX_NET_B, 'سهمِ قلم B از تخفیفِ فاکتوری کسر شد')
-      if (S2_FULL.has(st)) {
+      if (S2_FULL.has(st) && st !== 'CREDIT1') {
         const expectedCash = Math.max(0, FIX_NET_B - n(parts.CREDIT))
         assert.equal(n(row.refundAmount), expectedCash, 'بازپرداخت = سهمِ خالصِ B منهای سهمِ بارکد (کفِ صفر)')
         assert.equal(String(row.refundMethod), expectedCash > 0 ? 'CASH' : 'NONE', 'روشِ بازپرداخت')
@@ -406,7 +410,7 @@ function declinedInput(invoiceId) {
       const op = await salesService.createReturn({
         userId, shiftId, invoiceId: sale.id, full: false,
         lines: [{ saleItemId: n(items[0].id), qty: 1 }],
-        refundMethod: 'CASH', managerFullRefund: true,
+        refundMethod: refundFor(sale.id), managerFullRefund: true,
         managerPassword: DEFAULT_MANAGER_PASSWORD, overrideReason: 'رضایت مشتری در کمپین'
       })
       const row = returnRow(op.id)
@@ -457,10 +461,10 @@ function declinedInput(invoiceId) {
       const { sale } = await buildS2(st, `r6-${st}`)
       const items = itemRows(sale.id)
       const inA = declinedInput(sale.id); inA.lines = [{ saleItemId: n(items[0].id), qty: 1 }]
-      if (S2_FULL.has(st)) { inA.refundDecision = 'METHOD'; inA.refundMethod = 'CASH'; delete inA.refundNote; delete inA.confirmOverpay }
+      if (S2_FULL.has(st) && st !== 'CREDIT1') { inA.refundDecision = 'METHOD'; inA.refundMethod = 'CASH'; delete inA.refundNote; delete inA.confirmOverpay }
       const opA = await salesService.createReturn(inA)
       const inB = declinedInput(sale.id); inB.lines = [{ saleItemId: n(items[1].id), qty: 1 }]
-      if (S2_FULL.has(st)) { inB.refundDecision = 'METHOD'; inB.refundMethod = 'CASH'; delete inB.refundNote; delete inB.confirmOverpay }
+      if (S2_FULL.has(st) && st !== 'CREDIT1') { inB.refundDecision = 'METHOD'; inB.refundMethod = 'CASH'; delete inB.refundNote; delete inB.confirmOverpay }
       const opB = await salesService.createReturn(inB)
       const tA = n(returnRow(opA.id).total), tB = n(returnRow(opB.id).total)
       assert.equal(tA, FIX_NET_A, 'مرحلهٔ اول')
@@ -605,7 +609,7 @@ async function exOnce(invoiceId, lines, repGross, repDisc, option, key) {
 const fullReturn = async (saleId, items, key) => salesService.createReturn({
   userId, shiftId, invoiceId: saleId, full: true,
   lines: items.map((it) => ({ saleItemId: n(it.id), qty: 1 })),
-  refundMethod: 'CASH'
+  refundMethod: refundFor(saleId)
 })
 {
   let i = 0
@@ -667,11 +671,11 @@ const fullReturn = async (saleId, items, key) => salesService.createReturn({
       const items = itemRows(s.sale.id)
       const rA = await salesService.createReturn({
         userId, shiftId, invoiceId: s.sale.id, full: false,
-        lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: 'CASH'
+        lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: refundFor(s.sale.id)
       })
       const rB = await salesService.createReturn({
         userId, shiftId, invoiceId: s.sale.id, full: false,
-        lines: [{ saleItemId: n(items[1].id), qty: 1 }], refundMethod: 'CASH'
+        lines: [{ saleItemId: n(items[1].id), qty: 1 }], refundMethod: refundFor(s.sale.id)
       })
       const tA = n(returnRow(rA.id).total), tB = n(returnRow(rB.id).total)
       assert.equal(tA, FIX_NET_A, 'مرحلهٔ اول')
@@ -732,7 +736,7 @@ const fullReturn = async (saleId, items, key) => salesService.createReturn({
       const items = itemRows(s.sale.id)
       const rA = await salesService.createReturn({
         userId, shiftId, invoiceId: s.sale.id, full: false,
-        lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: 'CASH'
+        lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: refundFor(s.sale.id)
       })
       assert.equal(n(returnRow(rA.id).total), FIX_NET_A, 'جزئیِ A')
       const d_B = invoiceSharesOf([{ unitPrice: 1_000_000, qty: 1, discount: 100_000 }, { unitPrice: 2_000_000, qty: 1, discount: 0 }], FIX_INV)[1]
@@ -833,7 +837,7 @@ function s5Lines(cfg) {
         const items = itemRows(sale.id)
         const op = await salesService.createReturn({
           userId, shiftId, invoiceId: sale.id, full: true,
-          lines: items.map((it) => ({ saleItemId: n(it.id), qty: 1 })), refundMethod: 'CASH'
+          lines: items.map((it) => ({ saleItemId: n(it.id), qty: 1 })), refundMethod: refundFor(sale.id)
         })
         assert.equal(n(returnRow(op.id).total), net, 'کلِ برگشت = خالصِ تخصیصیافته')
         for (const it of items) assert.equal(stockOf(n(it.variantId)), 60, 'انبار به اول برگشت (۶۰→۵۹→۶۰)')
@@ -847,7 +851,7 @@ function s5Lines(cfg) {
         const items = itemRows(sale.id)
         const op = await salesService.createReturn({
           userId, shiftId, invoiceId: sale.id, full: false,
-          lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: 'CASH'
+          lines: [{ saleItemId: n(items[0].id), qty: 1 }], refundMethod: refundFor(sale.id)
         })
         assert.equal(n(returnRow(op.id).total), nets[0], 'سهمِ قلمِ اول پس از تخصیص')
         assert.equal(stockOf(n(items[0].variantId)), 60, 'قلمِ اول به اول برگشت')
@@ -959,7 +963,7 @@ suite = 'S6'
         const items = itemRows(ctx.saleId)
         const op = await salesService.createReturn({
           userId, shiftId, invoiceId: ctx.saleId, full: true,
-          lines: items.map((it) => ({ saleItemId: n(it.id), qty: 1 })), refundMethod: 'CASH'
+          lines: items.map((it) => ({ saleItemId: n(it.id), qty: 1 })), refundMethod: refundFor(ctx.saleId)
         })
         const row = returnRow(op.id)
         const inv = invRow(ctx.saleId)
@@ -1107,6 +1111,8 @@ for (const s of suites) {
   failCount += f
   console.log(`${s}: ${rows.length} سناریو — PASS=${p} FAIL=${f}`)
 }
+for (const r of results.filter((x) => x.verdict === 'FAIL'))
+  console.log(`  ✗ ${r.id} ${r.name} — ${String(r.detail).split('\n').slice(0, 2).join(' | ').slice(0, 300)}`)
 const passCount = results.length - failCount
 console.log(`\nکل: ${results.length} سناریو · PASS=${passCount} · FAIL=${failCount}`)
 assert.ok(results.length >= 700, `کمتر از ۷۰۰ سناریو: ${results.length}`)

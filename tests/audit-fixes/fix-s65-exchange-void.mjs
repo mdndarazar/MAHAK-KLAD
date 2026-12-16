@@ -100,7 +100,7 @@ const countOf = (s) => Number(s?.invoice?.invoiceCount ?? NaN)
 // ===========================================================================
 console.log('\n۰) نصب تازه: ابطال تعویض هم با قفل پیش‌فرض اصلاح/ابطال محافظت می‌شود')
 const lockedSeed = await safe('فاکتور برای قفل پیش‌فرض تعویض', () => twoItems(0))
-const lockedExchange = await safe('تعویض برای قفل پیش‌فرض', () => exchange(lockedSeed.inv.id, lockedSeed.items[0].id, variant(200), 'CASH'))
+const lockedExchange = await safe('تعویض برای قفل پیش‌فرض', () => exchange(lockedSeed.inv.id, lockedSeed.items[0].id, variant(200), null))  // نسیه‌ی بدون پول: بدون روش نقد
 await throwsWith(
   'ابطال تعویض بدون رمز در نصب تازه رد می‌شود',
   () => salesService.returnDelete({ id: lockedExchange?.returnId, userId, reason: 'تست قفل پیش‌فرض تعویض' }),
@@ -125,7 +125,7 @@ const A = await safe('نسیه‌ی ۱٬۰۰۰', () => twoItems(0))
 const repA = variant(200)
 const stockRetA0 = stockOf(A.a), stockRepA0 = stockOf(repA)
 const s0 = await report()
-const exA = await safe('تعویض', () => exchange(A.inv.id, A.items[0].id, repA, 'CASH'))
+const exA = await safe('تعویض', () => exchange(A.inv.id, A.items[0].id, repA, null))
 eq('بعد از تعویض بدهی ۶۰۰', await remainingOf(A.inv.id), 600)
 const retA = exA?.returnId, exInvA = exA?.exchangeInvoiceId
 await throwsWith('ابطال بدون دلیل رد می‌شود', () => salesService.returnDelete({ id: retA, userId }), 'دلیل')
@@ -160,7 +160,7 @@ const next = await safe('فاکتور بعدی', () => salesService.create({ deb
 truthy('شماره فیش سند تعویض باطل دوباره استفاده نشد', Number(next?.receiptNo ?? 0) > Number(invRow(exInvA)?.receiptNo ?? 0))
 await throwsWith('ابطال دوباره رد می‌شود', () => voidIt(retA), 'باطل')
 await throwsWith('برگشت روی سند تعویض باطل رد می‌شود', () => salesService.createReturn({ invoiceId: exInvA, full: true, lines: [], refundMethod: 'NONE', userId }))
-const again = await safe('همان قلم دوباره قابل تعویض است', () => exchange(A.inv.id, A.items[0].id, variant(200), 'CASH'))
+const again = await safe('همان قلم دوباره قابل تعویض است', () => exchange(A.inv.id, A.items[0].id, variant(200), null))
 truthy('تعویض دوباره ثبت شد', !!again?.returnId)
 eq('بدهی دوباره ۶۰۰', await remainingOf(A.inv.id), 600)
 closed(await report())
@@ -282,7 +282,7 @@ await throwsWith('اصلاح جبرانی تعویض دوباره ثبت نمی�
 console.log('\n۱۰) اصلاح جبرانی تعویض با کاهش بدهی: بدهی مبدأ دوباره قابل‌مطالبه است')
 const J = await safe('فاکتور نسیه‌ی ۱٬۰۰۰ برای اصلاح کاهش بدهی', () => twoItems(0))
 const repJ = variant(200)
-const exJ = await safe('تعویض ۶۰۰ با ۲۰۰ که ۴۰۰ از بدهی کم می‌کند', () => exchange(J.inv.id, J.items[0].id, repJ, 'CASH'))
+const exJ = await safe('تعویض ۶۰۰ با ۲۰۰ که ۴۰۰ از بدهی کم می‌کند', () => exchange(J.inv.id, J.items[0].id, repJ, null))
 eq('پس از تعویض، بدهی مبدأ ۶۰۰ است', await remainingOf(J.inv.id), 600)
 const corrJ = await safe('اصلاح جبرانی تعویضِ کاهش‌دهنده‌ی بدهی', () =>
   salesService.returnReconcileVoid({

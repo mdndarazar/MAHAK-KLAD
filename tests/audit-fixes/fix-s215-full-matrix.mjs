@@ -160,7 +160,7 @@ await rejects('ردیف تکراری بیش از فروخته', () => salesServi
 const bNas = await salesService.create({ debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' },  userId, shiftId, lines: [L(vC, 400_000)], payments: [] })
 const rNas = await salesService.createReturn({
   invoiceId: bNas.id, full: true, lines: [{ saleItemId: itemsOf(bNas.id)[0].id, qty: 1 }],
-  refundMethod: 'CASH', userId
+  refundMethod: 'NONE', userId
 })
 eq('برگشت نسیه نقد نداد', Number(rNas.refundAmount ?? 0), 0)
 

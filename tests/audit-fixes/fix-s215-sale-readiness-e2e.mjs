@@ -164,12 +164,18 @@ eq('نقد بعد از تلاش تبدیل همان است', await exp(), 1_710_
 
 console.log('\n۴) برگشت و نسیه')
 const itemsN = seed.rows('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?', sNasiye.id)
-const retN = await salesService.createReturn({
+// شرط مالک (سهم نقدی صفر): نسیه‌ی بدون پول واقعی، روش نقد رد می‌شود و هیچ اثری ندارد.
+await rejects('برگشت نسیه با نقد رد می‌شود (سهم نقدی صفر)', () => salesService.createReturn({
   invoiceId: sNasiye.id, full: true,
   lines: [{ saleItemId: itemsN[0].id, qty: 1 }],
   refundMethod: 'CASH', userId
+}), null)
+const retN = await salesService.createReturn({
+  invoiceId: sNasiye.id, full: true,
+  lines: [{ saleItemId: itemsN[0].id, qty: 1 }],
+  refundMethod: 'NONE', userId
 })
-eq('برگشت نسیه به NONE تبدیل شد', retN.refundMethod === 'NONE' || Number(retN.refundAmount ?? 0) === 0, true)
+eq('برگشت نسیه بدون نقد ثبت شد', Number(retN.refundAmount ?? 0) === 0, true)
 eq('نقد با برگشت نسیه کم نشد', await exp(), 1_710_000)
 eq('مانده نسیه بعد از برگشت کامل ۰', (await remaining(sNasiye.id)).remaining, 0)
 eq('موجودی کت بعد از برگشت نسیه یکی برگشت', stock(vA), 46)

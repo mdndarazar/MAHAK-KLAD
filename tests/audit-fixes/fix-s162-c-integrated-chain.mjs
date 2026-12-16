@@ -170,7 +170,7 @@ eq('بدهی ۰ همه‌جا', await remainingEverywhere(B.inv.id, yday), [0, 0
 // ===========================================================================
 console.log('\nج) تعویض امروز روی نسیه‌ی دیروز: قلم ۶۰۰ با کالای ۲۰۰ ⇒ کاهش بدهی ۴۰۰، نه خروج نقد')
 const rep = variant(200)
-const exC = await safe('تعویض', () => salesService.createExchange({ invoiceId: C.inv.id, lines: [{ saleItemId: C.items[0].id, qty: 1 }], replacements: [{ variantId: rep, qty: 1 }], refundMode: 'CASH', methodId: cash, userId, shiftId }))
+const exC = await safe('تعویض', () => salesService.createExchange({ invoiceId: C.inv.id, lines: [{ saleItemId: C.items[0].id, qty: 1 }], replacements: [{ variantId: rep, qty: 1 }], userId, shiftId }))  // سهم نقدی صفر (نسیه): بدون روش نقد؛ فقط کاهش بدهی
 eq('بدهی فاکتور اصلی ۶۰۰ همه‌جا', await remainingEverywhere(C.inv.id, yday), [600, 600, 600])
 {
   const t = await invariants('ج-۱')
