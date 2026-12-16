@@ -84,7 +84,7 @@ async function issue(amount, label) {
 }
 const out = (label, obj) => console.log(`  ${label}: ${JSON.stringify(obj)}`)
 
-async function scenario(name, { codes, price, prePrint = [], markPrintedLabels = [] }) {
+async function scenario(name, { codes, price, prePrint = [], markPrintedLabels = [], method = 'CASH' }) {
   console.log(`\n=== ${name} ===`)
   const v = variant(price)
   const creditRows = []
@@ -108,7 +108,7 @@ async function scenario(name, { codes, price, prePrint = [], markPrintedLabels =
   const ret = await salesService.createReturn({
     userId, shiftId, invoiceId: sale.id, full: true,
     lines: items.map((i) => ({ saleItemId: i.id, qty: i.qty })),
-    refundMethod: 'CASH'
+    refundMethod: method
   })
   out('برگشت', { returnId: n(ret.id), refundMethod: ret.refundMethod, refundAmount: n(ret.refundAmount ?? 0), sourceCreditRestoredAmount: n(ret.sourceCreditRestoredAmount ?? 0) })
 
@@ -153,6 +153,11 @@ await scenario('S1 تک‌بارکد کامل', { codes: [{ amount: 100_000, lab
 await scenario('S2 دو بارکد: A کامل، B نیمه', {
   codes: [{ amount: 60_000, label: 'A', spend: 60_000 }, { amount: 100_000, label: 'B', spend: 40_000 }],
   price: 100_000
+})
+await scenario('S4 مثل S2 با روش بارکد اعتباری', {
+  codes: [{ amount: 60_000, label: 'A', spend: 60_000 }, { amount: 100_000, label: 'B', spend: 40_000 }],
+  price: 100_000,
+  method: 'STORE_CREDIT'
 })
 await scenario('S3 مثل S2 با B چاپ‌شده قبلی', {
   codes: [{ amount: 60_000, label: 'A', spend: 60_000 }, { amount: 100_000, label: 'B', spend: 40_000 }],
