@@ -90,7 +90,7 @@ const say = (label, obj) => { log.push([label, obj]); console.log(`  ${label}: $
 async function issue(amount, label) {
   const issued = await storeCreditService.issueManual({
     amount, multiUse: false, maxUses: 1, carryRemainder: true, days: 30, userId,
-    managerPassword: DEFAULT_MANAGER_PASSWORD
+    managerPassword: DEFAULT_MANAGER_PASSWORD, days: 30
   })
   const row = credit(issued.id)
   return { id: n(row.id), code: row.code, label, amount }
@@ -245,7 +245,16 @@ assert.equal(ref2After, ref2Before, 'عدد مرجع در حالت هم‌فاک
 const live2Total = seed.rows('SELECT amount,usedAmount FROM "StoreCredit" WHERE code IN (?,?) OR returnId=?', A2.code, B2.code, ret2.id)
   .reduce((t, x) => t + n(x.amount) - n(x.usedAmount), 0)
 assert.equal(live2Total - live2Before, 40_000, 'پایستگی: ۴۰٬۰۰۰ به مانده‌ها برگردد')
-for (const x of succ2) { track({ code: x.code }); assert.equal(await printVerdict(n(x.id)), true, 'جانشین هم‌فاکتور چاپ‌پذیر') }
+for (const x of succ2) {
+  track({ code: x.code })
+  assert.equal(await printVerdict(n(x.id)), true, 'جانشین هم‌فاکتور چاپ‌پذیر')
+  // مهلت جانشین باید همان مهلت A باشد؛ نه تمدید، نه مهلت تازه
+  const aRow = seed.one('SELECT expiresAt FROM "StoreCredit" WHERE id=?', A2.id)
+  assert.ok(aRow.expiresAt, 'A2 مهلت دارد')
+  const succExp = seed.one('SELECT expiresAt FROM "StoreCredit" WHERE id=?', x.id).expiresAt
+  assert.equal(new Date(succExp).getTime(), new Date(aRow.expiresAt).getTime(), 'مهلت جانشین با مهلت A یکی باشد')
+  say('مهلت A و جانشین', { A: new Date(aRow.expiresAt).toISOString(), successor: new Date(succExp).toISOString() })
+}
 const a2ToSucc = succ2.length === 1
 console.log(`  [انتساب هم‌فاکتور] ${a2ToSucc ? 'جانشین جدید صادر شد (به سوخته A)' : 'به B زنده برگشت'}`)
 // مصرف همه‌ی مانده‌های این حالت؛ هر کد تا سقف مانده
