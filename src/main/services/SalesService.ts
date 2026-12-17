@@ -46,6 +46,7 @@ import {
   ensureStoreCreditLineage,
   issueStoreCredit,
   readCreditSettings,
+  readRewardSettings,
   redeemStoreCredit,
   nonCashMethodId,
   shapeStoreCredit,
@@ -75,6 +76,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
+import { merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
@@ -992,29 +994,6 @@ function projectExchangeRefundValue(
     moneyAfterReplacement,
     consumedEligibleCreditBySource
   }
-}
-
-/** Merchandise-only value used by the historical-discount policy. This is
- * deliberately separate from the actual return/payment value: tax, service
- * charge and delivery remain in their existing settlement calculations. */
-function merchandiseLineNets(invoice: any): Map<number, number> {
-  const items: any[] = invoice?.items ?? []
-  const rowDiscountTotal = items.reduce((sum, item) => sum + Math.max(0, toNumberRial(item.discount ?? 0)), 0)
-  const recordedDiscountTotal = Math.max(0, toNumberRial(invoice?.discountTotal ?? rowDiscountTotal))
-  const invoiceDiscount = Math.max(0, recordedDiscountTotal - rowDiscountTotal)
-  const weights = items.map((item) => Math.max(0,
-    toNumberRial(item.unitPrice) * Number(item.qty) - Math.min(
-      Math.max(0, toNumberRial(item.discount ?? 0)),
-      toNumberRial(item.unitPrice) * Number(item.qty)
-    )))
-  const invoiceShares = allocateRialShares(Math.min(invoiceDiscount, weights.reduce((sum, value) => sum + value, 0)), weights)
-  const out = new Map<number, number>()
-  items.forEach((item, index) => {
-    const gross = Math.max(0, toNumberRial(item.unitPrice) * Number(item.qty))
-    const lineDiscount = Math.min(gross, Math.max(0, toNumberRial(item.discount ?? 0)))
-    out.set(Number(item.id), Math.max(0, gross - lineDiscount - Number(invoiceShares[index] ?? 0)))
-  })
-  return out
 }
 
 function merchandiseReturnNet(invoice: any, currentReturn: { id?: number | null; items: any[] }): number {
@@ -6227,9 +6206,12 @@ async function replaySaleRequest(key: string, fingerprint: string): Promise<any 
   const storeCreditApplied = appliedRows.reduce((sum, row) => sum + row.amount, 0)
   const paidTotal = toNumberRial(invoice.paidTotal)
   const grandTotal = toNumberRial(invoice.grandTotal)
+  /** بارکد پاداش همان فاکتور (اگر صادر شده) — بدون صدور دوباره */
+  const rewardGrant = await prisma.saleRewardGrant.findUnique({ where: { invoiceId: invoice.id } })
   return {
     ...invoice,
     idempotentReplay: true,
+    rewardGrant,
     paidTotal,
     storeCredit: appliedRows[0] ? shapeStoreCreditSafe(appliedRows[0].credit) : null,
     storeCreditsApplied: appliedRows.map((row) => ({
@@ -7089,6 +7071,67 @@ export const salesService = {
       }
 
       /**
+       * بارکد اعتباری پاداش خرید (بخش ۶ سند) — در همین تراکنش.
+       * فقط فاکتور ثبت‌نهایی غیرعمده، بدون نسیه/چک، پرداخت کامل و N ≥ X.
+       * N = خالص اقلام پس از تخفیف (بدون مالیات و ارسال)، از اقلام واقعی فاکتور.
+       * هر خطا ⇒ کل فروش rollback؛ هیچ بارکد نیمه‌کاره‌ای نمی‌ماند.
+       */
+      let rewardGrant: any = null
+      {
+        const rewardSettings = await readRewardSettings(tx as any)
+        if (rewardSettings.enabled) {
+          const persisted = await tx.saleInvoice.findUnique({ where: { id: invoice.id }, include: { items: true } })
+          const basisN = netMerchandiseOf(Array.from(merchandiseLineNets(persisted).values()))
+          const hasChequePayment = (invoice.payments ?? []).some((p: any) => p.kind === PaymentEntryKind.CHEQUE)
+          const plan = planRewardIssue({
+            settings: rewardSettings,
+            orderType,
+            isWholesale: orderType === OrderType.WHOLESALE,
+            hasDeferredPayment: hasChequePayment || settledPaidTotal < t.grandTotal,
+            paidInFull: settledPaidTotal >= t.grandTotal,
+            basisN
+          })
+          if (plan.issue) {
+            const credit: any = await issueStoreCredit(tx as any, {
+              amount: plan.reward,
+              source: CreditSource.REWARD,
+              sourceInvoiceId: invoice.id,
+              customerId: invoice.customerId ?? null,
+              userId: input.userId ?? null,
+              issuedAt,
+              days: null,
+              multiUse: false,
+              maxUses: 1,
+              carryRemainder: true,
+              restrictScope: 'ALL',
+              note: `پاداش خرید فاکتور ${faDigits(invoice.receiptNo)}`
+            } as any)
+            const { credit: withLineage } = await ensureStoreCreditLineage(tx as any, credit)
+            rewardGrant = await tx.saleRewardGrant.create({
+              data: {
+                invoiceId: invoice.id,
+                rootInvoiceId: invoice.id,
+                status: 'ISSUED',
+                thresholdSnapshot: rewardSettings.thresholdX as number,
+                rewardPerStepSnapshot: rewardSettings.rewardY as number,
+                basisAtIssue: basisN,
+                rewardAmount: plan.reward,
+                storeCreditId: Number(credit.id),
+                lineageId: Number((withLineage as any).lineageId),
+                issuedTerminalNumber: credit.issuedTerminalNumber ?? null,
+                issuedAt,
+                issuedByUserId: input.userId ?? null,
+                issuedShiftId: shiftId ?? null,
+                clawbackAmount: 0,
+                idempotencyKey: `reward-issue:${invoice.id}`,
+                issuedAtJalali: toJalaliDate(issuedAt)
+              }
+            })
+          }
+        }
+      }
+
+      /**
        * هشدارهای موجودی همراه خود فاکتور برمی‌گردند تا پنل فروش همان کادر زرد
        * همیشگی را نشان دهد — ولی فاکتور ثبت‌شده است و چاپ هم می‌شود.
        */
@@ -7102,6 +7145,8 @@ export const salesService = {
         storeCreditRemainders,
         storeCreditsApplied,
         storeCreditOutcomes: creditOutcomes,
+        /** بارکد پاداش صادرشده در همین فاکتور (null = بدون پاداش) */
+        rewardGrant,
         idempotentReplay: false,
         stockWarnings,
         /** جزئیات برداشت از انبار مرکزی (خالی = هیچ برداشتی انجام نشده) */

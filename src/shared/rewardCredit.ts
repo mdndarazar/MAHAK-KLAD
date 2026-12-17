@@ -7,6 +7,9 @@
  * موجود فروش، برگشت، تعویض یا صندوق را تغییر نمی‌دهد.
  */
 
+import { toNumberRial } from './money'
+import { allocateRialShares } from './discountTransfer'
+
 export type RewardGrantStatus = 'ISSUED' | 'VOIDED'
 export type RewardVerdict = 'KEEP' | 'VOID' | 'NONE'
 
@@ -204,4 +207,27 @@ export function rewardSpendDecision(input: {
   if (input.barcodeSourceInvoiceId != null && input.barcodeSourceInvoiceId === input.currentInvoiceId)
     return { allowed: false, reason: 'SAME_INVOICE' }
   return { allowed: true, reason: 'OK' }
+}
+
+/** Merchandise-only value used by the historical-discount policy. This is
+ * deliberately separate from the actual return/payment value: tax, service
+ * charge and delivery remain in their existing settlement calculations. */
+export function merchandiseLineNets(invoice: any): Map<number, number> {
+  const items: any[] = invoice?.items ?? []
+  const rowDiscountTotal = items.reduce((sum, item) => sum + Math.max(0, toNumberRial(item.discount ?? 0)), 0)
+  const recordedDiscountTotal = Math.max(0, toNumberRial(invoice?.discountTotal ?? rowDiscountTotal))
+  const invoiceDiscount = Math.max(0, recordedDiscountTotal - rowDiscountTotal)
+  const weights = items.map((item) => Math.max(0,
+    toNumberRial(item.unitPrice) * Number(item.qty) - Math.min(
+      Math.max(0, toNumberRial(item.discount ?? 0)),
+      toNumberRial(item.unitPrice) * Number(item.qty)
+    )))
+  const invoiceShares = allocateRialShares(Math.min(invoiceDiscount, weights.reduce((sum, value) => sum + value, 0)), weights)
+  const out = new Map<number, number>()
+  items.forEach((item, index) => {
+    const gross = Math.max(0, toNumberRial(item.unitPrice) * Number(item.qty))
+    const lineDiscount = Math.min(gross, Math.max(0, toNumberRial(item.discount ?? 0)))
+    out.set(Number(item.id), Math.max(0, gross - lineDiscount - Number(invoiceShares[index] ?? 0)))
+  })
+  return out
 }
