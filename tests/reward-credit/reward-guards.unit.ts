@@ -40,15 +40,18 @@ assert.ok(/rewardLocked\?: boolean/.test(store), 'فیلد rewardLocked در man
 assert.ok(/if \(input\.rewardLocked\) assertRewardBarcodeUnlocked\(row, input\.actionTitle\)/.test(store), 'گارد managerChange صدا زده نمی‌شود')
 assert.ok(/async function deleteCredit[\s\S]{0,1200}assertRewardBarcodeUnlocked\(row, 'حذف اعتبار خرید'\)/.test(store), 'گارد deleteCredit نیست')
 
-// §10-2 + تصمیم مالک: بارکد پاداش قبل از claim و قبل از تغییر مصرف بررسی می‌شود
+// §10-2 + تصمیم مالک: بارکد پاداش قبل از claim و قبل از تغییر مصرف محاسبه می‌شود؛ فقط بخش غیرتسویه برمی‌گردد
 {
-  const body = bodyOf(store, /export async function reverseInvoiceRedemptions\(/, 6000)
-  const guardAt = body.indexOf('rewardRestoreAmount(client, credit, r)')
+  const body = bodyOf(store, /export async function reverseInvoiceRedemptions\(/, 9000)
+  const restoreAt = body.indexOf('const restoreAmt = rewardRestore ?? toNumberRial(r.amount)')
   const claimAt = body.indexOf('storeCreditRedemption.updateMany')
   const adjustAt = body.indexOf('adjustStoreCreditLineageUsage(client')
-  assert.ok(guardAt > 0, 'بررسی سهم برگشتی REWARD در reverseInvoiceRedemptions نیست')
-  assert.ok(guardAt < claimAt && claimAt < adjustAt, 'ترتیب: بررسی REWARD باید پیش از claim و تغییر مصرف باشد')
-  assert.ok(/rewardRestore != null && rewardRestore > 0/.test(body), 'توقف برگشت جزئی REWARD نیست')
+  assert.ok(restoreAt > 0, 'مبلغ برگشتی REWARD در reverseInvoiceRedemptions تعریف نشده')
+  assert.ok(restoreAt < claimAt && claimAt < adjustAt, 'ترتیب: محاسبه پیش از claim و تغییر مصرف باشد')
+  assert.ok(body.includes('amountDelta: -restoreAmt'), 'کم کردن مصرف باید با مبلغ برگشتی باشد، نه کل مصرف')
+  assert.ok(body.includes('amount: restoreAmt'), 'جانشین باید با مبلغ برگشتی ساخته شود')
+  assert.ok(/StoreCreditStatus\.USED \|\| \(isReward && String\(credit\.status\) === StoreCreditStatus\.CANCELED\)/.test(body), 'بارکد پاداش باطل‌شده باید جانشین بگیرد')
+  assert.equal(body.includes('هنوز برگشت خودکار ندارد'), false, 'توقف کلی برگشت REWARD نباید باقی بماند')
 }
 // تابع سهم برگشتی باید سهم x را از مصرف کم کند (نه کل مصرف را)
 {

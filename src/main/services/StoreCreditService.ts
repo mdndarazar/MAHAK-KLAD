@@ -1770,11 +1770,8 @@ export async function reverseInvoiceRedemptions(
      */
     const isReward = String(credit.source ?? '') === CreditSource.REWARD
     const rewardRestore = isReward ? await rewardRestoreAmount(client, credit, r) : null
-    if (rewardRestore != null && rewardRestore > 0)
-      throw new BusinessError(
-        `این مصرف بارکد پاداش خرید (${credit.code ?? '#' + credit.id}) هنوز برگشت خودکار ندارد؛ ` +
-          'برگشت این فاکتور متوقف شد تا تصمیم مدیر ثبت شود. هیچ مبلغی گم یا جابه‌جا نشده است.'
-      )
+    /** مبلغی که واقعاً برمی‌گردد: برای بارکد پاداش فقط بخش غیرتسویه‌شده (تصمیم مالک) */
+    const restoreAmt = rewardRestore ?? toNumberRial(r.amount)
 
     // Claim this ledger row once, inside the caller's transaction. A retry or
     // concurrent reversal cannot issue another successor for the same use.
@@ -1812,15 +1809,15 @@ export async function reverseInvoiceRedemptions(
 
     await adjustStoreCreditLineageUsage(client, {
       lineageId: Number(lineage.id),
-      amountDelta: -toNumberRial(r.amount),
+      amountDelta: -restoreAmt,
       useDelta: -1
     })
 
-    if (String(credit.status) === StoreCreditStatus.USED) {
+    if (String(credit.status) === StoreCreditStatus.USED || (isReward && String(credit.status) === StoreCreditStatus.CANCELED)) {
       // USED is terminal: restoration must not make the old barcode redeemable.
       // Issue a successor with the exact root deadline (including no-expiry).
       const successor = await issueStoreCredit(client, {
-        amount: toNumberRial(r.amount),
+        amount: restoreAmt,
         source: String(credit.source ?? CreditSource.EXCHANGE),
         lineageId: Number(credit.lineageId ?? credit.id),
         returnId: input.returnId ?? credit.returnId ?? null,
@@ -1862,8 +1859,8 @@ export async function reverseInvoiceRedemptions(
         entityId: credit.id,
         userId: input.userId ?? null,
         before: JSON.stringify(before),
-        after: JSON.stringify({ ...before, restoredAmount: toNumberRial(r.amount), successorCreditId: successor.id, successorExpiresAt: successor.expiresAt }),
-        note: `بارکد مصرف‌شده #${credit.id} برای همیشه USED ماند؛ ${money(toNumberRial(r.amount))} ریال با مهلت دقیق ریشه به بارکد جانشین #${successor.id} منتقل شد` +
+        after: JSON.stringify({ ...before, restoredAmount: restoreAmt, successorCreditId: successor.id, successorExpiresAt: successor.expiresAt }),
+        note: `بارکد مصرف‌شده #${credit.id} برای همیشه USED ماند؛ ${money(restoreAmt)} ریال با مهلت دقیق ریشه به بارکد جانشین #${successor.id} منتقل شد` +
           (input.reason ? ` · دلیل: ${input.reason}` : '')
       })
       reversed++
@@ -1881,7 +1878,7 @@ export async function reverseInvoiceRedemptions(
         status: String(credit.status),
         expiresAt: credit.expiresAt
       },
-      asNum(r.amount),
+      restoreAmt,
       now
     )
     const updated = await client.storeCredit.updateMany({
