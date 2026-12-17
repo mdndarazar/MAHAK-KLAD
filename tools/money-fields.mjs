@@ -145,7 +145,15 @@ export const MONEY_FIELDS = [
   'SaleItemCost.replacementCost',
   'SaleItemCost.revenue',
   'CostConsumption.unitCost',
-  'MgmtTarget.amount'
+  'MgmtTarget.amount',
+  /* بارکد اعتباری پاداش (docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۴) — همه ریال */
+  'SaleRewardGrant.thresholdSnapshot', 'SaleRewardGrant.rewardPerStepSnapshot', 'SaleRewardGrant.basisAtIssue',
+  'SaleRewardGrant.rewardAmount', 'SaleRewardGrant.voidBasisN', 'SaleRewardGrant.clawbackAmount',
+  'SaleRewardGrant.voidedUnusedAmount',
+  'RewardClawbackPayment.clawbackAmount', 'RewardClawbackPayment.offsetFromRefund',
+  'RewardClawbackPayment.previousBarcodeOffset', 'RewardClawbackPayment.customerPaidCash',
+  'RewardClawbackPayment.customerPaidCard', 'RewardClawbackPayment.storeRefundCash',
+  'RewardClawbackPayment.storeRefundCard'
 ]
 
 /**
@@ -240,7 +248,13 @@ export const ID_FIELDS = [
   /* فاز ۴ — کمپین و دفتر «لغو ۱۱»: کلیدها و ارجاع‌ها (هیچ‌کدام مبلغ نیستند) */
   'SmsOutbox.campaignId',
   'SmsOptOut.id', 'SmsOptOut.createdByUserId',
-  'SmsCampaign.id', 'SmsCampaign.templateId', 'SmsCampaign.createdByUserId', 'SmsCampaign.canceledByUserId'
+  'SmsCampaign.id', 'SmsCampaign.templateId', 'SmsCampaign.createdByUserId', 'SmsCampaign.canceledByUserId',
+  /* بارکد اعتباری پاداش: کلیدها و ارجاع‌ها (هیچ‌کدام مبلغ نیستند) */
+  'SaleRewardGrant.id', 'SaleRewardGrant.invoiceId', 'SaleRewardGrant.rootInvoiceId', 'SaleRewardGrant.storeCreditId',
+  'SaleRewardGrant.lineageId', 'SaleRewardGrant.issuedTerminalNumber', 'SaleRewardGrant.issuedByUserId',
+  'SaleRewardGrant.issuedShiftId', 'SaleRewardGrant.voidedByUserId', 'SaleRewardGrant.voidReturnId',
+  'RewardClawbackPayment.id', 'RewardClawbackPayment.grantId', 'RewardClawbackPayment.returnId',
+  'RewardClawbackPayment.userId', 'RewardClawbackPayment.shiftId', 'RewardClawbackPayment.originTerminalNumber'
 ]
 
 /**
