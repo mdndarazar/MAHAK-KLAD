@@ -43,13 +43,18 @@ import { faDigits, money } from './jalali'
  * یک پرداخت واقعی صادر شده (بند ۴-۳۵ مراحل ۲ و ۳، بند ۴-۵۵). پشتوانه‌اش پول
  * واقعاً دریافت‌شده است (بند ۴-۳۷)، پس نه «مدیریتی بدون فاکتور» است و نه «تعویض».
  */
-export const CreditSource = { EXCHANGE: 'EXCHANGE', MANUAL: 'MANUAL', OVERPAY: 'OVERPAY' } as const
+/**
+ * بارکد اعتباری پاداش خرید (`REWARD`) — مرجع: docs/معماری-پیاده‌سازی-نهایی-پاداش.md.
+ * قاعده‌ی آن ثابت است (بخش ۳)؛ هرگز از تنظیمات برگشت/تعویض یا `DEFAULT_CREDIT_TYPE_RULES` نمی‌آید.
+ */
+export const CreditSource = { EXCHANGE: 'EXCHANGE', MANUAL: 'MANUAL', OVERPAY: 'OVERPAY', REWARD: 'REWARD' } as const
 export type CreditSource = (typeof CreditSource)[keyof typeof CreditSource]
 
 export const CREDIT_SOURCE_LABELS: Record<string, string> = {
   EXCHANGE: 'ناشی از تعویض کالا',
   MANUAL: 'صادرشده توسط مدیریت',
-  OVERPAY: 'ناشی از اضافه‌دریافت (مبلغ بیشتر از بدهی)'
+  OVERPAY: 'ناشی از اضافه‌دریافت (مبلغ بیشتر از بدهی)',
+  REWARD: 'پاداش خرید'
 }
 
 /**
@@ -67,6 +72,7 @@ export function normalizeCreditSource(raw: unknown): CreditSource {
   const k = String(raw ?? '').trim().toUpperCase()
   if (k === CreditSource.MANUAL) return CreditSource.MANUAL
   if (k === CreditSource.OVERPAY) return CreditSource.OVERPAY
+  if (k === CreditSource.REWARD) return CreditSource.REWARD
   return CreditSource.EXCHANGE
 }
 
@@ -75,13 +81,14 @@ export function normalizeCreditSource(raw: unknown): CreditSource {
  * `source=EXCHANGE` برای برگشت ساده هم پیش‌فرض تاریخی است؛ پس returnId /
  * exchangeInvoiceId بر برچسب «تعویض» اولویت دارند.
  */
-export type CreditIssueReason = 'RETURN' | 'EXCHANGE' | 'OVERPAY' | 'MANUAL' | 'OTHER'
+export type CreditIssueReason = 'RETURN' | 'EXCHANGE' | 'OVERPAY' | 'MANUAL' | 'REWARD' | 'OTHER'
 
 export const CREDIT_ISSUE_REASON_LABELS: Record<CreditIssueReason, string> = {
   RETURN: 'برگشت از فروش',
   EXCHANGE: 'تعویض کالا',
   OVERPAY: 'اضافه‌دریافت',
   MANUAL: 'صدور مدیریتی',
+  REWARD: 'پاداش خرید',
   OTHER: 'صدور اعتبار'
 }
 
@@ -95,6 +102,7 @@ export function creditIssueReasonOf(c: {
   const s = String(c.source ?? '').toUpperCase()
   if (s === 'OVERPAY') return 'OVERPAY'
   if (s === 'MANUAL') return 'MANUAL'
+  if (s === 'REWARD') return 'REWARD'
   return 'OTHER'
 }
 
@@ -986,6 +994,21 @@ export const DEFAULT_CREDIT_TYPE_RULES: Record<string, CreditTypeRules> = {
   EXCHANGE: { days: 7, maxUses: 1, multiUse: false, carryRemainder: true }
 }
 
+/**
+ * قاعده‌ی ثابت بارکد پاداش (بخش ۲-۷ و ۳): بی‌انقضا (`days = 0` ⇒ `null` روی ردیف)،
+ * `multiUse = false` و `carryRemainder = true` ⇒ مصرف جزئی نامحدود، باقی‌مانده نمی‌سوزد.
+ * این مقدار هرگز با تنظیمات مدیر عوض نمی‌شود.
+ */
+/** پیشوند ثابت کد بارکد پاداش (تصمیم پیشنهادی؛ بخش ۱۳ سند هنوز نامی نداده). */
+export const REWARD_CREDIT_PREFIX = 'RW'
+
+export const REWARD_CREDIT_RULES: Readonly<CreditTypeRules> = Object.freeze({
+  days: 0,
+  maxUses: 1,
+  multiUse: false,
+  carryRemainder: true
+})
+
 export const DEFAULT_CREDIT_REMINDER: CreditReminderSettings = {
   enabled: true,
   minDaysSinceIssue: 10,
@@ -1072,6 +1095,8 @@ export function parseCreditSettings(raw: unknown): CreditSettings {
   for (const key of Object.keys(typesRaw)) {
     if (types[key]) continue
     const clean = String(key).trim().toUpperCase().replace(/[^A-Z_]/g, '')
+    // بخش ۳: قاعده‌ی پاداش ثابت است؛ هیچ ورودی ذخیره‌شده‌ای آن را بازنویسی نمی‌کند.
+    if (clean === 'REWARD') continue
     if (clean) types[clean] = parseCreditTypeRules(typesRaw[key], DEFAULT_CREDIT_TYPE_RULES.MANUAL)
   }
 
@@ -1144,6 +1169,8 @@ export function describeCreditSettings(s: CreditSettings): string {
 /** قواعد پیش‌فرض یک نوع (نوع ناشناس ⇒ قواعد نوع «صادرشده توسط مدیریت»). */
 export function rulesForSource(settings: CreditSettings, source: string): CreditTypeRules {
   const key = String(source ?? '').toUpperCase()
+  // بخش ۳: پاداش هرگز به قواعد مدیریتی (۳۰ روز) یا تعویض (۷ روز) نمی‌افتد.
+  if (key === 'REWARD') return { ...REWARD_CREDIT_RULES }
   /**
    * نشست ۶۱ (S61-1) — اعتبار اضافه‌دریافت پول خودِ مشتری است، مثل مابه‌التفاوت
    * تعویض؛ پس تا وقتی مدیر قاعده‌ی جدایی برایش تعریف نکرده، قواعد «تعویض» را

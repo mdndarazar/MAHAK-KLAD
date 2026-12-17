@@ -1398,7 +1398,7 @@ export interface StoreCreditUsageStory {
   amount: number
   issuedAtJalali: string
   usedAtJalali: string
-  reason: 'RETURN' | 'EXCHANGE' | 'OVERPAY' | 'MANUAL' | 'OTHER'
+  reason: 'RETURN' | 'EXCHANGE' | 'OVERPAY' | 'MANUAL' | 'REWARD' | 'OTHER'
 }
 
 export interface SaleStoreCreditBlock {

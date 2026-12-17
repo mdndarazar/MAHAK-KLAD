@@ -102,7 +102,8 @@ import {
   type CreditSearchMatches,
   type CreditSearchPlan,
   type CreditSettings,
-  type CreditStatusBucket
+  type CreditStatusBucket,
+  REWARD_CREDIT_PREFIX
 } from '@shared/credit'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
@@ -374,6 +375,8 @@ function randomFrom(alphabet: string, length: number): string {
 
 /** پیشوند پیش‌فرض هر نوع: تعویض = همان `E` تاریخی، مدیریتی = `CR`. */
 function prefixFor(settings: CreditSettings, source: string, explicit?: string | null): string {
+  // بارکد پاداش پیشوند ثابت دارد و از تنظیم یا ورودی صدور تبعیت نمی‌کند.
+  if (source === CreditSource.REWARD) return REWARD_CREDIT_PREFIX
   if (explicit != null) return normalizeCreditPrefix(explicit, '')
   return source === CreditSource.MANUAL
     ? normalizeCreditPrefix(settings.prefixManual, 'CR')
@@ -914,6 +917,9 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
   // نشست ۱۴۳ — بدون گرد/clamp بی‌صدا؛ ورودی نامعتبر پیش از هر نوشتن رد می‌شود.
   validateIssueNumbers(input)
   const amount = input.amount
+  // بخش ۶ و ۱۰: پاداش بدون فاکتور منبع صادر نمی‌شود (گارد صدور؛ مسیر دستی هم MANUAL است).
+  if (normalizeCreditSource(input.source) === CreditSource.REWARD && input.sourceInvoiceId == null)
+    throw new BusinessError('اعتبار «پاداش خرید» بدون فاکتور منبع صادر نمی‌شود.')
 
   const settings = input.settings ?? (await readCreditSettings(client))
   const source = normalizeCreditSource(input.source)
@@ -2503,6 +2509,9 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     )
 
   const source = normalizeCreditSource(input.source ?? CreditSource.MANUAL)
+  // بخش ۱۰-۱ / ۶: بارکد پاداش فقط از فاکتور منبع (sourceInvoiceId) صادر می‌شود، نه از مسیر گروهی.
+  if (source === CreditSource.REWARD)
+    throw new BusinessError('اعتبار «پاداش خرید» را نمی‌توان گروهی صادر کرد؛ فقط از فاکتور خرید صادر می‌شود.')
   /**
    * نشست ۶۱ (S61-5) — اعتبار «اضافه‌دریافت» فقط از مسیر پرداخت فاکتور و با پشتوانه‌ی
    * پول واقعی صادر می‌شود. صدور گروهی/دستی با این نوع یعنی جا زدن اعتبار بی‌پشتوانه
