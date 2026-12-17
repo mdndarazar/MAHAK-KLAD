@@ -147,3 +147,61 @@ export function validateRewardSettingsInput(input: unknown):
 export function rewardIssueActive(settings: RewardSettings): boolean {
   return settings.enabled === true && (settings.thresholdX ?? 0) > 0 && (settings.rewardY ?? 0) > 0
 }
+
+// ---------------------------------------------------------------------------
+// صدور (بخش ۶) و خرج (بخش ۷): تصمیم خالص
+// ---------------------------------------------------------------------------
+
+export type RewardIssueReason =
+  | 'DISABLED'
+  | 'INACTIVE_SETTING'
+  | 'EXCHANGE_ORDER'
+  | 'WHOLESALE'
+  | 'DEFERRED_PAYMENT'
+  | 'NOT_PAID_IN_FULL'
+  | 'BELOW_THRESHOLD'
+  | 'ISSUE'
+
+/**
+ * آیا این فاکتور پاداش می‌گیرد؟ (بخش ۲-۶ و ۶)
+ * - تنظیم روشن و X>۰ و Y>۰ (وگرنه صفر)
+ * - فروش غیرعمده، غیرتعویض، بدون نسیه/چک، پرداخت کامل
+ * - N ≥ X (آستانه شامل است)؛ پاداش = floor(N/X)×Y
+ * N باید خالص اقلام پس از تخفیف باشد (بخش ۲-۱)؛ مالیات و ارسال در آن نیستند.
+ */
+export function planRewardIssue(input: {
+  settings: RewardSettings
+  orderType: string
+  isWholesale: boolean
+  hasDeferredPayment: boolean
+  paidInFull: boolean
+  basisN: number
+}): { issue: boolean; reward: number; reason: RewardIssueReason } {
+  const s = input.settings
+  if (!s.enabled) return { issue: false, reward: 0, reason: 'DISABLED' }
+  if (!rewardIssueActive(s)) return { issue: false, reward: 0, reason: 'INACTIVE_SETTING' }
+  // سند تعویض بارکد پاداش صادر نمی‌کند (تصمیم ۳؛ گارد صریح)
+  if (String(input.orderType ?? '').toUpperCase() === 'EXCHANGE') return { issue: false, reward: 0, reason: 'EXCHANGE_ORDER' }
+  if (input.isWholesale) return { issue: false, reward: 0, reason: 'WHOLESALE' }
+  if (input.hasDeferredPayment) return { issue: false, reward: 0, reason: 'DEFERRED_PAYMENT' }
+  if (!input.paidInFull) return { issue: false, reward: 0, reason: 'NOT_PAID_IN_FULL' }
+  const reward = rewardFor({ basis: input.basisN, thresholdX: s.thresholdX ?? 0, rewardY: s.rewardY ?? 0 })
+  if (reward <= 0) return { issue: false, reward: 0, reason: 'BELOW_THRESHOLD' }
+  return { issue: true, reward, reason: 'ISSUE' }
+}
+
+/**
+ * آیا می‌شود یک بارکد پاداش را در یک فاکتور خرج کرد؟ (بخش ۷ و ۸)
+ * - بارکد متعلق به همان فاکتور (sourceInvoiceId = فاکتور جاری) ⇒ رد
+ * - بارکد باطل (CANCELED) ⇒ رد
+ */
+export function rewardSpendDecision(input: {
+  barcodeSourceInvoiceId: number | null
+  currentInvoiceId: number | null
+  barcodeStatus: string
+}): { allowed: boolean; reason: 'OK' | 'SAME_INVOICE' | 'VOIDED' } {
+  if (input.barcodeStatus === 'CANCELED') return { allowed: false, reason: 'VOIDED' }
+  if (input.barcodeSourceInvoiceId != null && input.barcodeSourceInvoiceId === input.currentInvoiceId)
+    return { allowed: false, reason: 'SAME_INVOICE' }
+  return { allowed: true, reason: 'OK' }
+}
