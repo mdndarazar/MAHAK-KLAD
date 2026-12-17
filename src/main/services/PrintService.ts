@@ -345,6 +345,18 @@ function printMarkWarning(scope: string): string {
  * طرح ۱۴۰۵ · مورد ۱۲ — بارکد «کد فاکتور (برگشت از فروش)» خودِ سند تعویض یا برگشت، با همان تنظیم‌های رسید فروش.
  * فقط کد فاکتور؛ هرگز کد اعتبار. نبودن تصویر جلوی چاپ را نمی‌گیرد (کد به‌صورت نوشته هست).
  */
+/**
+ * بارکد پاداش صادرشده از این فاکتور (اگر هست و باطل نشده). بدون رمز مدیر؛ فقط برای رسید.
+ * کد بارکد از `StoreCredit.code` می‌آید و مبلغ اولیه از `SaleRewardGrant.rewardAmount`.
+ */
+async function rewardCreditForReceipt(invoiceId: number): Promise<ReceiptData['rewardCredit']> {
+  const grant = await prisma.saleRewardGrant.findUnique({ where: { invoiceId } })
+  if (!grant || grant.voidedAt != null) return null
+  const credit = await prisma.storeCredit.findUnique({ where: { id: Number(grant.storeCreditId) }, select: { code: true } })
+  if (!credit?.code) return null
+  return { code: String(credit.code), amount: toNumberRial(grant.rewardAmount) }
+}
+
 async function documentCodeBarcode(code: string | null | undefined, tpl: ReceiptTemplate): Promise<string | null> {
   if (!code || !tpl.showReturnCode || !tpl.showReturnBarcode) return null
   try {
@@ -468,12 +480,22 @@ export const printService = {
       })),
       creditCards,
       returnCode: inv.returnCode,
-      returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null
+      returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null,
+      rewardCredit: await rewardCreditForReceipt(inv.id)
     }
   },
 
   /** بارکد کد فاکتور را (اگر تنظیمات می‌خواهد) به داده‌ی رسید اضافه می‌کند. */
   async withBarcode(data: ReceiptData, tpl: ReceiptTemplate): Promise<ReceiptData> {
+    if (data.rewardCredit && !data.rewardCredit.barcodeDataUrl) {
+      try {
+        const rewardBarcodeDataUrl = await barcodePng(data.rewardCredit.code, { scale: 2, height: 10 })
+        data = { ...data, rewardCredit: { ...data.rewardCredit, barcodeDataUrl: rewardBarcodeDataUrl } }
+      } catch (e) {
+        // نبودن تصویر بارکد پاداش نباید جلوی چاپ رسید را بگیرد؛ کد نوشته‌شده هم هست
+        console.error('[print] reward barcode failed', e)
+      }
+    }
     if (!tpl.showReturnDeadline || !tpl.showReturnBarcode || !tpl.showReturnCode || !data.returnCode) return data
     try {
       const dataUrl = await barcodePng(data.returnCode, { scale: 2, height: 10 })

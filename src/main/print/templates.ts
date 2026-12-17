@@ -135,6 +135,11 @@ export interface ReceiptData {
   payments?: { label: string; amount: number }[]
   /** دفتر آزمون ۴-۱۰۱ — ماندهٔ کارتی که این فاکتور با آن پرداخت شد و پس از همین خرید رویش می‌ماند (بی کد) */
   creditCards?: { remaining: number; expiresJalali: string | null }[]
+  /**
+   * بارکد پاداش خرید صادرشده از همین فاکتور (docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۱۲).
+   * فقط روی رسید چاپی؛ null = پاداشی صادر نشده. `barcodeDataUrl` اختیاری است.
+   */
+  rewardCredit?: { code: string; amount: number; barcodeDataUrl?: string | null } | null
   returnCode?: string | null
   returnCodeExpiresJalali?: string | null
   /** تصویر بارکد Code128 کد فاکتور (dataURL) — در ipc ساخته می‌شود */
@@ -274,6 +279,18 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
    * است تا حتی فاکتور دارای دفتر هم رسیدی بدون اطلاعات انبار بگیرد.
    */
 
+  /** بارکد پاداش خرید — بی‌انقضا و تا تمام شدن مبلغ (بخش ۶ و ۱۲) */
+  const rewardBlock = d.rewardCredit
+    ? `<div class="line"></div>
+         <div class="c code">بارکد پاداش خرید: <b>${escapeHtml(d.rewardCredit.code)}</b></div>
+         ${
+           d.rewardCredit.barcodeDataUrl
+             ? `<div class="c"><img class="bc" src="${d.rewardCredit.barcodeDataUrl}" alt="${escapeHtml(d.rewardCredit.code)}" /></div>`
+             : ''
+         }
+         <div class="c kbd">ارزش: ${money(d.rewardCredit.amount)} ریال · بی‌انقضا · تا تمام شدن مبلغ</div>`
+    : ''
+
   const codeBlock =
     t.showReturnDeadline && t.showReturnCode && d.returnCode
       ? `<div class="line"></div>
@@ -325,6 +342,7 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
       sums.join('') +
       pays +
       cardRest +
+      rewardBlock +
       codeBlock +
       '<div class="line"></div>' +
       footers.join(''),
