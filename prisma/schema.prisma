@@ -2675,3 +2675,69 @@ model TerminalNotifyOutbox {
 
   @@index([status, nextAttemptAt])
 }
+
+/// ===========================================================================
+/// بارکد اعتباری پاداش خرید (P3) — یک ردیف برای هر فاکتور منبع.
+/// مرجع: docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۴-۱.
+/// همه‌ی کلیدها scalar اند تا حذف فاکتور یا کاربر، سابقه‌ی مالی را نشکند.
+/// ===========================================================================
+model SaleRewardGrant {
+  id                    Int      @id @default(autoincrement())
+  invoiceId             Int      @unique
+  rootInvoiceId         Int
+  status                String   @default("ISSUED")
+  thresholdSnapshot     BigInt
+  rewardPerStepSnapshot BigInt
+  basisAtIssue          BigInt
+  rewardAmount          BigInt
+  storeCreditId         Int      @unique
+  lineageId             Int
+  issuedTerminalNumber  Int?
+  issuedAt              DateTime @default(now())
+  issuedByUserId        Int?
+  issuedShiftId         Int?
+  voidedAt              DateTime?
+  voidedByUserId        Int?
+  voidReason            String?
+  voidReturnId          Int?
+  voidBasisN            BigInt?
+  clawbackAmount        BigInt   @default(0)
+  voidedUnusedAmount    BigInt?
+  idempotencyKey        String   @unique
+  issuedAtJalali        String?
+  voidedAtJalali        String?
+
+  @@index([rootInvoiceId])
+  @@index([lineageId])
+  @@index([issuedTerminalNumber])
+}
+
+/// ===========================================================================
+/// دفتر تسویه‌ی x در برگشت یا تعویض (P3) — مرجع: بخش ۴-۲.
+/// همه‌ی مبلغ‌ها مثبت‌اند؛ جهت از نام ستون‌ها مشخص است.
+/// پرداخت مشتری در برگشت اینجا ثبت می‌شود و جدول Payment دست نمی‌خورد.
+/// ===========================================================================
+model RewardClawbackPayment {
+  id                    Int      @id @default(autoincrement())
+  grantId               Int
+  returnId              Int
+  clawbackAmount        BigInt
+  offsetFromRefund      BigInt   @default(0)
+  previousBarcodeOffset BigInt   @default(0)
+  customerCashPaid      BigInt   @default(0)
+  customerCardPaid      BigInt   @default(0)
+  storeRefundCash       BigInt   @default(0)
+  storeRefundCard       BigInt   @default(0)
+  method                String
+  userId                Int?
+  shiftId               Int?
+  originTerminalNumber  Int?
+  paidAtJalali          String?
+  paidAtTime            String?
+  idempotencyKey        String   @unique
+  createdAt             DateTime @default(now())
+
+  @@unique([grantId, returnId])
+  @@index([grantId])
+  @@index([returnId])
+}
