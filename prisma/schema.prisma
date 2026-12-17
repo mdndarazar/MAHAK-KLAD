@@ -2724,8 +2724,8 @@ model RewardClawbackPayment {
   clawbackAmount        BigInt
   offsetFromRefund      BigInt   @default(0)
   previousBarcodeOffset BigInt   @default(0)
-  customerCashPaid      BigInt   @default(0)
-  customerCardPaid      BigInt   @default(0)
+  customerPaidCash      BigInt   @default(0)
+  customerPaidCard      BigInt   @default(0)
   storeRefundCash       BigInt   @default(0)
   storeRefundCard       BigInt   @default(0)
   method                String

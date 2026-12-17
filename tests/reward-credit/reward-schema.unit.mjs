@@ -17,7 +17,7 @@ for (const c of ['invoiceId', 'rootInvoiceId', 'storeCreditId', 'lineageId', 'th
   assert.ok(grantCols.includes(c), `ستون ${c} باید در SaleRewardGrant باشد`)
 
 const payCols = db.prepare('PRAGMA table_info("RewardClawbackPayment")').all().map((r) => r.name)
-for (const c of ['grantId', 'returnId', 'clawbackAmount', 'offsetFromRefund', 'previousBarcodeOffset', 'customerCashPaid', 'customerCardPaid', 'storeRefundCash', 'storeRefundCard', 'method', 'idempotencyKey'])
+for (const c of ['grantId', 'returnId', 'clawbackAmount', 'offsetFromRefund', 'previousBarcodeOffset', 'customerPaidCash', 'customerPaidCard', 'storeRefundCash', 'storeRefundCard', 'method', 'idempotencyKey'])
   assert.ok(payCols.includes(c), `ستون ${c} باید در RewardClawbackPayment باشد`)
 
 // یکتایی‌ها واقعاً اعمال می‌شوند
@@ -28,12 +28,12 @@ assert.throws(() => db.exec(`INSERT INTO "SaleRewardGrant" ("invoiceId","rootInv
 assert.throws(() => db.exec(`INSERT INTO "SaleRewardGrant" ("invoiceId","rootInvoiceId","thresholdSnapshot","rewardPerStepSnapshot","basisAtIssue","rewardAmount","storeCreditId","lineageId","idempotencyKey")
   VALUES (2,2,1,1,1,1,11,12,'k3')`), /UNIQUE/, 'storeCreditId یکتا است')
 
-db.exec(`INSERT INTO "RewardClawbackPayment" ("grantId","returnId","clawbackAmount","customerCashPaid","method","idempotencyKey")
+db.exec(`INSERT INTO "RewardClawbackPayment" ("grantId","returnId","clawbackAmount","customerPaidCash","method","idempotencyKey")
   VALUES (1,5,500000,200000,'CASH','p1')`)
 assert.throws(() => db.exec(`INSERT INTO "RewardClawbackPayment" ("grantId","returnId","clawbackAmount","method","idempotencyKey")
   VALUES (1,5,500000,'CASH','p2')`), /UNIQUE/, 'هر تسویه برای یک برگشت یک ردیف است (grantId, returnId)')
-const row = db.prepare('SELECT customerCashPaid, storeRefundCash FROM "RewardClawbackPayment" WHERE idempotencyKey = ?').get('p1')
-assert.equal(Number(row.customerCashPaid), 200000)
+const row = db.prepare('SELECT customerPaidCash, storeRefundCash FROM "RewardClawbackPayment" WHERE idempotencyKey = ?').get('p1')
+assert.equal(Number(row.customerPaidCash), 200000)
 assert.equal(Number(row.storeRefundCash), 0, 'مقدار پیش‌فرض صفر')
 
 // اسکیمای Prisma همان مدل‌ها را دارد (همگام با migration)
