@@ -105,7 +105,7 @@ import {
   type CreditStatusBucket,
   REWARD_CREDIT_PREFIX
 } from '@shared/credit'
-import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, type RewardSettings } from '@shared/rewardCredit'
+import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, settledSlices, type RewardSettings } from '@shared/rewardCredit'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
 import type {
@@ -1706,6 +1706,24 @@ export async function redeemStoreCredit(client: Client, input: RedeemCreditInput
  * هر دو مسیر این تابع را داخل تراکنش خودشان صدا می‌زنند، پس برگشت اعتبار و
  * تغییر/حذف فاکتور اتمیک‌اند. برگشت جزئی عمداً دفتر مصرف را دست نمی‌زند.
  */
+/**
+ * بخش ۱۰-۲ + تصمیم مالک (x تسویه‌شده): چقدر از یک مصرفِ بارکد پاداش باید برگردد.
+ * سهم x تسویه‌شده (`SaleRewardGrant.clawbackAmount`) از قدیمی‌ترین مصرف‌های همین بارکد
+ * پخش می‌شود و سهم تسویه‌شده هرگز برنمی‌گردد. خروجی = مبلغ برگشتی همین ردیف.
+ */
+async function rewardRestoreAmount(client: Client, credit: any, row: { id: number; amount: unknown }): Promise<number> {
+  const grant = await (client as any).saleRewardGrant.findUnique({ where: { storeCreditId: Number(credit.id) }, select: { clawbackAmount: true } })
+  const settled = grant ? toNumberRial(grant.clawbackAmount ?? 0) : 0
+  const uses = (await client.storeCreditRedemption.findMany({
+    where: { creditId: Number(credit.id) },
+    orderBy: { id: 'asc' },
+    select: { id: true, amount: true }
+  })) as Array<{ id: number; amount: unknown }>
+  const slices = settledSlices(uses.map((u) => ({ id: Number(u.id), amount: toNumberRial(u.amount as any) })), settled)
+  const amount = toNumberRial(row.amount as any)
+  return Math.max(0, amount - (slices.get(Number(row.id)) ?? 0))
+}
+
 export async function reverseInvoiceRedemptions(
   client: Client,
   input: {
@@ -1744,6 +1762,19 @@ export async function reverseInvoiceRedemptions(
       status: String(credit.status)
     }
     const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, now)
+    /**
+     * بارکد پاداش: قبل از هر نوشتن بررسی می‌شود. خروجی صفر یعنی همه‌ی این مصرف تسویه شده
+     * و چیزی برنمی‌گردد. خروجی مثبت یعنی باید برگردد، ولی جانشین برای REWARD هنوز تعریف
+     * نشده (صدور جانشین بدون فاکتور منبع رد می‌شود) ⇒ برگشت متوقف می‌شود، نه اینکه پول
+     * بی‌صدا گم شود.
+     */
+    const isReward = String(credit.source ?? '') === CreditSource.REWARD
+    const rewardRestore = isReward ? await rewardRestoreAmount(client, credit, r) : null
+    if (rewardRestore != null && rewardRestore > 0)
+      throw new BusinessError(
+        `این مصرف بارکد پاداش خرید (${credit.code ?? '#' + credit.id}) هنوز برگشت خودکار ندارد؛ ` +
+          'برگشت این فاکتور متوقف شد تا تصمیم مدیر ثبت شود. هیچ مبلغی گم یا جابه‌جا نشده است.'
+      )
 
     // Claim this ledger row once, inside the caller's transaction. A retry or
     // concurrent reversal cannot issue another successor for the same use.
@@ -1760,8 +1791,8 @@ export async function reverseInvoiceRedemptions(
      * بخش ۱۰-۲ — بارکد پاداش باطل‌شده (CANCELED) هرگز با برگشت مرجع زنده نمی‌شود:
      * نه مصرفش برمی‌گردد و نه جانشین صادر می‌شود. ردیف مصرف فقط بسته (claim) می‌شود.
      */
-    const rewardCanceled = String(credit.source ?? '') === CreditSource.REWARD && String(credit.status) === StoreCreditStatus.CANCELED
-    if (expired || rewardCanceled) {
+    const rewardSettledAll = rewardRestore === 0
+    if (expired || rewardSettledAll) {
       // An expired barcode is never reactivated and its deadline is not extended.
       await audit(client, {
         action: AuditAction.CREDIT_REACTIVATE,
@@ -1769,9 +1800,9 @@ export async function reverseInvoiceRedemptions(
         entityId: credit.id,
         userId: input.userId ?? null,
         before: JSON.stringify(before),
-        after: JSON.stringify({ ...before, restoredAmount: 0, expired, rewardCanceled }),
-        note: rewardCanceled
-          ? `مصرف بارکد پاداش #${credit.id} در برگشت مرجع بسته شد؛ بارکد باطل است و چیزی برنمی‌گردد.`
+        after: JSON.stringify({ ...before, restoredAmount: 0, expired, rewardSettled: rewardSettledAll }),
+        note: rewardSettledAll
+          ? `مصرف بارکد پاداش #${credit.id} در برگشت مرجع بسته شد؛ بخش تسویه‌شده (x) برنمی‌گردد و این مصرف کاملاً تسویه شده است.`
           : `مصرف اعتبار #${credit.id} در برگشت مرجع ثبت شد، اما مهلت ریشه گذشته است؛ اعتبار منقضی احیا یا جایگزین نشد` +
           (input.reason ? ` · دلیل: ${input.reason}` : '')
       })

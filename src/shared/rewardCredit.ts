@@ -231,3 +231,21 @@ export function merchandiseLineNets(invoice: any): Map<number, number> {
   })
   return out
 }
+
+/**
+ * تصمیم مالک (بخش ۲-۱۹، x تسویه‌شده): سهم تسویه‌شده‌ی x بین مصرف‌های یک بارکد پاداش
+ * از قدیمی به جدید پخش می‌شود (هر مصرف تا جای ممکن). خروجی: سهم x در هر مصرف.
+ * ورودی `uses` باید به ترتیب شناسه (قدیمی‌ترین اول) باشد. مبلغ‌ها عدد صحیح و نامنفی‌اند؛
+ * مقدار منفی یا غیرعدد صفر در نظر گرفته می‌شود.
+ */
+export function settledSlices(uses: readonly { id: number; amount: number }[], settled: number): Map<number, number> {
+  const out = new Map<number, number>()
+  let left = Number.isFinite(settled) && settled > 0 ? Math.round(settled) : 0
+  for (const use of uses) {
+    const amount = Number.isFinite(use.amount) && use.amount > 0 ? Math.round(use.amount) : 0
+    const slice = Math.min(amount, left)
+    out.set(use.id, slice)
+    left -= slice
+  }
+  return out
+}

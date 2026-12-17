@@ -40,13 +40,20 @@ assert.ok(/rewardLocked\?: boolean/.test(store), 'فیلد rewardLocked در man
 assert.ok(/if \(input\.rewardLocked\) assertRewardBarcodeUnlocked\(row, input\.actionTitle\)/.test(store), 'گارد managerChange صدا زده نمی‌شود')
 assert.ok(/async function deleteCredit[\s\S]{0,1200}assertRewardBarcodeUnlocked\(row, 'حذف اعتبار خرید'\)/.test(store), 'گارد deleteCredit نیست')
 
-// §10-2: برگشت مرجع، بارکد پاداش باطل‌شده را زنده نمی‌کند (قبل از جانشین و قبل از تغییر مصرف)
+// §10-2 + تصمیم مالک: بارکد پاداش قبل از claim و قبل از تغییر مصرف بررسی می‌شود
 {
   const body = bodyOf(store, /export async function reverseInvoiceRedemptions\(/, 6000)
-  const guardAt = body.indexOf('const rewardCanceled')
+  const guardAt = body.indexOf('rewardRestoreAmount(client, credit, r)')
+  const claimAt = body.indexOf('storeCreditRedemption.updateMany')
   const adjustAt = body.indexOf('adjustStoreCreditLineageUsage(client')
-  assert.ok(guardAt > 0 && adjustAt > guardAt, 'گارد باطل‌شدن REWARD باید پیش از تغییر مصرف باشد')
-  assert.ok(/CreditSource\.REWARD && String\(credit\.status\) === StoreCreditStatus\.CANCELED/.test(body), 'شرط REWARD+CANCELED نیست')
+  assert.ok(guardAt > 0, 'بررسی سهم برگشتی REWARD در reverseInvoiceRedemptions نیست')
+  assert.ok(guardAt < claimAt && claimAt < adjustAt, 'ترتیب: بررسی REWARD باید پیش از claim و تغییر مصرف باشد')
+  assert.ok(/rewardRestore != null && rewardRestore > 0/.test(body), 'توقف برگشت جزئی REWARD نیست')
+}
+// تابع سهم برگشتی باید سهم x را از مصرف کم کند (نه کل مصرف را)
+{
+  const helper = bodyOf(store, /async function rewardRestoreAmount\(/, 1200)
+  assert.ok(helper.includes('settledSlices(') && helper.includes('clawbackAmount'), 'سهم x در rewardRestoreAmount نیست')
 }
 
 console.log('reward-guards.unit: PASS')
