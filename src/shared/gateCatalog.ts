@@ -209,7 +209,7 @@ export function rawSettingGateIds(key: unknown, beforeRaw?: unknown, nextRaw?: u
   if (k === 'time.official') return ['settings.clock-offset']
   if (k === 'shift.config') return shiftChangeGateIds(beforeRaw, nextRaw, 'settings.raw-sensitive')
   if (k === 'accounting.policy') return [...new Set([...accountingPolicyGateIds(beforeRaw, nextRaw), 'settings.raw-sensitive'])]
-  if (k === 'credit.settings') return ['credit.settings-save', 'settings.raw-sensitive']
+  if (k === 'credit.settings' || k === 'credit.reward') return ['credit.settings-save', 'settings.raw-sensitive']
   return ['settings.raw-sensitive']
 }
 

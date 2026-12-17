@@ -78,3 +78,72 @@ export function netMerchandiseOf(lineNets: readonly number[]): number {
   for (const n of lineNets) total += Number.isFinite(n) ? Math.trunc(n) : 0
   return total
 }
+
+// ---------------------------------------------------------------------------
+// تنظیم `credit.reward` (بخش ۳): `{ enabled, thresholdX, rewardY }`
+// ---------------------------------------------------------------------------
+
+export interface RewardSettings {
+  /** پیش‌فرض خاموش. */
+  enabled: boolean
+  /** آستانه‌ی X (ریال، عدد صحیح ≥ ۰) یا `null` = خالی. */
+  thresholdX: number | null
+  /** مبلغ هر پله‌ی Y (ریال، عدد صحیح ≥ ۰) یا `null` = خالی. */
+  rewardY: number | null
+}
+
+export const DEFAULT_REWARD_SETTINGS: Readonly<RewardSettings> = Object.freeze({
+  enabled: false,
+  thresholdX: null,
+  rewardY: null
+})
+
+/**
+ * خواندن ایمن: JSON خراب، نبودن رکورد، یا مقدار بی‌معنا ⇒ پیش‌فرض خاموش.
+ * (این تابع خطا نمی‌دهد؛ برای ذخیره از `validateRewardSettingsInput` استفاده شود.)
+ */
+export function parseRewardSettings(raw: unknown): RewardSettings {
+  let value: any = raw
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw) } catch { value = null }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_REWARD_SETTINGS }
+  const amount = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    return Number.isSafeInteger(n) && n >= 0 ? n : null
+  }
+  return {
+    enabled: value.enabled === true,
+    thresholdX: amount(value.thresholdX),
+    rewardY: amount(value.rewardY)
+  }
+}
+
+/**
+ * اعتبارسنجی ورودی ذخیره (بخش ۳): عدد غیرصحیح یا منفی رد می‌شود.
+ * روشن با X یا Y صفر/خالی مجاز است و فقط صدور را صفر می‌کند.
+ * خروجی: تنظیم نرمال‌شده، یا پیام خطای فارسی.
+ */
+export function validateRewardSettingsInput(input: unknown):
+  | { ok: true; value: RewardSettings }
+  | { ok: false; message: string } {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const amount = (label: string, v: unknown): { ok: true; value: number | null } | { ok: false; message: string } => {
+    if (v === null || v === undefined || v === '') return { ok: true, value: null }
+    const n = typeof v === 'number' ? v : Number(String(v).trim())
+    if (!Number.isSafeInteger(n)) return { ok: false, message: `${label} باید عدد صحیح باشد.` }
+    if (n < 0) return { ok: false, message: `${label} نمی‌تواند منفی باشد.` }
+    return { ok: true, value: n }
+  }
+  const x = amount('آستانه (X)', o.thresholdX)
+  if (!x.ok) return x
+  const y = amount('مبلغ پاداش (Y)', o.rewardY)
+  if (!y.ok) return y
+  return { ok: true, value: { enabled: o.enabled === true, thresholdX: x.value, rewardY: y.value } }
+}
+
+/** صدور فعال است؟ روشن بودن و X > ۰ و Y > ۰ (بخش ۲-۵). */
+export function rewardIssueActive(settings: RewardSettings): boolean {
+  return settings.enabled === true && (settings.thresholdX ?? 0) > 0 && (settings.rewardY ?? 0) > 0
+}

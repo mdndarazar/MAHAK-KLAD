@@ -461,6 +461,7 @@ const RAW_SETTING_MANAGER_KEYS = new Set<string>([
   SETTING_KEYS.discountPolicy,
   SETTING_KEYS.accountingPolicy,
   SETTING_KEYS.creditSettings,
+  SETTING_KEYS.creditReward,
   SETTING_KEYS.taxCharge,
   SETTING_KEYS.serviceChargeByCategory,
   SETTING_KEYS.officialTime,

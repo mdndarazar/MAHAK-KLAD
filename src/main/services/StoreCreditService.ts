@@ -105,6 +105,7 @@ import {
   type CreditStatusBucket,
   REWARD_CREDIT_PREFIX
 } from '@shared/credit'
+import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, type RewardSettings } from '@shared/rewardCredit'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
 import type {
@@ -358,6 +359,17 @@ export async function readCreditSettings(client: Client = prisma): Promise<Credi
   } catch (e) {
     console.error('[credit] settings read failed', e)
     return parseCreditSettings(null)
+  }
+}
+
+/** تنظیم بارکد پاداش (`credit.reward`). نبودن/خرابی ⇒ خاموش (بخش ۳). هیچ‌وقت throw نمی‌کند. */
+export async function readRewardSettings(client: Client = prisma): Promise<RewardSettings> {
+  try {
+    const row = await client.setting.findUnique({ where: { key: SETTING_KEYS.creditReward } })
+    return parseRewardSettings(row?.value ?? null)
+  } catch (e) {
+    console.error('[reward] settings read failed', e)
+    return { ...DEFAULT_REWARD_SETTINGS }
   }
 }
 

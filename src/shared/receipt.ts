@@ -134,6 +134,8 @@ export const SETTING_KEYS = {
    * همان `receipt.template` است (§۱۳ — سیستم تنظیمات چاپ جدا ساخته نشد).
    */
   creditSettings: 'credit.settings',
+  /** بارکد اعتباری پاداش خرید (بخش ۳ سند): `{ enabled, thresholdX, rewardY }`. جدا از `credit.settings`. */
+  creditReward: 'credit.reward',
   /** ماژول اختیاری حضانت صندوق/نشست کارکنان؛ پیش‌فرض خاموش تا رفتار قدیمی دست‌نخورده بماند. */
   custodyConfig: 'custody.config',
   /** طرح ۱۴۰۵ · مورد ۱۲ — چاپگر گواهی اعتبار در مسیر فروشنده (`{ printerName }`؛ خالی = پیش‌فرض ویندوز اگر مجازی نباشد) */
