@@ -295,3 +295,13 @@ export function liveRewardBarcodes(
   }
   return out.sort((a, b) => a.id - b.id)
 }
+
+/**
+ * بارکد پاداشِ باطل‌شده: REWARD که `CANCELED` یا باطل‌شده است.
+ * «یک‌بار باطل، همیشه باطل» (بخش ۲-۱۲): هیچ مسیر برگشت/تعویضی آن را زنده نمی‌کند و
+ * شمارنده‌ی «منقضی» را هم آلوده نمی‌کند (S26، S42).
+ */
+export function isVoidedRewardBarcode(c: { source?: unknown; status?: unknown; voidedAt?: unknown } | null | undefined): boolean {
+  if (!c) return false
+  return String(c.source ?? '') === 'REWARD' && (String(c.status ?? '') === 'CANCELED' || c.voidedAt != null)
+}

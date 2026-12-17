@@ -76,7 +76,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
-import { merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
+import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
@@ -3018,6 +3018,12 @@ async function restoreExchangeChildCreditShares(
       if (!redemption || Number(redemption.creditId) !== creditId ||
           (redemption.lineageId != null && Number(redemption.lineageId) !== Number(lineage.id)))
         throw new BusinessError('مصرف و lineage اعتبار در زنجیرهٔ تعویض هم‌خوان نیست؛ برگشت بدون تغییر متوقف شد.')
+    }
+    // بارکد پاداش باطل‌شده زنده نمی‌شود و جانشین نمی‌گیرد (بخش ۲-۱۲، S26، S42).
+    // نتیجه null است، ولی مبلغش به شمارنده‌ی «منقضی» هم اضافه نمی‌شود (در صدازننده).
+    if (isVoidedRewardBarcode(credit)) {
+      for (const bucket of creditBuckets) result.set(bucket, null)
+      continue
     }
     const expired = String(credit.status) === CreditStatus.EXPIRED || isExpiredAt(credit, input.at)
     if (expired) {
@@ -6007,7 +6013,8 @@ async function runReturn(
           exchangeSourceCreditRestoredAmount += bucket.amount
           if (String(bucket.credit.status) === CreditStatus.USED && Number(restored.id) !== Number(bucket.credit.id))
             exchangeSourceCreditSuccessors.push(restored)
-        } else {
+        } else if (!isVoidedRewardBarcode(bucket.credit)) {
+          // مبلغ بارکد پاداش باطل‌شده «منقضی» نیست و نباید این شمارنده را آلوده کند (S26).
           exchangeSourceCreditClosedExpiredAmount += bucket.amount
         }
         const saleItemId = bucket.allocationSaleItemId ?? null
