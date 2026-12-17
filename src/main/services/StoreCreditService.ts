@@ -1756,7 +1756,12 @@ export async function reverseInvoiceRedemptions(
     })
     if (claimed.count !== 1) continue
 
-    if (expired) {
+    /**
+     * بخش ۱۰-۲ — بارکد پاداش باطل‌شده (CANCELED) هرگز با برگشت مرجع زنده نمی‌شود:
+     * نه مصرفش برمی‌گردد و نه جانشین صادر می‌شود. ردیف مصرف فقط بسته (claim) می‌شود.
+     */
+    const rewardCanceled = String(credit.source ?? '') === CreditSource.REWARD && String(credit.status) === StoreCreditStatus.CANCELED
+    if (expired || rewardCanceled) {
       // An expired barcode is never reactivated and its deadline is not extended.
       await audit(client, {
         action: AuditAction.CREDIT_REACTIVATE,
@@ -1764,8 +1769,10 @@ export async function reverseInvoiceRedemptions(
         entityId: credit.id,
         userId: input.userId ?? null,
         before: JSON.stringify(before),
-        after: JSON.stringify({ ...before, restoredAmount: 0, expired: true }),
-        note: `مصرف اعتبار #${credit.id} در برگشت مرجع ثبت شد، اما مهلت ریشه گذشته است؛ اعتبار منقضی احیا یا جایگزین نشد` +
+        after: JSON.stringify({ ...before, restoredAmount: 0, expired, rewardCanceled }),
+        note: rewardCanceled
+          ? `مصرف بارکد پاداش #${credit.id} در برگشت مرجع بسته شد؛ بارکد باطل است و چیزی برنمی‌گردد.`
+          : `مصرف اعتبار #${credit.id} در برگشت مرجع ثبت شد، اما مهلت ریشه گذشته است؛ اعتبار منقضی احیا یا جایگزین نشد` +
           (input.reason ? ` · دلیل: ${input.reason}` : '')
       })
       reversed++
@@ -1915,6 +1922,16 @@ function assertCreditId(id: unknown): number {
   return id
 }
 
+/**
+ * بخش ۱۰-۱ — بارکد پاداش (REWARD) نه تعلیق می‌شود، نه مبلغ/مدت/دفعات/محدوده‌اش
+ * عوض می‌شود، نه حذف. قواعدش از فاکتور منبع و تنظیم ثابت آن صدور می‌آید.
+ * ابطال (void) جدا و بدون تغییر است؛ این گارد فقط عملیات فهرست‌شده را می‌بندد.
+ */
+function assertRewardBarcodeUnlocked(row: any, actionTitle: string): void {
+  if (String(row?.source ?? '') === CreditSource.REWARD)
+    throw new BusinessError(`«${actionTitle}» برای بارکد پاداش خرید مجاز نیست؛ مبلغ و قواعد آن از فاکتور منبع می‌آید.`)
+}
+
 async function loadCredit(client: Client, id: number): Promise<any> {
   const row = await client.storeCredit.findUnique({ where: { id: assertCreditId(id) } })
   if (!row) throw new BusinessError('این اعتبار پیدا نشد؛ ممکن است حذف شده باشد. فهرست را تازه کنید.')
@@ -1945,6 +1962,8 @@ async function managerChange(
     auditAction: string
     /** وضعیت مقصد، اگر این عملیات وضعیت را عوض می‌کند */
     toStatus?: string
+    /** بخش ۱۰-۱: این عملیات روی بارکد پاداش (REWARD) مسدود است */
+    rewardLocked?: boolean
     build: (row: any, reason: string) => { data: Record<string, unknown>; before: Record<string, unknown>; after: Record<string, unknown>; note: string }
   }
 ): Promise<StoreCreditSafeRow> {
@@ -1976,6 +1995,7 @@ async function managerChange(
   return prisma.$transaction(async (tx) => {
     const row = await loadCredit(tx, input.id)
     if (row.deletedAt) throw new BusinessError('این اعتبار آرشیو شده است و قابل تغییر نیست.')
+    if (input.rewardLocked) assertRewardBarcodeUnlocked(row, input.actionTitle)
     if (input.toStatus && !canCreditTransition(String(row.status), input.toStatus))
       throw new BusinessError(transitionError(String(row.status), input.toStatus))
 
@@ -2042,6 +2062,7 @@ export async function suspendCredit(input: {
 }): Promise<StoreCreditSafeRow> {
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تعلیق موقت اعتبار خرید',
     auditAction: AuditAction.CREDIT_SUSPEND,
     toStatus: StoreCreditStatus.SUSPENDED,
@@ -2113,6 +2134,7 @@ export async function changeCreditExpiry(input: {
   const target = String(input.expiresAtJalali ?? '').trim()
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر تاریخ انقضای اعتبار خرید',
     auditAction: AuditAction.CREDIT_EXPIRY_CHANGE,
     build: (row, reason) => {
@@ -2150,6 +2172,7 @@ export async function changeCreditAmount(input: {
   const amount = assertCreditInt(input.amount, 'مبلغ اعتبار', 1, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر مبلغ اعتبار خرید',
     auditAction: AuditAction.CREDIT_AMOUNT_CHANGE,
     build: (row, reason) => {
@@ -2188,6 +2211,7 @@ export async function changeCreditUses(input: {
       : assertCreditInt(input.maxPerTransaction, 'سقف هر تراکنش', 0, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر دفعات مصرف اعتبار خرید',
     auditAction: AuditAction.CREDIT_USES_CHANGE,
     build: (row, reason) => {
@@ -2313,6 +2337,7 @@ export async function changeCreditRestrictions(input: {
       : assertCreditInt(input.maxPerTransaction, 'سقف هر تراکنش', 0, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر محدودیت اعتبار خرید',
     auditAction: AuditAction.CREDIT_RESTRICTION_CHANGE,
     build: (row, reason) => {
@@ -2373,6 +2398,7 @@ export async function deleteCredit(input: {
 
   return prisma.$transaction(async (tx) => {
     const row = await loadCredit(tx, input.id)
+    assertRewardBarcodeUnlocked(row, 'حذف اعتبار خرید')
     if (row.deletedAt) throw new BusinessError('این اعتبار قبلاً حذف/آرشیو شده است؛ دوباره حذف نمی‌شود. فهرست را تازه کنید.')
     const redemptions = await tx.storeCreditRedemption.count({ where: { creditId: row.id } })
     const payments = await tx.payment.count({ where: { storeCreditId: row.id } })

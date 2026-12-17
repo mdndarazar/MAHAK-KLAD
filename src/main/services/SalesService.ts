@@ -996,6 +996,41 @@ function projectExchangeRefundValue(
   }
 }
 
+/**
+ * بخش ۱۰-۱ — گاردهای بارکد پاداش روی سند SalesService.
+ * فاکتور منبع F (دارای SaleRewardGrant) و پرداخت‌های بارکد پاداش روی فاکتور خرج G
+ * یا برگشت‌های همین F قفل‌اند. گارد فقط می‌بندد؛ منطق مالی عوض نمی‌شود.
+ */
+async function assertRewardInvoiceUnlocked(client: any, invoiceId: number | null | undefined, action: string): Promise<void> {
+  if (invoiceId == null) return
+  const grant = await client.saleRewardGrant.findUnique({ where: { invoiceId: Number(invoiceId) }, select: { id: true } })
+  if (grant)
+    throw new BusinessError(
+      `«${action}» روی فاکتوری که بارکد پاداش خرید دارد مجاز نیست؛ بارکد پاداش به همین فاکتور وابسته است.`
+    )
+}
+
+async function assertRewardReturnUnlocked(client: any, returnId: number | null | undefined, action: string): Promise<void> {
+  if (returnId == null) return
+  const ret = await client.saleReturn.findUnique({ where: { id: Number(returnId) }, select: { invoiceId: true } })
+  if (ret) await assertRewardInvoiceUnlocked(client, ret.invoiceId, action)
+}
+
+async function assertRewardPaymentRowUnlocked(client: any, paymentId: number | null | undefined, action: string): Promise<void> {
+  if (paymentId == null) return
+  const pay = await client.payment.findUnique({
+    where: { id: Number(paymentId) },
+    select: { id: true, invoiceId: true, storeCreditId: true }
+  })
+  if (!pay) return
+  await assertRewardInvoiceUnlocked(client, pay.invoiceId, action)
+  if (pay.storeCreditId != null) {
+    const credit = await client.storeCredit.findUnique({ where: { id: Number(pay.storeCreditId) }, select: { source: true } })
+    if (credit && String(credit.source) === CreditSource.REWARD)
+      throw new BusinessError(`«${action}» برای پرداختی که با بارکد پاداش خرید ثبت شده مجاز نیست.`)
+  }
+}
+
 function merchandiseReturnNet(invoice: any, currentReturn: { id?: number | null; items: any[] }): number {
   const lineNets = merchandiseLineNets(invoice)
   const priorQty = new Map<number, number>()
@@ -7205,6 +7240,7 @@ export const salesService = {
   async update(input: UpdateSaleInput) {
     validateSaleInput(input)
     if (!input.id) throw new BusinessError('فاکتوری برای ویرایش مشخص نشده است')
+    await assertRewardInvoiceUnlocked(prisma, input.id, 'ویرایش فاکتور')
 
     /**
      * نشست ۶۳ (S63-2) — تاریخ فاکتور بیرون از تراکنش خوانده می‌شود تا رمز مدیرِ
@@ -11726,6 +11762,7 @@ export const salesService = {
   async returnUpdate(input: UpdateReturnInput) {
     validateReturnUpdateMutation(input)
     if (!input?.id) throw new BusinessError('برگشتی برای ویرایش مشخص نشده است.')
+    await assertRewardReturnUnlocked(prisma, input.id, 'ویرایش برگشت یا تعویض')
     // نشست ۶۳ (S63-2) — تاریخ سند بیرون از تراکنش خوانده و رمز دوره‌ی بسته همان‌جا سنجیده می‌شود
     const pre = await prisma.saleReturn.findUnique({
       where: { id: input.id },
@@ -12240,6 +12277,7 @@ export const salesService = {
     approverPassword?: string | null
   }) {
     if (!input?.id) throw new BusinessError('برگشتی برای ابطال مشخص نشده است.')
+    await assertRewardReturnUnlocked(prisma, input.id, 'ابطال برگشت یا تعویض')
     // نشست ۶۳ (S63-2) — رمز دوره‌ی بسته بیرون از تراکنش؛ نشست ۶۴ — اول گاردهای بی‌هزینه
     const pre = await prisma.saleReturn.findUnique({
       where: { id: input.id },
@@ -12787,6 +12825,7 @@ export const salesService = {
     creditOutcome?: string | null
     note?: string | null
   }) {
+    if (input?.id != null) await assertRewardReturnUnlocked(prisma, input.id, 'ابطال برگشت یا تعویض')
     const id = Math.round(Number(input?.id ?? 0))
     if (!Number.isSafeInteger(id) || id <= 0) throw new BusinessError('برگشتی برای اصلاح جبرانی مشخص نشده است.')
     const reason = String(input?.reason ?? '').trim()
@@ -13700,6 +13739,7 @@ export const salesService = {
    */
   async addPayment(input: AddInvoicePaymentInput) {
     const invoiceId = assertSafeInteger(input?.invoiceId, 'شناسه فاکتور', 1)
+    await assertRewardInvoiceUnlocked(prisma, invoiceId, 'افزودن پرداخت')
     const amount = assertSafeInteger(input?.amount, 'مبلغ پرداختی', 1)
     const isCheque = input?.kind === 'CHEQUE'
     const idempotencyKey = String(input?.idempotencyKey ?? '').trim() || null
@@ -14067,6 +14107,7 @@ export const salesService = {
     const id = assertSafeInteger(input.id, 'شناسه پرداختی', 1)
     if (input.amount != null) assertSafeInteger(input.amount, 'مبلغ پرداختی', 1)
     if (input.methodId != null) assertSafeInteger(input.methodId, 'شناسه روش پرداخت', 1)
+    await assertRewardPaymentRowUnlocked(prisma, id, 'ویرایش پرداخت')
 
     /**
      * نشست ۱۳۶ (S136-2) — فقط ویرایشِ *مالی* (مبلغ، روش، مقصد، تاریخ) گیت دوره‌ی
@@ -14318,6 +14359,7 @@ export const salesService = {
     if (input?.id == null) throw new BusinessError('پرداختی مشخص نشده است.')
     /** نشست ۱۴۲ (S142) — شناسه‌ی اعشاری/منفی با پیام روشن رد می‌شود، نه «پیدا نشد» */
     const id = assertSafeInteger(input.id, 'شناسه پرداختی', 1)
+    await assertRewardPaymentRowUnlocked(prisma, id, 'حذف پرداخت')
 
     /**
      * نشست ۱۳۶ (S136-2) — ابطال پرداختِ روز بسته نقد مورد انتظار همان روز را کم
@@ -14771,6 +14813,7 @@ export const salesService = {
   ) {
     if (input?.id == null) throw new BusinessError('چکی برای جایگزینی مشخص نشده است.')
     const id = assertSafeInteger(input.id, 'شناسه چک', 1)
+    await assertRewardPaymentRowUnlocked(prisma, id, 'جایگزینی چک')
     const amount = assertSafeInteger(input.amount, 'مبلغ چک جدید', 0)
     if (amount <= 0) throw new BusinessError('مبلغ چک جدید باید بزرگ‌تر از صفر باشد.')
     const chequeNo = String(input.chequeNo ?? '').trim()
@@ -15662,6 +15705,13 @@ export const salesService = {
           ? 'فاکتورهای انتخاب‌شده پیدا نشدند یا قبلاً باطل/لغو شده‌اند؛ ابطال دوباره انجام نمی‌شود و موجودی دوباره برنمی‌گردد. «نمایش گزارشات این بازه» را دوباره بزنید.'
           : `در بازه‌ی ${faDigits(fromJalali)} تا ${faDigits(toJalali)} هیچ فاکتور فروش زنده‌ای نیست (فاکتورهای باطل/لغوشده دوباره ابطال نمی‌شوند)، پس چیزی برای پاک‌سازی وجود ندارد.`
       )
+    for (const ids of reportIdChunks(invoices.map((row) => row.id))) {
+      const rewarded = await prisma.saleRewardGrant.findFirst({ where: { invoiceId: { in: ids } }, select: { invoiceId: true } })
+      if (rewarded)
+        throw new BusinessError(
+          `فاکتور ${faDigits(rewarded.invoiceId)} بارکد پاداش خرید دارد؛ پاک‌سازی آن مجاز نیست. فاکتور را از این فهرست خارج کنید.`
+        )
+    }
     if (selective && invoices.length !== picked.length)
       throw new BusinessError(
         `${faDigits(picked.length - invoices.length)} فاکتور از ${faDigits(picked.length)} فاکتور انتخاب‌شده پیدا نشد یا قبلاً باطل/لغو شده است؛ ` +
