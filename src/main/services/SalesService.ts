@@ -7130,6 +7130,7 @@ export const salesService = {
             const credit: any = await issueStoreCredit(tx as any, {
               amount: plan.reward,
               source: CreditSource.REWARD,
+              rewardIssueAuthorized: true,
               sourceInvoiceId: invoice.id,
               customerId: invoice.customerId ?? null,
               userId: input.userId ?? null,

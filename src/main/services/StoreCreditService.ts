@@ -774,6 +774,12 @@ export interface IssueCreditInput {
   lineageId?: number | null
   exchangeInvoiceId?: number | null
   sourceInvoiceId?: number | null
+  /**
+   * گارد صدور پاداش: اعتبار REWARD فقط از دو مسیر ساخته می‌شود — صدور پاداش فروش
+   * (SalesService، پس از planRewardIssue) و جانشین‌های همان زنجیره (برگشت/تعویض/باطل‌سازی
+   * یک بارکد پاداش موجود). هر مسیر دیگری (دستی، سرخط خرید، …) بدون این پرچم رد می‌شود.
+   */
+  rewardIssueAuthorized?: boolean
   customerId?: number | null
   customerName?: string | null
   /** مدت اعتبار به روز (null = بدون انقضا · undefined = پیش‌فرض همان نوع) */
@@ -932,6 +938,8 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
   // بخش ۶ و ۱۰: پاداش بدون فاکتور منبع صادر نمی‌شود (گارد صدور؛ مسیر دستی هم MANUAL است).
   if (normalizeCreditSource(input.source) === CreditSource.REWARD && input.sourceInvoiceId == null)
     throw new BusinessError('اعتبار «پاداش خرید» بدون فاکتور منبع صادر نمی‌شود.')
+  if (normalizeCreditSource(input.source) === CreditSource.REWARD && input.rewardIssueAuthorized !== true)
+    throw new BusinessError('اعتبار «پاداش خرید» فقط از مسیر پاداش فروش یا جانشین زنجیرهٔ همان پاداش صادر می‌شود.')
 
   const settings = input.settings ?? (await readCreditSettings(client))
   const source = normalizeCreditSource(input.source)
@@ -1819,6 +1827,7 @@ export async function reverseInvoiceRedemptions(
       const successor = await issueStoreCredit(client, {
         amount: restoreAmt,
         source: String(credit.source ?? CreditSource.EXCHANGE),
+        rewardIssueAuthorized: String(credit.source ?? '') === CreditSource.REWARD,
         lineageId: Number(credit.lineageId ?? credit.id),
         returnId: input.returnId ?? credit.returnId ?? null,
         exchangeInvoiceId: input.exchangeInvoiceId ?? credit.exchangeInvoiceId ?? null,

@@ -25,7 +25,10 @@ export default function ReturnCreditHandoffActions({ credits }: { credits?: Hand
   const [activeIds, setActiveIds] = useState<Set<number>>(new Set())
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const pending = (credits ?? []).filter((credit) => credit.status === 'ACTIVE' || credit.status === 'DRAFT')
+  /** بارکد پاداش فقط روی رسید چاپ می‌شود (تصمیم مالک): فقط برگشت/تعویض در این پنل می‌آید. */
+  const pending = (credits ?? []).filter((credit) =>
+    (credit.status === 'ACTIVE' || credit.status === 'DRAFT') && (credit.returnId != null || credit.exchangeInvoiceId != null)
+  )
   if (!pending.length) return null
 
   const printCertificate = async (credit: HandoffCredit) => {
