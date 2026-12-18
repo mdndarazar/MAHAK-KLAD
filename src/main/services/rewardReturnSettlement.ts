@@ -7,6 +7,7 @@ import type { Prisma } from '@prisma/client'
 import { settleReturn } from '@shared/rewardCredit'
 import { toNumberRial } from '@shared/money'
 import { toClock, toJalaliDate } from '@shared/jalali'
+import { StoreCreditStatus } from '@shared/enums'
 import { BusinessError } from '../errors'
 import { rootInvoiceIdOf } from './rewardChainVoid'
 
@@ -44,13 +45,17 @@ export async function recordRewardReturnSettlement(
     tx.storeCreditLineage.findUnique({ where: { id: Number(grant.lineageId) }, select: { issuedAmount: true, usedAmount: true } }),
     tx.storeCredit.findMany({
       where: { OR: [{ lineageId: Number(grant.lineageId) }, { id: Number(grant.storeCreditId) }], deletedAt: null },
-      select: { id: true, lineageId: true, source: true, status: true }
+      select: { id: true, lineageId: true, source: true, status: true, amount: true }
     })
   ])
-  if (!lineage || toNumberRial(lineage.usedAmount) !== x || toNumberRial(lineage.issuedAmount) < x ||
-      !credits.some((row) => Number(row.id) === Number(grant.storeCreditId)) ||
+  const rootCredit = credits.find((row) => Number(row.id) === Number(grant.storeCreditId))
+  if (!lineage || lineage.issuedAmount == null || lineage.usedAmount == null ||
+      grant.rewardAmount == null || toNumberRial(lineage.issuedAmount) !== toNumberRial(grant.rewardAmount) ||
+      toNumberRial(lineage.usedAmount) !== x || toNumberRial(lineage.issuedAmount) < x ||
+      !rootCredit || Number(grant.storeCreditId) !== Number(grant.lineageId) ||
+      rootCredit.amount == null || toNumberRial(rootCredit.amount) !== toNumberRial(lineage.issuedAmount) ||
       credits.some((row) => Number(row.lineageId) !== Number(grant.lineageId) || String(row.source) !== 'REWARD' ||
-        ['DRAFT', 'ACTIVE', 'PARTIALLY_USED', 'SUSPENDED'].includes(String(row.status))))
+        ![StoreCreditStatus.USED, StoreCreditStatus.EXPIRED, StoreCreditStatus.CANCELED].includes(row.status as any)))
     throw new BusinessError('دفتر مصرف یا وضعیت بارکدهای زنجیرهٔ پاداش با ابطال تطبیق ندارد؛ تسویه ثبت نشد.')
   const plan = settleReturn({ refundDue: input.refundDue, x })
   const paid = BigInt(input.customerPaidCash) + BigInt(input.customerPaidCard)
