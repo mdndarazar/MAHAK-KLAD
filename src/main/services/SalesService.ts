@@ -9758,7 +9758,7 @@ export const salesService = {
     let exchangePricing: SalePricingCheck | null = null
     let exchangeCharges: { taxPerLine: number[]; invoiceTax: number; serviceCharge: number } | null = null
     if (preVariantIds.every((id) => preVariants.has(id))) {
-      const preLines = replacements.map((r) => {
+      const preLines = replacements.map((r, index) => {
         const v = preVariants.get(Number(r.variantId))!
         return {
           variantId: Number(r.variantId),
@@ -9768,12 +9768,15 @@ export const salesService = {
           qty: r.qty,
           unitPrice: r.unitPrice == null ? v.salePrice : Math.round(Number(r.unitPrice)),
           discount: Math.round(Number(r.discount ?? 0)),
-          tax: r.tax == null ? null : Math.round(Number(r.tax))
+          // Validate the actual request, not the server projection copied into
+          // replacements above. Otherwise a forged/stale explicit value is
+          // silently overwritten before the charge gate can compare it.
+          tax: rawReplacements[index].tax == null ? null : Math.round(Number(rawReplacements[index].tax))
         }
       })
       exchangeCharges = await preverifyExchangeCharges(
         preLines,
-        { invoiceDiscount: input.invoiceDiscount, invoiceTax: transferPreview.invoiceTax, serviceCharge: transferPreview.serviceCharge },
+        { invoiceDiscount: input.invoiceDiscount, invoiceTax: input.invoiceTax, serviceCharge: input.serviceCharge },
         exchangeScope
       )
       // Historical transfer is provenance, not a new manager discount. Keep the

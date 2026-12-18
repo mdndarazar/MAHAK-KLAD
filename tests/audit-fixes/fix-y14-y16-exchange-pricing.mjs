@@ -150,7 +150,7 @@ console.log('\n۵) ساختاری: UI تعویض عوارض را با همان �
 const read = (p) => readFileSync(resolve(p), 'utf8')
 const page = read('src/renderer/src/pages/SalesReturn.tsx')
 truthy('SalesReturn: useCharges برای کالای جایگزین', /useCharges\(/.test(page))
-truthy('SalesReturn: ارسال عوارض ردیف و حق سرویس در saleExchangeCreate', /tax: exCharges/.test(page) && /serviceCharge: exCharges/.test(page))
+truthy('SalesReturn: ارسال عوارض پیش‌نمایش یا fallback ردیف و حق سرویس در saleExchangeCreate', /tax:\s*exFundingPreview\.replacementTaxes/.test(page) && /serviceCharge:\s*exFundingPreview\.serviceCharge/.test(page) && /replacements:\s*requestReplacements/.test(page))
 truthy('SalesReturn: عوارض و حق سرویس در جمع سند تعویض دیده می‌شود', /exTotals\.tax/.test(page) && /exTotals\.service/.test(page))
 truthy('ReturnLookup کانال فاکتور (orderType) را دارد', /orderType: string/.test(read('src/shared/types.ts')))
 
