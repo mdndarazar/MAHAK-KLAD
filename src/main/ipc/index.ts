@@ -68,6 +68,7 @@ import { toUserMessage } from '../errors'
 import { auditOrThrow } from '../services/AuditService'
 import { AuditAction } from '@shared/enums'
 import { SETTING_KEYS } from '@shared/receipt'
+import { validateRewardSettingsInput } from '@shared/rewardCredit'
 import { faDigits } from '@shared/jalali'
 import { stripBigInts } from '@shared/money'
 import {
@@ -504,7 +505,16 @@ async function setRawSetting(input: any): Promise<{ key: string }> {
   }
 
   const before = (await prisma.setting.findUnique({ where: { key } }))?.value ?? null
-  const value = String(input?.value ?? '')
+  let value = String(input?.value ?? '')
+  if (key === SETTING_KEYS.creditReward) {
+    let parsed: unknown
+    try { parsed = JSON.parse(value) } catch {
+      throw new BusinessError('قالب تنظیمات پاداش معتبر نیست؛ هیچ تغییری ثبت نشد.')
+    }
+    const validated = validateRewardSettingsInput(parsed)
+    if (!validated.ok) throw new BusinessError(`${validated.message} هیچ تغییری ثبت نشد.`)
+    value = JSON.stringify(validated.value)
+  }
   /**
    * نشست ۲۲۲ · فاز ۳/۵ (بخش ۷.۱ طرح) — این مسیر مستقیم هم مثل پنل تنظیمات باید
    * حرف بزند: تغییر روش چاپ به «دقیق (RAW)» بدون آزمون موفق همان اجرا مجاز نیست.

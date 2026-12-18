@@ -131,7 +131,11 @@ export function parseRewardSettings(raw: unknown): RewardSettings {
 export function validateRewardSettingsInput(input: unknown):
   | { ok: true; value: RewardSettings }
   | { ok: false; message: string } {
-  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    return { ok: false, message: 'تنظیمات پاداش باید یک مجموعه معتبر از فیلدها باشد.' }
+  const o = input as Record<string, unknown>
+  if (o.enabled !== undefined && typeof o.enabled !== 'boolean')
+    return { ok: false, message: 'وضعیت فعال‌سازی پاداش باید روشن یا خاموش باشد.' }
   const amount = (label: string, v: unknown): { ok: true; value: number | null } | { ok: false; message: string } => {
     if (v === null || v === undefined || v === '') return { ok: true, value: null }
     const n = typeof v === 'number' ? v : Number(String(v).trim())
