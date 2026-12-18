@@ -243,6 +243,10 @@ export default function SalesReturn() {
   const [retResult, setRetResult] = useState<any | null>(null)
   // دفتر آزمون ۴-۷۸ — آخرین پیش‌نمایش فقط‌خوانندهٔ خلاصهٔ برگشت (برای نمایش پس از ثبت هم نگه داشته می‌شود)
   const [returnPreview, setReturnPreview] = useState<FundingPreview | null>(null)
+  /** بخش ۹-۱: x بارکد پاداش خرج‌شده‌ای که این برگشت تسویه می‌کند (فقط‌خواندنی) و پرداخت تفاوت مشتری */
+  const [rewardPreview, setRewardPreview] = useState<{ ok: boolean; error?: string; clawback: number } | null>(null)
+  const [rewardCashPay, setRewardCashPay] = useState('')
+  const [rewardCardPay, setRewardCardPay] = useState('')
   const [stageClosed, setStageClosed] = useState(false)
   /** نشست ۱۸۹ · بند ۴-۳۵ — فلو چهارمرحله‌ای اضافه‌دریافت ساخته‌شده با برگشت */
   const [overpayFlow, setOverpayFlow] = useState<OverpayFlowState | null>(null)
@@ -920,6 +924,27 @@ export default function SalesReturn() {
     }
   }, [exchangeMode, lookup, selected, qty, isFull])
 
+  /** بخش ۹-۱: پیش‌نمایش x بارکد پاداش (فقط‌خواندنی؛ همان خطوط برگشت). */
+  useEffect(() => {
+    if (exchangeMode || !lookup || !selected.length) {
+      setRewardPreview(null)
+      return
+    }
+    let alive = true
+    const timer = window.setTimeout(() => {
+      call<any>(CH.saleReturnRewardPreview, {
+        invoiceId: lookup.invoiceId,
+        lines: selected.map((item) => ({ saleItemId: item.saleItemId, qty: qty[item.saleItemId] ?? 0 }))
+      })
+        .then((p) => alive && setRewardPreview(p))
+        .catch((e: any) => alive && setRewardPreview({ ok: false, error: String(e?.message ?? e), clawback: 0 }))
+    }, 200)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [exchangeMode, lookup, selected, qty])
+
   const setQtyFor = (i: ReturnLookupItem, v: number) =>
     setQty((p) => ({ ...p, [i.saleItemId]: Math.max(0, Math.min(Math.round(v || 0), i.remainingQty)) }))
 
@@ -985,6 +1010,9 @@ export default function SalesReturn() {
           refundMethod: refundMethod ?? undefined,
           refundDecision: refundMethod == null ? 'UNSELECTED' : refundMethod === 'NONE' ? 'DECLINED' : 'METHOD',
           refundAmount: refundAmount.trim() === '' ? undefined : Math.max(0, Math.round(Number(refundAmount.replace(/[^0-9]/g, '')) || 0)),
+          // بخش ۹-۱: تفاوت x را مشتری نقد یا کارتی می‌دهد؛ سرور اگر لازم باشد و نباشد رد می‌کند.
+          rewardClawbackCash: rewardPreview?.ok && rewardPreview.clawback > 0 && rewardCashPay ? Math.round(Number(rewardCashPay) || 0) : undefined,
+          rewardClawbackCard: rewardPreview?.ok && rewardPreview.clawback > 0 && rewardCardPay ? Math.round(Number(rewardCardPay) || 0) : undefined,
           managerFullRefund: managerFullRefund || undefined,
           refundReference: refundReference.trim() || undefined,
           refundNote: refundNote.trim() || undefined,
@@ -1511,6 +1539,8 @@ export default function SalesReturn() {
     setRetResult(null)
     setRefundMethod(null)
     setRefundAmount('')
+    setRewardCashPay('')
+    setRewardCardPay('')
     setRefundReference('')
     setRefundNote('')
     setCustomerCard('')
@@ -2644,6 +2674,25 @@ export default function SalesReturn() {
                 returnTotal={totals.amount}
                 paidTotal={lookup.paidTotal}
               />
+              {rewardPreview?.ok && rewardPreview.clawback > 0 && (
+                <div className="bg-amber-50 border-2 border-amber-400 rounded p-3 space-y-2" data-testid="reward-clawback-box">
+                  <b className="text-amber-900">تسویه‌ی بارکد پاداش خرج‌شده: {money(rewardPreview.clawback)} ریال</b>
+                  <div className="kbd leading-6">
+                    این مبلغ از بازپرداخت کسر می‌شود. اگر بازپرداخت کمتر باشد، مشتری تفاوت را نقد یا کارتی می‌دهد؛
+                    بارکد اعتباری و کارت‌به‌کارت مدیر برای این تفاوت پذیرفته نیست.
+                  </div>
+                  <div className="flex flex-wrap gap-2 items-end">
+                    <label>
+                      <div className="kbd">نقد دریافتی از مشتری برای تفاوت</div>
+                      <input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(rewardCashPay)} onChange={(e) => setRewardCashPay(digitsOnly(e.target.value))} />
+                    </label>
+                    <label>
+                      <div className="kbd">کارت دریافتی از مشتری برای تفاوت</div>
+                      <input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(rewardCardPay)} onChange={(e) => setRewardCardPay(digitsOnly(e.target.value))} />
+                    </label>
+                  </div>
+                </div>
+              )}
               {refundMethod && refundMethod !== 'NONE' && (
                 <div className="flex flex-wrap gap-2 items-end">
                   <label>

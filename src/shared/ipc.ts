@@ -94,6 +94,8 @@ export const IPC = {
   saleExchangePreview: 'sale:exchange:preview',
   /** دفتر آزمون ۴-۷۸ — پیش‌نمایش فقط‌خوانندهٔ «خلاصهٔ برگشت» (چهار خط + چک‌ها) */
   saleReturnPreview: 'sale:return:preview',
+  /** بخش ۹-۱ (فقط‌خواندنی): x بارکد پاداش که این برگشت تسویه می‌کند */
+  saleReturnRewardPreview: 'sale:return:reward-preview',
   /** ثبت یک تعویض: برگشت اقلام + فروش اقلام جایگزین در یک تراکنش */
   saleExchangeCreate: 'sale:exchange:create',
   /** فهرست تعویض‌های یک بازه با جزئیات کامل (تب «تعویض کالا» گزارشات) */

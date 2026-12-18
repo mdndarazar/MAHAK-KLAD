@@ -841,6 +841,10 @@ export function registerIpcHandlers(): void {
     await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'پیش‌نمایش خلاصهٔ برگشت')
     return salesService.previewReturnFunding(p ?? {})
   })
+  handle(IPC.saleReturnRewardPreview, async (p) => {
+    await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'پیش‌نمایش تسویه‌ی پاداش برگشت')
+    return salesService.previewRewardReturnClawback(p ?? {})
+  })
   handle(IPC.saleExchangePreview, async (p) => {
     await assertPanelUnlocked(PANEL_KEYS.salesReturn, 'پیش‌نمایش پشتوانهٔ مابه‌التفاوت تعویض')
     return salesService.previewExchangeFunding(p ?? {})

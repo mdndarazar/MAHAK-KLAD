@@ -9103,6 +9103,29 @@ export const salesService = {
    * چهار خطِ سرنوشتِ ارزش برگشتی (نسیه/بارکد/چک/پول) و پیش‌بینی وضعیت چک‌ها پس از
    * ثبت. همان حساب `runReturn` بدون هیچ نوشتن؛ مثل `previewExchangeFunding` برای تعویض.
    */
+  /**
+   * بخش ۹-۱ (فقط‌خواندنی): x بارکد پاداشی که این برگشت تسویه می‌کند. هیچ نوشتنی ندارد.
+   * `lines` همان خطوط برگشت است؛ N بعد از برگشت با `previewRewardClawback` (همان منطق ثبت) سنجیده می‌شود.
+   */
+  async previewRewardReturnClawback(input: {
+    invoiceId?: number
+    lines?: Array<{ saleItemId?: number; qty?: number }>
+  }): Promise<{ ok: boolean; error?: string; clawback: number; basisN: number; grantCount: number }> {
+    try {
+      if (!Number.isSafeInteger(Number(input?.invoiceId)) || Number(input.invoiceId) <= 0)
+        throw new BusinessError('فاکتور اصلی برای پیش‌نمایش تسویه‌ی پاداش معتبر نیست.')
+      const returnItems = (input.lines ?? [])
+        .filter((line) => Number(line.saleItemId) > 0 && Number(line.qty) > 0)
+        .map((line) => ({ saleItemId: Number(line.saleItemId), qty: Number(line.qty) }))
+      const preview = await prisma.$transaction((tx) =>
+        previewRewardClawback(tx, { invoiceId: Number(input.invoiceId), returnItems })
+      )
+      return { ok: true, clawback: preview.clawback, basisN: preview.basisN, grantCount: preview.plans.length }
+    } catch (error) {
+      return { ok: false, error: String((error as Error)?.message ?? error), clawback: 0, basisN: 0, grantCount: 0 }
+    }
+  },
+
   async previewReturnFunding(input: {
     invoiceId?: number
     lines?: Array<{ saleItemId?: number; qty?: number }>

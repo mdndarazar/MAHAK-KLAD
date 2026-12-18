@@ -102,6 +102,20 @@ export async function clawbackFor(tx: any, grant: { lineageId: number }): Promis
   return clawbackFromLineage(Number(lineage?.usedAmount ?? 0))
 }
 
+/**
+ * مانده‌ی واقعی زنجیره‌ی پاداش = issuedAmount − usedAmount روی lineage (allowance مشترک؛
+ * جانشین‌ها issuedAmount را زیاد نمی‌کنند). `liveTotal − x` (یا جمع `StoreCredit.amount`) غلط است، چون ردیف‌های زنده
+ * مبلغ اولیه‌ی خود را نگه می‌دارند و مصرف‌های قبلی را کم نمی‌کنند (مثال S32: مانده ۱۵۰، نه ۰).
+ */
+export async function lineageRemainder(tx: any, lineageId: number): Promise<number> {
+  const lineage = await tx.storeCreditLineage.findUnique({
+    where: { id: Number(lineageId) },
+    select: { issuedAmount: true, usedAmount: true }
+  })
+  if (!lineage) return 0
+  return Math.max(0, Number(lineage.issuedAmount ?? 0) - Number(lineage.usedAmount ?? 0))
+}
+
 /** ردیف‌های زنده‌ی lineage بارکد پاداش (ACTIVE، PARTIALLY_USED، DRAFT، SUSPENDED). */
 async function liveRewardRows(tx: any, lineageId: number): Promise<Array<{ id: number; amount: number }>> {
   const rows: any[] = await tx.storeCredit.findMany({
@@ -139,8 +153,8 @@ async function voidPlansFor(tx: any, root: number, basisN: number): Promise<Rewa
     if (verdict !== 'VOID') continue
     const x = await clawbackFor(tx, grant)
     const live = await liveRewardRows(tx, Number(grant.lineageId))
-    const liveTotal = live.reduce((sum, row) => sum + row.amount, 0)
-    plans.push({ grant, x, live, liveTotal })
+    const remainder = live.length > 0 ? await lineageRemainder(tx, Number(grant.lineageId)) : 0
+    plans.push({ grant, x, live, liveTotal: remainder })
   }
   return plans
 }
@@ -198,7 +212,7 @@ export interface RewardChainVerdictResult {
  * - KEEP: هیچ کاری.
  * - VOID با x = ۰: همه‌ی بارکدهای زنده `CANCELED` و کل مانده در `voidedUnusedAmount`.
  * - VOID با x > ۰ (بارکد خرج‌شده): همان `CANCELED`؛ x از بازپرداخت کم می‌شود و در
- *   `RewardClawbackPayment` ثبت می‌شود؛ مانده‌ی تسویه‌نشده (liveTotal − x) با **جانشین**
+ *   `RewardClawbackPayment` ثبت می‌شود؛ مانده‌ی تسویه‌نشده (مانده‌ی خالص زنجیره) با **جانشین**
  *   بارکد پاداش (`sourceInvoiceId` = فاکتور اصلی) صادر می‌شود و `voidedUnusedAmount` صفر است.
  * - `allowClawback = false` (تعویض): x > ۰ همچنان رد می‌شود، چون تسویه‌ی آن در تعویض هنوز نیست.
  */
@@ -254,7 +268,8 @@ export async function applyRewardChainVerdicts(
 
   for (const plan of plans) {
     const { grant, x, live, liveTotal } = plan
-    const unusedAfterX = Math.max(0, liveTotal - x)
+    // liveTotal = مانده‌ی خالص زنجیره (issued − used) و x از همان مصرف کم شده است.
+    const unusedAfterX = liveTotal
     const offset = Math.min(grossLeft, x)
     grossLeft -= offset
     const owe = x - offset
