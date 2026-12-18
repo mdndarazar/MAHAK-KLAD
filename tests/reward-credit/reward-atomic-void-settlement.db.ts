@@ -120,14 +120,18 @@ await assert.rejects(db.$transaction(async (tx: any) => {
 }), /HARNESS-FAULT/)
 assert.deepEqual({ returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }, faultBefore)
 assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', partialF.grant.id).status, 'ISSUED')
-// A return from another invoice or of the wrong kind must fail inside the
-// ledger writer, after the grant was tentatively voided; the transaction must
-// restore grant, audit and document rows, not just report an error.
+// Reject unrelated and same-lineage sibling documents, as well as an exchange,
+// before a grant can be voided. Roll back the whole caller transaction.
 const mismatchBefore = { returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }
-for (const mode of ['OTHER_INVOICE', 'EXCHANGE'] as const) {
+for (const mode of ['OTHER_INVOICE', 'SAME_LINEAGE', 'EXCHANGE'] as const) {
   await assert.rejects(db.$transaction(async (tx: any) => {
-    if (mode === 'OTHER_INVOICE') await createSyntheticReturn(tx, partialF, 'NONE', 0)
+    if (mode !== 'EXCHANGE') await createSyntheticReturn(tx, partialF, 'NONE', 0)
     const ret = await createSyntheticReturn(tx, mode === 'OTHER_INVOICE' ? pFixture : partialF, 'NONE', 0)
+    if (mode === 'SAME_LINEAGE') {
+      const sibling = seed.invoice({ grandTotal: 0 }).id
+      await tx.saleInvoice.update({ where: { id: sibling }, data: { sourceInvoiceId: partialF.f.id } })
+      await tx.saleReturn.update({ where: { id: ret.id }, data: { invoiceId: sibling } })
+    }
     if (mode === 'EXCHANGE') await tx.saleReturn.update({ where: { id: ret.id }, data: { kind: 'EXCHANGE' } })
     await applyRewardReturnVerdictWithSettlement(tx, { invoiceId: partialF.f.id, returnId: ret.id, userId, reason: 'test', now: new Date(),
       refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })

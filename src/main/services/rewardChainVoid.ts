@@ -228,6 +228,14 @@ export async function applyRewardReturnVerdictWithSettlement(
   if (!Number.isSafeInteger(input.returnId) || Number(input.returnId) <= 0 ||
       ![input.refundDue, input.customerPaidCash, input.customerPaidCard].every((n) => Number.isSafeInteger(n) && n >= 0))
     throw new BusinessError('اطلاعات تراکنش تسویهٔ پاداش معتبر نیست؛ هیچ تغییری ثبت نشد.')
+  // A shared root is not sufficient: the return that establishes the changed
+  // basis must be the very document receiving this settlement, not another
+  // (possibly older) return on a sibling invoice in the same lineage.
+  const ret = await tx.saleReturn.findUnique({ where: { id: Number(input.returnId) },
+    select: { invoiceId: true, kind: true, voidedAt: true } })
+  if (!ret || Number(ret.invoiceId) !== Number(input.invoiceId) || ret.voidedAt != null ||
+      (ret.kind ?? 'RETURN') !== 'RETURN')
+    throw new BusinessError('سند برگشت با فاکتور تسویه تطبیق ندارد؛ هیچ تغییری ثبت نشد.')
   return applyRewardChainVerdictsInternal(tx, input, {
     refundDue: input.refundDue, customerPaidCash: input.customerPaidCash, customerPaidCard: input.customerPaidCard
   })
