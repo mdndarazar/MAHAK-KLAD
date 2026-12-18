@@ -39,6 +39,13 @@ assert.deepEqual(settleReturn({ refundDue: 300 * K, x: 500 * K }), { netRefund: 
 assert.deepEqual(settleReturn({ refundDue: 600 * K, x: 500 * K }), { netRefund: 100 * K, customerPays: 0 }, 'S4: بازپرداخت ۱۰۰ هزار')
 assert.deepEqual(settleReturn({ refundDue: 7 * M, x: 500 * K }), { netRefund: 6.5 * M, customerPays: 0 }, 'S5: ۶٫۵ میلیون نقد')
 assert.deepEqual(settleReturn({ refundDue: 0, x: 0 }), { netRefund: 0, customerPays: 0 }, 'صفر و صفر')
+for (const invalid of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+  assert.throws(() => settleReturn({ refundDue: invalid, x: 500 * K }), RangeError, 'بازپرداخت نامعتبر نباید صفر فرض شود')
+  assert.throws(() => settleReturn({ refundDue: 30 * M, x: invalid }), RangeError, 'پاداش نامعتبر نباید صفر فرض شود')
+}
+assert.deepEqual(settleReturn({ refundDue: Number.MAX_SAFE_INTEGER, x: 1 }), { netRefund: Number.MAX_SAFE_INTEGER - 1, customerPays: 0 })
+assert.deepEqual(settleReturn({ refundDue: 0, x: Number.MAX_SAFE_INTEGER }), { netRefund: 0, customerPays: Number.MAX_SAFE_INTEGER })
+
 
 // netMerchandiseOf
 assert.equal(netMerchandiseOf([80 * M, 70 * M]), 150 * M)

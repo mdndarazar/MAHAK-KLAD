@@ -66,13 +66,15 @@ export function clawbackFromLineage(usedAmount: number): number {
  * تسویه‌ی بازپرداخت با x:
  * - refundDue ≥ x ⇒ بازپرداخت خالص = refundDue − x؛ مشتری چیزی نمی‌دهد.
  * - refundDue < x ⇒ بازپرداخت خالص = ۰؛ مشتری تفاوت x − refundDue را می‌دهد.
+ * مبلغ نامعتبر نباید بی‌صدا صفر شود: این تابع مبنای تسویه مالی است.
  */
 export function settleReturn(input: { refundDue: number; x: number }): {
   netRefund: number
   customerPays: number
 } {
-  const refundDue = nonNegativeInt(input.refundDue)
-  const x = nonNegativeInt(input.x)
+  const { refundDue, x } = input
+  if (!Number.isSafeInteger(refundDue) || refundDue < 0 || !Number.isSafeInteger(x) || x < 0)
+    throw new RangeError('مبلغ بازپرداخت و پاداش مصرف‌شده باید عدد صحیح ریالیِ نامنفی و در محدودهٔ امن باشد.')
   if (refundDue >= x) return { netRefund: refundDue - x, customerPays: 0 }
   return { netRefund: 0, customerPays: x - refundDue }
 }
