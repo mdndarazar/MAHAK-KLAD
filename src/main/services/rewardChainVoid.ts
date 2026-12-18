@@ -101,11 +101,12 @@ export async function clawbackFor(tx: any, grant: { lineageId: number }): Promis
   return clawbackFromLineage(used)
 }
 
-/** پیش‌بینی فقط‌خواندنی برای برگشت ساده؛ هنگام ثبت، محاسبه دوباره داخل تراکنش انجام می‌شود. */
+/** پیش‌بینی فقط‌خواندنی؛ ارزش خالص جایگزین در تعویض به N افزوده می‌شود. */
 export async function previewRewardReturn(tx: any, input: {
   invoice: any
   returnedByItem: Map<number, number>
   targets: Array<{ saleItemId: number; qty: number }>
+  replacementMerchandise?: number
 }): Promise<{ basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null> {
   const root = await rootInvoiceIdOf(tx, Number(input.invoice.id))
   const grants: any[] = await tx.saleRewardGrant.findMany({
@@ -121,7 +122,10 @@ export async function previewRewardReturn(tx: any, input: {
     returnedMerchandise += returnValueOf(nets.get(Number(item.id)) ?? 0, Number(item.qty), input.returnedByItem.get(Number(item.id)) ?? 0, Number(target.qty))
     if (!Number.isSafeInteger(returnedMerchandise)) throw new BusinessError('مبنای پاداش خارج از محدودهٔ امن است.')
   }
-  const basisAfter = Math.max(0, basisBefore - returnedMerchandise)
+  const replacement = input.replacementMerchandise ?? 0
+  if (!Number.isSafeInteger(replacement) || replacement < 0) throw new BusinessError('مبنای کالای جایگزین برای پاداش معتبر نیست.')
+  const basisAfter = Math.max(0, basisBefore - returnedMerchandise) + replacement
+  if (!Number.isSafeInteger(basisAfter)) throw new BusinessError('مبنای پاداش خارج از محدودهٔ امن است.')
   let voidCount = 0, clawback = 0n
   for (const grant of grants) {
     if (verdictFor({ basisNow: basisAfter, grant: { status: grant.status, thresholdSnapshot: toNumberRial(grant.thresholdSnapshot) } }) !== 'VOID') continue

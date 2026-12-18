@@ -15,6 +15,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
+const { chainNetValue } = await import('../../src/main/services/rewardChainVoid.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 
 const db = harnessClient()
@@ -54,6 +55,13 @@ assert.equal(Number(grant.basisAtIssue), 150_000_000, 'N ریشه = 150 میلی
 const lineOf = (invoiceId: number, variantId: number) =>
   Number((sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?').get(invoiceId, variantId) as any).id)
 
+// تعویض ۱: پیش‌بینی باید با N دفتر پس از ثبت برابر باشد.
+const firstPreview: any = await salesService.previewExchangeFunding({
+  invoiceId: F.id, lines: [{ saleItemId: lineOf(F.id, A), qty: 1 }],
+  replacements: [{ variantId: B, qty: 1, unitPrice: 95_000_000, discount: 0, tax: 0 }], discountTransferOption: 'NO'
+} as any)
+assert.equal(firstPreview.ok, true, firstPreview.error)
+assert.equal(firstPreview.reward.basisAfter, 165_000_000)
 // تعویض ۱: A ⇒ B
 const first: any = await salesService.createExchange({
   userId, shiftId, invoiceId: F.id,
@@ -67,8 +75,15 @@ assert.equal(
   'بعد از تعویض ۱، N = 165 ≥ 100 ⇒ هنوز معتبر'
 )
 
+assert.equal(await chainNetValue(db, F.id), firstPreview.reward.basisAfter)
 // تعویض ۲: B (در فاکتور تعویض ۱) ⇒ D
 const replacementInvoiceId = Number(first.exchangeInvoiceId)
+const secondPreview: any = await salesService.previewExchangeFunding({
+  invoiceId: replacementInvoiceId, lines: [{ saleItemId: lineOf(replacementInvoiceId, B), qty: 1 }],
+  replacements: [{ variantId: D, qty: 1, unitPrice: 60_000_000, discount: 0, tax: 0 }], discountTransferOption: 'NO'
+} as any)
+assert.equal(secondPreview.ok, true, secondPreview.error)
+assert.equal(secondPreview.reward.basisAfter, 130_000_000)
 const second: any = await salesService.createExchange({
   userId, shiftId, invoiceId: replacementInvoiceId,
   lines: [{ saleItemId: lineOf(replacementInvoiceId, B), qty: 1 }],
@@ -76,6 +91,7 @@ const second: any = await salesService.createExchange({
   methodId: cashMethodId, discountTransferOption: 'NO', refundMode: 'STORE_CREDIT'
 } as any)
 
+assert.equal(await chainNetValue(db, F.id), secondPreview.reward.basisAfter)
 const after = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE invoiceId=?').get(F.id) as any
 assert.equal(after.status, 'ISSUED', 'N = 130 ≥ 100 ⇒ پاداش معتبر می‌ماند')
 assert.equal(after.voidedAt, null)

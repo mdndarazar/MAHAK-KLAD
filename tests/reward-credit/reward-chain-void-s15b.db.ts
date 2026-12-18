@@ -69,6 +69,12 @@ assert.equal(
 
 // تعویض ۲: B (در فاکتور تعویض ۱) ⇒ D
 const replacementInvoiceId = Number(first.exchangeInvoiceId)
+const secondPreview: any = await salesService.previewExchangeFunding({
+  invoiceId: replacementInvoiceId, lines: [{ saleItemId: lineOf(replacementInvoiceId, B), qty: 1 }],
+  replacements: [{ variantId: D, qty: 1, unitPrice: 25_000_000, discount: 0, tax: 0 }], discountTransferOption: 'NO'
+} as any)
+assert.equal(secondPreview.ok, true, secondPreview.error)
+assert.deepEqual(secondPreview.reward, { basisBefore: 165_000_000, basisAfter: 95_000_000, voidCount: 1, clawback: 0 })
 const second: any = await salesService.createExchange({
   userId, shiftId, invoiceId: replacementInvoiceId,
   lines: [{ saleItemId: lineOf(replacementInvoiceId, B), qty: 1 }],
@@ -78,6 +84,7 @@ const second: any = await salesService.createExchange({
 
 const after = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE invoiceId=?').get(F.id) as any
 assert.equal(after.status, 'VOIDED', 'N = 95 < 100 ⇒ باطل')
+assert.equal(Number(after.voidBasisN), secondPreview.reward.basisAfter)
 assert.equal(Number(after.voidBasisN), 95_000_000, 'N = 150 − 80 + 95 − 95 + 25')
 assert.equal(Number(after.voidReturnId), Number(second.returnId), 'سند باطل‌ساز تعویض ۲ است')
 assert.equal(Number(after.clawbackAmount), 0, 'بارکد خرج نشده؛ x = ۰')

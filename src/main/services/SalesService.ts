@@ -9212,6 +9212,7 @@ export const salesService = {
       ok: boolean
       error?: string
       returnTotal?: number
+      reward?: { basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null
       /** دفتر آزمون ۴-۷۸ — چهارخطِ خلاصهٔ برگشت در حالت تعویض (مازاد N−R). */
       fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
       payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean }>
@@ -9436,6 +9437,13 @@ export const salesService = {
          *   `newStoreCreditAmount = max(0, moneySurplus - cashPayoutAmount)`
          * عددی اینجا ساخته نمی‌شود؛ فقط پیش از ثبت به فروشنده نشان داده می‌شود.
          */
+        const reward = await previewRewardReturn(tx, {
+          invoice, returnedByItem, targets,
+          replacementMerchandise: replacementMerchandiseNet(
+            replacementLines.map((line, index) => ({ ...line, discount: selected.replacementDiscounts[index] })),
+            Number(input.invoiceDiscount ?? 0)
+          )
+        })
         const rawRequested = input.refundAmount == null ? null : Number(input.refundAmount)
         const requestedValid = rawRequested == null ||
           (Number.isSafeInteger(rawRequested) && rawRequested >= 0)
@@ -9480,6 +9488,7 @@ export const salesService = {
         return {
           ok: true,
           returnTotal,
+          reward,
           fourLines: { creditDebt: exCreditDebt, barcode: exBarcode, cheque: exDebt - exCreditDebt, money: exMoney },
           payments: exPayments,
           creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - exPaidTotal),

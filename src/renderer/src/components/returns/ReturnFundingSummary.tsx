@@ -66,14 +66,14 @@ export default function ReturnFundingSummary({
   return (
     <div className="bg-white rounded shadow p-2 space-y-1 text-sm leading-6" data-testid="return-funding-summary">
       <b>خلاصهٔ برگشت (پیش از ثبت)</b>
-      {mode === 'return' && preview.reward && (
+      {preview.reward && (
         <div className="rounded border border-amber-400 bg-amber-50 p-2" role="status">
           <b>پیش‌بینی پاداش</b>
-          <div>مبنای زنجیره: {money(preview.reward.basisBefore)} ← پس از برگشت {money(preview.reward.basisAfter)} ریال</div>
+          <div>مبنای زنجیره: {money(preview.reward.basisBefore)} ← پس از {mode === 'exchange' ? 'تعویض' : 'برگشت'} {money(preview.reward.basisAfter)} ریال</div>
           {preview.reward.voidCount > 0
-            ? <div>با این برگشت {faDigits(preview.reward.voidCount)} پاداش باطل می‌شود؛ مبلغ مصرف‌شده: {money(preview.reward.clawback)} ریال.</div>
-            : <div>پاداش با این برگشت معتبر می‌ماند.</div>}
-          {preview.reward.clawback > 0 && <div className="font-bold text-rose-700">تسویهٔ پاداش مصرف‌شده هنوز فعال نیست؛ این برگشت فعلاً ثبت نمی‌شود.</div>}
+            ? <div>با این {mode === 'exchange' ? 'تعویض' : 'برگشت'} {faDigits(preview.reward.voidCount)} پاداش باطل می‌شود؛ مبلغ مصرف‌شده: {money(preview.reward.clawback)} ریال.</div>
+            : <div>پاداش با این {mode === 'exchange' ? 'تعویض' : 'برگشت'} معتبر می‌ماند.</div>}
+          {preview.reward.clawback > 0 && <div className="font-bold text-rose-700">تسویهٔ پاداش مصرف‌شده هنوز فعال نیست؛ این {mode === 'exchange' ? 'تعویض' : 'برگشت'} فعلاً ثبت نمی‌شود.</div>}
           <div className="text-xs">این پیش‌بینی فقط برای اطلاع است و هنگام ثبت دوباره محاسبه می‌شود.</div>
         </div>
       )}

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 const out = resolve('node_modules/.cache/reward-return-preview-ui.cjs')
 await build({ entryPoints: ['src/renderer/src/components/returns/ReturnFundingSummary.tsx'], outfile: out, bundle: true, platform: 'node', format: 'cjs', packages: 'external', logLevel: 'silent' })
 const Card = createRequire(import.meta.url)(out).default
-const render = (reward) => renderToStaticMarkup(React.createElement(Card, { mode: 'return', preview: { ok: true, returnTotal: 30000000, fourLines: { creditDebt: 0, barcode: 0, cheque: 0, money: 30000000 }, reward } }))
+const render = (reward, mode = 'return') => renderToStaticMarkup(React.createElement(Card, { mode, preview: { ok: true, returnTotal: 30000000, fourLines: { creditDebt: 0, barcode: 0, cheque: 0, money: 30000000 }, reward } }))
 const blocked = render({ basisBefore: 130000000, basisAfter: 30000000, voidCount: 1, clawback: 500000 })
 assert.match(blocked, /پیش‌بینی پاداش/)
 assert.match(blocked, /پاداش باطل می‌شود/)
@@ -16,4 +16,7 @@ const kept = render({ basisBefore: 130000000, basisAfter: 100000000, voidCount: 
 assert.match(kept, /پاداش با این برگشت معتبر می‌ماند/)
 assert.doesNotMatch(kept, /این برگشت فعلاً ثبت نمی‌شود/)
 assert.doesNotMatch(render(null), /پیش‌بینی پاداش/)
+const exchange = render({ basisBefore: 130000000, basisAfter: 35000000, voidCount: 1, clawback: 500000 }, 'exchange')
+assert.match(exchange, /با این تعویض/ )
+assert.match(exchange, /این تعویض فعلاً ثبت نمی‌شود/)
 console.log('reward-return-preview-ui: PASS')

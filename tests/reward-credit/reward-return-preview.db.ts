@@ -28,11 +28,26 @@ const expired: any = await salesService.previewReturnFunding({ invoiceId: f.id, 
 assert.equal(expired.ok, true, expired.error)
 assert.deepEqual(expired.reward, { basisBefore: 130_000_000, basisAfter: 30_000_000, voidCount: 1, clawback: 0 })
 assert.deepEqual({ grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, before, 'پیش‌نمایش نباید بنویسد')
+const exchangePreview = async (unitPrice: number, discount = 0, invoiceDiscount = 0) => salesService.previewExchangeFunding({
+  invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }],
+  replacements: [{ variantId: g, qty: 1, unitPrice, discount, tax: 0 }], invoiceDiscount
+} as any) as Promise<any>
+const exchangeKeep = await exchangePreview(75_000_000, 3_000_000, 2_000_000)
+assert.equal(exchangeKeep.ok, true, exchangeKeep.error)
+assert.deepEqual(exchangeKeep.reward, { basisBefore: 130_000_000, basisAfter: 100_000_000, voidCount: 0, clawback: 0 })
+const exchangeVoid = await exchangePreview(5_000_000)
+assert.equal(exchangeVoid.ok, true, exchangeVoid.error)
+assert.deepEqual(exchangeVoid.reward, { basisBefore: 130_000_000, basisAfter: 35_000_000, voidCount: 1, clawback: 0 })
+assert.deepEqual({ grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, before, 'پیش‌نمایش تعویض نباید بنویسد')
 await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: f.rewardCredit.code, storeCreditIdempotencyKey: 'reward-preview-spend-1' } as any)
 const spent: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
 assert.equal(spent.ok, true, spent.error)
 assert.equal(spent.reward.clawback, 500_000)
 assert.equal(spent.reward.voidCount, 1)
+const exchangeSpent = await exchangePreview(5_000_000)
+assert.equal(exchangeSpent.ok, true, exchangeSpent.error)
+assert.deepEqual(exchangeSpent.reward, { basisBefore: 130_000_000, basisAfter: 35_000_000, voidCount: 1, clawback: 500_000 })
+
 assert.equal(seed.count('SaleReturn'), before.returns)
 console.log('reward-return-preview.db: PASS')
 // برگشت جزئی قبلی و لبهٔ شامل آستانه؛ مبنای جدید باید از دفتر فعلی خوانده شود.
