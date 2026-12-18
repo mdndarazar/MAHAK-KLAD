@@ -77,7 +77,7 @@ import {
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
 import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
-import { applyRewardChainVerdicts } from './rewardChainVoid'
+import { applyRewardChainVerdicts, previewRewardReturn } from './rewardChainVoid'
 import { assertRewardLineageReturnSafe } from './rewardReturnSafety'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
@@ -9039,6 +9039,7 @@ export const salesService = {
     error?: string
     returnTotal?: number
     debtBefore?: number
+    reward?: { basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null
     fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
     payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean; cheque?: { id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number } }>
     creditGap?: number
@@ -9082,6 +9083,7 @@ export const salesService = {
           }
         })
         const returnTotal = returnedLines.reduce((sum, line) => sum + line.value, 0)
+        const reward = await previewRewardReturn(tx, { invoice, returnedByItem, targets })
         const paymentRows = await tx.payment.findMany({
           where: { invoiceId: invoice.id, voidedAt: null },
           select: {
@@ -9183,6 +9185,7 @@ export const salesService = {
           ok: true,
           returnTotal,
           debtBefore,
+          reward,
           fourLines: { creditDebt, barcode, cheque: chequePart, money },
           payments,
           creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - paidTotal),

@@ -101,6 +101,36 @@ export async function clawbackFor(tx: any, grant: { lineageId: number }): Promis
   return clawbackFromLineage(used)
 }
 
+/** پیش‌بینی فقط‌خواندنی برای برگشت ساده؛ هنگام ثبت، محاسبه دوباره داخل تراکنش انجام می‌شود. */
+export async function previewRewardReturn(tx: any, input: {
+  invoice: any
+  returnedByItem: Map<number, number>
+  targets: Array<{ saleItemId: number; qty: number }>
+}): Promise<{ basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null> {
+  const root = await rootInvoiceIdOf(tx, Number(input.invoice.id))
+  const grants: any[] = await tx.saleRewardGrant.findMany({
+    where: { rootInvoiceId: root, status: 'ISSUED' }, orderBy: { id: 'asc' }
+  })
+  if (!grants.length) return null
+  const basisBefore = await chainNetValue(tx, root)
+  const nets = merchandiseLineNets(input.invoice)
+  let returnedMerchandise = 0
+  for (const target of input.targets) {
+    const item = input.invoice.items.find((row: any) => Number(row.id) === Number(target.saleItemId))
+    if (!item) throw new BusinessError('قلم برگشتی برای پیش‌بینی پاداش پیدا نشد.')
+    returnedMerchandise += returnValueOf(nets.get(Number(item.id)) ?? 0, Number(item.qty), input.returnedByItem.get(Number(item.id)) ?? 0, Number(target.qty))
+    if (!Number.isSafeInteger(returnedMerchandise)) throw new BusinessError('مبنای پاداش خارج از محدودهٔ امن است.')
+  }
+  const basisAfter = Math.max(0, basisBefore - returnedMerchandise)
+  let voidCount = 0, clawback = 0n
+  for (const grant of grants) {
+    if (verdictFor({ basisNow: basisAfter, grant: { status: grant.status, thresholdSnapshot: toNumberRial(grant.thresholdSnapshot) } }) !== 'VOID') continue
+    voidCount++
+    clawback += BigInt(await clawbackFor(tx, grant))
+  }
+  return { basisBefore, basisAfter, voidCount, clawback: toNumberRial(clawback) }
+}
+
 export interface RewardChainVerdictResult {
   basisN: number
   voidedGrantIds: number[]

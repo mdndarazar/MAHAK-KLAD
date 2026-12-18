@@ -1,0 +1,37 @@
+// پیش‌بینی فقط‌خواندنی بر مبنای فروش و خرج واقعی در SQLite ایزوله؛ تسویهٔ x نیست.
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+const dir = mkdtempSync(join(tmpdir(), 'mahak-reward-preview-'))
+process.env.HARNESS_DIR = dir
+process.env.HARNESS_DB = join(dir, 'shop.db')
+const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
+const { makeSeeder } = await import('../../test/harness/seed.mjs')
+const { salesService } = await import('../../src/main/services/SalesService.ts')
+const { toJalaliDate } = await import('../../src/shared/jalali.ts')
+const db = harnessClient(), seed = makeSeeder(db), sql = db.$harness.db
+const userId = seed.user('reward-preview')
+const shiftId = seed.insert('Shift', { name: 'preview', number: 1, dayJalali: toJalaliDate(new Date()), openedAt: Date.now(), userId })
+const cash = seed.insert('PaymentMethod', { key: 'PREVIEW-REWARD-CASH', label: 'نقد', kind: 'CASH', isActive: 1 })
+seed.setting('credit.reward', { enabled: true, thresholdX: 100_000_000, rewardY: 500_000 })
+const product = seed.product('preview', seed.category('preview'))
+const item = (price: number) => { const id = seed.variant(product, String(price)); sql.prepare('UPDATE "ProductVariant" SET stock=20, salePrice=? WHERE id=?').run(price, id); return id }
+const a = item(100_000_000), b = item(30_000_000), g = item(5_000_000)
+const f: any = await salesService.create({ userId, shiftId, lines: [a,b].map((variantId, i) => ({ variantId, qty: 1, unitPrice: i ? 30_000_000 : 100_000_000, discount: 0, tax: 0 })), payments: [{ methodId: cash, amount: 130_000_000, destination: 'CASH' }] } as any)
+const line = (id: number) => Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', f.id, id).id)
+const before = { grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }
+const keep: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(b), qty: 1 }] })
+assert.equal(keep.ok, true, keep.error)
+assert.deepEqual(keep.reward, { basisBefore: 130_000_000, basisAfter: 100_000_000, voidCount: 0, clawback: 0 })
+const expired: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
+assert.equal(expired.ok, true, expired.error)
+assert.deepEqual(expired.reward, { basisBefore: 130_000_000, basisAfter: 30_000_000, voidCount: 1, clawback: 0 })
+assert.deepEqual({ grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, before, 'پیش‌نمایش نباید بنویسد')
+await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: f.rewardCredit.code, storeCreditIdempotencyKey: 'reward-preview-spend-1' } as any)
+const spent: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
+assert.equal(spent.ok, true, spent.error)
+assert.equal(spent.reward.clawback, 500_000)
+assert.equal(spent.reward.voidCount, 1)
+assert.equal(seed.count('SaleReturn'), before.returns)
+console.log('reward-return-preview.db: PASS')
