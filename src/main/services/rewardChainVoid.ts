@@ -1,0 +1,201 @@
+/**
+ * بخش ۸ گام ۴–۵ (مرحله‌ی ساخت ۲): N زنجیره و باطل‌سازی بارکد پاداش.
+ *
+ * این ماژول فقط دیتابیس را می‌خواند و می‌نویسد؛ تصمیم‌ها در `@shared/rewardCredit`
+ * هستند (`verdictFor`، `clawbackFromLineage`). هر تابع داخل تراکنش صدازننده اجرا
+ * می‌شود؛ خطا ⇒ کل برگشت/تعویض rollback.
+ */
+import { audit } from './AuditService'
+import { AuditAction, StoreCreditStatus } from '@shared/enums'
+import { merchandiseLineNets, verdictFor, clawbackFromLineage } from '@shared/rewardCredit'
+import { returnValueOf } from '@shared/returnValue'
+import { toJalaliDate } from '@shared/jalali'
+import { BusinessError } from '../errors'
+
+const MAX_CHAIN_SIZE = 500
+
+/** ریشه‌ی زنجیره: از فاکتور داده‌شده روی `sourceInvoiceId` بالا می‌رود. */
+export async function rootInvoiceIdOf(tx: any, invoiceId: number): Promise<number> {
+  let current = Number(invoiceId)
+  const seen = new Set<number>()
+  for (;;) {
+    if (seen.has(current) || seen.size >= MAX_CHAIN_SIZE)
+      throw new BusinessError('زنجیرهٔ فاکتور قابل‌تطبیق نیست؛ پاداش بررسی نشد.')
+    seen.add(current)
+    const row = await tx.saleInvoice.findUnique({ where: { id: current }, select: { sourceInvoiceId: true } })
+    if (!row) throw new BusinessError('فاکتور مبدأ زنجیره پیدا نشد؛ پاداش بررسی نشد.')
+    if (row.sourceInvoiceId == null) return current
+    current = Number(row.sourceInvoiceId)
+  }
+}
+
+/** همه‌ی فاکتورهای زنجیره‌ی ریشه (BFS روی `sourceInvoiceId`، با `visited`، بدون سقف عمق). */
+export async function chainInvoiceIds(tx: any, rootInvoiceId: number): Promise<number[]> {
+  const ids = new Set<number>([rootInvoiceId])
+  let frontier = [rootInvoiceId]
+  while (frontier.length > 0) {
+    const kids: Array<{ id: number }> = await tx.saleInvoice.findMany({
+      where: { sourceInvoiceId: { in: frontier } },
+      select: { id: true }
+    })
+    frontier = []
+    for (const kid of kids) {
+      const id = Number(kid.id)
+      if (ids.has(id)) continue
+      ids.add(id)
+      frontier.push(id)
+    }
+    if (ids.size > MAX_CHAIN_SIZE) throw new BusinessError('زنجیرهٔ فاکتور بیش از حد بزرگ است؛ پاداش بررسی نشد.')
+  }
+  return Array.from(ids)
+}
+
+/**
+ * N زنجیره (۲-۱۰): مجموع خالص اقلام فاکتورهای فعال زنجیره، منهای خالص برگشت‌های
+ * فعال. فاکتورهای `CANCELED` و برگشت‌های `voidedAt` دارِ حذف‌شده نادیده‌اند.
+ * N از دیتابیس خوانده می‌شود، نه از ورودی کاربر.
+ */
+export async function chainNetValue(tx: any, rootInvoiceId: number): Promise<number> {
+  const ids = await chainInvoiceIds(tx, rootInvoiceId)
+  const invoices: any[] = await tx.saleInvoice.findMany({
+    where: { id: { in: ids }, status: { not: 'CANCELED' } },
+    include: { items: true }
+  })
+  const returnItems: Array<{ saleItemId: number; qty: number }> = await tx.saleReturnItem.findMany({
+    where: { saleItem: { invoiceId: { in: ids } }, return: { voidedAt: null } },
+    select: { saleItemId: true, qty: true }
+  })
+  const returnedQty = new Map<number, number>()
+  for (const row of returnItems) {
+    const id = Number(row.saleItemId)
+    returnedQty.set(id, (returnedQty.get(id) ?? 0) + Math.max(0, Number(row.qty) || 0))
+  }
+  let total = 0
+  for (const invoice of invoices) {
+    const nets = merchandiseLineNets(invoice)
+    for (const item of invoice.items ?? []) {
+      const lineNet = nets.get(Number(item.id)) ?? 0
+      const returned = returnValueOf(lineNet, Number(item.qty), 0, returnedQty.get(Number(item.id)) ?? 0)
+      total += Math.max(0, lineNet - returned)
+    }
+  }
+  return Math.trunc(total)
+}
+
+/** x = مصرف خالص فعال lineage بارکد پاداش (۲-۱۴). */
+export async function clawbackFor(tx: any, grant: { lineageId: number }): Promise<number> {
+  const lineage = await tx.storeCreditLineage.findUnique({
+    where: { id: Number(grant.lineageId) },
+    select: { usedAmount: true }
+  })
+  return clawbackFromLineage(Number(lineage?.usedAmount ?? 0))
+}
+
+export interface RewardChainVerdictResult {
+  basisN: number
+  voidedGrantIds: number[]
+  /** مجموع x همه‌ی بارکدهای باطل‌شده‌ی این تراکنش. */
+  clawback: number
+  /** مجموع مانده‌های باطل‌شده (کل مبلغ‌ها − x). */
+  voidedUnused: number
+}
+
+/**
+ * گام ۵ بخش ۸: برای هر grant ریشه‌ی زنجیره با `ISSUED`، طبق `verdictFor`.
+ * - KEEP: هیچ کاری.
+ * - VOID: همه‌ی بارکدهای زنده‌ی lineage `CANCELED` می‌شوند، ردیف تحویل هم‌زمان
+ *   `CANCELED` می‌شود، و grant با `VOIDED`، `voidReturnId`، `voidBasisN`،
+ *   `clawbackAmount` (= x) و `voidedUnusedAmount` ثبت می‌شود.
+ *
+ * ⚠️ x > ۰ فعلاً پشتیبانی نمی‌شود: تسویه‌ی x با بازپرداخت (گام ۶) هنوز متصل نیست.
+ * برای جلوگیری از خروج پول بی‌صاحب، در این حالت تراکنش با خطا رد می‌شود.
+ */
+export async function applyRewardChainVerdicts(
+  tx: any,
+  input: { invoiceId: number; returnId: number | null; userId: number | null; reason: string; now: Date }
+): Promise<RewardChainVerdictResult> {
+  const root = await rootInvoiceIdOf(tx, input.invoiceId)
+  const grants: any[] = await tx.saleRewardGrant.findMany({
+    where: { rootInvoiceId: root, status: 'ISSUED' },
+    orderBy: { id: 'asc' }
+  })
+  const out: RewardChainVerdictResult = { basisN: 0, voidedGrantIds: [], clawback: 0, voidedUnused: 0 }
+  if (grants.length === 0) return out
+  out.basisN = await chainNetValue(tx, root)
+
+  for (const grant of grants) {
+    const verdict = verdictFor({
+      basisNow: out.basisN,
+      grant: { status: grant.status, thresholdSnapshot: Number(grant.thresholdSnapshot) }
+    })
+    if (verdict !== 'VOID') continue
+
+    const x = await clawbackFor(tx, grant)
+    if (x > 0) {
+      throw new BusinessError(
+        'بارکد پاداش این فاکتور خرج شده و با این برگشت/تعویض باطل می‌شود؛ تسویه‌ی آن هنوز در این مسیر فعال نیست و سند ثبت نشد.'
+      )
+    }
+
+    const live: any[] = await tx.storeCredit.findMany({
+      where: {
+        lineageId: Number(grant.lineageId),
+        status: { in: [StoreCreditStatus.DRAFT, StoreCreditStatus.ACTIVE, StoreCreditStatus.PARTIALLY_USED, StoreCreditStatus.SUSPENDED] },
+        voidedAt: null,
+        deletedAt: null
+      },
+      select: { id: true, amount: true }
+    })
+    const liveTotal = live.reduce((sum, row) => sum + Number(row.amount ?? 0), 0)
+    const unused = Math.max(0, liveTotal - x)
+
+    for (const row of live) {
+      await tx.storeCredit.update({
+        where: { id: row.id },
+        data: { status: StoreCreditStatus.CANCELED, voidedAt: input.now, voidedReason: input.reason }
+      })
+      await tx.storeCreditDelivery.updateMany({
+        where: { creditId: row.id },
+        data: { status: 'CANCELED', note: input.reason }
+      })
+      await audit(tx, {
+        action: AuditAction.CREDIT_VOID,
+        entity: 'StoreCredit',
+        entityId: Number(row.id),
+        userId: input.userId,
+        before: JSON.stringify({ status: 'LIVE', amount: Number(row.amount) }),
+        after: JSON.stringify({ status: StoreCreditStatus.CANCELED }),
+        note: input.reason
+      })
+    }
+
+    await tx.saleRewardGrant.update({
+      where: { id: grant.id },
+      data: {
+        status: 'VOIDED',
+        voidedAt: input.now,
+        voidedByUserId: input.userId,
+        voidReason: input.reason,
+        voidReturnId: input.returnId,
+        voidBasisN: BigInt(out.basisN),
+        clawbackAmount: BigInt(x),
+        voidedUnusedAmount: BigInt(unused),
+        voidedAtJalali: toJalaliDate(input.now)
+      }
+    })
+    await audit(tx, {
+      action: AuditAction.CREDIT_VOID,
+      entity: 'SaleRewardGrant',
+      entityId: Number(grant.id),
+      userId: input.userId,
+      before: JSON.stringify({ status: 'ISSUED', thresholdSnapshot: Number(grant.thresholdSnapshot) }),
+      after: JSON.stringify({ status: 'VOIDED', basisN: out.basisN, clawback: x, unused }),
+      note: input.reason
+    })
+
+    out.voidedGrantIds.push(Number(grant.id))
+    out.clawback += x
+    out.voidedUnused += unused
+  }
+  return out
+}

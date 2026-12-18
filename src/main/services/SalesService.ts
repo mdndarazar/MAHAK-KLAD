@@ -77,6 +77,7 @@ import {
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
 import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
+import { applyRewardChainVerdicts } from './rewardChainVoid'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
@@ -8846,6 +8847,14 @@ export const salesService = {
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
+      /** بخش ۸ گام ۴–۵: N زنجیره را بعد از برگشت بسنج و بارکد پاداش زیر آستانه را باطل کن. */
+      await applyRewardChainVerdicts(tx, {
+        invoiceId: input.invoiceId,
+        returnId: full.returnRecord?.id ?? null,
+        userId: input.userId ?? null,
+        reason: 'N زنجیره زیر آستانه‌ی پاداش شد (برگشت از فروش)',
+        now: new Date()
+      })
       /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
       await periodLockService.recordNewDoc(tx, {
         at: new Date(),
@@ -10619,6 +10628,14 @@ export const salesService = {
         })
       }
 
+      /** بخش ۸ گام ۴–۵: N زنجیره‌ی جدید (با سند تعویض) را بسنج و بارکد پاداش زیر آستانه را باطل کن. */
+      await applyRewardChainVerdicts(tx, {
+        invoiceId: source.id,
+        returnId: back.id,
+        userId: input.userId ?? null,
+        reason: 'N زنجیره زیر آستانه‌ی پاداش شد (تعویض کالا)',
+        now: new Date()
+      })
       const settle = await recalcSettlement(tx, exchangeInvoice.id)
 
       // ---------- ۶) گره‌زدن سند برگشت به سند تعویض ----------
