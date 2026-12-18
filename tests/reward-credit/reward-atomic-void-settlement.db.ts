@@ -110,6 +110,31 @@ const partialResult = await db.$transaction(async (tx: any) => {
 assert.equal(partialResult.voidedUnused, 300_000)
 assert.equal(seed.one('SELECT status FROM "StoreCredit" WHERE id=?', pGrant.storeCreditId).status, 'CANCELED')
 assert.equal(seed.one('SELECT status FROM "StoreCreditDelivery" WHERE creditId=?', pGrant.storeCreditId).status, 'CANCELED')
+// A database write failure at the ledger itself must undo prior mutation too.
+const faultBefore = { returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }
+db.$harness.breakNext('RewardClawbackPayment', 'create')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  const ret = await createSyntheticReturn(tx, partialF, 'NONE', 0)
+  await applyRewardReturnVerdictWithSettlement(tx, { invoiceId: partialF.f.id, returnId: ret.id, userId, reason: 'test', now: new Date(),
+    refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })
+}), /HARNESS-FAULT/)
+assert.deepEqual({ returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }, faultBefore)
+assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', partialF.grant.id).status, 'ISSUED')
+// A return from another invoice or of the wrong kind must fail inside the
+// ledger writer, after the grant was tentatively voided; the transaction must
+// restore grant, audit and document rows, not just report an error.
+const mismatchBefore = { returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }
+for (const mode of ['OTHER_INVOICE', 'EXCHANGE'] as const) {
+  await assert.rejects(db.$transaction(async (tx: any) => {
+    if (mode === 'OTHER_INVOICE') await createSyntheticReturn(tx, partialF, 'NONE', 0)
+    const ret = await createSyntheticReturn(tx, mode === 'OTHER_INVOICE' ? pFixture : partialF, 'NONE', 0)
+    if (mode === 'EXCHANGE') await tx.saleReturn.update({ where: { id: ret.id }, data: { kind: 'EXCHANGE' } })
+    await applyRewardReturnVerdictWithSettlement(tx, { invoiceId: partialF.f.id, returnId: ret.id, userId, reason: 'test', now: new Date(),
+      refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })
+  }), /زنجیره|تطبیق/)
+  assert.deepEqual({ returns: seed.count('SaleReturn'), ledgers: seed.count('RewardClawbackPayment'), audits: seed.count('AuditLog') }, mismatchBefore)
+  assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', partialF.grant.id).status, 'ISSUED')
+}
 // Two voids must be rejected before either grant is mutated.
 await assert.rejects(db.$transaction(async (tx: any) => {
   const ret = await createSyntheticReturn(tx, partialF, 'NONE', 0)

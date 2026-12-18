@@ -5,6 +5,7 @@
  * هستند (`verdictFor`، `clawbackFromLineage`). هر تابع داخل تراکنش صدازننده اجرا
  * می‌شود؛ خطا ⇒ کل برگشت/تعویض rollback.
  */
+import type { Prisma } from '@prisma/client'
 import { audit } from './AuditService'
 import { AuditAction, StoreCreditStatus } from '@shared/enums'
 import { merchandiseLineNets, verdictFor, clawbackFromLineage } from '@shared/rewardCredit'
@@ -222,7 +223,7 @@ export async function applyRewardChainVerdicts(tx: any, input: RewardVerdictInpu
  * the settlement ledger has been written by the same transaction.
  */
 export async function applyRewardReturnVerdictWithSettlement(
-  tx: any, input: RewardVerdictInput & InternalSettlement
+  tx: Prisma.TransactionClient, input: RewardVerdictInput & InternalSettlement
 ): Promise<RewardChainVerdictResult> {
   if (!Number.isSafeInteger(input.returnId) || Number(input.returnId) <= 0 ||
       ![input.refundDue, input.customerPaidCash, input.customerPaidCard].every((n) => Number.isSafeInteger(n) && n >= 0))
