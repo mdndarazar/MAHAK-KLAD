@@ -1020,7 +1020,7 @@ export async function assertRewardReturnUnlocked(client: any, returnId: number |
   let invoiceId: number | null = Number(ret.invoiceId)
   const seen = new Set<number>()
   while (invoiceId != null) {
-    if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0 || seen.has(invoiceId) || seen.size >= 500)
+    if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0 || seen.has(invoiceId))
       throw new BusinessError('زنجیرهٔ فاکتور برگشت قابل تطبیق نیست؛ تغییری ثبت نشد.')
     seen.add(invoiceId)
     await assertRewardInvoiceUnlocked(client, invoiceId, action)

@@ -13,14 +13,15 @@ import { toJalaliDate } from '@shared/jalali'
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
 
-const MAX_CHAIN_SIZE = 500
+// تنها اندازهٔ هر پرس‌وجو محدود است، نه طول یا تعداد فاکتورهای زنجیره.
+const QUERY_CHUNK = 500
 
 /** ریشه‌ی زنجیره: از فاکتور داده‌شده روی `sourceInvoiceId` بالا می‌رود. */
 export async function rootInvoiceIdOf(tx: any, invoiceId: number): Promise<number> {
   let current = Number(invoiceId)
   const seen = new Set<number>()
   for (;;) {
-    if (seen.has(current) || seen.size >= MAX_CHAIN_SIZE)
+    if (!Number.isSafeInteger(current) || current <= 0 || seen.has(current))
       throw new BusinessError('زنجیرهٔ فاکتور قابل‌تطبیق نیست؛ پاداش بررسی نشد.')
     seen.add(current)
     const row = await tx.saleInvoice.findUnique({ where: { id: current }, select: { sourceInvoiceId: true } })
@@ -35,18 +36,20 @@ export async function chainInvoiceIds(tx: any, rootInvoiceId: number): Promise<n
   const ids = new Set<number>([rootInvoiceId])
   let frontier = [rootInvoiceId]
   while (frontier.length > 0) {
-    const kids: Array<{ id: number }> = await tx.saleInvoice.findMany({
-      where: { sourceInvoiceId: { in: frontier } },
-      select: { id: true }
-    })
-    frontier = []
-    for (const kid of kids) {
-      const id = Number(kid.id)
-      if (ids.has(id)) continue
-      ids.add(id)
-      frontier.push(id)
+    const next: number[] = []
+    for (let offset = 0; offset < frontier.length; offset += QUERY_CHUNK) {
+      const kids: Array<{ id: number }> = await tx.saleInvoice.findMany({
+        where: { sourceInvoiceId: { in: frontier.slice(offset, offset + QUERY_CHUNK) } },
+        select: { id: true }
+      })
+      for (const kid of kids) {
+        const id = Number(kid.id)
+        if (ids.has(id)) continue
+        ids.add(id)
+        next.push(id)
+      }
     }
-    if (ids.size > MAX_CHAIN_SIZE) throw new BusinessError('زنجیرهٔ فاکتور بیش از حد بزرگ است؛ پاداش بررسی نشد.')
+    frontier = next
   }
   return Array.from(ids)
 }
@@ -58,14 +61,19 @@ export async function chainInvoiceIds(tx: any, rootInvoiceId: number): Promise<n
  */
 export async function chainNetValue(tx: any, rootInvoiceId: number): Promise<number> {
   const ids = await chainInvoiceIds(tx, rootInvoiceId)
-  const invoices: any[] = await tx.saleInvoice.findMany({
-    where: { id: { in: ids }, status: { not: 'CANCELED' } },
-    include: { items: true }
-  })
-  const returnItems: Array<{ saleItemId: number; qty: number }> = await tx.saleReturnItem.findMany({
-    where: { saleItem: { invoiceId: { in: ids } }, return: { voidedAt: null } },
-    select: { saleItemId: true, qty: true }
-  })
+  const invoices: any[] = []
+  const returnItems: Array<{ saleItemId: number; qty: number }> = []
+  for (let offset = 0; offset < ids.length; offset += QUERY_CHUNK) {
+    const part = ids.slice(offset, offset + QUERY_CHUNK)
+    invoices.push(...await tx.saleInvoice.findMany({
+      where: { id: { in: part }, status: { not: 'CANCELED' } },
+      include: { items: true }
+    }))
+    returnItems.push(...await tx.saleReturnItem.findMany({
+      where: { saleItem: { invoiceId: { in: part } }, return: { voidedAt: null } },
+      select: { saleItemId: true, qty: true }
+    }))
+  }
   const returnedQty = new Map<number, number>()
   for (const row of returnItems) {
     const id = Number(row.saleItemId)
@@ -78,6 +86,7 @@ export async function chainNetValue(tx: any, rootInvoiceId: number): Promise<num
       const lineNet = nets.get(Number(item.id)) ?? 0
       const returned = returnValueOf(lineNet, Number(item.qty), 0, returnedQty.get(Number(item.id)) ?? 0)
       total += Math.max(0, lineNet - returned)
+      if (!Number.isSafeInteger(total)) throw new BusinessError('مبنای زنجیرهٔ پاداش خارج از محدودهٔ امن است؛ هیچ تغییری ثبت نشد.')
     }
   }
   return Math.trunc(total)
