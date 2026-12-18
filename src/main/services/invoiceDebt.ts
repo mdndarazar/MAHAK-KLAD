@@ -177,9 +177,10 @@ export async function invoiceRemaining(
   client: Client,
   invoiceId: number,
   grandTotal: number,
-  received: number
+  received: number,
+  adjustments?: DebtAdjustments
 ): Promise<RemainingResult> {
-  const adj = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(client, [invoiceId]), invoiceId)
+  const adj = adjustments ?? adjustmentsOrEmpty(await debtAdjustmentsByInvoice(client, [invoiceId]), invoiceId)
   return remainingOf({ grandTotal, received, ...adj })
 }
 

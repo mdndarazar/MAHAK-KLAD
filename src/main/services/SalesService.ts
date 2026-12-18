@@ -3494,7 +3494,7 @@ async function recalcSettlement(
    * تعویض (kind = EXCHANGE) مثل قبل بدهی فاکتور اصلی را کم نمی‌کند.
    */
   const rewardAdjustment = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(tx, [invoiceId]), invoiceId)
-  const debt = remainingOf({ grandTotal, received: paidTotal, ...rewardAdjustment })
+  const debt = await invoiceRemaining(tx, invoiceId, grandTotal, paidTotal, rewardAdjustment)
   const returnedTotal = debt.returnedValue
   const settled = debt.settled
   // C3 — اضافه‌دریافت هر ردیف پرداخت از وضعیت *فعلی* فاکتور بازسازی می‌شود
