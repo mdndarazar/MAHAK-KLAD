@@ -1,5 +1,6 @@
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
+import { rootInvoiceIdOf } from './rewardChainVoid'
 
 /** A redemption's lineage field alone is not provenance: its actual credit
  * must exist, be a reward and belong to that very same lineage. */
@@ -128,4 +129,43 @@ export async function readRewardSettlementSnapshot(
   if (found !== slices.length)
     throw new BusinessError('منشأ ریزمصرف تسویهٔ پاداش ناقص است؛ برگشت ثبت نشد.')
   return slices
+}
+
+/**
+ * Resolve one voided grant's persisted settlement for future return allocation.
+ * The caller must still decide and record how a returned share is allocated;
+ * merely loading these slices does not authorize issuing credit or money.
+ * Multiple voided grants per lineage are ambiguous and deliberately rejected.
+ */
+export async function loadVoidedRewardSettlementSlices(
+  tx: any, lineageId: number
+): Promise<{ grantId: number; returnId: number; clawback: number; slices: Array<{ id: number; amount: number }> } | null> {
+  const fail = (): never => { throw new BusinessError('دفتر تسویهٔ پاداش با ابطال زنجیره تطبیق ندارد؛ برگشت ثبت نشد.') }
+  if (!Number.isSafeInteger(lineageId) || lineageId <= 0) return fail()
+  const grants: Array<{ id: number; rootInvoiceId: number; storeCreditId: number; clawbackAmount: unknown; voidReturnId: number | null; voidedAt: unknown }> =
+    await tx.saleRewardGrant.findMany({ where: { lineageId, status: 'VOIDED' },
+      select: { id: true, rootInvoiceId: true, storeCreditId: true, clawbackAmount: true, voidReturnId: true, voidedAt: true } })
+  if (grants.length === 0) return null
+  if (grants.length !== 1) return fail()
+  const grant = grants[0]
+  const grantId = Number(grant.id), returnId = Number(grant.voidReturnId)
+  if (!Number.isSafeInteger(grantId) || grantId <= 0 || Number(grant.storeCreditId) !== lineageId ||
+      !Number.isSafeInteger(returnId) || returnId <= 0 || grant.voidedAt == null || grant.clawbackAmount == null) return fail()
+  const clawback = toNumberRial(grant.clawbackAmount as number | bigint | string)
+  if (clawback < 0) return fail()
+  const ret = await tx.saleReturn.findUnique({ where: { id: returnId }, select: { invoiceId: true, voidedAt: true } })
+  if (!ret || ret.voidedAt != null || (await rootInvoiceIdOf(tx, Number(ret.invoiceId))) !== Number(grant.rootInvoiceId)) return fail()
+  const rows: Array<{ returnId: number; clawbackAmount: unknown; settledSlicesJson: unknown }> =
+    await tx.rewardClawbackPayment.findMany({ where: { grantId },
+      select: { returnId: true, clawbackAmount: true, settledSlicesJson: true } })
+  // A zero-x void has no settlement row; a legacy or contradictory row cannot
+  // be assumed harmless. Positive x requires exactly one matching ledger row.
+  if (clawback === 0) {
+    if (rows.length) return fail()
+    return { grantId, returnId, clawback, slices: [] }
+  }
+  if (rows.length !== 1 || Number(rows[0].returnId) !== returnId || rows[0].clawbackAmount == null ||
+      toNumberRial(rows[0].clawbackAmount as number | bigint | string) !== clawback) return fail()
+  const slices = await readRewardSettlementSnapshot(tx, rows[0].settledSlicesJson, lineageId, clawback)
+  return { grantId, returnId, clawback, slices }
 }

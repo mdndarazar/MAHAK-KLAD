@@ -9,6 +9,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { recordRewardReturnSettlement } = await import('../../src/main/services/rewardReturnSettlement.ts')
+const { loadVoidedRewardSettlementSlices } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { invoiceRemaining, debtAdjustmentsByInvoice, adjustmentsOrEmpty } = await import('../../src/main/services/invoiceDebt.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
@@ -50,6 +51,18 @@ assert.equal(Number(row2.originTerminalNumber), 2)
 assert.deepEqual(JSON.parse(row2.settledSlicesJson), { version: 1, slices: [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }] })
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s2.returnId), 1)
+const expectedSlices = [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }]
+assert.deepEqual(await db.$transaction((tx: any) => loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId))),
+  { grantId: s2.grantId, returnId: s2.returnId, clawback: 500_000, slices: expectedSlices })
+assert.equal(await db.$transaction((tx: any) => loadVoidedRewardSettlementSlices(tx, 999999)), null)
+for (const mutation of [
+  async (tx: any) => tx.saleReturn.update({ where: { id: s2.returnId }, data: { voidedAt: new Date() } }),
+  async (tx: any) => tx.saleRewardGrant.update({ where: { id: s2.grantId }, data: { voidReturnId: s2prior } }),
+  async (tx: any) => tx.rewardClawbackPayment.update({ where: { id: s2row.id }, data: { clawbackAmount: 499_999 } }),
+  async (tx: any) => tx.rewardClawbackPayment.update({ where: { id: s2row.id }, data: { settledSlicesJson: null } }),
+]) {
+  await assert.rejects(db.$transaction(async (tx: any) => { await mutation(tx); await loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId)) }), /دفتر تسویهٔ پاداش|جزئیات سهم‌های تسویه/)
+}
 // Existing null/corrupt snapshots and slices pointing to another lineage cannot
 // be accepted by an idempotent replay; all tampering is rolled back in test DB.
 for (const invalid of [null, '{"version":99,"slices":[]}', JSON.stringify({version:1,slices:[{id:999999,amount:500_000}]})]) {
@@ -75,7 +88,23 @@ await assert.rejects(db.$transaction(async (tx: any) => {
   return recordRewardReturnSettlement(tx, s2Input)
 }), /منشأ ریزمصرف/)
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
+// A voided zero-x grant has no payment row; a positive grant without its
+// ledger must never be treated as a zero settlement.
+const zero = fixture(0, 'NONE', 0, 0)
+const zeroGrant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', zero.grantId)
+assert.deepEqual(await db.$transaction((tx: any) => loadVoidedRewardSettlementSlices(tx, Number(zeroGrant.lineageId))),
+  { grantId: zero.grantId, returnId: zero.returnId, clawback: 0, slices: [] })
 const s3 = fixture(300_000, 'NONE', 0)
+const s3grant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', s3.grantId)
+await assert.rejects(db.$transaction((tx: any) => loadVoidedRewardSettlementSlices(tx, Number(s3grant.lineageId))), /دفتر تسویهٔ پاداش/)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleRewardGrant.update({ where: { id: s2.grantId }, data: { rootInvoiceId: s3.invoiceId } })
+  await loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId))
+}), /دفتر تسویهٔ پاداش/)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleRewardGrant.update({ where: { id: s3.grantId }, data: { lineageId: Number(s2grant.lineageId) } })
+  await loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId))
+}), /دفتر تسویهٔ پاداش/)
 const s3Input = { ...s3, refundDue: 300_000, customerPaidCash: 120_000, customerPaidCard: 80_000 }
 await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: 119_999 })), /دقیقاً برابر کسری/)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s3.returnId), 0)

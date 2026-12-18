@@ -10,6 +10,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { recordRewardReturnSettlement } = await import('../../src/main/services/rewardReturnSettlement.ts')
+const { loadVoidedRewardSettlementSlices } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
 const { invoiceRemaining, debtAdjustmentsByInvoice, adjustmentsOrEmpty } = await import('../../src/main/services/invoiceDebt.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 const seedDb = harnessClient(), seed = makeSeeder(seedDb), now = Date.now(), day = toJalaliDate(new Date())
@@ -56,6 +57,13 @@ assert.equal(Number(row2.originTerminalNumber), 2)
 assert.deepEqual(JSON.parse(row2.settledSlicesJson), { version: 1, slices: [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }] })
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s2.returnId), 1)
+assert.deepEqual(await db.$transaction((tx: any) => loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId))),
+  { grantId: s2.grantId, returnId: s2.returnId, clawback: 500_000,
+    slices: [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }] })
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleReturn.update({ where: { id: s2.returnId }, data: { voidedAt: new Date() } })
+  await loadVoidedRewardSettlementSlices(tx, Number(s2grant.lineageId))
+}), /دفتر تسویهٔ پاداش/)
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.rewardClawbackPayment.update({ where: { id: s2row.id }, data: { settledSlicesJson: null } })
   await recordRewardReturnSettlement(tx, s2Input)
