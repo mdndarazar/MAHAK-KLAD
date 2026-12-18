@@ -69,6 +69,15 @@ assert.equal(
 
 // تعویض ۲: B (در فاکتور تعویض ۱) ⇒ D
 const replacementInvoiceId = Number(first.exchangeInvoiceId)
+// Payment of a positive exchange difference belongs to the replacement
+// invoice, not the source. A future x settlement must account for this split:
+// recording the same real tender again in reports or treating it as a source
+// Payment would duplicate money or alter the wrong invoice's debt.
+const exchangeTender = sql.prepare('SELECT invoiceId, amount, destination FROM "Payment" WHERE invoiceId=? AND destination=?').all(replacementInvoiceId, 'CASH') as any[]
+assert.equal(exchangeTender.length, 1)
+assert.equal(Number(exchangeTender[0].invoiceId), replacementInvoiceId)
+assert.equal(Number(exchangeTender[0].amount), 15_000_000)
+assert.equal(Number((sql.prepare('SELECT COUNT(*) AS n FROM "Payment" WHERE invoiceId=? AND amount=?').get(F.id, 15_000_000) as any).n), 0)
 const secondPreview: any = await salesService.previewExchangeFunding({
   invoiceId: replacementInvoiceId, lines: [{ saleItemId: lineOf(replacementInvoiceId, B), qty: 1 }],
   replacements: [{ variantId: D, qty: 1, unitPrice: 25_000_000, discount: 0, tax: 0 }], discountTransferOption: 'NO'

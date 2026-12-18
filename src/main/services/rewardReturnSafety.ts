@@ -12,10 +12,19 @@ export async function assertRewardLineageReturnSafe(tx: any, credit: any): Promi
   const lineageId = Number(credit.lineageId ?? credit.id)
   if (!Number.isSafeInteger(lineageId) || lineageId <= 0)
     throw new BusinessError('زنجیرهٔ بارکد پاداش برای برگشت قابل تطبیق نیست؛ هیچ تغییری ثبت نشد.')
-  const grant = await tx.saleRewardGrant.findFirst({
+  const grants = await tx.saleRewardGrant.findMany({
     where: { lineageId, status: 'VOIDED' },
     select: { clawbackAmount: true }
   })
-  if (grant && toNumberRial(grant.clawbackAmount ?? 0) > 0)
-    throw new BusinessError('پاداش این زنجیره قبلاً با تسویه باطل شده است؛ سهم تسویه‌شدهٔ این مصرف هنوز قابل تفکیک امن نیست. برگشت ثبت نشد؛ با مدیر تماس بگیرید.')
+  // lineageId is indexed, not unique. Inspect all voided grants rather than
+  // trusting an arbitrary findFirst result if inconsistent data exists.
+  for (const grant of grants) {
+    if (grant.clawbackAmount == null)
+      throw new BusinessError('مبلغ تسویهٔ پاداش این زنجیره ناقص است؛ برگشت ثبت نشد؛ با مدیر تماس بگیرید.')
+    const settled = toNumberRial(grant.clawbackAmount)
+    if (settled < 0)
+      throw new BusinessError('مبلغ تسویهٔ پاداش این زنجیره ناسازگار است؛ برگشت ثبت نشد؛ با مدیر تماس بگیرید.')
+    if (settled > 0)
+      throw new BusinessError('پاداش این زنجیره قبلاً با تسویه باطل شده است؛ سهم تسویه‌شدهٔ این مصرف هنوز قابل تفکیک امن نیست. برگشت ثبت نشد؛ با مدیر تماس بگیرید.')
+  }
 }

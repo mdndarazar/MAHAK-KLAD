@@ -72,4 +72,18 @@ assert.equal(seed.one('SELECT reversedAt FROM "StoreCreditRedemption" WHERE id=?
 assert.equal(seed.count('CreditReturnAllocation', 'returnId=?', return3), 0)
 assert.equal(seed.count('StoreCredit'), countBeforeGuard)
 assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?', lineage).usedAmount), 500_000)
+// No unique constraint exists on lineageId. A zero-valued first grant must not
+// hide another voided grant with x > 0, even if damaged data duplicates lineage.
+sql.prepare('UPDATE "SaleRewardGrant" SET clawbackAmount=0 WHERE lineageId=?').run(lineage)
+const otherInvoice = seed.invoice({ grandTotal: 1 })
+const otherCredit = seed.insert('StoreCredit', { code: 'S42-DUPLICATE-GRANT', source: 'REWARD', status: 'CANCELED', amount: 1 })
+seed.insert('SaleRewardGrant', { invoiceId: otherInvoice.id, rootInvoiceId: otherInvoice.id, storeCreditId: otherCredit, lineageId: lineage, status: 'VOIDED', clawbackAmount: 1, thresholdSnapshot: 1, rewardPerStepSnapshot: 1, basisAtIssue: 1, rewardAmount: 1, idempotencyKey: 's42-duplicate-lineage-grant' })
+await assert.rejects(db.$transaction((tx: any) => reverseInvoiceRedemptions(tx, { invoiceId: invoice3.id, userId: user, returnId: return3 })), message)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  const planned = await planCreditReturn(tx, { invoiceId: invoice3.id, lines: [{ saleItemId: 3, variantId: 1, value: 200_000 }], debtReduction: 0, activeReturnIds: [] })
+  return restoreCreditReturnSources(tx, { invoiceId: invoice3.id, returnId: return3, userId: user, at: new Date(now), planned })
+}), message)
+assert.equal(seed.one('SELECT reversedAt FROM "StoreCreditRedemption" WHERE id=?', use3).reversedAt, null)
+assert.equal(seed.count('CreditReturnAllocation', 'returnId=?', return3), 0)
+assert.equal(Number(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?', lineage).usedAmount), 500_000)
 console.log('reward-voided-lineage-safety.db: PASS')
