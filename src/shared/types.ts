@@ -704,6 +704,12 @@ export interface PrintLabel {
 export interface ReturnSaleInput {
   invoiceId: number
   full: boolean
+  /**
+   * بخش ۹-۳ — اگر بازپرداخت از x (بارکد پاداش خرج‌شده) کمتر باشد، مشتری تفاوت را می‌دهد.
+   * فقط نقد یا کارت؛ جمع این دو باید دقیقاً برابر تفاوت محاسبه‌شده باشد.
+   */
+  rewardClawbackCash?: number
+  rewardClawbackCard?: number
   /** Main-injected, stable request key used only for terminal replay protection. */
   requestIdempotencyKey?: string | null
   lines?: { saleItemId: number; qty: number }[]

@@ -77,7 +77,7 @@ import {
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
 import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
-import { applyRewardChainVerdicts } from './rewardChainVoid'
+import { applyRewardChainVerdicts, previewRewardClawback, type RewardClawbackSettlement } from './rewardChainVoid'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
@@ -3499,7 +3499,9 @@ async function recalcSettlement(
   // C3 — اضافه‌دریافت هر ردیف پرداخت از وضعیت *فعلی* فاکتور بازسازی می‌شود
   const overpay = await recalcPaymentOverpay(tx, invoiceId, {
     payable: debt.payable,
-    refundFromReceived: debt.refundFromReceived
+    refundFromReceived: debt.refundFromReceived,
+    // بخش ۹-۱/۹-۳: پول مستقیم مشتری (بیرون از Payment) از سقف ردیف‌های Payment کم می‌شود
+    customerPaidOutsidePayment: debt.rewardCustomerPaid
   })
   /**
    * نشست ۶۱ · بند ۴-۳۵/۴-۳۷ (S61-3) — ضدسرقت: اعتبار صادرشده از اضافه‌دریافت
@@ -5724,6 +5726,54 @@ async function runReturn(
         'بازپرداخت باید دقیقاً برابر مبلغ امن محاسبه‌شده باشد؛ مبلغ امن را کامل تسویه کنید یا عملیات را متوقف بگذارید. هیچ تغییری ثبت نشد.'
       )
     }
+    /**
+     * بخش ۸ گام ۵–۶ و ۹-۱/۹-۳ — تسویه‌ی x بارکد پاداش خرج‌شده در برگشت ساده.
+     * N بعد از برگشت پیش‌بینی می‌شود (بدون نوشتن). اگر بارکد پاداش خرج‌شده باطل شود،
+     * x از بازپرداخت کم می‌شود؛ اگر بازپرداخت از x کمتر باشد، تفاوت را مشتری نقد/کارتی می‌دهد.
+     * `refund.amount` خالص می‌شود تا صندوق، بدهی و `SaleReturn.refundAmount` یک عدد بگیرند.
+     * گیت «بازپرداخت = حق امن» بالاتر با مبلغ ناخالص اجرا شده و دست نمی‌خورد.
+     */
+    let rewardClawback: RewardClawbackSettlement | null = null
+    if (opts.applyRefund && (opts.kind ?? ReturnKind.RETURN) === ReturnKind.RETURN) {
+      const pre = await previewRewardClawback(tx, {
+        invoiceId: Number(invoice.id),
+        returnItems: items.map((i) => ({ saleItemId: Number(i.saleItemId), qty: Number(i.qty) }))
+      })
+      const X = pre.clawback
+      if (X > 0) {
+        const methodNow = String(refund?.method ?? RefundMethod.NONE)
+        const gross = Math.max(0, Number(refund?.amount ?? 0))
+        const net = Math.max(0, gross - X)
+        const owed = Math.max(0, X - gross)
+        const paidCash = Math.max(0, Math.trunc(Number(input.rewardClawbackCash ?? 0)))
+        const paidCard = Math.max(0, Math.trunc(Number(input.rewardClawbackCard ?? 0)))
+        if (owed > 0) {
+          if ([RefundMethod.CARD_TO_CARD, RefundMethod.STORE_CREDIT].includes(methodNow as any))
+            throw new BusinessError(
+              'تفاوت بارکد پاداش خرج‌شده فقط نقد یا کارت پرداخت می‌شود؛ بازپرداخت کارت‌به‌کارت یا بارکد اعتباری برای این تفاوت مجاز نیست.'
+            )
+          if (paidCash + paidCard !== owed)
+            throw new BusinessError(
+              `مشتری ${money(owed)} ریال بابت بارکد پاداش خرج‌شده باید بپردازد (نقد یا کارت). مبلغ پرداختی برابر نیست؛ برگشت ثبت نشد.`
+            )
+        } else if (paidCash + paidCard > 0) {
+          throw new BusinessError('این برگشت تفاوتی بابت بارکد پاداش ندارد؛ پرداخت مشتری باید صفر باشد.')
+        }
+        if (refund) {
+          refund.amount = net
+          if (net === 0 && gross > 0 && methodNow !== String(RefundMethod.NONE)) refund.method = RefundMethod.NONE
+        }
+        rewardClawback = {
+          expected: X,
+          gross,
+          net,
+          owed,
+          paidCash: owed > 0 ? paidCash : 0,
+          paidCard: owed > 0 ? paidCard : 0,
+          method: refund?.method ? String(refund.method) : null
+        }
+      }
+    }
     // Only exchange-child returns participate in lineage reversal. Keep legacy
     // parent-return behavior intact by leaving unrelated new returns NULL.
     const exchangeCreditReversed = isExchangeChildReturn ? exchangeCreditReversalCandidate : null
@@ -5751,17 +5801,24 @@ async function runReturn(
        */
       const overpayReceived = debtBefore.received
       const sourceCreditReturned = returnCreditAmount
+      // بخش ۹-۱/۹-۳: x این برگشت (اگر بارکد پاداش خرج‌شده باطل شود) و پول مستقیم مشتری
+      const rewardDebtNow = (debtBefore.rewardDebt ?? 0) + (rewardClawback?.expected ?? 0)
+      const rewardPaidNow = (debtBefore.rewardCustomerPaid ?? 0) + (rewardClawback ? rewardClawback.paidCash + rewardClawback.paidCard : 0)
       const after = remainingOf({
         grandTotal: toNumberRial(invoice.grandTotal),
         received: overpayReceived,
         returnedValue: debtBefore.returnedValue + returnTotal,
-        refundFromReceived: debtBefore.refundFromReceived + thisRefund + sourceCreditReturned + exchangeCreditReversalCandidate
+        refundFromReceived: debtBefore.refundFromReceived + thisRefund + sourceCreditReturned + exchangeCreditReversalCandidate,
+        rewardDebt: rewardDebtNow,
+        rewardCustomerPaid: rewardPaidNow
       })
       const beforeOverpay = remainingOf({
         grandTotal: toNumberRial(invoice.grandTotal),
         received: overpayReceived,
         returnedValue: debtBefore.returnedValue,
-        refundFromReceived: debtBefore.refundFromReceived
+        refundFromReceived: debtBefore.refundFromReceived,
+        rewardDebt: debtBefore.rewardDebt ?? 0,
+        rewardCustomerPaid: debtBefore.rewardCustomerPaid ?? 0
       })
       returnOverpayIncrease = Math.max(0, after.overpaid - beforeOverpay.overpaid)
       /**
@@ -5912,6 +5969,39 @@ async function runReturn(
      * کارت از کشو کم نمی‌کند (اثرش روی کارتخوان است) و اعتبار خرید هم پول نقد
      * نیست — هر سه در گزارش جدا نمایش داده می‌شوند، ولی فقط یکی از کشو کم می‌کند.
      */
+    /**
+     * بخش ۸ گام ۴–۶: N زنجیره را بعد از ثبت برگشت بسنج و بارکد پاداش زیر آستانه را باطل کن.
+     * این کار داخل runReturn و **قبل از** `recalcSettlement` انجام می‌شود تا ردیف‌های
+     * تسویه (`RewardClawbackPayment`) در محاسبه‌ی اضافه‌دریافت دیده شوند. اگر بارکد خرج‌شده
+     * باشد، x همان است که بالاتر از بازپرداخت کم شده (expected)، تفاوت را مشتری داده، و مانده‌ی
+     * تسویه‌نشده جانشین می‌گیرد. فقط برای برگشت ساده؛ تعویض جداگانه مسیر خودش را دارد.
+     */
+    if (opts.applyRefund && (opts.kind ?? ReturnKind.RETURN) === ReturnKind.RETURN) {
+      const rewardVerdicts = await applyRewardChainVerdicts(tx, {
+        invoiceId: Number(invoice.id),
+        returnId: Number(ret.id),
+        userId: input.userId ?? null,
+        reason: 'N زنجیره زیر آستانه‌ی پاداش شد (برگشت از فروش)',
+        now,
+        expectedClawback: rewardClawback?.expected ?? 0,
+        allowClawback: true,
+        settlement: rewardClawback,
+        shiftId: (ret as any).shiftId ?? null
+      })
+      /** پول نقدی که مشتری برای تفاوت x داده، وارد صندوق همان شیفت می‌شود (CASH_IN). */
+      if (rewardVerdicts.customerCash > 0) {
+        await recordCashMovement(tx, {
+          amount: rewardVerdicts.customerCash,
+          type: CashMovementType.CASH_IN,
+          shiftId: (ret as any).shiftId ?? null,
+          userId: input.userId ?? null,
+          description: `دریافت نقدی تفاوت بارکد پاداش خرج‌شده · برگشت ${ret.id}`,
+          refType: 'RewardClawbackPayment',
+          refId: Number(ret.id),
+          occurredAt: now
+        })
+      }
+    }
     let refundCredit: any = null
     const explicitNoRefund = input.refundDecision === 'DECLINED'
     if (refund && (refund.amount > 0 || opts.fullRefundOverride || explicitNoRefund)) {
@@ -6188,6 +6278,8 @@ async function runReturn(
       /** بند ۱۱ — روش و مبلغ بازپرداخت این برگشت (برای رسید چاپی و پنل) */
       refundMethod: refund?.method ?? null,
       refundAmount: refund?.amount ?? 0,
+      /** بخش ۹-۳ — تسویه‌ی x (فقط وقتی بارکد پاداش خرج‌شده باطل می‌شود؛ وگرنه null) */
+      rewardClawback,
       exchangeCreditReversed,
       reversedCreditRedemptions,
       refundNote: input.refundDecision === 'DECLINED'
@@ -8847,14 +8939,6 @@ export const salesService = {
       // فیلدهای کمکیِ مسیر تعویض (رکوردهای خام) روی سیم IPC نمی‌روند
       // روش واقعی اختیاری است؛ نبود آن هیچ خروج وجهی نمی‌سازد و گیت اعتبار مستقل می‌ماند.
       const full = await runReturn(tx, input, { applyRefund: true, fullRefundOverride, overpayManagerApproved })
-      /** بخش ۸ گام ۴–۵: N زنجیره را بعد از برگشت بسنج و بارکد پاداش زیر آستانه را باطل کن. */
-      await applyRewardChainVerdicts(tx, {
-        invoiceId: input.invoiceId,
-        returnId: full.returnRecord?.id ?? null,
-        userId: input.userId ?? null,
-        reason: 'N زنجیره زیر آستانه‌ی پاداش شد (برگشت از فروش)',
-        now: new Date()
-      })
       /** ۴-۱۱۱ ب — «سند تازه»: قفل دوره فقط سابقه و نشانهٔ خط زرد می‌گذارد؛ هرگز نمی‌ایستد. */
       await periodLockService.recordNewDoc(tx, {
         at: new Date(),
@@ -8867,6 +8951,7 @@ export const salesService = {
       // دادهٔ خام فقط برای ادامهٔ تراکنش است؛ پاسخ استاندارد هیچ credential ندارد.
       const {
         returnRecord: _rec,
+        rewardClawback: _rewardClawback,
         invoice: _inv,
         returnedLines: _lines,
         storeCreditCode: _storeCreditCode,

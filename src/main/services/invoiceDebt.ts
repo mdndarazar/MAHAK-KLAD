@@ -145,6 +145,40 @@ export async function debtAdjustmentsByInvoice(client: Client, ids: number[], as
       out.set(srcId, prev)
     }
   }
+  /**
+   * بخش ۹-۱ و ۹-۳ — اثر بارکد پاداش باطل‌شده روی بدهی F (grant.invoiceId = F).
+   * `rewardDebt` = x (خرج‌شده‌ای که از بازپرداخت کم شده و در payableEff است).
+   * `rewardCustomerPaid` = پولی که مشتری مستقیم برای تفاوت x داده است.
+   * فقط ردیف‌های `RewardClawbackPayment` می‌آیند؛ برای داده‌ی بدون پاداش هیچ ردیفی نیست.
+   */
+  for (let i = 0; i < uniq.length; i += 500) {
+    const chunk = uniq.slice(i, i + 500)
+    const grants: Array<{ id: number; invoiceId: number }> = await (client as any).saleRewardGrant.findMany({
+      where: { invoiceId: { in: chunk }, status: 'VOIDED' },
+      select: { id: true, invoiceId: true }
+    })
+    if (!grants.length) continue
+    const invoiceByGrant = new Map<number, number>(grants.map((g) => [Number(g.id), Number(g.invoiceId)]))
+    const rows: Array<{ grantId: number; clawbackAmount: any; customerPaidCash: any; customerPaidCard: any }> =
+      await (client as any).rewardClawbackPayment.findMany({
+        where: {
+          grantId: { in: grants.map((g) => Number(g.id)) },
+          ...(asOf ? { createdAt: { lte: asOf } } : {})
+        },
+        select: { grantId: true, clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
+      })
+    for (const row of rows) {
+      const invoiceId = invoiceByGrant.get(Number(row.grantId))
+      if (invoiceId == null) continue
+      const cur = out.get(invoiceId) ?? { returnedValue: 0, refundFromReceived: 0 }
+      cur.rewardDebt = (cur.rewardDebt ?? 0) + Math.max(0, toNumberRial(row.clawbackAmount))
+      cur.rewardCustomerPaid =
+        (cur.rewardCustomerPaid ?? 0) +
+        Math.max(0, toNumberRial(row.customerPaidCash)) +
+        Math.max(0, toNumberRial(row.customerPaidCard))
+      out.set(invoiceId, cur)
+    }
+  }
   return out
 }
 
