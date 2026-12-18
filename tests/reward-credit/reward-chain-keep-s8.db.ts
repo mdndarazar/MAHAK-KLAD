@@ -1,6 +1,6 @@
 // S8 (DB) — بخش ۸ گام ۵ شاخه‌ی KEEP: N جدید ≥ آستانه ⇒ پاداش معتبر می‌ماند.
 // ریشه F: A (۱۰۰، تخفیف ردیف ۲۰، خالص ۸۰) + C (۷۰)؛ N = ۱۵۰. تعویض A ⇒ B (۹۵)، گزینه YES_ZERO.
-// N جدید = ۷۰ + ۹۵ = ۱۶۵ ≥ ۱۰۰ ⇒ KEEP. Δ = +۱۵ ⇒ diff = ۰، بدون اعتبار مابه‌التفاوت.
+// N جدید = ۷۰ + (۹۵ − ۱۵ انتقال تخفیف) = ۱۵۰ ≥ ۱۰۰ ⇒ KEEP. Δ = +۱۵ ⇒ diff = ۰، بدون اعتبار مابه‌التفاوت.
 //
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-chain-keep-s8.db.ts
 import assert from 'node:assert/strict'
@@ -14,6 +14,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
+const { chainNetValue } = await import('../../src/main/services/rewardChainVoid.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 
 const db = harnessClient()
@@ -50,6 +51,12 @@ const F = await salesService.create({
 
 const items = sql.prepare('SELECT id, variantId FROM "SaleInvoiceItem" WHERE invoiceId=?').all(F.id) as any[]
 const lineA = items.find((i) => Number(i.variantId) === A)
+const preview: any = await salesService.previewExchangeFunding({
+  invoiceId: F.id, lines: [{ saleItemId: Number(lineA.id), qty: 1 }],
+  replacements: [{ variantId: B, qty: 1, unitPrice: BP, discount: 0, tax: 0 }], discountTransferOption: 'YES_ZERO'
+} as any)
+assert.equal(preview.ok, true, preview.error)
+assert.deepEqual(preview.reward, { basisBefore: 150_000_000, basisAfter: 150_000_000, voidCount: 0, clawback: 0 })
 const exchange: any = await salesService.createExchange({
   userId,
   shiftId,
@@ -61,10 +68,11 @@ const exchange: any = await salesService.createExchange({
   refundMode: 'STORE_CREDIT'
 } as any)
 
+assert.equal(await chainNetValue(db, F.id), preview.reward.basisAfter, 'پیش‌بینی با N واقعی پس از انتقال تخفیف یکسان است')
 assert.equal(Number(exchange.diff), 0, 'YES_ZERO: مابه‌التفاوت صفر')
 assert.equal(Number(exchange.discountTransferAmount), 15_000_000, 'YES_ZERO: انتقال = min(d، ظرفیت، Δ) = ۱۵ میلیون')
 const grant = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE invoiceId=?').get(F.id) as any
-assert.equal(grant.status, 'ISSUED', 'N = 165 ≥ 100 ⇒ پاداش معتبر می‌ماند')
+assert.equal(grant.status, 'ISSUED', 'N = 150 ≥ 100 ⇒ پاداش معتبر می‌ماند')
 assert.equal(grant.voidedAt, null)
 assert.equal(grant.voidReturnId, null)
 const reward = sql.prepare('SELECT status FROM "StoreCredit" WHERE id=?').get(Number(grant.storeCreditId)) as any

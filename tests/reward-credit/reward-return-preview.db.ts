@@ -47,6 +47,24 @@ assert.equal(spent.reward.voidCount, 1)
 const exchangeSpent = await exchangePreview(5_000_000)
 assert.equal(exchangeSpent.ok, true, exchangeSpent.error)
 assert.deepEqual(exchangeSpent.reward, { basisBefore: 130_000_000, basisAfter: 35_000_000, voidCount: 1, clawback: 500_000 })
+const exchangeState = {
+  returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'),
+  invoices: seed.count('SaleInvoice'), payments: seed.count('Payment'),
+  movements: seed.count('StockMovement'),
+  grant: seed.one('SELECT status FROM "SaleRewardGrant" WHERE invoiceId=?', f.id).status
+}
+await assert.rejects(salesService.createExchange({
+  invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: line(a), qty: 1 }],
+  replacements: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }],
+  methodId: cash, discountTransferOption: 'NO', refundMode: 'STORE_CREDIT'
+} as any), /تسویه.*فعال نیست/)
+assert.deepEqual({
+  returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'),
+  invoices: seed.count('SaleInvoice'), payments: seed.count('Payment'),
+  movements: seed.count('StockMovement'),
+  grant: seed.one('SELECT status FROM "SaleRewardGrant" WHERE invoiceId=?', f.id).status
+}, exchangeState, 'تعویضِ نیازمند تسویه باید کاملاً rollback شود')
+
 
 assert.equal(seed.count('SaleReturn'), before.returns)
 console.log('reward-return-preview.db: PASS')
