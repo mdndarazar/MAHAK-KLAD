@@ -42,6 +42,25 @@ for (const invalid of [null, '', '{}', JSON.stringify({ version: 2, slices: snap
   JSON.stringify({ version: 1, slices: [{ id: snapshot[0].id, amount: -1 }] })])
   assert.throws(() => parseRewardSettlementSlices(invalid, 350_000), /جزئیات سهم‌های تسویه/)
 assert.throws(() => parseRewardSettlementSlices(encoded, 349_999), /جزئیات سهم‌های تسویه/)
+// An append-only credit allocation cannot be counted as restored when its
+// enclosing return has been voided or belongs to a different invoice.
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleReturn.update({ where: { id: ret.id }, data: { voidedAt: new Date() } })
+  await rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000)
+}), /دفتر ریزمصرف پاداش/)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleReturn.update({ where: { id: ret.id }, data: { invoiceId: f.id } })
+  await rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000)
+}), /دفتر ریزمصرف پاداش/)
+assert.deepEqual(await db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000)), snapshot)
+for (const [returnId, invoiceId] of [[999999, g.id], [ret.id, f.id]]) {
+  await assert.rejects(db.$transaction(async (tx: any) => {
+    await tx.creditReturnAllocation.create({ data: { eventKey: `s32-missing-return-${returnId}`, invoiceId, returnId,
+      redemptionId: snapshot[0].id, sourceCreditId: Number(grant.storeCreditId), amount: 0,
+      creditRestored: true, settlementAdjusted: true, restrictScope: 'ALL', policyVersion: 1, createdAt: new Date() } })
+    await rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000)
+  }), /دفتر ریزمصرف پاداش/)
+}
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.creditReturnAllocation.create({ data: { eventKey: 's32-snapshot-wrong-source', invoiceId: g.id, returnId: ret.id,
     redemptionId: snapshot[0].id, sourceCreditId: Number(grant.storeCreditId) + 1000, amount: 1,

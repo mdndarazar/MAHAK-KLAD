@@ -77,6 +77,11 @@ const gGrant = await db.saleRewardGrant.findFirst({ where: { invoiceId: root2.id
 const slices = await db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(gGrant.lineageId), 350_000))
 assert.deepEqual(slices.map((slice: any) => slice.amount), [300_000, 50_000])
 assert.deepEqual(parseRewardSettlementSlices(JSON.stringify({ version: 1, slices }), 350_000), slices)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleReturn.update({ where: { id: partial.id }, data: { voidedAt: new Date() } })
+  await rewardConsumptionSnapshot(tx, Number(gGrant.lineageId), 350_000)
+}), /دفتر ریزمصرف پاداش/)
+assert.deepEqual(await db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(gGrant.lineageId), 350_000)), slices)
 const rootLine2 = await db.saleInvoiceItem.findFirst({ where: { invoiceId: root2.id } })
 const s32preview = await salesService.previewReturnFunding({ invoiceId: root2.id, lines: [{ saleItemId: rootLine2.id, qty: 1 }] })
 assert.equal(s32preview.ok, true, s32preview.error)

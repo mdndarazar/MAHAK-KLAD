@@ -37,11 +37,25 @@ export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expe
   const creditsByUse = new Map(uses.map((use) => [Number(use.id), Number(use.creditId)]))
   const returned = new Map<number, bigint>()
   for (let offset = 0; offset < ids.length; offset += 500) {
-    const rows: Array<{ redemptionId: number; sourceCreditId: number; amount: unknown }> = await tx.creditReturnAllocation.findMany({
+    const rows: Array<{ redemptionId: number; sourceCreditId: number; returnId: number; invoiceId: number; amount: unknown }> = await tx.creditReturnAllocation.findMany({
       where: { redemptionId: { in: ids.slice(offset, offset + 500) }, creditRestored: true },
-      select: { redemptionId: true, sourceCreditId: true, amount: true }
+      select: { redemptionId: true, sourceCreditId: true, returnId: true, invoiceId: true, amount: true }
     })
+    // Allocations are append-only. A voided, missing or wrongly attributed
+    // return is not evidence of a currently restored amount; guessing whether
+    // a compensating event exists could undercharge x, so fail closed instead.
+    const returnIds = [...new Set(rows.map((row) => Number(row.returnId)))]
+    if (returnIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) fail()
+    const returnsById = new Map<number, { invoiceId: number; voidedAt: unknown }>()
+    for (let i = 0; i < returnIds.length; i += 500) {
+      const returns: Array<{ id: number; invoiceId: number; voidedAt: unknown }> = await tx.saleReturn.findMany({
+        where: { id: { in: returnIds.slice(i, i + 500) } }, select: { id: true, invoiceId: true, voidedAt: true }
+      })
+      for (const ret of returns) returnsById.set(Number(ret.id), ret)
+    }
     for (const row of rows) {
+      const ret = returnsById.get(Number(row.returnId))
+      if (!ret || ret.voidedAt != null || Number(ret.invoiceId) !== Number(row.invoiceId)) fail()
       if (row.amount == null) fail()
       const amount = toNumberRial(row.amount as number | bigint | string)
       if (amount < 0) fail()
