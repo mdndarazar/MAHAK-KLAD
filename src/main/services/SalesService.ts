@@ -9277,6 +9277,7 @@ export const salesService = {
       error?: string
       returnTotal?: number
       reward?: { basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null
+      rewardExchangeSettlement?: { effectiveDiff: number; netRefund: number; customerPays: number } | null
       /** دفتر آزمون ۴-۷۸ — چهارخطِ خلاصهٔ برگشت در حالت تعویض (مازاد N−R). */
       fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
       payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean }>
@@ -9541,6 +9542,30 @@ export const salesService = {
         const exCreditDebt = Math.min(exDebt, Math.max(0, Math.max(0, debt.remaining) - exBacking))
         // «مشتری چه پرداخته» — همان تفکیک پیش‌نمایش برگشت، روی پرداخت‌های همین فاکتور
         const exPaidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        // Read-only estimate only for a simple, cash/card-backed exchange. The
+        // existing funding projection remains untouched and is NOT a payment.
+        let rewardExchangeSettlement: { effectiveDiff: number; netRefund: number; customerPays: number } | null = null
+        const simplePaidRows = paymentRows.every((p) => p.storeCreditId == null &&
+          ['CASH', 'CARD'].includes(String(p.method?.kind ?? '').toUpperCase()))
+        if (reward && reward.voidCount === 1 && reward.clawback > 0 && invoice.sourceInvoiceId == null &&
+            invoice.returns.length === 0 && exChequeRows.length === 0 && simplePaidRows &&
+            debt.remaining === 0 && Number.isSafeInteger(exPaidTotal) && exPaidTotal === toNumberRial(invoice.grandTotal) &&
+            Number.isSafeInteger(returnTotal) && Number.isSafeInteger(selected.exchangeTotal) && Number.isSafeInteger(selected.effectiveDiff) &&
+            historicalDiscount === 0 && Number(input.invoiceDiscount ?? 0) === 0 &&
+            selected.invoiceTax === 0 && selected.serviceCharge === 0 &&
+            selected.replacementTaxes.every((tax: number) => tax === 0) &&
+            selected.fundingTotal === returnTotal &&
+            selected.effectiveDiff === selected.exchangeTotal - returnTotal) {
+          const cashBacking = await cashLikeRefundableOf(tx, invoice, 0)
+          if (cashBacking >= returnTotal) {
+            const difference = toNumberRial(BigInt(selected.effectiveDiff) + BigInt(reward.clawback))
+            rewardExchangeSettlement = {
+              effectiveDiff: difference,
+              netRefund: Math.max(0, -difference),
+              customerPays: Math.max(0, difference)
+            }
+          }
+        }
         const exPayments = paymentRows.map((p) => ({
           kind: p.kind,
           label: p.kind === PaymentEntryKind.CHEQUE
@@ -9553,6 +9578,7 @@ export const salesService = {
           ok: true,
           returnTotal,
           reward,
+          rewardExchangeSettlement,
           fourLines: { creditDebt: exCreditDebt, barcode: exBarcode, cheque: exDebt - exCreditDebt, money: exMoney },
           payments: exPayments,
           creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - exPaidTotal),

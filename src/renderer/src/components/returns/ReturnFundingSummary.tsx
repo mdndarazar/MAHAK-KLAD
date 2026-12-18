@@ -23,6 +23,7 @@ export type FundingPreview = {
   debtBefore?: number
   reward?: { basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null
   rewardSettlement?: { refundDue: number; netRefund: number; customerPays: number } | null
+  rewardExchangeSettlement?: { effectiveDiff: number; netRefund: number; customerPays: number } | null
   fourLines?: FundingFourLines
   payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean }>
   creditGap?: number
@@ -80,6 +81,13 @@ export default function ReturnFundingSummary({
               <div>بازپرداخت خالص پیش‌بینی‌شده: {money(preview.rewardSettlement.netRefund)} ریال</div>
               <div>کسری پیش‌بینی‌شده برای پرداخت مشتری: {money(preview.rewardSettlement.customerPays)} ریال</div>
               <div className="text-xs">فقط برآورد برگشت ساده، بدون بازپرداخت قبلی یا چک؛ انتخاب روش و تأیید پرداخت هنوز فعال نیست.</div>
+            </div>
+          )}
+          {mode === 'exchange' && preview.rewardExchangeSettlement && (
+            <div data-testid="reward-exchange-settlement-preview">
+              <div>بازپرداخت خالص پیش‌بینی‌شدهٔ تعویض: {money(preview.rewardExchangeSettlement.netRefund)} ریال</div>
+              <div>مبلغ پیش‌بینی‌شده برای پرداخت مشتری: {money(preview.rewardExchangeSettlement.customerPays)} ریال</div>
+              <div className="text-xs">فقط برآورد تعویض ساده با پرداخت نقد/کارت؛ انتخاب روش و تأیید پرداخت هنوز فعال نیست.</div>
             </div>
           )}
           {preview.reward.clawback > 0 && <div className="font-bold text-rose-700">تسویهٔ پاداش مصرف‌شده هنوز فعال نیست؛ این {mode === 'exchange' ? 'تعویض' : 'برگشت'} فعلاً ثبت نمی‌شود.</div>}

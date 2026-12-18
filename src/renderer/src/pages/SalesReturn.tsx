@@ -758,6 +758,7 @@ export default function SalesReturn() {
           ok: true,
           returnTotal: Math.max(0, Math.round(Number(exFundingPreview.returnTotal ?? 0) - Number(exFundingPreview.exchangeTotal ?? 0))),
           reward: exFundingPreview.reward,
+          rewardExchangeSettlement: exFundingPreview.rewardExchangeSettlement,
           fourLines: exFundingPreview.fourLines,
           cheques: exFundingPreview.cheques,
           payments: exFundingPreview.payments,

@@ -35,9 +35,11 @@ const exchangePreview = async (unitPrice: number, discount = 0, invoiceDiscount 
 const exchangeKeep = await exchangePreview(75_000_000, 3_000_000, 2_000_000)
 assert.equal(exchangeKeep.ok, true, exchangeKeep.error)
 assert.deepEqual(exchangeKeep.reward, { basisBefore: 130_000_000, basisAfter: 100_000_000, voidCount: 0, clawback: 0 })
+assert.equal(exchangeKeep.rewardExchangeSettlement, null)
 const exchangeVoid = await exchangePreview(5_000_000)
 assert.equal(exchangeVoid.ok, true, exchangeVoid.error)
 assert.deepEqual(exchangeVoid.reward, { basisBefore: 130_000_000, basisAfter: 35_000_000, voidCount: 1, clawback: 0 })
+assert.equal(exchangeVoid.rewardExchangeSettlement, null)
 assert.deepEqual({ grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, before, 'پیش‌نمایش تعویض نباید بنویسد')
 // Snapshot آسیب‌دیده نباید به آستانهٔ صفر و KEEP تبدیل شود؛ پیش‌نمایش و ثبت هر دو رد شوند.
 for (const invalid of [0, -1, 9_007_199_254_740_992n]) {
@@ -165,3 +167,26 @@ assert.equal(s5.fourLines.barcode, 2_000_000)
 assert.deepEqual(s5.rewardSettlement, { refundDue: 7_000_000, netRefund: 6_500_000, customerPays: 0 })
 assert.deepEqual({ returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit') }, s5before)
 console.log('reward-return-settlement-preview-s5.db: PASS (read only)')
+
+// Exchange estimates: the same 30m returned source, varying the replacement.
+// x=500k turns 300k surplus into 200k due, 500k into zero, and 1m into 500k refund.
+const exchangeLine = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', paidF.id, variants[0]).id)
+const exchangeCounts = { returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit'), payments: seed.count('Payment'), invoices: seed.count('SaleInvoice') }
+for (const [replacement, effectiveDiff, netRefund, customerPays] of [
+  [29_700_000, 200_000, 0, 200_000], [29_500_000, 0, 0, 0], [29_000_000, -500_000, 500_000, 0]
+]) {
+  const result: any = await salesService.previewExchangeFunding({ invoiceId: paidF.id,
+    lines: [{ saleItemId: exchangeLine, qty: 1 }], replacements: [{ variantId: g, qty: 1, unitPrice: replacement, discount: 0, tax: 0 }],
+    discountTransferOption: 'NO' } as any)
+  assert.equal(result.ok, true, result.error)
+  assert.equal(result.reward?.clawback, 500_000)
+  assert.deepEqual(result.rewardExchangeSettlement, { effectiveDiff, netRefund, customerPays })
+}
+assert.deepEqual({ returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit'), payments: seed.count('Payment'), invoices: seed.count('SaleInvoice') }, exchangeCounts)
+// S5 includes a prior credit tender; do not claim the simple-cash projection applies.
+const mixedEx: any = await salesService.previewExchangeFunding({ invoiceId: mixedF.id, lines: [{ saleItemId: nineLine, qty: 1 }],
+  replacements: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], discountTransferOption: 'NO' } as any)
+assert.equal(mixedEx.ok, true, mixedEx.error)
+assert.equal(mixedEx.reward?.clawback, 500_000)
+assert.equal(mixedEx.rewardExchangeSettlement, null)
+console.log('reward-exchange-settlement-preview.db: PASS (read only)')

@@ -28,4 +28,12 @@ assert.match(renderedEstimate, /این برگشت فعلاً ثبت نمی‌ش�
 const exchange = render({ basisBefore: 130000000, basisAfter: 35000000, voidCount: 1, clawback: 500000 }, 'exchange')
 assert.match(exchange, /با این تعویض/ )
 assert.match(exchange, /این تعویض فعلاً ثبت نمی‌شود/)
+const renderedExchangeEstimate = renderToStaticMarkup(React.createElement(Card, { mode: 'exchange', preview: {
+  ok: true, returnTotal: 300000, fourLines: {creditDebt:0, barcode:0, cheque:0, money:300000},
+  reward: {basisBefore:100000000,basisAfter:99700000,voidCount:1,clawback:500000},
+  rewardExchangeSettlement: {effectiveDiff:200000,netRefund:0,customerPays:200000}
+} }))
+assert.match(renderedExchangeEstimate, /بازپرداخت خالص پیش‌بینی‌شدهٔ تعویض/)
+assert.match(renderedExchangeEstimate, /مبلغ پیش‌بینی‌شده برای پرداخت مشتری/)
+assert.match(renderedExchangeEstimate, /این تعویض فعلاً ثبت نمی‌شود/)
 console.log('reward-return-preview-ui: PASS')
