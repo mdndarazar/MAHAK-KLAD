@@ -122,6 +122,32 @@ function grantThreshold(value: unknown): number {
   }
 }
 
+/**
+ * مبلغ ماندهٔ قابل ابطال روی بارکدهای زنده؛ x مصرف تمام نسل‌هاست و نباید
+ * یک‌بار دیگر از مبلغ اسمیِ صرفاً بارکدهای زنده کم شود (S32/S34).
+ * سقف مشترک lineage جلوی شمردن دوبارهٔ اعتبار هم‌پوشان را می‌گیرد.
+ */
+export function rewardVoidedUnused(
+  live: ReadonlyArray<{ amount: unknown; usedAmount: unknown }>, issuedAmount: unknown, clawback: number
+): number {
+  if (issuedAmount == null) throw new BusinessError('مبلغ صدور پاداش ثبت نشده است؛ ماندهٔ ابطال قابل محاسبه نیست.')
+  const issued = toNumberRial(issuedAmount as number | bigint | string)
+  if (issued < 0 || !Number.isSafeInteger(clawback) || clawback < 0 || clawback > issued)
+    throw new BusinessError('مبلغ صادرشده یا مصرف‌شدهٔ پاداش نامعتبر است؛ ماندهٔ ابطال قابل محاسبه نیست.')
+  let liveRemaining = 0n
+  for (const credit of live) {
+    if (credit.amount == null || credit.usedAmount == null)
+      throw new BusinessError('ماندهٔ یکی از بارکدهای پاداش ناقص است؛ ابطال ثبت نشد.')
+    const amount = toNumberRial(credit.amount as number | bigint | string)
+    const used = toNumberRial(credit.usedAmount as number | bigint | string)
+    if (amount < 0 || used < 0 || used > amount)
+      throw new BusinessError('ماندهٔ یکی از بارکدهای پاداش ناسازگار است؛ ابطال ثبت نشد.')
+    liveRemaining += BigInt(amount - used)
+  }
+  const sharedRemaining = BigInt(issued - clawback)
+  return toNumberRial(liveRemaining < sharedRemaining ? liveRemaining : sharedRemaining)
+}
+
 /** پیش‌بینی فقط‌خواندنی؛ ارزش خالص جایگزین در تعویض به N افزوده می‌شود. */
 export async function previewRewardReturn(tx: any, input: {
   invoice: any
@@ -209,10 +235,9 @@ export async function applyRewardChainVerdicts(
         voidedAt: null,
         deletedAt: null
       },
-      select: { id: true, amount: true }
+      select: { id: true, amount: true, usedAmount: true }
     })
-    const liveTotal = live.reduce((sum, row) => sum + Number(row.amount ?? 0), 0)
-    const unused = Math.max(0, liveTotal - x)
+    const unused = rewardVoidedUnused(live, grant.rewardAmount, x)
 
     for (const row of live) {
       await tx.storeCredit.update({

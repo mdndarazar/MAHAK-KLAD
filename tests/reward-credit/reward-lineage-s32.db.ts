@@ -10,7 +10,7 @@ const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mj
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { reverseInvoiceRedemptions } = await import('../../src/main/services/StoreCreditService.ts')
-const { clawbackFor } = await import('../../src/main/services/rewardChainVoid.ts')
+const { clawbackFor, rewardVoidedUnused } = await import('../../src/main/services/rewardChainVoid.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 const db = harnessClient(), seed = makeSeeder(db), sql = db.$harness.db
 const userId = seed.user('s32'), shiftId = seed.insert('Shift', { name: 's32', number: 1, dayJalali: toJalaliDate(new Date()), openedAt: Date.now(), userId })
@@ -32,6 +32,13 @@ assert.ok(child, 'جانشین پاداش باید صادر شود')
 assert.equal(Number(child.amount), 200_000)
 await salesService.create({ userId, shiftId, lines: [{ variantId: hitem, qty: 1, unitPrice: 50_000, discount: 0, tax: 0 }], payments: [], storeCreditCode: child.code, storeCreditIdempotencyKey: 's32-h' } as any)
 assert.equal(await value(), 350_000, 'x باید مصرف خالص کل lineage باشد')
+// S34: مصرف نسل اول در x هست اما دیگر در بارکد زنده نیست؛ کسر x از
+// مبلغ اسمی R2 به‌اشتباه صفر می‌دهد، در حالی که ماندهٔ قابل ابطال ۱۵۰ هزار است.
+const liveCredits = await db.storeCredit.findMany({ where: { lineageId: Number(grant.lineageId), status: { in: ['DRAFT', 'ACTIVE', 'PARTIALLY_USED', 'SUSPENDED'] }, voidedAt: null, deletedAt: null } })
+assert.equal(rewardVoidedUnused(liveCredits, grant.rewardAmount, 350_000), 150_000)
+assert.equal(rewardVoidedUnused([{ amount: 500_000, usedAmount: 0 }, { amount: 200_000, usedAmount: 0 }], 500_000, 0), 500_000, 'سقف مشترک از ثبت دوبارهٔ مانده جلوگیری می‌کند')
+assert.throws(() => rewardVoidedUnused([{ amount: 100, usedAmount: 101 }], 500_000, 350_000), /ناسازگار/)
+
 const raw = seed.one('SELECT SUM(amount) AS n FROM "StoreCreditRedemption" WHERE lineageId=?', grant.lineageId)
 assert.equal(Number(raw.n), 550_000, 'جمع خام مصرف‌ها معیار x نیست')
 const fline = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?', f.id).id)
