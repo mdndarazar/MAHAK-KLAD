@@ -3493,13 +3493,15 @@ async function recalcSettlement(
    * «تسویه‌شده» با ۴۰۰ بدهی پنهان). حالا تنها فرمول `remainingOf` است.
    * تعویض (kind = EXCHANGE) مثل قبل بدهی فاکتور اصلی را کم نمی‌کند.
    */
-  const debt = await invoiceRemaining(tx, invoiceId, grandTotal, paidTotal)
+  const rewardAdjustment = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(tx, [invoiceId]), invoiceId)
+  const debt = remainingOf({ grandTotal, received: paidTotal, ...rewardAdjustment })
   const returnedTotal = debt.returnedValue
   const settled = debt.settled
   // C3 — اضافه‌دریافت هر ردیف پرداخت از وضعیت *فعلی* فاکتور بازسازی می‌شود
   const overpay = await recalcPaymentOverpay(tx, invoiceId, {
     payable: debt.payable,
-    refundFromReceived: debt.refundFromReceived
+    refundFromReceived: debt.refundFromReceived,
+    customerPaidOutsidePayment: rewardAdjustment.customerPaidOutsidePayment ?? 0
   })
   /**
    * نشست ۶۱ · بند ۴-۳۵/۴-۳۷ (S61-3) — ضدسرقت: اعتبار صادرشده از اضافه‌دریافت
@@ -5307,6 +5309,9 @@ async function runReturn(
       )
     )
     const remainingBeforeReturn = debtBefore.remaining
+    // received در debtBefore از قبل پرداخت بیرونی را دارد؛ فقط x باید در
+    // بازسازی‌های بعدی payable حفظ شود تا دوبار شمرده نشود.
+    const rewardClawbackBefore = Math.max(0, debtBefore.payable - Math.max(0, toNumberRial(invoice.grandTotal) - debtBefore.returnedValue))
     /**
      * نشست ۲ زنجیره رفع · C7 (بند ۴-۲۰) — برگشت روی فاکتور لغوشده یا پیش‌نویس
      * کاملاً ممنوع است؛ این دیوار مستقل از UI در main است.
@@ -5613,6 +5618,7 @@ async function runReturn(
       const afterNone = remainingOf({
         grandTotal: toNumberRial(invoice.grandTotal),
         received: refundDecisionReceived,
+        rewardClawback: rewardClawbackBefore,
         returnedValue: debtBefore.returnedValue + returnTotal,
         refundFromReceived: debtBefore.refundFromReceived + returnCreditAmount
       })
@@ -5754,12 +5760,14 @@ async function runReturn(
       const after = remainingOf({
         grandTotal: toNumberRial(invoice.grandTotal),
         received: overpayReceived,
+        rewardClawback: rewardClawbackBefore,
         returnedValue: debtBefore.returnedValue + returnTotal,
         refundFromReceived: debtBefore.refundFromReceived + thisRefund + sourceCreditReturned + exchangeCreditReversalCandidate
       })
       const beforeOverpay = remainingOf({
         grandTotal: toNumberRial(invoice.grandTotal),
         received: overpayReceived,
+        rewardClawback: rewardClawbackBefore,
         returnedValue: debtBefore.returnedValue,
         refundFromReceived: debtBefore.refundFromReceived
       })

@@ -457,8 +457,7 @@ async function shiftPaymentsOf(
       remainingAfter: remainingOf({
         grandTotal,
         received,
-        returnedValue: adj.returnedValue,
-        refundFromReceived: adj.refundFromReceived
+        ...adj
       }).remaining,
       fromPriorInvoice,
       backdated,

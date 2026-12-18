@@ -87,6 +87,26 @@ export async function debtAdjustmentsByInvoice(client: Client, ids: number[], as
     // same cumulative debt equation without treating it as drawer/POS money.
     const activeReturnIds = activeRets.map((row: any) => Number(row.id))
     if (activeReturnIds.length) {
+      // دفتر پاداش فقط به برگشت‌های فعال همین فاکتور وصل می‌شود. در گزارش تاریخی
+      // ردیف‌هایی که هنوز ثبت نشده‌اند وارد بدهی گذشته نمی‌شوند. تکه‌بندی مثل
+      // سایر پرس‌وجوهای این تابع، سقف پارامتر SQLite را رعایت می‌کند.
+      const invoiceByReturn = new Map<number, number>(activeRets.map((row: any) =>
+        [Number(row.id), Number(row.invoiceId)]))
+      for (let j = 0; j < activeReturnIds.length; j += 500) {
+        const rewardRows = await (client as any).rewardClawbackPayment.findMany({
+          where: { returnId: { in: activeReturnIds.slice(j, j + 500) }, ...(asOf ? { createdAt: { lte: asOf } } : {}) },
+          select: { returnId: true, clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
+        })
+        for (const row of rewardRows as any[]) {
+          const invoiceId = invoiceByReturn.get(Number(row.returnId))
+          if (invoiceId == null) continue
+          const current: DebtAdjustments = out.get(invoiceId) ?? { returnedValue: 0, refundFromReceived: 0 }
+          current.rewardClawback = toNumberRial(BigInt(current.rewardClawback ?? 0) + BigInt(Math.max(0, toNumberRial(row.clawbackAmount))))
+          current.customerPaidOutsidePayment = toNumberRial(BigInt(current.customerPaidOutsidePayment ?? 0) +
+            BigInt(Math.max(0, toNumberRial(row.customerPaidCash))) + BigInt(Math.max(0, toNumberRial(row.customerPaidCard))))
+          out.set(invoiceId, current)
+        }
+      }
       const returnedCredits = await (client as any).creditReturnAllocation.findMany({
         where: {
           returnId: { in: activeReturnIds }, settlementAdjusted: true,

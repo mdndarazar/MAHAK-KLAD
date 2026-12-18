@@ -108,6 +108,9 @@ export { exchangeRefundPartOf } from './accounting'
 export interface DebtAdjustments {
   returnedValue: number
   refundFromReceived: number
+  /** x تسویه‌شدهٔ پاداش، و پول واقعی مشتری که بیرون از Payment پرداخت شده است. */
+  rewardClawback?: number
+  customerPaidOutsidePayment?: number
 }
 
 /** جمع اثر برگشت‌های ساده‌ی یک فاکتور روی بدهی. */
@@ -135,6 +138,9 @@ export interface RemainingInput {
   received?: number | null
   returnedValue?: number | null
   refundFromReceived?: number | null
+  /** این دو ورودی فقط از دفتر تسویهٔ پاداش می‌آیند؛ پیش‌فرض صفر است. */
+  rewardClawback?: number | null
+  customerPaidOutsidePayment?: number | null
 }
 
 export interface RemainingResult {
@@ -154,10 +160,10 @@ export interface RemainingResult {
 /** تنها تابع «بدهی» کل برنامه. */
 export function remainingOf(input: RemainingInput): RemainingResult {
   const grandTotal = r0(input.grandTotal)
-  const received = r0(input.received)
+  const received = toNumberRial(BigInt(r0(input.received)) + BigInt(Math.max(0, r0(input.customerPaidOutsidePayment))))
   const returnedValue = Math.max(0, r0(input.returnedValue))
   const refundFromReceived = Math.max(0, r0(input.refundFromReceived))
-  const payable = Math.max(0, grandTotal - returnedValue)
+  const payable = toNumberRial(BigInt(Math.max(0, grandTotal - returnedValue)) + BigInt(Math.max(0, r0(input.rewardClawback))))
   const netReceived = received - refundFromReceived
   const remaining = Math.max(0, payable - netReceived)
   const overpaid = Math.max(0, netReceived - payable)

@@ -342,8 +342,7 @@ export const debtReminderService = {
       const d = remainingOf({
         grandTotal: toNumberRial(inv.grandTotal),
         received: receivedBy.get(inv.id) ?? 0,
-        returnedValue: adj.returnedValue,
-        refundFromReceived: adj.refundFromReceived
+        ...adj
       })
       if (d.remaining > 0) remainingBy.set(inv.id, d.remaining)
     }
