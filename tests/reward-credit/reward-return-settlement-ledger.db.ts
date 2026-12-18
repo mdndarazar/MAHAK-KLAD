@@ -50,6 +50,23 @@ assert.equal(Number(row2.originTerminalNumber), 2)
 assert.deepEqual(JSON.parse(row2.settledSlicesJson), { version: 1, slices: [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }] })
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s2.returnId), 1)
+// Existing null/corrupt snapshots and slices pointing to another lineage cannot
+// be accepted by an idempotent replay; all tampering is rolled back in test DB.
+for (const invalid of [null, '{"version":99,"slices":[]}', JSON.stringify({version:1,slices:[{id:999999,amount:500_000}]})]) {
+  await assert.rejects(db.$transaction(async (tx: any) => {
+    await tx.rewardClawbackPayment.update({ where: { id: s2row.id }, data: { settledSlicesJson: invalid } })
+    return recordRewardReturnSettlement(tx, s2Input)
+  }), /جزئیات سهم‌های تسویه|منشأ ریزمصرف/)
+}
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.storeCreditRedemption.update({ where: { id: Number(s2childUse) }, data: { lineageId: 999999 } })
+  return recordRewardReturnSettlement(tx, s2Input)
+}), /منشأ ریزمصرف/)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.rewardClawbackPayment.update({ where: { id: s2row.id }, data: { settledSlicesJson: JSON.stringify({version:1,slices:[{id:Number(s2use.id),amount:200_000},{id:Number(s2childUse),amount:300_000}]}) } })
+  return recordRewardReturnSettlement(tx, s2Input)
+}), /منشأ ریزمصرف/)
+assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 const s3 = fixture(300_000, 'NONE', 0)
 const s3Input = { ...s3, refundDue: 300_000, customerPaidCash: 120_000, customerPaidCard: 80_000 }
 await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: 119_999 })), /دقیقاً برابر کسری/)

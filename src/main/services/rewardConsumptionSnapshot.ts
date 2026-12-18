@@ -69,3 +69,29 @@ export function parseRewardSettlementSlices(raw: unknown, expected: number): Arr
   if (total !== BigInt(expected)) return fail()
   return result
 }
+
+/** Read a persisted settlement snapshot only if every redemption still belongs
+ * to the expected lineage. The ledger's historical amount is not recalculated
+ * from mutable usage; a missing row or mismatched lineage fails closed. */
+export async function readRewardSettlementSnapshot(
+  tx: any, raw: unknown, lineageId: number, expected: number
+): Promise<Array<{ id: number; amount: number }>> {
+  if (!Number.isSafeInteger(lineageId) || lineageId <= 0)
+    throw new BusinessError('زنجیرهٔ سهم‌های تسویهٔ پاداش معتبر نیست؛ برگشت ثبت نشد.')
+  const slices = parseRewardSettlementSlices(raw, expected)
+  let found = 0
+  for (let i = 0; i < slices.length; i += 500) {
+    const ids = slices.slice(i, i + 500).map((slice) => slice.id)
+    const rows: Array<{ id: number; lineageId: number | null; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+      where: { id: { in: ids } }, select: { id: true, lineageId: true, amount: true }
+    })
+    const amounts = new Map(slices.slice(i, i + 500).map((slice) => [slice.id, slice.amount]))
+    if (rows.length !== ids.length || rows.some((row) => row.amount == null || Number(row.lineageId) !== lineageId ||
+      toNumberRial(row.amount as number | bigint | string) < (amounts.get(Number(row.id)) ?? Number.MAX_SAFE_INTEGER)))
+      throw new BusinessError('منشأ ریزمصرف تسویهٔ پاداش با زنجیره تطبیق ندارد؛ برگشت ثبت نشد.')
+    found += rows.length
+  }
+  if (found !== slices.length)
+    throw new BusinessError('منشأ ریزمصرف تسویهٔ پاداش ناقص است؛ برگشت ثبت نشد.')
+  return slices
+}

@@ -10,7 +10,7 @@ import { toClock, toJalaliDate } from '@shared/jalali'
 import { StoreCreditStatus } from '@shared/enums'
 import { BusinessError } from '../errors'
 import { rootInvoiceIdOf } from './rewardChainVoid'
-import { rewardConsumptionSnapshot } from './rewardConsumptionSnapshot'
+import { readRewardSettlementSnapshot, rewardConsumptionSnapshot } from './rewardConsumptionSnapshot'
 
 export async function recordRewardReturnSettlement(
   tx: Prisma.TransactionClient,
@@ -97,6 +97,8 @@ export async function recordRewardReturnSettlement(
       if (typeof value === 'bigint' ? BigInt(old) !== value : old !== value)
         throw new BusinessError('تسویهٔ ثبت‌شده با درخواست تکراری یکسان نیست؛ هیچ تغییری ثبت نشد.')
     }
+    // Replays must not silently bless a legacy, damaged or misattributed snapshot.
+    await readRewardSettlementSnapshot(tx, existing.settledSlicesJson, Number(grant.lineageId), x)
     return { id: Number(existing.id), replayed: true }
   }
   const slices = await rewardConsumptionSnapshot(tx, Number(grant.lineageId), x)
