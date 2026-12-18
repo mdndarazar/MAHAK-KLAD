@@ -1,0 +1,93 @@
+// آزمون نویسندهٔ دفتر با سند/ابطال ساختگی؛ به مسیر عملیاتی برگشت متصل نیست.
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+const dir = mkdtempSync(join(tmpdir(), 'mahak-reward-settlement-ledger-'))
+process.env.HARNESS_DIR = dir
+process.env.HARNESS_DB = join(dir, 'shop.db')
+const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
+const { makeSeeder } = await import('../../test/harness/seed.mjs')
+const { recordRewardReturnSettlement } = await import('../../src/main/services/rewardReturnSettlement.ts')
+const { salesService } = await import('../../src/main/services/SalesService.ts')
+const { invoiceRemaining, debtAdjustmentsByInvoice, adjustmentsOrEmpty } = await import('../../src/main/services/invoiceDebt.ts')
+const { toJalaliDate } = await import('../../src/shared/jalali.ts')
+const db = harnessClient(), seed = makeSeeder(db), now = Date.now(), day = toJalaliDate(new Date())
+const user = seed.user('settlement-ledger')
+const shift = seed.insert('Shift', { name: 'settlement', number: 1, dayJalali: day, openedAt: now - 3600000, userId: user })
+let seq = 0
+function fixture(returnTotal: number, refundMethod: string, refundAmount: number, x = 500_000) {
+  seq++
+  const inv = seed.invoice({ grandTotal: 100_000_000 })
+  const ret = seed.insert('SaleReturn', { invoiceId: inv.id, kind: 'RETURN', total: returnTotal, refundMethod, refundAmount, returnedAt: now - 60_000, userId: user, shiftId: shift, originTerminalNumber: 2 })
+  const credit = seed.insert('StoreCredit', { code: `SETTLE-${seq}`, source: 'REWARD', status: 'CANCELED', amount: 500_000, sourceInvoiceId: inv.id, voidedAt: now })
+  seed.insert('StoreCreditLineage', { id: credit, issuedAmount: 500_000, usedAmount: x, usedCount: 1 })
+  db.$harness.db.prepare('UPDATE "StoreCredit" SET lineageId=? WHERE id=?').run(credit, credit)
+  const grant = seed.insert('SaleRewardGrant', { invoiceId: inv.id, rootInvoiceId: inv.id, storeCreditId: credit, lineageId: credit, status: 'VOIDED', thresholdSnapshot: 100_000_000, rewardPerStepSnapshot: 500_000, basisAtIssue: 100_000_000, rewardAmount: 500_000, clawbackAmount: x, voidReturnId: ret, voidedAt: now, idempotencyKey: `grant-${seq}` })
+  return { invoiceId: inv.id, returnId: ret, grantId: grant }
+}
+const s2 = fixture(30_000_000, 'CASH', 29_500_000)
+const s2Input = { ...s2, refundDue: 30_000_000, customerPaidCash: 0, customerPaidCard: 0 }
+const s2row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))
+assert.equal(s2row.replayed, false)
+const row2 = seed.one('SELECT * FROM "RewardClawbackPayment" WHERE id=?', s2row.id)
+assert.equal(Number(row2.clawbackAmount), 500_000)
+assert.equal(Number(row2.offsetFromRefund), 500_000)
+assert.equal(Number(row2.storeRefundCash), 29_500_000)
+assert.equal(Number(row2.customerPaidCash), 0)
+assert.equal(Number(row2.originTerminalNumber), 2)
+assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
+assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s2.returnId), 1)
+const s3 = fixture(300_000, 'NONE', 0)
+const s3Input = { ...s3, refundDue: 300_000, customerPaidCash: 120_000, customerPaidCard: 80_000 }
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: 119_999 })), /دقیقاً برابر کسری/)
+assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s3.returnId), 0)
+const s3row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s3Input))
+const row3 = seed.one('SELECT * FROM "RewardClawbackPayment" WHERE id=?', s3row.id)
+assert.equal(Number(row3.offsetFromRefund), 300_000)
+assert.equal(Number(row3.customerPaidCash), 120_000)
+assert.equal(Number(row3.customerPaidCard), 80_000)
+assert.equal(row3.method, 'MIXED')
+const debt = await invoiceRemaining(db, s3.invoiceId, 100_000_000, 100_000_000)
+assert.equal(debt.remaining, 0)
+assert.equal(debt.overpaid, 0)
+const historical = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(db, [s3.invoiceId], new Date(now - 30_000)), s3.invoiceId)
+assert.equal(historical.returnedValue, 300_000)
+assert.equal(historical.rewardClawback ?? 0, 0, 'ثبت دیرتر دفتر نباید گزارش قبل را تغییر دهد')
+const report = await salesService.reportRows({ fromJalali: day, toJalali: day, shiftId: shift })
+assert.equal(report.accounting!.cash.cashReceived, 120_000)
+assert.equal(report.accounting!.cash.cardReceived, 80_000)
+assert.equal(report.accounting!.bridge.rows.find((entry: any) => entry.key === 'rewardClawbackSettled')?.amount, 1_000_000)
+
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: 100_000, customerPaidCard: 100_000 })), /درخواست تکراری یکسان نیست/)
+const s4 = fixture(600_000, 'CARD', 100_000)
+const s4row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s4, refundDue: 600_000, customerPaidCash: 0, customerPaidCard: 0 }))
+assert.equal(Number(seed.one('SELECT storeRefundCard FROM "RewardClawbackPayment" WHERE id=?', s4row.id).storeRefundCard), 100_000)
+const s5 = fixture(9_000_000, 'CASH', 6_500_000)
+seed.insert('CreditReturnAllocation', { eventKey: 's5-old-credit', invoiceId: s5.invoiceId, returnId: s5.returnId, redemptionId: 1, sourceCreditId: 1, amount: 2_000_000, creditRestored: true, settlementAdjusted: true, createdAt: now })
+const s5row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s5, refundDue: 7_000_000, customerPaidCash: 0, customerPaidCard: 0 }))
+assert.equal(Number(seed.one('SELECT previousBarcodeOffset FROM "RewardClawbackPayment" WHERE id=?', s5row.id).previousBarcodeOffset), 2_000_000)
+const bad = fixture(300_000, 'NONE', 0)
+const before = seed.count('RewardClawbackPayment')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.saleReturn.update({ where: { id: bad.returnId }, data: { note: 'rollback sentinel' } })
+  await recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 0, customerPaidCard: 0 })
+}), /دقیقاً برابر کسری/)
+assert.equal(seed.count('RewardClawbackPayment'), before)
+assert.notEqual(seed.one('SELECT note FROM "SaleReturn" WHERE id=?', bad.returnId).note, 'rollback sentinel')
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, grantId: s4.grantId })), /تطبیق ندارند/)
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: -1 })), /معتبر نیست/)
+const badGrant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', bad.grantId)
+const live = seed.insert('StoreCredit', { code: 'LIVE-UNSAFE', source: 'REWARD', status: 'ACTIVE', amount: 1, lineageId: badGrant.lineageId })
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })), /وضعیت بارکدهای زنجیره/)
+db.$harness.db.prepare('UPDATE "StoreCredit" SET status=? WHERE id=?').run('CANCELED', live)
+db.$harness.db.prepare('UPDATE "StoreCreditLineage" SET usedAmount=? WHERE id=?').run(499_999, badGrant.lineageId)
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })), /دفتر مصرف/)
+db.$harness.db.prepare('UPDATE "StoreCreditLineage" SET usedAmount=? WHERE id=?').run(500_000, badGrant.lineageId)
+const otherInvoice = seed.invoice({ grandTotal: 1 }).id
+const otherCredit = seed.insert('StoreCredit', { code: 'MULTI-UNSAFE', source: 'REWARD', status: 'CANCELED', amount: 1 })
+seed.insert('SaleRewardGrant', { invoiceId: otherInvoice, rootInvoiceId: bad.invoiceId, storeCreditId: otherCredit, lineageId: otherCredit, status: 'VOIDED', thresholdSnapshot: 1, rewardPerStepSnapshot: 1, basisAtIssue: 1, rewardAmount: 1, clawbackAmount: 1, voidReturnId: bad.returnId, idempotencyKey: 'multi-unsafe' })
+await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })), /چند پاداش/)
+assert.equal(seed.count('RewardClawbackPayment'), before)
+
+console.log('reward-return-settlement-ledger.db: PASS (سند ساختگی)')
