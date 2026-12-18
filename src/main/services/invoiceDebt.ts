@@ -175,7 +175,7 @@ const isReceived = (p: { kind?: string | null; chequeStatus?: string | null }) =
 export async function recalcPaymentOverpay(
   client: Client,
   invoiceId: number,
-  info: { payable: number; refundFromReceived: number }
+  info: { payable: number; refundFromReceived: number; customerPaidOutsidePayment?: number }
 ): Promise<{ total: number; changes: { id: number; before: number; after: number }[] }> {
   const rows = await (client as any).payment.findMany({
     where: { invoiceId, voidedAt: null },

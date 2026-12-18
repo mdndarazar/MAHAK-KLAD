@@ -195,14 +195,27 @@ export interface OverpayPaymentInput {
  */
 export function allocateOverpay(
   payments: OverpayPaymentInput[],
-  info: { payable: number; refundFromReceived: number }
+  info: {
+    /** payableEff = payable عادی + x (بخش ۹-۱). */
+    payable: number
+    refundFromReceived: number
+    /**
+     * پولی که مشتری بیرون از `Payment` داده (customerPaidCash + customerPaidCard، بخش ۹-۱ و ۹-۳).
+     * چون در receivedEff است، باید از سقف ردیف‌های Payment کم شود؛ وگرنه کسری مشتری
+     * به‌اشتباه اضافه‌دریافت کاذب می‌شود (مثال S40). پیش‌فرض صفر.
+     */
+    customerPaidOutsidePayment?: number
+  }
 ): Map<number, number> {
   const out = new Map<number, number>()
   /**
    * نشست ۵۹ — `Payment` منفیِ قدیمی دیگر در paidTotal نیست (receivedTotalOf آن را
    * کنار می‌گذارد)، پس اینجا هم نه سقف را بالا می‌برد نه چیزی از آن کم می‌شود.
    */
-  const cap = Math.max(0, r0(info.payable)) + Math.max(0, r0(info.refundFromReceived))
+  const cap = Math.max(
+    0,
+    Math.max(0, r0(info.payable)) + Math.max(0, r0(info.refundFromReceived)) - Math.max(0, r0(info.customerPaidOutsidePayment ?? 0))
+  )
   let cum = 0
   for (const p of payments) {
     const amt = r0(p.amount)
