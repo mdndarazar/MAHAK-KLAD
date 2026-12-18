@@ -1,6 +1,7 @@
 import { AuditAction, StoreCreditStatus } from '@shared/enums'
 import type { Prisma } from '@prisma/client'
 import { isExpiredAt, parseIdList } from '@shared/credit'
+import { isVoidedRewardBarcode } from '@shared/rewardCredit'
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
 import { audit } from './AuditService'
@@ -181,7 +182,7 @@ export async function restoreCreditReturnSources(
     if (!credit) fail()
     const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, input.at)
     const status = String(credit.status)
-    if (expired || status === StoreCreditStatus.USED || ['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status)) continue
+    if (isVoidedRewardBarcode(credit) || expired || status === StoreCreditStatus.USED || ['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status)) continue
 
     const restoreAmount = creditShares.reduce((sum, share) => sum + share.amount, 0)
     const previousUsed = toNumberRial(credit.usedAmount)
@@ -218,10 +219,11 @@ export async function restoreCreditReturnSources(
     const credit = input.planned.creditsById.get(share.creditId)
     if (!redemption || !credit) fail()
     const scope = String(credit.restrictScope ?? 'ALL').toUpperCase()
-    const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, input.at)
-    let outcome = expired ? 'EXPIRED_SHARE_CLOSED' : 'SOURCE_RESTORED'
+    const voidedReward = isVoidedRewardBarcode(credit)
+    const expired = !voidedReward && (String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, input.at))
+    let outcome = voidedReward ? 'SOURCE_STATUS_PRESERVED' : expired ? 'EXPIRED_SHARE_CLOSED' : 'SOURCE_RESTORED'
 
-    if (!expired && String(credit.status) === StoreCreditStatus.USED) {
+    if (!voidedReward && !expired && String(credit.status) === StoreCreditStatus.USED) {
       // Keep one successor per source share, as agreed; never reactivate a USED code.
       const successor = await issueStoreCredit(tx, {
         amount: share.amount,
@@ -314,7 +316,7 @@ export async function restoreCreditReturnSources(
       after: JSON.stringify({
         returnId: input.returnId,
         redemptionId: share.redemptionId,
-        restoredAmount: share.amount,
+        restoredAmount: creditRestored ? share.amount : 0,
         expired,
         outcome,
         successorCreditId: successorByShare.get(share)?.id ?? null,
@@ -322,7 +324,9 @@ export async function restoreCreditReturnSources(
         scope,
         saleItemId: share.saleItemId
       }),
-      note: expired
+      note: voidedReward
+        ? `سهم ${share.amount} ریالی پاداش باطل‌شده #${share.creditId} در برگشت #${input.returnId} ثبت شد؛ نه احیا شد و نه به پول تبدیل شد.`
+        : expired
         ? `سهم ${share.amount} ریالی اعتبار منقضی #${share.creditId} در برگشت #${input.returnId} ثبت شد؛ نه احیا شد و نه به پول تبدیل شد.`
         : outcome === 'SOURCE_STATUS_PRESERVED'
           ? `سهم برگشتی #${share.creditId} ثبت شد اما وضعیت ${credit.status} طبق قاعده حفظ شد؛ سهم به پول تبدیل نشد.`

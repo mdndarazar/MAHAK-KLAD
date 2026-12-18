@@ -105,7 +105,7 @@ import {
   type CreditStatusBucket,
   REWARD_CREDIT_PREFIX
 } from '@shared/credit'
-import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, settledSlices, type RewardSettings } from '@shared/rewardCredit'
+import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, settledSlices, isVoidedRewardBarcode, type RewardSettings } from '@shared/rewardCredit'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
 import type {
@@ -1763,6 +1763,9 @@ export async function reverseInvoiceRedemptions(
   for (const r of rows) {
     const rawCredit = await client.storeCredit.findUnique({ where: { id: r.creditId } })
     if (!rawCredit) continue
+    // پاداش باطل‌شده نباید با برگشت فاکتور مصرف‌کننده زنده شود. پیش از claim،
+    // صدور جانشین یا کاهش مصرف lineage خارج می‌شویم؛ اعتبار عادی تغییری نمی‌کند.
+    if (isVoidedRewardBarcode(rawCredit)) continue
     const { credit, lineage } = await ensureStoreCreditLineage(client, rawCredit)
     if (r.lineageId != null && Number(r.lineageId) !== Number(lineage.id))
       throw new BusinessError(`مصرف #${r.id} به lineage دیگری نسبت داده شده است؛ برگشت اعتبار متوقف شد.`)
@@ -1773,10 +1776,8 @@ export async function reverseInvoiceRedemptions(
     }
     const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, now)
     /**
-     * بارکد پاداش: قبل از هر نوشتن بررسی می‌شود. خروجی صفر یعنی همه‌ی این مصرف تسویه شده
-     * و چیزی برنمی‌گردد. خروجی مثبت یعنی باید برگردد، ولی جانشین برای REWARD هنوز تعریف
-     * نشده (صدور جانشین بدون فاکتور منبع رد می‌شود) ⇒ برگشت متوقف می‌شود، نه اینکه پول
-     * بی‌صدا گم شود.
+     * برای پاداشِ باطل‌نشده، مبلغ سهم غیرتسویه پیش از claim محاسبه می‌شود.
+     * بارکد باطل‌شده پیش‌تر از این مسیر خارج شده و هرگز جانشین نمی‌گیرد.
      */
     const isReward = String(credit.source ?? '') === CreditSource.REWARD
     const rewardRestore = isReward ? await rewardRestoreAmount(client, credit, r) : null
@@ -1795,8 +1796,8 @@ export async function reverseInvoiceRedemptions(
     if (claimed.count !== 1) continue
 
     /**
-     * بخش ۱۰-۲ — بارکد پاداش باطل‌شده (CANCELED) هرگز با برگشت مرجع زنده نمی‌شود:
-     * نه مصرفش برمی‌گردد و نه جانشین صادر می‌شود. ردیف مصرف فقط بسته (claim) می‌شود.
+     * سهم کاملاً تسویه‌شده یا اعتبار منقضی به مشتری بازگردانده نمی‌شود.
+     * پاداش باطل‌شده پیش از claim جدا شده است.
      */
     const rewardSettledAll = rewardRestore === 0
     if (expired || rewardSettledAll) {
@@ -1823,7 +1824,7 @@ export async function reverseInvoiceRedemptions(
       useDelta: -1
     })
 
-    if (String(credit.status) === StoreCreditStatus.USED || (isReward && String(credit.status) === StoreCreditStatus.CANCELED)) {
+    if (String(credit.status) === StoreCreditStatus.USED) {
       // USED is terminal: restoration must not make the old barcode redeemable.
       // Issue a successor with the exact root deadline (including no-expiry).
       const successor = await issueStoreCredit(client, {

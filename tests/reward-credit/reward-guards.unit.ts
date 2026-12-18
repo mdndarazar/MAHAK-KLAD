@@ -50,7 +50,8 @@ assert.ok(/async function deleteCredit[\s\S]{0,1200}assertRewardBarcodeUnlocked\
   assert.ok(restoreAt < claimAt && claimAt < adjustAt, 'ترتیب: محاسبه پیش از claim و تغییر مصرف باشد')
   assert.ok(body.includes('amountDelta: -restoreAmt'), 'کم کردن مصرف باید با مبلغ برگشتی باشد، نه کل مصرف')
   assert.ok(body.includes('amount: restoreAmt'), 'جانشین باید با مبلغ برگشتی ساخته شود')
-  assert.ok(/StoreCreditStatus\.USED \|\| \(isReward && String\(credit\.status\) === StoreCreditStatus\.CANCELED\)/.test(body), 'بارکد پاداش باطل‌شده باید جانشین بگیرد')
+  const voidGuardAt = body.indexOf('if (isVoidedRewardBarcode(rawCredit)) continue')
+  assert.ok(voidGuardAt >= 0 && voidGuardAt < claimAt, 'پاداش باطل‌شده پیش از claim و صدور جانشین کنار گذاشته می‌شود')
   assert.equal(body.includes('هنوز برگشت خودکار ندارد'), false, 'توقف کلی برگشت REWARD نباید باقی بماند')
 }
 // تابع سهم برگشتی باید سهم x را از مصرف کم کند (نه کل مصرف را)
