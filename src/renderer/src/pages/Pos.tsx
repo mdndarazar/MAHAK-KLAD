@@ -2184,6 +2184,7 @@ export default function Pos() {
             <span>قابل پرداخت</span>
             <b>{money(cashDue)}</b>
           </div>
+          <p className="kbd" data-testid="reward-basis-explanation">مبنای پاداش: خالص اقلام پس از تخفیف (بدون مالیات، عوارض، حق سرویس و هزینهٔ ارسال).</p>
           {/**
             * ================= بند ۳ — کادر تخفیف فاکتور =================
             * دو لایه‌ی مستقل، و هر دو لازم:

@@ -36,5 +36,9 @@ assert.ok(pos.includes('last.rewardCredit'), 'کادر فیش ثبت‌شده ک
 assert.ok(pos.includes('ReturnCreditHandoffActions'), 'کادر پنل فروش دکمه‌های گواهی جدا را داشته باشد')
 assert.ok(pos.includes('گواهی جداگانه چاپ می‌شود'), 'راهنمای پنل به گواهی جدا اشاره کند')
 assert.equal(pos.includes('روی رسید هم چاپ شده است'), false, 'راهنمای پنل نباید چاپ روی رسید را ادعا کند')
+assert.ok(pos.includes('data-testid="reward-basis-explanation"'), 'خط توضیح مبنای پاداش در پنل فروش باشد')
+assert.ok(pos.includes('بدون مالیات، عوارض، حق سرویس و هزینهٔ ارسال'), 'موارد خارج از مبنای پاداش روشن باشند')
+const management = readFileSync('src/renderer/src/pages/CreditManagement.tsx', 'utf8')
+assert.match(management, /<Gate panel=\{PANEL_KEYS\.creditSettings\}[\s\S]*?<RewardSettingsCard \/>[\s\S]*?<\/Gate>/, 'کارت پاداش داخل پنل تنظیمات اعتبار باشد')
 
 console.log('reward-display-location: PASS')

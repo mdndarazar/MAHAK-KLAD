@@ -9,6 +9,7 @@ import JalaliDateInput from '../components/JalaliDateInput'
 import type { Party } from '../components/PartyPicker'
 import { IssueForm, OpForm, SettingsForm } from '../components/CreditForms'
 import CreditDetailView from '../components/CreditDetailView'
+import RewardSettingsCard from '../components/RewardSettingsCard'
 import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import { exportTable } from '../lib/exportCsv'
 import { PANEL_KEYS } from '@shared/panels'
@@ -1169,6 +1170,7 @@ export default function CreditManagement() {
               password={needCreditSettingsPw ? creditSettingsPw : undefined}
               setPassword={setCreditSettingsPw}
             />
+            <RewardSettingsCard />
           </Gate>
         )}
 
