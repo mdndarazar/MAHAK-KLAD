@@ -9,6 +9,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
+const { reverseInvoiceRedemptions } = await import('../../src/main/services/StoreCreditService.ts')
 const { clawbackFor } = await import('../../src/main/services/rewardChainVoid.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 const db = harnessClient(), seed = makeSeeder(db), sql = db.$harness.db
@@ -37,4 +38,27 @@ const fline = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=
 const preview: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: fline, qty: 1 }] })
 assert.equal(preview.ok, true, preview.error)
 assert.equal(preview.reward.clawback, 350_000)
+// دفتر تخصیص ناسازگار نباید به claim مصرف یا صدور جانشین منجر شود.
+const redemption = seed.one('SELECT id FROM "StoreCreditRedemption" WHERE invoiceId=?', g.id)
+const beforeCorrupt = seed.count('StoreCredit')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.creditReturnAllocation.create({ data: {
+    eventKey: 's32-corrupt-test', invoiceId: g.id, returnId: ret.id,
+    redemptionId: redemption.id, sourceCreditId: Number(grant.storeCreditId), amount: 600_000,
+    creditRestored: true, settlementAdjusted: true, restrictScope: 'ALL', policyVersion: 1, createdAt: new Date()
+  } })
+  return reverseInvoiceRedemptions(tx, { invoiceId: g.id, userId })
+}), /از مبلغ مصرف بیشتر است/)
+assert.equal(await value(), 350_000)
+assert.equal(seed.count('StoreCredit'), beforeCorrupt)
+assert.equal(seed.one('SELECT reversedAt FROM "StoreCreditRedemption" WHERE id=?', redemption.id).reversedAt, null)
+// برگشت کامل دفتر پس از برگشت جزئی نباید ۲۰۰ هزار قبلی را دوباره برگرداند.
+const beforeCredits = seed.count('StoreCredit')
+assert.equal(await db.$transaction((tx: any) => reverseInvoiceRedemptions(tx, { invoiceId: g.id, userId })), 1)
+assert.equal(await value(), 50_000, 'فقط ۳۰۰ هزار باقی‌مانده بازگردد')
+assert.equal(seed.count('StoreCredit'), beforeCredits + 1)
+const latest = seed.one('SELECT * FROM "StoreCredit" WHERE lineageId=? ORDER BY id DESC LIMIT 1', grant.lineageId)
+assert.equal(Number(latest.amount), 300_000)
+assert.equal(await db.$transaction((tx: any) => reverseInvoiceRedemptions(tx, { invoiceId: g.id, userId })), 0, 'تکرار نباید اعتبار دوباره بسازد')
+assert.equal(await value(), 50_000)
 console.log('reward-lineage-s32.db: PASS (پیش از تسویه)')

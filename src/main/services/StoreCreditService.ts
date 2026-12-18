@@ -1732,7 +1732,21 @@ async function rewardRestoreAmount(client: Client, credit: any, row: { id: numbe
   })) as Array<{ id: number; amount: unknown }>
   const slices = settledSlices(uses.map((u) => ({ id: Number(u.id), amount: toNumberRial(u.amount as any) })), settled)
   const amount = toNumberRial(row.amount as any)
-  return Math.max(0, amount - (slices.get(Number(row.id)) ?? 0))
+  // برگشت جزئی، مصرف را تا اتمام سهم باز نگه می‌دارد. در برگشت کامل بعدی
+  // فقط مانده قابل بازگردانی است؛ بازگرداندن مبلغ اصلی دوباره اعتبار می‌سازد.
+  const allocations = await client.creditReturnAllocation.findMany({
+    where: { redemptionId: Number(row.id) }, select: { amount: true }
+  })
+  let alreadyReturned = 0
+  for (const allocation of allocations) {
+    const part = toNumberRial(allocation.amount)
+    if (part < 0 || !Number.isSafeInteger(alreadyReturned + part))
+      throw new BusinessError('سابقهٔ برگشت مصرف پاداش ناسازگار است؛ هیچ تغییری ثبت نشد.')
+    alreadyReturned += part
+  }
+  if (alreadyReturned > amount)
+    throw new BusinessError('سابقهٔ برگشت مصرف پاداش از مبلغ مصرف بیشتر است؛ هیچ تغییری ثبت نشد.')
+  return Math.max(0, amount - alreadyReturned - (slices.get(Number(row.id)) ?? 0))
 }
 
 export async function reverseInvoiceRedemptions(
