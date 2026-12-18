@@ -78,6 +78,7 @@ import {
 import { receiptBucketOf } from '@shared/accounting'
 import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
 import { applyRewardChainVerdicts } from './rewardChainVoid'
+import { assertRewardLineageReturnSafe } from './rewardReturnSafety'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
 import {
@@ -2884,6 +2885,8 @@ async function restoreExchangeCreditSource(
 ): Promise<any | null> {
   const restore = Math.max(0, Math.round(amount))
   if (!restore || !credit) return null
+  if (isVoidedRewardBarcode(credit)) return null
+  await assertRewardLineageReturnSafe(tx, credit)
   const lineageInfo = await ensureStoreCreditLineage(tx as any, credit)
   credit = lineageInfo.credit
   const expired = String(credit.status) === CreditStatus.EXPIRED || isExpiredAt(credit, input.at)
@@ -3026,6 +3029,7 @@ async function restoreExchangeChildCreditShares(
       for (const bucket of creditBuckets) result.set(bucket, null)
       continue
     }
+    await assertRewardLineageReturnSafe(tx, credit)
     const expired = String(credit.status) === CreditStatus.EXPIRED || isExpiredAt(credit, input.at)
     if (expired) {
       for (const bucket of creditBuckets) result.set(bucket, null)

@@ -106,6 +106,7 @@ import {
   REWARD_CREDIT_PREFIX
 } from '@shared/credit'
 import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, settledSlices, isVoidedRewardBarcode, type RewardSettings } from '@shared/rewardCredit'
+import { assertRewardLineageReturnSafe } from './rewardReturnSafety'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
 import type {
@@ -1766,6 +1767,7 @@ export async function reverseInvoiceRedemptions(
     // پاداش باطل‌شده نباید با برگشت فاکتور مصرف‌کننده زنده شود. پیش از claim،
     // صدور جانشین یا کاهش مصرف lineage خارج می‌شویم؛ اعتبار عادی تغییری نمی‌کند.
     if (isVoidedRewardBarcode(rawCredit)) continue
+    await assertRewardLineageReturnSafe(client, rawCredit)
     const { credit, lineage } = await ensureStoreCreditLineage(client, rawCredit)
     if (r.lineageId != null && Number(r.lineageId) !== Number(lineage.id))
       throw new BusinessError(`مصرف #${r.id} به lineage دیگری نسبت داده شده است؛ برگشت اعتبار متوقف شد.`)

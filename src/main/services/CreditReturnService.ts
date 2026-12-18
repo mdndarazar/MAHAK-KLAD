@@ -2,6 +2,7 @@ import { AuditAction, StoreCreditStatus } from '@shared/enums'
 import type { Prisma } from '@prisma/client'
 import { isExpiredAt, parseIdList } from '@shared/credit'
 import { isVoidedRewardBarcode } from '@shared/rewardCredit'
+import { assertRewardLineageReturnSafe } from './rewardReturnSafety'
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
 import { audit } from './AuditService'
@@ -170,6 +171,13 @@ export async function restoreCreditReturnSources(
     sharesByCredit.set(share.creditId, [...(sharesByCredit.get(share.creditId) ?? []), share])
     sharesByRedemption.set(share.redemptionId, [...(sharesByRedemption.get(share.redemptionId) ?? []), share])
     amountTotal += share.amount
+  }
+
+  // بررسی باید پیش از هر mutation انجام شود تا حتی در مصرف چند بارکد، عدم امکان
+  // تفکیک x کل تراکنش را با پیام روشن rollback کند؛ سهم‌های عادی گم نمی‌شوند.
+  for (const creditId of sharesByCredit.keys()) {
+    const credit = input.planned.creditsById.get(creditId)
+    if (credit && !isVoidedRewardBarcode(credit)) await assertRewardLineageReturnSafe(tx, credit)
   }
 
   // Apply every live-source mutation once per credit ID. One returned item can
