@@ -38,6 +38,12 @@ const fline = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=
 const preview: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: fline, qty: 1 }] })
 assert.equal(preview.ok, true, preview.error)
 assert.equal(preview.reward.clawback, 350_000)
+const partialReport: any = await salesService.reportRows({ shiftId })
+const bridge = partialReport.accounting.bridge
+assert.equal(bridge.rows.find((row: any) => row.key === 'storeCreditIssued')?.amount, 200_000, 'جانشین برگشت جزئی باید در پل بماند')
+assert.equal(bridge.rows.find((row: any) => row.key === 'storeCreditUsed')?.amount, 550_000, 'مصرف‌های خام هر دو نسل تا قبل از برگشت کامل در پل هستند')
+assert.equal(bridge.unexplained, 0, 'پل S32 قبل از ابطال با جانشین و مصرف نسل دوم تراز باشد')
+
 // دفتر تخصیص ناسازگار نباید به claim مصرف یا صدور جانشین منجر شود.
 const redemption = seed.one('SELECT id FROM "StoreCreditRedemption" WHERE invoiceId=?', g.id)
 const beforeCorrupt = seed.count('StoreCredit')
@@ -56,6 +62,7 @@ assert.equal(seed.one('SELECT reversedAt FROM "StoreCreditRedemption" WHERE id=?
 const beforeCredits = seed.count('StoreCredit')
 assert.equal(await db.$transaction((tx: any) => reverseInvoiceRedemptions(tx, { invoiceId: g.id, userId })), 1)
 assert.equal(await value(), 50_000, 'فقط ۳۰۰ هزار باقی‌مانده بازگردد')
+
 assert.equal(seed.count('StoreCredit'), beforeCredits + 1)
 const latest = seed.one('SELECT * FROM "StoreCredit" WHERE lineageId=? ORDER BY id DESC LIMIT 1', grant.lineageId)
 assert.equal(Number(latest.amount), 300_000)
