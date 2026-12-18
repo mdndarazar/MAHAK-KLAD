@@ -1542,8 +1542,10 @@ export default function SalesReturn() {
     inputRef.current?.focus()
   }
 
-  const diffLabel =
-    exSettlementDiff > 0
+  const hasUnsettledReward = Number(exFundingPreview?.reward?.clawback ?? 0) > 0
+  const diffLabel = hasUnsettledReward
+    ? 'ارقام این بخش پیش از تسویهٔ پاداش هستند؛ ثبت تعویض تا فعال‌شدن تسویه ممکن نیست.'
+    : exSettlementDiff > 0
       ? exCreditAppliedPreview > 0
         ? `اعتبار ${money(exCreditAppliedPreview)} ریال · باقیمانده قابل دریافت ${money(exCashDuePreview)} ریال`
         : `مشتری باید ${money(exSettlementDiff)} ریال بپردازد`
@@ -2216,7 +2218,7 @@ export default function SalesReturn() {
                       <div className="font-bold">{money(Number(exFundingPreview?.exchangeTotal ?? exTotals.exchangeTotal))}</div>
                     </div>
                     <div>
-                      <div className="kbd">مابه‌التفاوت</div>
+                      <div className="kbd">{hasUnsettledReward ? 'مابه‌التفاوت پیش از تسویهٔ پاداش' : 'مابه‌التفاوت'}</div>
                       <div className="font-bold text-base">{money(Math.abs(exSettlementDiff))}</div>
                     </div>
                     <div>

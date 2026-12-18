@@ -12,9 +12,11 @@ const blocked = render({ basisBefore: 130000000, basisAfter: 30000000, voidCount
 assert.match(blocked, /پیش‌بینی پاداش/)
 assert.match(blocked, /پاداش باطل می‌شود/)
 assert.match(blocked, /این برگشت فعلاً ثبت نمی‌شود/)
+assert.match(blocked, /چهار خط زیر پیش از کسر پاداش مصرف‌شده‌اند/)
 const kept = render({ basisBefore: 130000000, basisAfter: 100000000, voidCount: 0, clawback: 0 })
 assert.match(kept, /پاداش با این برگشت معتبر می‌ماند/)
 assert.doesNotMatch(kept, /این برگشت فعلاً ثبت نمی‌شود/)
+assert.doesNotMatch(kept, /چهار خط زیر پیش از کسر پاداش مصرف‌شده‌اند/)
 assert.doesNotMatch(render(null), /پیش‌بینی پاداش/)
 const renderedEstimate = renderToStaticMarkup(React.createElement(Card, { mode: 'return', preview: {
   ok: true, returnTotal: 300000, fourLines: {creditDebt:0, barcode:0, cheque:0, money:300000},

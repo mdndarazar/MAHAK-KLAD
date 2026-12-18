@@ -102,6 +102,11 @@ export default function ReturnFundingSummary({
         {mode === 'exchange' ? 'مازاد کالای برگشتی بر کالای تازه' : 'ارزش کالای برگشتی'}: {money(value)} ریال
         {preview.debtBefore != null && <> · باقی‌ماندهٔ بدهی پیش از برگشت: {money(preview.debtBefore)} ریال</>}
       </div>
+      {preview.reward && preview.reward.clawback > 0 && (
+        <div className="font-semibold text-amber-900" data-testid="reward-funding-before-settlement">
+          چهار خط زیر پیش از کسر پاداش مصرف‌شده‌اند و مبلغ نهایی پرداخت یا بازپرداخت نیستند.
+        </div>
+      )}
       <ul data-testid="return-four-lines">
         <li>۱. کم شدن نسیه/بدهی: {money(four.creditDebt)} ریال</li>
         <li>
