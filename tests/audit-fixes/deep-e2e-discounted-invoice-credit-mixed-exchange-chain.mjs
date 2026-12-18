@@ -89,6 +89,20 @@ let childReturnBlocked = null
 for(const [label,exchange] of [['A1',exchangeA],['B1',exchangeB]]) {
   const item=seed.one('SELECT id,variantId,unitPrice,lineTotal FROM "SaleInvoiceItem" WHERE invoiceId=?',exchange.exchangeInvoiceId)
   console.log(`Returning ${label}; childTotal=${exchange.exchangeTotal}; initialSourceReturn=${exchange.returnTotal}; exchangeDiff=${exchange.diff}; cashIn=${exchange.cashReceived??0}; cashOut=${exchange.cashRefunded??0}`)
+  if (label === 'B1') {
+    // A broken extra restored slice must not turn the reconstructed source into
+    // more credit than the original redemption. The failed return is atomic.
+    const before = seed.count('SaleReturn')
+    await assert.rejects(db.$transaction(async (tx) => {
+      await tx.creditReturnAllocation.create({ data: { eventKey: 'discount-mixed-corrupt-extra-slice', invoiceId: sale.id,
+        returnId: childRows[0].returnId, redemptionId: originalRedemption.id, sourceCreditId: originalRedemption.creditId,
+        amount: 1, creditRestored: true, settlementAdjusted: true, createdAt: new Date() } })
+      await assert.rejects(salesService.createReturn({ userId, shiftId, invoiceId:n(exchange.exchangeInvoiceId), full:true, refundMethod:RefundMethod.CASH }), /جمع سهم‌های بازگردانده‌شده از مبلغ مصرف اعتبار بیشتر است/)
+      assert.equal(seed.count('SaleReturn'), before, 'مغایرت باید کل برگشت را rollback کند')
+      throw new Error('ROLLBACK-CORRUPT-ALLOCATION')
+    }), /ROLLBACK-CORRUPT-ALLOCATION/)
+
+  }
   try {
     const ret=await salesService.createReturn({userId,shiftId,invoiceId:n(exchange.exchangeInvoiceId),full:true,refundMethod:RefundMethod.CASH})
     const row=seed.one('SELECT total,refundMethod,refundAmount FROM "SaleReturn" WHERE id=?',ret.id)

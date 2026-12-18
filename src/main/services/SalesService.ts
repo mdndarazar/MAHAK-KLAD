@@ -2324,6 +2324,32 @@ async function exchangeInvoiceFundingBuckets(
     buckets.filter((bucket) => bucket.kind === 'CREDIT')
       .map((bucket) => (bucket as Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>).sourceKey)
   )
+  // A closed redemption may have several independently restored portions,
+  // including portions returned by descendants. Validate their cumulative sum
+  // against the immutable redemption before rebuilding any funding bucket.
+  const restoredOnly = (restoredCreditAllocations as any[]).filter((allocation) =>
+    !knownCreditSources.has(`redemption:${Number(allocation.redemptionId)}`))
+  const restoredIds = [...new Set(restoredOnly.map((row) => Number(row.redemptionId)))]
+  const redemptionById = new Map<number, any>()
+  for (let offset = 0; offset < restoredIds.length; offset += 500) {
+    const rows = await tx.storeCreditRedemption.findMany({
+      where: { id: { in: restoredIds.slice(offset, offset + 500) } },
+      select: { id: true, creditId: true, amount: true }
+    })
+    for (const row of rows) redemptionById.set(Number(row.id), row)
+  }
+  const restoredTotals = new Map<number, bigint>()
+  for (const allocation of restoredOnly) {
+    const id = Number(allocation.redemptionId)
+    const redemption = redemptionById.get(id)
+    const amount = toNumberRial(allocation.amount)
+    if (!redemption || Number(redemption.creditId) !== Number(allocation.sourceCreditId) || amount < 0)
+      throw new BusinessError('منشأ سهم اعتبار بازگردانده‌شده ناسازگار است؛ بازسازی مالی تعویض متوقف شد.')
+    const total = (restoredTotals.get(id) ?? 0n) + BigInt(amount)
+    if (total > BigInt(toNumberRial(redemption.amount)))
+      throw new BusinessError('جمع سهم‌های بازگردانده‌شده از مبلغ مصرف اعتبار بیشتر است؛ بازسازی مالی تعویض متوقف شد.')
+    restoredTotals.set(id, total)
+  }
   for (const allocation of restoredCreditAllocations as any[]) {
     const sourceKey = `redemption:${Number(allocation.redemptionId)}`
     if (knownCreditSources.has(sourceKey)) continue
@@ -2338,7 +2364,9 @@ async function exchangeInvoiceFundingBuckets(
       pooledOnExchangeInvoice: invoice.exchangeReturnId != null &&
         String(credit.restrictScope ?? 'ALL').toUpperCase() === 'ALL'
     })
-    knownCreditSources.add(sourceKey)
+    // Every restored allocation is a distinct part of the same redemption.
+    // Only the initially open redemption bucket suppresses reconstruction;
+    // marking a reconstructed slice as known would silently drop later slices.
   }
   for (const payment of payments) {
     const methodKind = String(payment.method?.kind ?? '')
