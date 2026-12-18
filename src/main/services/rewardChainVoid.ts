@@ -110,6 +110,18 @@ export async function clawbackFor(tx: any, grant: { lineageId: number }): Promis
   return clawbackFromLineage(used)
 }
 
+/** Snapshot صدور از پایگاه است نه تنظیمات روز؛ خراب بودن آن نباید KEEP حدسی بسازد. */
+function grantThreshold(value: unknown): number {
+  try {
+    if (value == null || value === '') throw new RangeError('missing threshold')
+    const threshold = toNumberRial(value as number | bigint | string)
+    if (threshold <= 0) throw new RangeError('nonpositive threshold')
+    return threshold
+  } catch {
+    throw new BusinessError('آستانهٔ ثبت‌شدهٔ پاداش نامعتبر است؛ برای جلوگیری از تصمیم نادرست، برگشت یا تعویض ثبت نشد.')
+  }
+}
+
 /** پیش‌بینی فقط‌خواندنی؛ ارزش خالص جایگزین در تعویض به N افزوده می‌شود. */
 export async function previewRewardReturn(tx: any, input: {
   invoice: any
@@ -137,7 +149,7 @@ export async function previewRewardReturn(tx: any, input: {
   if (!Number.isSafeInteger(basisAfter)) throw new BusinessError('مبنای پاداش خارج از محدودهٔ امن است.')
   let voidCount = 0, clawback = 0n
   for (const grant of grants) {
-    if (verdictFor({ basisNow: basisAfter, grant: { status: grant.status, thresholdSnapshot: toNumberRial(grant.thresholdSnapshot) } }) !== 'VOID') continue
+    if (verdictFor({ basisNow: basisAfter, grant: { status: grant.status, thresholdSnapshot: grantThreshold(grant.thresholdSnapshot) } }) !== 'VOID') continue
     voidCount++
     clawback += BigInt(await clawbackFor(tx, grant))
   }
@@ -179,7 +191,7 @@ export async function applyRewardChainVerdicts(
   for (const grant of grants) {
     const verdict = verdictFor({
       basisNow: out.basisN,
-      grant: { status: grant.status, thresholdSnapshot: Number(grant.thresholdSnapshot) }
+      grant: { status: grant.status, thresholdSnapshot: grantThreshold(grant.thresholdSnapshot) }
     })
     if (verdict !== 'VOID') continue
 
@@ -241,7 +253,7 @@ export async function applyRewardChainVerdicts(
       entity: 'SaleRewardGrant',
       entityId: Number(grant.id),
       userId: input.userId,
-      before: JSON.stringify({ status: 'ISSUED', thresholdSnapshot: Number(grant.thresholdSnapshot) }),
+      before: JSON.stringify({ status: 'ISSUED', thresholdSnapshot: grantThreshold(grant.thresholdSnapshot) }),
       after: JSON.stringify({ status: 'VOIDED', basisN: out.basisN, clawback: x, unused }),
       note: input.reason
     })

@@ -39,6 +39,31 @@ const exchangeVoid = await exchangePreview(5_000_000)
 assert.equal(exchangeVoid.ok, true, exchangeVoid.error)
 assert.deepEqual(exchangeVoid.reward, { basisBefore: 130_000_000, basisAfter: 35_000_000, voidCount: 1, clawback: 0 })
 assert.deepEqual({ grants: seed.count('SaleRewardGrant'), returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, before, 'پیش‌نمایش تعویض نباید بنویسد')
+// Snapshot آسیب‌دیده نباید به آستانهٔ صفر و KEEP تبدیل شود؛ پیش‌نمایش و ثبت هر دو رد شوند.
+for (const invalid of [0, -1, 9_007_199_254_740_992n]) {
+  sql.prepare('UPDATE "SaleRewardGrant" SET thresholdSnapshot=? WHERE invoiceId=?').run(invalid, f.id)
+  // harness دیتابیس عدد بزرگ را پیش از رسیدن به تابع تبدیل رد می‌کند.
+  const errorPattern = typeof invalid === 'bigint' ? /too large|محدوده/ : /آستانهٔ ثبت‌شدهٔ پاداش نامعتبر/
+  const brokenPreview: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
+  assert.equal(brokenPreview.ok, false)
+  assert.match(brokenPreview.error, errorPattern)
+  const brokenExchange: any = await exchangePreview(5_000_000)
+  assert.equal(brokenExchange.ok, false)
+  assert.match(brokenExchange.error, errorPattern)
+  const state = { returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), movements: seed.count('StockMovement'), payments: seed.count('Payment') }
+  await assert.rejects(salesService.createReturn({ invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: line(a), qty: 1 }], refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 100_000_000 } as any), errorPattern)
+  assert.deepEqual({ returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), movements: seed.count('StockMovement'), payments: seed.count('Payment') }, state, 'آستانهٔ نامعتبر باید کل تراکنش را rollback کند')
+  const invoices = seed.count('SaleInvoice')
+  await assert.rejects(salesService.createExchange({
+    invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: line(a), qty: 1 }],
+    replacements: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }],
+    methodId: cash, discountTransferOption: 'NO', refundMode: 'STORE_CREDIT'
+  } as any), errorPattern)
+  assert.deepEqual({ returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), movements: seed.count('StockMovement'), payments: seed.count('Payment') }, state, 'تعویض نیز باید کاملاً rollback شود')
+  assert.equal(seed.count('SaleInvoice'), invoices)
+
+}
+sql.prepare('UPDATE "SaleRewardGrant" SET thresholdSnapshot=? WHERE invoiceId=?').run(100_000_000, f.id)
 await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: f.rewardCredit.code, storeCreditIdempotencyKey: 'reward-preview-spend-1' } as any)
 const spent: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
 assert.equal(spent.ok, true, spent.error)
