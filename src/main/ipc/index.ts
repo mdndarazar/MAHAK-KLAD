@@ -1021,17 +1021,41 @@ export function registerIpcHandlers(): void {
       }
     }
   }
+  /**
+   * گیت گواهی: برگشت/تعویض همان قبلی (پنل برگشت یا مدیریت اعتبار). بارکد پاداش (REWARD) هم
+   * از پنل فروش Pos مجاز است، چون گواهی‌اش بعد از ثبت فاکتور همان‌جا چاپ و تحویل می‌شود (بخش ۱۲-۳).
+   */
+  const assertCreditDeliveryGate = async (action: string, creditId: number) => {
+    const row = Number.isSafeInteger(creditId) && creditId > 0
+      ? await prisma.storeCredit.findUnique({ where: { id: creditId }, select: { source: true } })
+      : null
+    if (String(row?.source ?? '') === 'REWARD') {
+      try {
+        await assertPanelUnlocked(PANEL_KEYS.pos, action)
+        return
+      } catch (posError) {
+        try {
+          await assertCreditDeliveryPanel(action)
+          return
+        } catch {
+          throw posError
+        }
+      }
+    }
+    await assertCreditDeliveryPanel(action)
+  }
   handle(IPC.creditDeliveryPrint, async (p) => {
-    await assertCreditDeliveryPanel('چاپ نخست گواهی اعتبار برگشت/تعویض')
     const id = Number(p?.id ?? 0)
+    await assertCreditDeliveryGate('چاپ نخست گواهی اعتبار برگشت/تعویض/پاداش', id)
     if (!Number.isSafeInteger(id) || id <= 0) throw new BusinessError('اعتبار برای چاپ مشخص نشده است.')
     const credit = await prisma.storeCredit.findUnique({
-      where: { id }, select: { id: true, status: true, returnId: true, exchangeInvoiceId: true, printCount: true, expiresAt: true }
+      where: { id }, select: { id: true, status: true, source: true, returnId: true, exchangeInvoiceId: true, printCount: true, expiresAt: true }
     })
     const delivery = await (prisma as any).storeCreditDelivery.findUnique({ where: { creditId: id }, select: { status: true } })
-    if (!credit || (credit.returnId == null && credit.exchangeInvoiceId == null) ||
+    const isReward = String(credit?.source ?? '') === 'REWARD'
+    if (!credit || (!isReward && credit.returnId == null && credit.exchangeInvoiceId == null) ||
       !['ACTIVE', 'DRAFT'].includes(String(credit.status)) || String(delivery?.status) !== 'PENDING')
-      throw new BusinessError('فقط اعتبار زنده‌ی برگشت/تعویض با سابقه‌ی چاپِ در انتظار ثبت قابل چاپ نخست است.')
+      throw new BusinessError('فقط اعتبار زنده‌ی برگشت/تعویض/پاداش با سابقه‌ی چاپِ در انتظار ثبت قابل چاپ نخست است.')
     if (Number(credit.printCount ?? 0) > 0)
       throw new BusinessError('این گواهی قبلاً چاپ شده است. اگر کاغذ ناقص بود، «چاپ دوباره (با دلیل)» را بزنید؛ فقط یک بار و در همان شیفت.')
     // طرح ۱۴۰۵ · مورد ۱۲ — main خودش بی پنجره، یک نسخه و چاپگر گواهی را می‌گذارد (مقدارهای رابط نادیده‌اند)
@@ -1049,8 +1073,8 @@ export function registerIpcHandlers(): void {
    * رزرو پیش از چاپ نوشته می‌شود؛ فقط رد یا لغو قطعی آزادش می‌کند و نتیجه‌ی نامعلوم «چاپ‌شده» می‌ماند.
    */
   handle(IPC.creditSellerReprint, async (p) => {
-    await assertCreditDeliveryPanel('چاپ دوباره‌ی گواهی اعتبار برگشت/تعویض به دست فروشنده')
     const actor = await withOptionalSessionActor({ id: Number(p?.id) })
+    await assertCreditDeliveryGate('چاپ دوباره‌ی گواهی اعتبار برگشت/تعویض/پاداش به دست فروشنده', actor.id)
     await certificatePrinterDevice()
     const reserved = await reserveSellerReprint({ creditId: actor.id, userId: actor.userId, reasonCode: p?.reasonCode, explanation: p?.explanation })
     if (creditPrintInFlight.has(reserved.creditId)) {
@@ -1085,7 +1109,7 @@ export function registerIpcHandlers(): void {
     return saveCertificatePrinter(await withOptionalSessionActor({ printerName: p?.printerName }))
   })
   handle(IPC.creditDeliveryConfirm, async (p) => {
-    await assertCreditDeliveryPanel('ثبت تحویل واقعی بارکد برگشت/تعویض به مشتری')
+    await assertCreditDeliveryGate('ثبت تحویل واقعی بارکد برگشت/تعویض/پاداش به مشتری', Number(p?.id))
     const actor = await withOptionalSessionActor({ id: Number(p?.id) })
     return confirmStoreCreditDelivery({ id: actor.id, userId: actor.userId })
   })

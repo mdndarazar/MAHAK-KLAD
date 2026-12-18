@@ -1,10 +1,9 @@
-// محل نمایش بارکد پاداش (docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۱۲-۰):
-// روی رسید چاپی فروش، زیر مبلغ کل و بعد از پرداخت‌ها؛ بدون دکمه و بدون گواهی جدا.
+// محل نمایش بارکد پاداش (تصمیم مالک): رسید فروش بارکد پاداش ندارد و بارکد جدا چاپ می‌شود.
+// کادر «فیش ثبت شد» در پنل فروش کد و گواهی جدا (با دکمه‌های چاپ/چاپ دوباره با دلیل) را نشان می‌دهد.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { receiptHtml } from '../../src/main/print/templates.ts'
 
-const CARD = 'کارتِ-تست-۴۲'
 const base: any = {
   receiptNo: 2001,
   date: new Date('2026-11-29T10:00:00Z'),
@@ -25,23 +24,15 @@ const base: any = {
   grandTotal: 100_000_000,
   paidTotal: 100_000_000,
   remaining: 0,
-  payments: [{ label: CARD, amount: 100_000_000 }],
-  rewardCredit: { code: 'RWD-123456', amount: 500_000 }
+  payments: [{ label: 'کارت', amount: 100_000_000 }]
 }
 
-const html = receiptHtml(base)
-const at = html.indexOf('بارکد پاداش خرید')
-assert.ok(at > 0, 'بارکد پاداش باید روی رسید باشد')
-assert.ok(at > html.indexOf(CARD), 'بارکد پاداش بعد از پرداخت‌ها چاپ شود (زیر مبلغ کل)')
-assert.equal(html.includes('RWD-123456'), true)
+const html = receiptHtml({ ...base, rewardCredit: { code: 'RWD-123456', amount: 500_000 } })
+assert.equal(html.includes('RWD-123456'), false, 'رسید فروش نباید کد پاداش داشته باشد')
+assert.equal(html.includes('بارکد پاداش خرید'), false, 'رسید فروش نباید بلوک پاداش داشته باشد')
 
-// بدون پاداش، رسید همان است: بلوک پاداش وجود ندارد
-const plain = receiptHtml({ ...base, rewardCredit: null })
-assert.equal(plain.includes('بارکد پاداش خرید'), false)
-
-// کد نمایش در پنل فروش: قالب ثابت است و دکمه‌ای برای پاداش ساخته نمی‌شود
 const pos = readFileSync('src/renderer/src/pages/Pos.tsx', 'utf8')
 assert.ok(pos.includes('last.rewardCredit'), 'کادر فیش ثبت‌شده کد پاداش را نشان دهد')
-assert.equal(/پاداش[^<]{0,40}<button|<button[^>]{0,200}پاداش/.test(pos), false, 'بدون دکمه‌ی پاداش در Pos')
+assert.ok(pos.includes('ReturnCreditHandoffActions'), 'کادر پنل فروش دکمه‌های گواهی جدا را داشته باشد')
 
 console.log('reward-display-location: PASS')

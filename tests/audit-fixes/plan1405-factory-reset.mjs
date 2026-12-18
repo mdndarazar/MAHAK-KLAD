@@ -418,7 +418,7 @@ async function runParent() {
   const tables = tablesOf(fdb)
   fdb.close(); rmSync(dir, { recursive: true, force: true })
   const rules = C.RESET_TABLE_RULES
-  check(`هر ۸۰ مدل schema.prisma طبقه دارد (${models.length})`, models.length === 80 && models.every((m) => rules[m]), models.filter((m) => !rules[m]).join(','))
+  check(`هر ۸۵ مدل schema.prisma طبقه دارد (${models.length})`, models.length === 85 && models.every((m) => rules[m]), models.filter((m) => !rules[m]).join(','))
   check(`هر جدول نصب تازه طبقه دارد (${tables.length})`, tables.every((t) => rules[t]), tables.filter((t) => !rules[t]).join(','))
   check('طبقهٔ جدولِ ناموجود نیست', Object.keys(rules).every((t) => tables.includes(t)), Object.keys(rules).filter((t) => !tables.includes(t)).join(','))
   const FATES = ['keep', 'keepZeroStock', 'keepSome', 'clear']

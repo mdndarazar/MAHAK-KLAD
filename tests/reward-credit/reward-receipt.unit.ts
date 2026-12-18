@@ -1,4 +1,5 @@
-// نمایش بارکد پاداش روی رسید چاپی (docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۱۲، تصمیم مالک: فقط رسید).
+// بارکد پاداش خرید: روی رسید فروش چاپ نمی‌شود (تصمیم مالک: جدا از فاکتور چاپ شود).
+// این تست تضمین می‌کند بلوک پاداش در قالب رسید فروش نیست و رسید بدون تغییر می‌ماند.
 import assert from 'node:assert/strict'
 import { receiptHtml } from '../../src/main/print/templates.ts'
 
@@ -25,22 +26,12 @@ const base: any = {
   payments: [{ label: 'نقد', amount: 100_000_000 }]
 }
 
-// بدون پاداش: هیچ بلوکی نیست
 const plain = receiptHtml(base)
-assert.equal(plain.includes('بارکد پاداش خرید'), false, 'بدون پاداش نباید بلوک پاداش چاپ شود')
+assert.equal(plain.includes('بارکد پاداش خرید'), false, 'رسید فروش نباید بلوک پاداش داشته باشد')
 
-// null صریح هم هیچ بلوکی نمی‌سازد
-assert.equal(receiptHtml({ ...base, rewardCredit: null }).includes('بارکد پاداش خرید'), false)
-
-// با پاداش: کد، ارزش و «بی‌انقضا» روی رسید
-const withReward = receiptHtml({ ...base, rewardCredit: { code: 'RW-TEST-123', amount: 500_000 } })
-assert.ok(withReward.includes('بارکد پاداش خرید'), 'عنوان بلوک پاداش نیست')
-assert.ok(withReward.includes('RW-TEST-123'), 'کد بارکد پاداش نیست')
-assert.ok(withReward.includes('بی‌انقضا'), 'متن بی‌انقضا نیست')
-assert.equal(withReward.includes('<img'), false, 'بدون تصویر بارکد نباید img باشد')
-
-// با تصویر بارکد
-const withImage = receiptHtml({ ...base, rewardCredit: { code: 'RW-1', amount: 1, barcodeDataUrl: 'data:image/png;base64,AAA' } })
-assert.ok(withImage.includes('data:image/png;base64,AAA'), 'تصویر بارکد پاداش در رسید نیست')
+// حتی اگر داده‌ی پاداش به قالب برسد، رسید فروش آن را چاپ نمی‌کند
+const withExtra = receiptHtml({ ...base, rewardCredit: { code: 'RW-TEST-123', amount: 500_000 } } as any)
+assert.equal(withExtra.includes('RW-TEST-123'), false, 'کد پاداش نباید روی رسید فروش باشد')
+assert.equal(withExtra.includes('بارکد پاداش خرید'), false, 'عنوان پاداش نباید روی رسید فروش باشد')
 
 console.log('reward-receipt.unit: PASS')

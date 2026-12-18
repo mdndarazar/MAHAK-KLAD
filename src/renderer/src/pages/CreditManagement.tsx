@@ -584,7 +584,10 @@ export default function CreditManagement() {
   const cards = dashboardCards(dashboard)
   const reminderView = useMemo(() => reminderFilter(reminders.rows, onlyEligible), [reminders.rows, onlyEligible])
   const pendingHandoffCredits = useMemo(
-    () => rows.filter((credit) => credit.source !== 'REWARD' && credit.status === 'DRAFT' && (credit.returnId != null || credit.exchangeInvoiceId != null)),
+    () => rows.filter((credit) =>
+      (credit.source === 'REWARD' && (credit.status === 'ACTIVE' || credit.status === 'DRAFT')) ||
+      (credit.status === 'DRAFT' && (credit.returnId != null || credit.exchangeInvoiceId != null))
+    ),
     [rows]
   )
 

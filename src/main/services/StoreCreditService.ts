@@ -965,7 +965,8 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
       }
     : rules
   const prefix = prefixFor(settings, source, input.prefix)
-  const requiresCustomerHandoff = input.returnId != null || input.exchangeInvoiceId != null
+  // بارکد پاداش هم گواهی جدا و سابقه‌ی تحویل دارد (تصمیم مالک؛ مثل بارکد عادی برگشت/تعویض)
+  const requiresCustomerHandoff = input.returnId != null || input.exchangeInvoiceId != null || source === CreditSource.REWARD
   const requestedStatus = String(input.status ?? StoreCreditStatus.ACTIVE)
   if (requiresCustomerHandoff && requestedStatus !== StoreCreditStatus.ACTIVE)
     throw new BusinessError('اعتبار ناشی از برگشت یا تعویض هنگام صدور باید فوراً فعال باشد؛ تحویل فقط سابقه است.')
@@ -1159,8 +1160,9 @@ export async function confirmStoreCreditDelivery(input: {
   return prisma.$transaction(async (tx) => {
     const credit = await tx.storeCredit.findUnique({ where: { id } })
     if (!credit) throw new BusinessError('اعتبار موردنظر پیدا نشد.')
-    if (credit.returnId == null && credit.exchangeInvoiceId == null)
-      throw new BusinessError('فقط اعتبار ناشی از برگشت یا تعویض از مسیر تحویل مشتری فعال می‌شود.')
+    const isReward = String(credit.source) === 'REWARD' && credit.sourceInvoiceId != null
+    if (credit.returnId == null && credit.exchangeInvoiceId == null && !isReward)
+      throw new BusinessError('فقط اعتبار ناشی از برگشت، تعویض یا پاداش خرید از مسیر تحویل مشتری فعال می‌شود.')
     if (credit.deletedAt != null || credit.voidedAt != null)
       throw new BusinessError('اعتبار بایگانی یا باطل‌شده تحویل‌پذیر نیست.')
 

@@ -139,7 +139,6 @@ export interface ReceiptData {
    * بارکد پاداش خرید صادرشده از همین فاکتور (docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۱۲).
    * فقط روی رسید چاپی؛ null = پاداشی صادر نشده. `barcodeDataUrl` اختیاری است.
    */
-  rewardCredit?: { code: string; amount: number; barcodeDataUrl?: string | null } | null
   returnCode?: string | null
   returnCodeExpiresJalali?: string | null
   /** تصویر بارکد Code128 کد فاکتور (dataURL) — در ipc ساخته می‌شود */
@@ -279,18 +278,6 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
    * است تا حتی فاکتور دارای دفتر هم رسیدی بدون اطلاعات انبار بگیرد.
    */
 
-  /** بارکد پاداش خرید — بی‌انقضا و تا تمام شدن مبلغ (بخش ۶ و ۱۲) */
-  const rewardBlock = d.rewardCredit
-    ? `<div class="line"></div>
-         <div class="c code">بارکد پاداش خرید: <b>${escapeHtml(d.rewardCredit.code)}</b></div>
-         ${
-           d.rewardCredit.barcodeDataUrl
-             ? `<div class="c"><img class="bc" src="${d.rewardCredit.barcodeDataUrl}" alt="${escapeHtml(d.rewardCredit.code)}" /></div>`
-             : ''
-         }
-         <div class="c kbd">ارزش: ${money(d.rewardCredit.amount)} ریال · بی‌انقضا · تا تمام شدن مبلغ</div>`
-    : ''
-
   const codeBlock =
     t.showReturnDeadline && t.showReturnCode && d.returnCode
       ? `<div class="line"></div>
@@ -342,7 +329,6 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
       sums.join('') +
       pays +
       cardRest +
-      rewardBlock +
       codeBlock +
       '<div class="line"></div>' +
       footers.join(''),
@@ -556,28 +542,6 @@ export function labelHtml(
  * `storeCreditBarcodeDataUrl` پاس داده می‌شود — دقیقاً مثل `withBarcode`.
  * ===========================================================================
  */
-/** بارکد پاداش زنده‌ی یک سند برگشت/تعویض (تصمیم مالک): فقط بارکد پاداشِ ACTIVE/DRAFT با مانده‌ی مثبت. */
-export interface RewardBarcodeLine {
-  code: string
-  remaining: number
-  barcodeDataUrl?: string | null
-}
-
-/** بلوک بارکد پاداش زنده روی سند برگشت/تعویض؛ خالی اگر بارکد زنده‌ای نیست (باطل‌شده هرگز نمی‌آید). */
-export function rewardBarcodeLinesBlock(lines: readonly RewardBarcodeLine[] | null | undefined): string {
-  const live = (lines ?? []).filter((l) => l && l.code && (l.remaining ?? 0) > 0)
-  if (!live.length) return ''
-  return live
-    .map(
-      (l) =>
-        `<div class="line"></div>
-         <div class="c code">بارکد پاداش خرید: <b>${escapeHtml(l.code)}</b></div>
-         ${l.barcodeDataUrl ? `<div class="c"><img class="bc" src="${l.barcodeDataUrl}" alt="${escapeHtml(l.code)}" /></div>` : ''}
-         <div class="c kbd">مانده: ${money(l.remaining)} ریال · بی‌انقضا · تا تمام شدن مبلغ</div>`
-    )
-    .join('')
-}
-
 export interface ExchangeReceiptData {
   /** شماره فیش «سند تعویض» (فاکتور جدیدِ اقلام جایگزین) */
   exchangeReceiptNo: number | null
@@ -616,7 +580,6 @@ export interface ExchangeReceiptData {
    * طرح ۱۴۰۵ · مورد ۱۲ — فقط مبلغ چاپ می‌شود؛ `code` و `barcodeDataUrl` (اگر صداکننده‌ای بفرستد) نادیده‌اند.
    */
   /** بارکد پاداش زنده‌ی زنجیره‌ی این تعویض (تصمیم مالک؛ فقط زنده، فقط پاداش). */
-  rewardBarcodes?: RewardBarcodeLine[]
   storeCredits?: Array<{
     code?: string | null
     amount: number
@@ -782,7 +745,6 @@ export function exchangeReceiptHtml(d: ExchangeReceiptData, template?: Partial<R
       '<div class="line"></div>' +
       sums.join('') +
       codeBlock +
-      rewardBarcodeLinesBlock(d.rewardBarcodes) +
       creditBlock +
       '<div class="line"></div>' +
       footers.join(''),
@@ -809,7 +771,6 @@ export function exchangeReceiptHtml(d: ExchangeReceiptData, template?: Partial<R
  */
 export interface ReturnReceiptData {
   /** بارکد پاداش زنده‌ی زنجیره‌ی این برگشت (تصمیم مالک؛ فقط زنده، فقط پاداش). */
-  rewardBarcodes?: RewardBarcodeLine[]
   /** شماره‌ی سند برگشت */
   returnId: number
   /** شماره فیش فاکتور اصلی */
@@ -1040,7 +1001,6 @@ export function returnReceiptHtml(d: ReturnReceiptData, template?: Partial<Recei
       '<div class="line"></div>' +
       sums.join('') +
       creditBlock +
-      rewardBarcodeLinesBlock(d.rewardBarcodes) +
       closedExpiredSourceCreditBlock +
       docCodeBlock +
       '<div class="line"></div>' +

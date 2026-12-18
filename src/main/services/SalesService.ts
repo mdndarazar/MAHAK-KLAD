@@ -7120,7 +7120,7 @@ export const salesService = {
        */
       let rewardGrant: any = null
       /** بارکد پاداش برای نمایش در پنل فروش بعد از ثبت (روی رسید هم چاپ می‌شود) */
-      let rewardCreditForUi: { code: string; amount: number } | null = null
+      let rewardCreditForUi: { id: number; code: string; amount: number; status: string; source: string; publicReference: string } | null = null
       {
         const rewardSettings = await readRewardSettings(tx as any)
         if (rewardSettings.enabled) {
@@ -7152,7 +7152,14 @@ export const salesService = {
               note: `پاداش خرید فاکتور ${faDigits(invoice.receiptNo)}`
             } as any)
             const { credit: withLineage } = await ensureStoreCreditLineage(tx as any, credit)
-            rewardCreditForUi = { code: String(credit.code), amount: Number(plan.reward) }
+            rewardCreditForUi = {
+              id: Number(credit.id),
+              code: String(credit.code),
+              amount: Number(plan.reward),
+              status: String(credit.status),
+              source: 'REWARD',
+              publicReference: `اعتبار #${credit.id}`
+            }
             rewardGrant = await tx.saleRewardGrant.create({
               data: {
                 invoiceId: invoice.id,

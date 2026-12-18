@@ -1,6 +1,5 @@
 import { prisma } from '../db/client'
 import { barcodePng } from './BarcodeService'
-import { liveRewardBarcodes } from '@shared/rewardCredit'
 import { certificatePrinterDevice } from './storeCreditSellerReprint'
 import { PANEL_KEYS } from '@shared/panels'
 import { settingsService } from './SettingsService'
@@ -346,87 +345,6 @@ function printMarkWarning(scope: string): string {
  * طرح ۱۴۰۵ · مورد ۱۲ — بارکد «کد فاکتور (برگشت از فروش)» خودِ سند تعویض یا برگشت، با همان تنظیم‌های رسید فروش.
  * فقط کد فاکتور؛ هرگز کد اعتبار. نبودن تصویر جلوی چاپ را نمی‌گیرد (کد به‌صورت نوشته هست).
  */
-/**
- * بارکد پاداش صادرشده از این فاکتور (اگر هست و باطل نشده). بدون رمز مدیر؛ فقط برای رسید.
- * کد بارکد از `StoreCredit.code` می‌آید و مبلغ اولیه از `SaleRewardGrant.rewardAmount`.
- */
-async function rewardCreditForReceipt(invoiceId: number): Promise<ReceiptData['rewardCredit']> {
-  const grant = await prisma.saleRewardGrant.findUnique({ where: { invoiceId } })
-  if (!grant || grant.voidedAt != null) return null
-  const credit = await prisma.storeCredit.findUnique({ where: { id: Number(grant.storeCreditId) }, select: { code: true } })
-  if (!credit?.code) return null
-  return { code: String(credit.code), amount: toNumberRial(grant.rewardAmount) }
-}
-
-/**
- * بارکدهای پاداشِ «زنده» که این سند برگشت/تعویض به زنجیره‌شان دست زده (تصمیم مالک، ۱۴۰۵):
- * - اعتبارهای REWARD که همین سند ساخته (returnId یا exchangeInvoiceId = سند)؛
- * - بارکدهای پاداشی که فاکتور(های) همین سند از آن‌ها مصرف کرده یا منشأشان بوده‌اند
- *   (شامل زنجیره‌ی برگشت/تعویض قبلی، چون همه‌ی جانشین‌ها lineage مشترک دارند).
- * بارکد باطل‌شده (CANCELED) یا مانده‌ی صفر نمی‌آید؛ بارکد عادی هرگز نمی‌آید.
- */
-async function rewardBarcodesForDocument(input: {
-  returnId?: number | null
-  exchangeInvoiceId?: number | null
-  invoiceIds: Array<number | null | undefined>
-}): Promise<Array<{ code: string; remaining: number; barcodeDataUrl: string | null }>> {
-  const invoiceIds = [...new Set(input.invoiceIds.filter((id): id is number => Number.isSafeInteger(id) && (id as number) > 0))]
-  const createdBy: Array<Record<string, unknown>> = []
-  if (input.returnId != null) createdBy.push({ returnId: input.returnId })
-  if (input.exchangeInvoiceId != null) createdBy.push({ exchangeInvoiceId: input.exchangeInvoiceId })
-  const seeds = new Map<number, { id: number; lineageId: number | null }>()
-  if (createdBy.length) {
-    for (const c of await prisma.storeCredit.findMany({ where: { source: 'REWARD', OR: createdBy }, select: { id: true, lineageId: true } }))
-      seeds.set(Number(c.id), { id: Number(c.id), lineageId: c.lineageId == null ? null : Number(c.lineageId) })
-  }
-  if (invoiceIds.length) {
-    for (const c of await prisma.storeCredit.findMany({ where: { source: 'REWARD', sourceInvoiceId: { in: invoiceIds } }, select: { id: true, lineageId: true } }))
-      seeds.set(Number(c.id), { id: Number(c.id), lineageId: c.lineageId == null ? null : Number(c.lineageId) })
-    const redemptions = await prisma.storeCreditRedemption.findMany({
-      where: { invoiceId: { in: invoiceIds } },
-      select: { creditId: true, lineageId: true }
-    })
-    const redeemedIds = [...new Set(redemptions.map((r: any) => Number(r.creditId)))]
-    if (redeemedIds.length) {
-      for (const c of await prisma.storeCredit.findMany({ where: { id: { in: redeemedIds }, source: 'REWARD' }, select: { id: true, lineageId: true } }))
-        seeds.set(Number(c.id), { id: Number(c.id), lineageId: c.lineageId == null ? null : Number(c.lineageId) })
-    }
-  }
-  if (!seeds.size) return []
-  const lineageIds = new Set<number>()
-  for (const seed of seeds.values()) lineageIds.add(seed.lineageId ?? seed.id)
-  const idList = [...lineageIds]
-  const candidates = await prisma.storeCredit.findMany({
-    where: { source: 'REWARD', OR: [{ id: { in: idList } }, { lineageId: { in: idList } }] },
-    select: { id: true, code: true, source: true, status: true, amount: true, usedAmount: true, lineageId: true, voidedAt: true, deletedAt: true }
-  })
-  const live = liveRewardBarcodes(
-    candidates.map((c: any) => ({
-      id: Number(c.id),
-      code: String(c.code),
-      source: String(c.source),
-      status: String(c.status),
-      amount: c.amount,
-      usedAmount: c.usedAmount,
-      lineageId: c.lineageId == null ? null : Number(c.lineageId),
-      voidedAt: c.voidedAt,
-      deletedAt: c.deletedAt
-    })),
-    lineageIds
-  )
-  const out: Array<{ code: string; remaining: number; barcodeDataUrl: string | null }> = []
-  for (const row of live) {
-    let barcodeDataUrl: string | null = null
-    try {
-      barcodeDataUrl = await barcodePng(row.code, { scale: 2, height: 10 })
-    } catch (e) {
-      console.error('[print] reward barcode image failed', e)
-    }
-    out.push({ code: row.code, remaining: row.remaining, barcodeDataUrl })
-  }
-  return out
-}
-
 async function documentCodeBarcode(code: string | null | undefined, tpl: ReceiptTemplate): Promise<string | null> {
   if (!code || !tpl.showReturnCode || !tpl.showReturnBarcode) return null
   try {
@@ -550,22 +468,12 @@ export const printService = {
       })),
       creditCards,
       returnCode: inv.returnCode,
-      returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null,
-      rewardCredit: await rewardCreditForReceipt(inv.id)
+      returnCodeExpiresJalali: inv.returnCodeExpiresAt ? toJalaliDate(inv.returnCodeExpiresAt) : null
     }
   },
 
   /** بارکد کد فاکتور را (اگر تنظیمات می‌خواهد) به داده‌ی رسید اضافه می‌کند. */
   async withBarcode(data: ReceiptData, tpl: ReceiptTemplate): Promise<ReceiptData> {
-    if (data.rewardCredit && !data.rewardCredit.barcodeDataUrl) {
-      try {
-        const rewardBarcodeDataUrl = await barcodePng(data.rewardCredit.code, { scale: 2, height: 10 })
-        data = { ...data, rewardCredit: { ...data.rewardCredit, barcodeDataUrl: rewardBarcodeDataUrl } }
-      } catch (e) {
-        // نبودن تصویر بارکد پاداش نباید جلوی چاپ رسید را بگیرد؛ کد نوشته‌شده هم هست
-        console.error('[print] reward barcode failed', e)
-      }
-    }
     if (!tpl.showReturnDeadline || !tpl.showReturnBarcode || !tpl.showReturnCode || !data.returnCode) return data
     try {
       const dataUrl = await barcodePng(data.returnCode, { scale: 2, height: 10 })
@@ -735,15 +643,8 @@ export const printService = {
       : null
     /** طرح ۱۴۰۵ · مورد ۱۲ (تصمیم مالک ۱۴۰۵/۰۹/۰۱) — بارکد کد خودِ فاکتور تعویض برای تعویض و برگشت زنجیره‌ای (اعتبار نیست). */
     const exchangeReturnBarcodeDataUrl = await documentCodeBarcode(exchangeInvoice?.returnCode, tpl)
-    /** بارکد پاداش زنده‌ی زنجیره‌ی این تعویض (تصمیم مالک؛ بارکد عادی اعتبار همچنان روی این سند نمی‌آید). */
-    const rewardBarcodes = await rewardBarcodesForDocument({
-      returnId,
-      exchangeInvoiceId: row.exchangeInvoiceId ?? null,
-      invoiceIds: [returnRow?.invoiceId ?? null, row.exchangeInvoiceId ?? null]
-    })
 
     return {
-      rewardBarcodes,
       exchangeReceiptNo: row.exchangeReceiptNo ?? null,
       sourceReceiptNo: row.receiptNo,
       dateJalali: row.dateJalali,
@@ -943,14 +844,8 @@ export const printService = {
      */
     const sourceReturnCode = ret.invoice?.returnCode ?? null
     const sourceReturnBarcodeDataUrl = await documentCodeBarcode(sourceReturnCode, tpl)
-    /** بارکد پاداش زنده‌ی زنجیره‌ی این برگشت (تصمیم مالک؛ بارکد عادی اعتبار روی این سند نمی‌آید). */
-    const rewardBarcodes = await rewardBarcodesForDocument({
-      returnId: ret.id,
-      invoiceIds: [ret.invoiceId]
-    })
 
     return {
-      rewardBarcodes,
       returnId: ret.id,
       sourceReceiptNo: ret.invoice?.receiptNo ?? 0,
       sourceReturnCode,

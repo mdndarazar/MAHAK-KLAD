@@ -27,12 +27,11 @@ export default function ReturnCreditHandoffActions({ credits }: { credits?: Hand
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   /**
-   * بارکد پاداش گواهی جدا ندارد: زنده‌ی آن روی سند برگشت/تعویض چاپ می‌شود (بخش ۱۲-۴)،
-   * پس هیچ‌وقت دکمه‌ی چاپ گواهی یا چاپ دوباره برایش نمی‌آید، حتی جانشین‌های زنجیره‌ای.
+   * برگشت/تعویض و بارکد پاداش (تصمیم مالک): هر دو گواهی جدا دارند؛ چاپ نخست، چاپ دوباره با دلیل و ثبت تحویل یکسان است.
    */
   const pending = (credits ?? []).filter((credit) =>
-    credit.source !== 'REWARD' &&
-    (credit.status === 'ACTIVE' || credit.status === 'DRAFT') && (credit.returnId != null || credit.exchangeInvoiceId != null)
+    (credit.status === 'ACTIVE' || credit.status === 'DRAFT') &&
+    (credit.returnId != null || credit.exchangeInvoiceId != null || credit.source === 'REWARD')
   )
   if (!pending.length) return null
 
@@ -93,7 +92,7 @@ export default function ReturnCreditHandoffActions({ credits }: { credits?: Hand
 
   return (
     <div className="w-full rounded border border-indigo-300 bg-indigo-50 p-3 space-y-2">
-      <b>چاپ و ثبت تحویل بارکدهای برگشت/تعویض (اختیاری؛ اعتبارها از زمان صدور فعال‌اند)</b>
+      <b>چاپ و ثبت تحویل بارکدهای برگشت/تعویض/پاداش (اختیاری؛ اعتبارها از زمان صدور فعال‌اند)</b>
       <div className="space-y-2">
         {pending.map((credit) => {
           const active = activeIds.has(credit.id)

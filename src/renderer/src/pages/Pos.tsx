@@ -42,6 +42,7 @@ import { allowedDestinationsFor, paymentDestinationLabel, PaymentDestination } f
 
 /** جلسه ۵۲ · مرحله ۳ — پنجره‌ی «از کدام انبار کسر شود؟» و لایه‌ی خالصِ همان جلسه ۵۱ */
 import StockSourceModal from '../components/StockSourceModal'
+import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import {
   STOCK_PICK_TEXT,
   STORE_PICK_KEY,
@@ -125,7 +126,7 @@ interface LastInvoice {
   /** اگر مبلغ اعتبار از فاکتور بیشتر بود، شناسهٔ امنِ باقی‌مانده */
   storeCreditRemainder?: StoreCreditSafeRow | null
   /** بارکد پاداش خرید همین فاکتور (فقط نمایش؛ بدون دکمه) */
-  rewardCredit?: { code: string; amount: number } | null
+  rewardCredit?: { id: number; code: string; amount: number; status: string; source: string; publicReference: string } | null
   /**
    * بخش ۷ — فروش نسیه: باقی‌ماندهٔ بدهی همین فاکتور در لحظه‌ی ثبت.
    * صفر = تسویه‌ی کامل (رفتار همیشگی پنل فروش).
@@ -2040,6 +2041,11 @@ export default function Pos() {
               >
                 بارکد پاداش: <span dir="ltr">{last.rewardCredit.code}</span> · {money(last.rewardCredit.amount)} ریال
               </span>
+            )}
+            {last.rewardCredit && (
+              <div className="basis-full">
+                <ReturnCreditHandoffActions credits={[{ ...last.rewardCredit }]} />
+              </div>
             )}
             {!!last.storeCreditApplied && (
               <span className="px-2 py-1 rounded bg-white border font-bold" title="مبلغ اعتبار مصرف‌شده روی این فاکتور">

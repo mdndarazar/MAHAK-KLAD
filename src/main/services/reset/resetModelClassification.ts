@@ -109,6 +109,8 @@ export const RESET_TABLE_RULES: Readonly<Record<string, ResetTableRule>> = Objec
   StoreCreditDelivery: tx('تحویل اعتبار'),
   StoreCreditRedemption: tx('مصرف اعتبار'),
   StoreCreditBatch: tx('تولید گروهی اعتبار'),
+  SaleRewardGrant: tx('بارکد پاداش صادرشده از فاکتور'),
+  RewardClawbackPayment: tx('پرداخت مشتری بابت بازگشت پاداش'),
   CreditReminderLog: tx('یادآوری اعتبار'),
   // ---- حضانت صندوق
   CustodySaleEvidence: tx('سند فروش حضانت'),
@@ -126,6 +128,10 @@ export const RESET_TABLE_RULES: Readonly<Record<string, ResetTableRule>> = Objec
   LegacyShiftRecoveryItem: tx('ردیف بازیابی شیفت قدیمی'),
   LegacyShiftRecoveryReview: tx('بازبینی بازیابی شیفت قدیمی'),
   LegacyRecoveryOpeningLink: tx('پیوند بازیابی شیفت قدیمی'),
+  // ---- ترمینال‌ها: صف و دفتر موقت (نصب تازه با صف خالی)
+  TerminalOperation: tx('دفتر عملیات ترمینال'),
+  TerminalPrintJob: tx('صف چاپ ترمینال'),
+  TerminalNotifyOutbox: tx('صندوق پیام ترمینال'),
   // ---- سابقه
   AuditLog: tx('گزارش کارها؛ یک ردیف «صفر کردن» در پایگاه تازه نوشته می‌شود')
 })

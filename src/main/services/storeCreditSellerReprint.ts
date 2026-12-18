@@ -159,10 +159,12 @@ export async function reserveSellerReprint(input: {
   return prisma.$transaction(async (tx: any) => {
     const credit = await tx.storeCredit.findUnique({
       where: { id: creditId },
-      select: { id: true, code: true, legacyCode: true, status: true, returnId: true, exchangeInvoiceId: true, printCount: true, issuedAt: true, amount: true, usedAmount: true }
+      select: { id: true, code: true, legacyCode: true, status: true, source: true, returnId: true, exchangeInvoiceId: true, printCount: true, issuedAt: true, amount: true, usedAmount: true }
     })
-    if (!credit || (credit.returnId == null && credit.exchangeInvoiceId == null))
-      throw new BusinessError('فروشنده فقط گواهی اعتبارِ برگشت یا تعویض را می‌تواند دوباره چاپ کند.')
+    // بارکد پاداش هم مثل برگشت/تعویض با دلیل و یک‌بار در روز صدور چاپ مجدد فروشنده دارد (تصمیم مالک)
+    const isReward = String(credit?.source ?? '') === 'REWARD'
+    if (!credit || (!isReward && credit.returnId == null && credit.exchangeInvoiceId == null))
+      throw new BusinessError('فروشنده فقط گواهی اعتبارِ برگشت، تعویض یا پاداش را می‌تواند دوباره چاپ کند.')
     if (!['ACTIVE', 'DRAFT'].includes(String(credit.status))) throw new BusinessError(sellerReprintRefusal(credit))
     if (Number(credit.printCount ?? 0) <= 0)
       throw new BusinessError('گواهی هنوز چاپ نشده است؛ ابتدا «چاپ گواهی بارکد» را بزنید.')

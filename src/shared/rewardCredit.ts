@@ -251,52 +251,6 @@ export function settledSlices(uses: readonly { id: number; amount: number }[], s
 }
 
 /**
- * بارکد پاداشی که روی سند برگشت/تعویض دوباره چاپ می‌شود (تصمیم مالک، ۱۴۰۵):
- * هر بارکد پاداش «زنده» که این سند به زنجیره‌اش دست زده است.
- *
- * زنده = REWARD، ACTIVE یا DRAFT، باطل‌نشده، حذف‌نشده، با مانده‌ی مثبت.
- * بارکد باطل (CANCELED، به‌خاطر زیر آستانه شدن) هرگز اینجا نمی‌آید.
- * کلید زنجیره = lineageId، و برای ریشه‌ی بدون lineage خود id.
- */
-export interface RewardBarcodeCandidate {
-  id: number
-  code: string
-  source: string
-  status: string
-  amount: number | bigint | string
-  usedAmount: number | bigint | string
-  lineageId: number | null
-  voidedAt?: unknown
-  deletedAt?: unknown
-}
-
-export interface LiveRewardBarcode {
-  id: number
-  code: string
-  remaining: number
-}
-
-export function liveRewardBarcodes(
-  candidates: readonly RewardBarcodeCandidate[],
-  lineageIds: ReadonlySet<number>
-): LiveRewardBarcode[] {
-  const out: LiveRewardBarcode[] = []
-  const seen = new Set<number>()
-  for (const c of candidates) {
-    if (c.source !== 'REWARD') continue
-    if (c.status !== 'ACTIVE' && c.status !== 'DRAFT') continue
-    if (c.voidedAt != null || c.deletedAt != null) continue
-    if (!lineageIds.has(c.lineageId ?? c.id)) continue
-    const remaining = Math.max(0, Math.round(Number(c.amount) - Number(c.usedAmount)))
-    if (remaining <= 0) continue
-    if (seen.has(c.id)) continue
-    seen.add(c.id)
-    out.push({ id: c.id, code: String(c.code), remaining })
-  }
-  return out.sort((a, b) => a.id - b.id)
-}
-
-/**
  * بارکد پاداشِ باطل‌شده: REWARD که `CANCELED` یا باطل‌شده است.
  * «یک‌بار باطل، همیشه باطل» (بخش ۲-۱۲): هیچ مسیر برگشت/تعویضی آن را زنده نمی‌کند و
  * شمارنده‌ی «منقضی» را هم آلوده نمی‌کند (S26، S42).
