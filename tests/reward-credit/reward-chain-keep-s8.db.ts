@@ -62,6 +62,7 @@ const exchange: any = await salesService.createExchange({
 } as any)
 
 assert.equal(Number(exchange.diff), 0, 'YES_ZERO: مابه‌التفاوت صفر')
+assert.equal(Number(exchange.discountTransferAmount), 15_000_000, 'YES_ZERO: انتقال = min(d، ظرفیت، Δ) = ۱۵ میلیون')
 const grant = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE invoiceId=?').get(F.id) as any
 assert.equal(grant.status, 'ISSUED', 'N = 165 ≥ 100 ⇒ پاداش معتبر می‌ماند')
 assert.equal(grant.voidedAt, null)
