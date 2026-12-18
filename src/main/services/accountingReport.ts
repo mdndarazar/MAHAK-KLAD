@@ -1507,6 +1507,34 @@ export interface ReturnBridgeItem {
   /** نشست ۶۰ — فقط تعویض: کاهش بدهی فاکتور اصلی (بخش پول‌نشده‌ی مابه‌التفاوت منفی) */
   debtCut?: number
 }
+/**
+ * دفترِ فاقد relation را فقط به برگشت‌های فعال و اسکوپ‌شدهٔ همان گزارش وصل می‌کنیم.
+ * در تعویض، پول مشتری از Payment موجود می‌آید؛ بازخوانی ستون‌های دفتر به‌عنوان
+ * وجه جدید دوبارشماری است. زمان ثبت دفتر نیز برای گزارش تاریخی رعایت می‌شود.
+ */
+async function rewardSettlementTotals(scope: StatementScope, returns: ReturnBridgeItem[]): Promise<{ cash: number; card: number; clawback: number }> {
+  let cash = 0n, card = 0n, clawback = 0n
+  const kindByReturn = new Map(returns.map((r) => [r.id, r.kind]))
+  const ids = [...kindByReturn.keys()]
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = await (prisma as any).rewardClawbackPayment.findMany({
+      where: { returnId: { in: ids.slice(i, i + 500) }, ...(scope.to ? { createdAt: { lte: scope.to } } : {}) },
+      select: { returnId: true, clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
+    })
+    for (const row of rows) {
+      const kind = kindByReturn.get(Number(row.returnId))
+      if (!kind) continue
+      const amount = (value: unknown) => BigInt(Math.max(0, toNumberRial(value as any)))
+      clawback += amount(row.clawbackAmount)
+      if (kind === 'RETURN') {
+        cash += amount(row.customerPaidCash)
+        card += amount(row.customerPaidCard)
+      }
+    }
+  }
+  return { cash: toNumberRial(cash), card: toNumberRial(card), clawback: toNumberRial(clawback) }
+}
+
 async function returnBridgeItems(scope: StatementScope): Promise<ReturnBridgeItem[]> {
   const range = dateRange(scope.from, scope.to)
   const rets = await prisma.saleReturn.findMany({
@@ -2233,9 +2261,10 @@ export async function buildStatements(
     returnBridgeItems(resolvedScope)
   ])
   const retBridge = sumReturnBridge(retItems)
-  const [sc, priorStories] = await Promise.all([
+  const [sc, priorStories, rewardSettlement] = await Promise.all([
     storeCreditStatement(resolvedScope, notes),
-    priorCreditSettlementStories(resolvedScope)
+    priorCreditSettlementStories(resolvedScope),
+    rewardSettlementTotals(resolvedScope, retItems)
   ])
 
   // ---- صورت تعهدی (بند ۳-ب) — تعویض به‌عنوان برگشت ساده کم نمی‌شود ----
@@ -2278,6 +2307,8 @@ export async function buildStatements(
       clearedUnknownCheques: pay.cheques.clearedUnknown
     },
     returns: ret,
+    rewardCustomerPaidCash: rewardSettlement.cash,
+    rewardCustomerPaidCard: rewardSettlement.card,
     priorCreditSettlements: pay.totals.priorPeriod,
     cashWithdrawals: scope.withdrawals ?? 0,
     cashDeposits: scope.deposits ?? 0
@@ -2330,6 +2361,7 @@ export async function buildStatements(
     exchangeCardToCardRefunds: retBridge.exchangeCardToCardRefunds,
     priorDebtReturns: retBridge.priorDebtReturns,
     overpayReceived: Math.max(0, n(pay.totals.overpayReceived)),
+    rewardClawbackSettled: rewardSettlement.clawback || undefined,
     netAccrualSales: accrual.netAccrualSales
   })
 
