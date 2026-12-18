@@ -1,6 +1,24 @@
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
 
+/** A redemption's lineage field alone is not provenance: its actual credit
+ * must exist, be a reward and belong to that very same lineage. */
+async function assertRewardConsumptionSources(
+  tx: any, lineageId: number, uses: Array<{ creditId: number }>
+): Promise<void> {
+  const fail = (): never => { throw new BusinessError('منشأ بارکد ریزمصرف پاداش با زنجیره تطبیق ندارد؛ هیچ تغییری ثبت نشد.') }
+  const ids = [...new Set(uses.map((use) => Number(use.creditId)))]
+  if (ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) fail()
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    const chunk = ids.slice(offset, offset + 500)
+    const credits: Array<{ id: number; lineageId: number | null; source: string }> = await tx.storeCredit.findMany({
+      where: { id: { in: chunk } }, select: { id: true, lineageId: true, source: true }
+    })
+    if (credits.length !== chunk.length || credits.some((credit) =>
+      Number(credit.lineageId) !== lineageId || credit.source !== 'REWARD')) fail()
+  }
+}
+
 /**
  * Read-only snapshot before settlement: only restored allocations reduce the
  * lineage usage. A reversed redemption is already fully closed. This checks
@@ -15,6 +33,7 @@ export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expe
   })
   const ids = uses.map((use) => Number(use.id))
   if (new Set(ids).size !== ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) fail()
+  await assertRewardConsumptionSources(tx, lineageId, uses)
   const creditsByUse = new Map(uses.map((use) => [Number(use.id), Number(use.creditId)]))
   const returned = new Map<number, bigint>()
   for (let offset = 0; offset < ids.length; offset += 500) {
@@ -82,13 +101,14 @@ export async function readRewardSettlementSnapshot(
   let found = 0
   for (let i = 0; i < slices.length; i += 500) {
     const ids = slices.slice(i, i + 500).map((slice) => slice.id)
-    const rows: Array<{ id: number; lineageId: number | null; amount: unknown }> = await tx.storeCreditRedemption.findMany({
-      where: { id: { in: ids } }, select: { id: true, lineageId: true, amount: true }
+    const rows: Array<{ id: number; creditId: number; lineageId: number | null; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+      where: { id: { in: ids } }, select: { id: true, creditId: true, lineageId: true, amount: true }
     })
     const amounts = new Map(slices.slice(i, i + 500).map((slice) => [slice.id, slice.amount]))
     if (rows.length !== ids.length || rows.some((row) => row.amount == null || Number(row.lineageId) !== lineageId ||
       toNumberRial(row.amount as number | bigint | string) < (amounts.get(Number(row.id)) ?? Number.MAX_SAFE_INTEGER)))
       throw new BusinessError('منشأ ریزمصرف تسویهٔ پاداش با زنجیره تطبیق ندارد؛ برگشت ثبت نشد.')
+    await assertRewardConsumptionSources(tx, lineageId, rows)
     found += rows.length
   }
   if (found !== slices.length)

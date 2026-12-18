@@ -58,6 +58,14 @@ for (const invalid of [null, '{"version":99,"slices":[]}', JSON.stringify({versi
     return recordRewardReturnSettlement(tx, s2Input)
   }), /جزئیات سهم‌های تسویه|منشأ ریزمصرف/)
 }
+// Changing only creditId leaves the redemption's lineage apparently valid;
+// reject both a missing source and an existing non-reward / foreign source.
+for (const creditId of [999999, seed.insert('StoreCredit', { code: 'WRONG-SOURCE', source: 'EXCHANGE', status: 'CANCELED', amount: 500_000, lineageId: 999999 })]) {
+  await assert.rejects(db.$transaction(async (tx: any) => {
+    await tx.storeCreditRedemption.update({ where: { id: Number(s2childUse) }, data: { creditId } })
+    return recordRewardReturnSettlement(tx, s2Input)
+  }), /منشأ بارکد ریزمصرف/)
+}
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.storeCreditRedemption.update({ where: { id: Number(s2childUse) }, data: { lineageId: 999999 } })
   return recordRewardReturnSettlement(tx, s2Input)
@@ -110,6 +118,10 @@ const before = seed.count('RewardClawbackPayment')
 // lineage counter still matches the voided grant. Every write rolls back.
 const badGrantForDetail = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', bad.grantId)
 const badUse = seed.one('SELECT * FROM "StoreCreditRedemption" WHERE lineageId=?', badGrantForDetail.lineageId)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.storeCreditRedemption.update({ where: { id: badUse.id }, data: { creditId: Number(s2grant.storeCreditId) } })
+  await recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })
+}), /منشأ بارکد ریزمصرف/)
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.storeCreditRedemption.update({ where: { id: badUse.id }, data: { amount: 499_999 } })
   await recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })

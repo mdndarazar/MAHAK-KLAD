@@ -66,6 +66,14 @@ await assert.rejects(db.$transaction(async (tx: any) => {
 }), /منشأ ریزمصرف/)
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 const s3 = fixture(300_000, 'NONE', 0)
+// A real foreign credit with the old redemption's lineage left untouched must
+// not be accepted as a replay source, even if the slice total still matches.
+const foreignGrant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', s3.grantId)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.storeCreditRedemption.update({ where: { id: Number(s2childUse) }, data: { creditId: Number(foreignGrant.storeCreditId) } })
+  await recordRewardReturnSettlement(tx, s2Input)
+}), /منشأ بارکد ریزمصرف/)
+assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 const s3Input = { ...s3, refundDue: 300_000, customerPaidCash: 120_000, customerPaidCard: 80_000 }
 await assert.rejects(db.$transaction((tx: any) => recordRewardReturnSettlement(tx, { ...s3Input, customerPaidCash: 119_999 })), /دقیقاً برابر کسری/)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s3.returnId), 0)
