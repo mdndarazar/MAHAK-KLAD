@@ -4086,24 +4086,26 @@ async function writeSalePriceOverrideAudit(
 async function autoSaleCharges(
   lines: { variantId: number; unitPrice: number; qty: number; discount: number }[],
   invoiceDiscount: number | null | undefined,
-  scope: 'pos' | 'wholesale'
+  scope: 'pos' | 'wholesale',
+  previewClient?: Client
 ): Promise<ChargeBreakdown> {
+  const client = previewClient ?? prisma
   const [taxCfg, serviceCfg] = await Promise.all([
-    settingsService.charge('tax', scope),
-    settingsService.charge('service', scope)
+    previewClient ? settingsService.chargeSnapshot(previewClient, 'tax', scope) : settingsService.charge('tax', scope),
+    previewClient ? settingsService.chargeSnapshot(previewClient, 'service', scope) : settingsService.charge('service', scope)
   ])
-  const categories = (await prisma.category.findMany({ select: { id: true, parentId: true } } as any)).map((c: any) => ({
+  const categories = (await client.category.findMany({ select: { id: true, parentId: true } } as any)).map((c: any) => ({
     id: Number(c.id),
     parentId: c.parentId == null ? null : Number(c.parentId)
   }))
-  const variantRows = await loadProductVariantsByIds(prisma, new Set(lines.map((l) => l.variantId)), {
+  const variantRows = await loadProductVariantsByIds(client, new Set(lines.map((l) => l.variantId)), {
     id: true,
     productId: true
   })
   const productIds = [...new Set(variantRows.map((v) => Number(v.productId)).filter(Boolean))]
   const catOfProduct = new Map<number, number | null>()
   for (const chunk of reportIdChunks(productIds))
-    for (const p of await prisma.product.findMany({ where: { id: { in: chunk } }, select: { id: true, categoryId: true } } as any))
+    for (const p of await client.product.findMany({ where: { id: { in: chunk } }, select: { id: true, categoryId: true } } as any))
       catOfProduct.set(Number((p as any).id), (p as any).categoryId == null ? null : Number((p as any).categoryId))
   const catOfVariant = new Map<number, number | null>()
   for (const v of variantRows) catOfVariant.set(Number(v.id), catOfProduct.get(Number(v.productId)) ?? null)
@@ -9421,7 +9423,7 @@ export const salesService = {
             ...line,
             discount: line.discount + (allocations[index] ?? 0)
           }))
-          const charges = await autoSaleCharges(adjustedLines, input.invoiceDiscount, exchangeScope)
+          const charges = await autoSaleCharges(adjustedLines, input.invoiceDiscount, exchangeScope, tx)
           const goods = adjustedLines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0)
           const discounts = adjustedLines.reduce((sum, line) => sum + Math.min(line.discount, line.unitPrice * line.qty), 0)
           const invoiceDiscount = Math.max(0, Math.round(Number(input.invoiceDiscount ?? 0)))

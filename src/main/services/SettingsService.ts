@@ -595,6 +595,25 @@ export const settingsService = {
     return parseCategoryCharge(raw)
   },
 
+  /** Read charge settings from the caller's transaction without migration writes.
+   * Mirrors charge()/migrateChargeKey precedence for a genuinely read-only
+   * preview; the normal settings workflow remains responsible for migration. */
+  async chargeSnapshot(client: Prisma.TransactionClient | typeof prisma, kind: ChargeKind, scope: ChargeScope): Promise<CategoryChargeConfig> {
+    const k = normalizeKind(kind), sc = normalizeScope(scope)
+    const scoped = await client.setting.findUnique({ where: { key: chargeSettingKey(k, sc) } })
+    if (scoped?.value != null) return parseCategoryCharge(scoped.value)
+    const legacy = await client.setting.findUnique({ where: { key: LEGACY_CHARGE_KEYS[k] } })
+    if (legacy?.value) return cleanCharge(legacy.value)
+    if (sc === 'pos') {
+      const saleRow = await client.setting.findUnique({ where: { key: SETTING_KEYS.saleDefaults } })
+      const sale = parseSaleDefaults(saleRow?.value)
+      const percent = k === 'tax' ? sale.taxPercent : sale.serviceChargePercent
+      if (Number(percent) > 0)
+        return { enabled: true, rules: [], fallback: { mode: 'PERCENT', value: Math.min(100, Number(percent)) } }
+    }
+    return { enabled: true, rules: [], fallback: null }
+  },
+
   /** هر چهار ترکیب با یک رفت‌و‌برگشت (پنل تنظیمات و هر دو پنل فروش لازمشان دارند). */
   async charges(): Promise<ChargesBundle> {
     const out = { pos: {}, wholesale: {} } as ChargesBundle
