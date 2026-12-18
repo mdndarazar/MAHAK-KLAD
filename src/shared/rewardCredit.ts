@@ -7,7 +7,8 @@
  * موجود فروش، برگشت، تعویض یا صندوق را تغییر نمی‌دهد.
  */
 
-import { toNumberRial, toRial } from './money'
+import { toNumberRial } from './money'
+import { allocateRialShares } from './discountTransfer'
 
 export type RewardGrantStatus = 'ISSUED' | 'VOIDED'
 export type RewardVerdict = 'KEEP' | 'VOID' | 'NONE'
@@ -80,12 +81,9 @@ export function settleReturn(input: { refundDue: number; x: number }): {
 
 /** مجموع خالص اقلام (خروجی `merchandiseLineNets`). */
 export function netMerchandiseOf(lineNets: readonly number[]): number {
-  let total = 0n
-  for (const n of lineNets) {
-    if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('خالص قلم پاداش باید ریال صحیح نامنفی و در محدودهٔ امن باشد.')
-    total += BigInt(n)
-  }
-  return toNumberRial(total)
+  let total = 0
+  for (const n of lineNets) total += Number.isFinite(n) ? Math.trunc(n) : 0
+  return total
 }
 
 // ---------------------------------------------------------------------------
@@ -224,36 +222,21 @@ export function rewardSpendDecision(input: {
  * charge and delivery remain in their existing settlement calculations. */
 export function merchandiseLineNets(invoice: any): Map<number, number> {
   const items: any[] = invoice?.items ?? []
-  const nonnegative = (value: unknown): bigint => {
-    const n = toRial(value as number | bigint | string | null | undefined)
-    return n < 0n ? 0n : n
-  }
-  const discounts = items.map((item) => nonnegative(item.discount ?? 0))
-  const rowDiscountTotal = discounts.reduce((sum, value) => sum + value, 0n)
-  const recordedDiscountTotal = nonnegative(invoice?.discountTotal ?? rowDiscountTotal)
-  const invoiceDiscount = recordedDiscountTotal > rowDiscountTotal ? recordedDiscountTotal - rowDiscountTotal : 0n
-  const weights = items.map((item, index) => {
-    const qty = Number(item.qty)
-    if (!Number.isSafeInteger(qty) || qty < 0) throw new RangeError('تعداد قلم پاداش نامعتبر است.')
-    const gross = nonnegative(item.unitPrice) * BigInt(qty)
-    return gross - (discounts[index] < gross ? discounts[index] : gross)
-  })
-  const weightSum = weights.reduce((sum, value) => sum + value, 0n)
-  const amount = invoiceDiscount < weightSum ? invoiceDiscount : weightSum
-  // بزرگ‌ترین باقی‌مانده با تقسیم صحیح: ضرب مبلغ‌ها هرگز به float تبدیل نمی‌شود.
-  const parts = weights.map((weight, index) => ({
-    index,
-    share: weightSum ? amount * weight / weightSum : 0n,
-    remainder: weightSum ? amount * weight % weightSum : 0n
-  }))
-  let left = amount - parts.reduce((sum, part) => sum + part.share, 0n)
-  for (const part of [...parts].sort((a, b) => a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1)) {
-    if (left <= 0n) break
-    part.share += 1n
-    left -= 1n
-  }
+  const rowDiscountTotal = items.reduce((sum, item) => sum + Math.max(0, toNumberRial(item.discount ?? 0)), 0)
+  const recordedDiscountTotal = Math.max(0, toNumberRial(invoice?.discountTotal ?? rowDiscountTotal))
+  const invoiceDiscount = Math.max(0, recordedDiscountTotal - rowDiscountTotal)
+  const weights = items.map((item) => Math.max(0,
+    toNumberRial(item.unitPrice) * Number(item.qty) - Math.min(
+      Math.max(0, toNumberRial(item.discount ?? 0)),
+      toNumberRial(item.unitPrice) * Number(item.qty)
+    )))
+  const invoiceShares = allocateRialShares(Math.min(invoiceDiscount, weights.reduce((sum, value) => sum + value, 0)), weights)
   const out = new Map<number, number>()
-  items.forEach((item, index) => out.set(Number(item.id), toNumberRial(weights[index] - parts[index].share)))
+  items.forEach((item, index) => {
+    const gross = Math.max(0, toNumberRial(item.unitPrice) * Number(item.qty))
+    const lineDiscount = Math.min(gross, Math.max(0, toNumberRial(item.discount ?? 0)))
+    out.set(Number(item.id), Math.max(0, gross - lineDiscount - Number(invoiceShares[index] ?? 0)))
+  })
   return out
 }
 
