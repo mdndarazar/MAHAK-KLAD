@@ -48,4 +48,21 @@ const K = 1_000
 assert.equal(merchandiseLineNets({}).size, 0)
 assert.equal(netMerchandiseOf([]), 0)
 
+// سهم تخفیف با ضرب خارج از محدودهٔ float: جمع‌ها امن‌اند، ولی حاصل‌ضرب امن نیست.
+{
+  const lines = merchandiseLineNets({ items: [
+    { id: 1, unitPrice: 3_766_088_599_613_194, qty: 1, discount: 0 },
+    { id: 2, unitPrice: 2_005_631_140_786_207, qty: 1, discount: 0 }
+  ], discountTotal: 1_733_345_318_107_086 })
+  assert.equal(lines.get(1), 3_766_088_599_613_194 - 1_131_020_273_909_604)
+  assert.equal(lines.get(2), 2_005_631_140_786_207 - 602_325_044_197_482)
+  assert.equal(netMerchandiseOf([...lines.values()]), 4_038_374_422_292_315)
+}
+// حاصل‌ضرب خام ناامن است اما پس از تخفیف، نتیجهٔ دقیق در محدودهٔ امن می‌ماند.
+assert.equal(merchandiseLineNets({ items: [{ id: 1, unitPrice: 4_503_599_627_370_497, qty: 2, discount: 3 }] }).get(1), 9_007_199_254_740_991)
+assert.throws(() => netMerchandiseOf([Number.MAX_SAFE_INTEGER, 1]), /محدوده/)
+assert.throws(() => netMerchandiseOf([NaN]), /نامعتبر|نامنفی/)
+assert.throws(() => merchandiseLineNets({ items: [{ id: 1, unitPrice: 2, qty: 0.5 }] }), /تعداد/)
+assert.throws(() => merchandiseLineNets({ items: [{ id: 1, unitPrice: Number.MAX_SAFE_INTEGER, qty: 2 }] }), /محدوده/)
+
 console.log('reward-basis.unit: PASS')
