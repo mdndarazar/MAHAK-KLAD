@@ -13,6 +13,8 @@ assert.equal(rewardFor({ basis: 100 * M, thresholdX: 100 * M, rewardY: 500 * K }
 assert.equal(rewardFor({ basis: 100 * M - 1, thresholdX: 100 * M, rewardY: 500 * K }), 0, 'زیر آستانه صفر')
 assert.equal(rewardFor({ basis: 350 * M, thresholdX: 100 * M, rewardY: 500 * K }), 1.5 * M, 'سه پله')
 assert.equal(rewardFor({ basis: 900 * M, thresholdX: 100 * M, rewardY: 500 * K }), 4.5 * M, 'سقف جداگانه وجود ندارد')
+assert.equal(rewardFor({ basis: Number.MAX_SAFE_INTEGER, thresholdX: 1, rewardY: 1 }), Number.MAX_SAFE_INTEGER)
+assert.throws(() => rewardFor({ basis: Number.MAX_SAFE_INTEGER, thresholdX: 1, rewardY: 2 }), RangeError, 'ضرب پله‌ای خارج از محدودهٔ امن نباید گرد شود')
 assert.equal(rewardFor({ basis: 500 * M, thresholdX: 0, rewardY: 500 * K }), 0, 'X صفر ⇒ صدور صفر')
 assert.equal(rewardFor({ basis: 500 * M, thresholdX: 100 * M, rewardY: 0 }), 0, 'Y صفر ⇒ صدور صفر')
 assert.equal(rewardFor({ basis: 500 * M, thresholdX: -1, rewardY: 500 * K }), 0, 'X منفی ⇒ صفر')

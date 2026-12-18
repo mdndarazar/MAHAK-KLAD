@@ -55,4 +55,17 @@ for (const [price, expected] of cases) {
   const persianAmount = new Intl.NumberFormat('fa-IR').format(expected)
   assert.ok(html.includes(persianAmount), `مبلغ ${persianAmount} روی گواهی جدا برای ${price}`)
 }
+// سرریز ضرب پله‌ها: نه پاداش گرد شده صادر شود و نه فروش نیمه‌کاره بماند.
+seed.setting('credit.reward', { enabled: true, thresholdX: 1, rewardY: Number.MAX_SAFE_INTEGER })
+sql.prepare('UPDATE "ProductVariant" SET salePrice=2 WHERE id=?').run(variantId)
+const invoiceCount = seed.count('SaleInvoice'), grantCount = seed.count('SaleRewardGrant')
+const stockBefore = seed.one('SELECT stock FROM "ProductVariant" WHERE id=?', variantId).stock
+await assert.rejects(salesService.create({
+  userId, shiftId,
+  lines: [{ variantId, qty: 1, unitPrice: 2, discount: 0, tax: 0 }],
+  payments: [{ methodId: cashMethodId, amount: 2, destination: 'CASH' }]
+} as any), /محدوده.*امن/)
+assert.equal(seed.count('SaleInvoice'), invoiceCount)
+assert.equal(seed.count('SaleRewardGrant'), grantCount)
+assert.equal(seed.one('SELECT stock FROM "ProductVariant" WHERE id=?', variantId).stock, stockBefore)
 console.log('reward-issue-boundaries.db: PASS')

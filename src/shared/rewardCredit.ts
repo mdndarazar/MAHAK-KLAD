@@ -36,7 +36,9 @@ export function rewardFor(input: { basis: number; thresholdX: number; rewardY: n
   const x = nonNegativeInt(input.thresholdX)
   const y = nonNegativeInt(input.rewardY)
   if (x <= 0 || y <= 0 || basis < x) return 0
-  return Math.floor(basis / x) * y
+  // ضرب پله‌ها نباید پیش از اعتبارسنجی در number گرد شود؛ مبلغ خارج از
+  // محدودهٔ امن باید تراکنش صدور را متوقف کند، نه بارکد با مبلغ نادرست بسازد.
+  return toNumberRial((BigInt(basis) / BigInt(x)) * BigInt(y))
 }
 
 /**

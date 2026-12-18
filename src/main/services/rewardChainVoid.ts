@@ -11,6 +11,7 @@ import { merchandiseLineNets, verdictFor, clawbackFromLineage } from '@shared/re
 import { returnValueOf } from '@shared/returnValue'
 import { toJalaliDate } from '@shared/jalali'
 import { BusinessError } from '../errors'
+import { toNumberRial } from '@shared/money'
 
 const MAX_CHAIN_SIZE = 500
 
@@ -84,11 +85,20 @@ export async function chainNetValue(tx: any, rootInvoiceId: number): Promise<num
 
 /** x = مصرف خالص فعال lineage بارکد پاداش (۲-۱۴). */
 export async function clawbackFor(tx: any, grant: { lineageId: number }): Promise<number> {
+  const id = Number(grant.lineageId)
+  if (!Number.isSafeInteger(id) || id <= 0)
+    throw new BusinessError('زنجیرهٔ پاداش معتبر نیست؛ مبلغ مصرف قابل بررسی نیست و برگشت ثبت نشد.')
   const lineage = await tx.storeCreditLineage.findUnique({
-    where: { id: Number(grant.lineageId) },
-    select: { usedAmount: true }
+    where: { id },
+    select: { usedAmount: true, issuedAmount: true }
   })
-  return clawbackFromLineage(Number(lineage?.usedAmount ?? 0))
+  if (!lineage || lineage.usedAmount == null || lineage.issuedAmount == null)
+    throw new BusinessError('دفتر مصرف پاداش پیدا نشد یا ناقص است؛ برای جلوگیری از تسویهٔ نادرست برگشت ثبت نشد.')
+  const used = toNumberRial(lineage.usedAmount)
+  const issued = toNumberRial(lineage.issuedAmount)
+  if (used < 0 || issued < 0 || used > issued)
+    throw new BusinessError('ماندهٔ دفتر مصرف پاداش ناسازگار است؛ برگشت ثبت نشد.')
+  return clawbackFromLineage(used)
 }
 
 export interface RewardChainVerdictResult {
