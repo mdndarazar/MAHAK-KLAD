@@ -7120,7 +7120,7 @@ export const salesService = {
        * هر خطا ⇒ کل فروش rollback؛ هیچ بارکد نیمه‌کاره‌ای نمی‌ماند.
        */
       let rewardGrant: any = null
-      /** بارکد پاداش برای نمایش در پنل فروش بعد از ثبت (روی رسید هم چاپ می‌شود) */
+      /** بارکد پاداش برای پنل فروش و چاپ گواهی جداگانه پس از ثبت. */
       let rewardCreditForUi: { id: number; code: string; amount: number; status: string; source: string; publicReference: string } | null = null
       {
         const rewardSettings = await readRewardSettings(tx as any)

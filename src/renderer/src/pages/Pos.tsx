@@ -125,7 +125,7 @@ interface LastInvoice {
   }>
   /** اگر مبلغ اعتبار از فاکتور بیشتر بود، شناسهٔ امنِ باقی‌مانده */
   storeCreditRemainder?: StoreCreditSafeRow | null
-  /** بارکد پاداش خرید همین فاکتور (فقط نمایش؛ بدون دکمه) */
+  /** بارکد پاداش خرید همین فاکتور، با گواهی جداگانه. */
   rewardCredit?: { id: number; code: string; amount: number; status: string; source: string; publicReference: string } | null
   /**
    * بخش ۷ — فروش نسیه: باقی‌ماندهٔ بدهی همین فاکتور در لحظه‌ی ثبت.
@@ -2037,7 +2037,7 @@ export default function Pos() {
             {last.rewardCredit && (
               <span
                 className="px-2 py-1 rounded bg-emerald-50 border-2 border-emerald-500 font-bold"
-                title="بارکد پاداش خرید (روی رسید هم چاپ شده است)"
+                title="بارکد پاداش خرید؛ گواهی جداگانه چاپ می‌شود"
               >
                 بارکد پاداش: <span dir="ltr">{last.rewardCredit.code}</span> · {money(last.rewardCredit.amount)} ریال
               </span>

@@ -34,5 +34,7 @@ assert.equal(html.includes('بارکد پاداش خرید'), false, 'رسید �
 const pos = readFileSync('src/renderer/src/pages/Pos.tsx', 'utf8')
 assert.ok(pos.includes('last.rewardCredit'), 'کادر فیش ثبت‌شده کد پاداش را نشان دهد')
 assert.ok(pos.includes('ReturnCreditHandoffActions'), 'کادر پنل فروش دکمه‌های گواهی جدا را داشته باشد')
+assert.ok(pos.includes('گواهی جداگانه چاپ می‌شود'), 'راهنمای پنل به گواهی جدا اشاره کند')
+assert.equal(pos.includes('روی رسید هم چاپ شده است'), false, 'راهنمای پنل نباید چاپ روی رسید را ادعا کند')
 
 console.log('reward-display-location: PASS')
