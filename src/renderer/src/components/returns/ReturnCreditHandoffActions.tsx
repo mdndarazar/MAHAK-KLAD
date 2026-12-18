@@ -11,6 +11,7 @@ export type HandoffCredit = {
   expiresAtJalali?: string | null
   returnId?: number | null
   exchangeInvoiceId?: number | null
+  source?: string | null
 }
 
 /** Optional printing and handoff notes are audit-only; the barcode is ACTIVE at issuance. */
@@ -25,8 +26,12 @@ export default function ReturnCreditHandoffActions({ credits }: { credits?: Hand
   const [activeIds, setActiveIds] = useState<Set<number>>(new Set())
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** بارکد پاداش فقط روی رسید چاپ می‌شود (تصمیم مالک): فقط برگشت/تعویض در این پنل می‌آید. */
+  /**
+   * بارکد پاداش گواهی جدا ندارد: زنده‌ی آن روی سند برگشت/تعویض چاپ می‌شود (بخش ۱۲-۴)،
+   * پس هیچ‌وقت دکمه‌ی چاپ گواهی یا چاپ دوباره برایش نمی‌آید، حتی جانشین‌های زنجیره‌ای.
+   */
   const pending = (credits ?? []).filter((credit) =>
+    credit.source !== 'REWARD' &&
     (credit.status === 'ACTIVE' || credit.status === 'DRAFT') && (credit.returnId != null || credit.exchangeInvoiceId != null)
   )
   if (!pending.length) return null
