@@ -45,6 +45,15 @@ const fline = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=
 const preview: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: fline, qty: 1 }] })
 assert.equal(preview.ok, true, preview.error)
 assert.equal(preview.reward.clawback, 350_000)
+// A damaged issuance snapshot must not produce a trusted preview or mutate a return.
+// The original transaction deliberately rolls back even the corruption itself.
+const returnsBeforeMismatch = seed.count('SaleReturn')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.storeCreditLineage.update({ where: { id: Number(grant.lineageId) }, data: { issuedAmount: 500_001 } })
+  await clawbackFor(tx, grant)
+}), /مبلغ صدور پاداش با دفتر زنجیره تطبیق ندارد/)
+assert.equal(seed.count('SaleReturn'), returnsBeforeMismatch)
+assert.equal(await value(), 350_000)
 const partialReport: any = await salesService.reportRows({ shiftId })
 const bridge = partialReport.accounting.bridge
 assert.equal(bridge.rows.find((row: any) => row.key === 'storeCreditIssued')?.amount, 200_000, 'جانشین برگشت جزئی باید در پل بماند')

@@ -64,6 +64,22 @@ for (const invalid of [0, -1, 9_007_199_254_740_992n]) {
 
 }
 sql.prepare('UPDATE "SaleRewardGrant" SET thresholdSnapshot=? WHERE invoiceId=?').run(100_000_000, f.id)
+// Mismatch of the issuance snapshot and lineage must block x=0 voids too.
+const grantLineage = Number(seed.one('SELECT lineageId FROM "SaleRewardGrant" WHERE invoiceId=?', f.id).lineageId)
+sql.prepare('UPDATE "StoreCreditLineage" SET issuedAmount=? WHERE id=?').run(500_001, grantLineage)
+const mismatchError = /مبلغ صدور پاداش با دفتر زنجیره تطبیق ندارد/
+const mismatchPreview: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
+assert.equal(mismatchPreview.ok, false)
+assert.match(mismatchPreview.error, mismatchError)
+const mismatchExchange: any = await exchangePreview(5_000_000)
+assert.equal(mismatchExchange.ok, false)
+assert.match(mismatchExchange.error, mismatchError)
+const mismatchState = { returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), movements: seed.count('StockMovement'), payments: seed.count('Payment'), invoices: seed.count('SaleInvoice') }
+await assert.rejects(salesService.createReturn({ invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: line(a), qty: 1 }], refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 100_000_000 } as any), mismatchError)
+await assert.rejects(salesService.createExchange({ invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: line(a), qty: 1 }], replacements: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], methodId: cash, discountTransferOption: 'NO', refundMode: 'STORE_CREDIT' } as any), mismatchError)
+assert.deepEqual({ returns: seed.count('SaleReturn'), credits: seed.count('StoreCredit'), movements: seed.count('StockMovement'), payments: seed.count('Payment'), invoices: seed.count('SaleInvoice') }, mismatchState)
+assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE invoiceId=?', f.id).status, 'ISSUED')
+sql.prepare('UPDATE "StoreCreditLineage" SET issuedAmount=? WHERE id=?').run(500_000, grantLineage)
 await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: f.rewardCredit.code, storeCreditIdempotencyKey: 'reward-preview-spend-1' } as any)
 const spent: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
 assert.equal(spent.ok, true, spent.error)

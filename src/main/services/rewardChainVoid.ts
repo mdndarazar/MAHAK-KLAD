@@ -93,7 +93,7 @@ export async function chainNetValue(tx: any, rootInvoiceId: number): Promise<num
 }
 
 /** x = مصرف خالص فعال lineage بارکد پاداش (۲-۱۴). */
-export async function clawbackFor(tx: any, grant: { lineageId: number }): Promise<number> {
+export async function clawbackFor(tx: any, grant: { lineageId: number; rewardAmount?: unknown }): Promise<number> {
   const id = Number(grant.lineageId)
   if (!Number.isSafeInteger(id) || id <= 0)
     throw new BusinessError('زنجیرهٔ پاداش معتبر نیست؛ مبلغ مصرف قابل بررسی نیست و برگشت ثبت نشد.')
@@ -107,6 +107,10 @@ export async function clawbackFor(tx: any, grant: { lineageId: number }): Promis
   const issued = toNumberRial(lineage.issuedAmount)
   if (used < 0 || issued < 0 || used > issued)
     throw new BusinessError('ماندهٔ دفتر مصرف پاداش ناسازگار است؛ برگشت ثبت نشد.')
+  // grant snapshot and lineage are two independent records of the same issuance.
+  // A mismatch could otherwise turn a damaged ledger into a false x=0 verdict.
+  if ('rewardAmount' in grant && (grant.rewardAmount == null || toNumberRial(grant.rewardAmount as number | bigint | string) !== issued))
+    throw new BusinessError('مبلغ صدور پاداش با دفتر زنجیره تطبیق ندارد؛ برگشت یا تعویض ثبت نشد.')
   return clawbackFromLineage(used)
 }
 
