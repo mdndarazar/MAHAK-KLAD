@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional isolated probe, not production Prisma native engine or e2e return.
+# Optional isolated probes; not production Prisma native engine or x settlement e2e.
 # Prerequisite (no project manifest/lock changes):
 # npm install --prefix node_modules/.cache/prisma-wasm-probe/deps --no-save --package-lock=false --ignore-scripts @prisma/adapter-libsql@5.22.0 @libsql/client@0.8.1
 set -euo pipefail
@@ -25,3 +25,4 @@ import { readFileSync } from 'node:fs'
 export default Promise.resolve({ default: new WebAssembly.Module(readFileSync(new URL('./query_engine_bg.wasm', import.meta.url))) })
 JS
 node --import ./test/harness/register.mjs tests/integration-optional/reward-ledger-prisma-wasm.ts
+node --import ./test/harness/register.mjs tests/integration-optional/reward-sale-prisma-wasm.ts

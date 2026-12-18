@@ -10,6 +10,8 @@ const FILE = process.env.HARNESS_DB
 if (!FILE) throw new Error('HARNESS_DB تعیین نشده است')
 
 let shared = null
+/** Explicit opt-in for optional integration probes; normal tests keep PrismaLite. */
+export function setHarnessClient(client) { shared = client }
 export function harnessClient() {
   // HARNESS_ATTACH=1: فرایند کودکِ آزمون Restart فایل موجود را باز می‌کند و آن را بازنویسی نمی‌کند.
   if (!shared) shared = createClient(FILE, { fresh: process.env.HARNESS_ATTACH !== '1' })
