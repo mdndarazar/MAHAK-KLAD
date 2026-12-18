@@ -44,6 +44,7 @@ const line = await db.saleInvoiceItem.findFirst({ where: { invoiceId: sale.id } 
 const preview = await salesService.previewReturnFunding({ invoiceId: sale.id, lines: [{ saleItemId: line.id, qty: 1 }] })
 assert.equal(preview.ok, true, preview.error)
 assert.equal(preview.reward?.clawback, 500_000)
+assert.deepEqual(preview.rewardSettlement, { refundDue: 100_000_000, netRefund: 99_500_000, customerPays: 0 })
 const before = await db.saleReturn.count()
 await assert.rejects(salesService.createReturn({ invoiceId: sale.id, userId, shiftId, lines: [{ saleItemId: line.id, qty: 1 }], refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 100_000_000 } as any), /تسویه.*فعال نیست/)
 assert.equal(await db.saleReturn.count(), before)

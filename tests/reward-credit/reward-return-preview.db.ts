@@ -120,3 +120,48 @@ const secondPreview: any = await salesService.previewReturnFunding({ invoiceId: 
 assert.equal(secondPreview.ok, true, secondPreview.error)
 assert.deepEqual(secondPreview.reward, { basisBefore: 100_000_000, basisAfter: 0, voidCount: 1, clawback: 0 })
 console.log('reward-return-preview-partial.db: PASS')
+
+// S2–S4: only a read-only estimate; the operational x guard still rejects all.
+const values = [30_000_000, 300_000, 600_000, 69_100_000]
+const variants = values.map((amount) => item(amount))
+const paidF: any = await salesService.create({ userId, shiftId,
+  lines: values.map((unitPrice, i) => ({ variantId: variants[i], qty: 1, unitPrice, discount: 0, tax: 0 })),
+  payments: [{ methodId: cash, amount: 100_000_000, destination: 'CASH' }] } as any)
+await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }],
+  payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: paidF.rewardCredit.code,
+  storeCreditIdempotencyKey: 'reward-preview-net-settlement' } as any)
+const initialCounts = { returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }
+for (const [index, refundDue, netRefund, customerPays] of [[0, 30_000_000, 29_500_000, 0], [1, 300_000, 0, 200_000], [2, 600_000, 100_000, 0]]) {
+  const saleItemId = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', paidF.id, variants[index]).id)
+  const result: any = await salesService.previewReturnFunding({ invoiceId: paidF.id, lines: [{ saleItemId, qty: 1 }] })
+  assert.equal(result.ok, true, result.error)
+  assert.deepEqual(result.rewardSettlement, { refundDue, netRefund, customerPays })
+}
+assert.deepEqual({ returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit'), payments: seed.count('Payment') }, initialCounts)
+const firstPartial = line(b)
+await salesService.createReturn({ invoiceId: f.id, userId, shiftId, lines: [{ saleItemId: firstPartial, qty: 1 }], refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 30_000_000 } as any)
+const afterPrior: any = await salesService.previewReturnFunding({ invoiceId: f.id, lines: [{ saleItemId: line(a), qty: 1 }] })
+assert.equal(afterPrior.ok, true, afterPrior.error)
+assert.equal(afterPrior.reward.clawback, 500_000)
+assert.equal(afterPrior.rewardSettlement, null, 'no guessed amount when a prior return needs the full policy')
+console.log('reward-return-settlement-preview-s2-s4.db: PASS (read only)')
+
+// S5: verify source-credit restoration is not mistaken for refundable cash.
+const { issueStoreCredit } = await import('../../src/main/services/StoreCreditService.ts')
+seed.setting('credit.reward', { enabled: true, thresholdX: 10_000_000, rewardY: 500_000 })
+const priorCredit = await db.$transaction((tx: any) => issueStoreCredit(tx, { amount: 2_000_000, source: 'MANUAL', userId, maxUses: 1, multiUse: false, carryRemainder: false }))
+const nine = item(9_000_000), one = item(1_000_000)
+const mixedF: any = await salesService.create({ userId, shiftId, lines: [{ variantId: nine, qty: 1, unitPrice: 9_000_000, discount: 0, tax: 0 }, { variantId: one, qty: 1, unitPrice: 1_000_000, discount: 0, tax: 0 }],
+  payments: [{ methodId: cash, amount: 8_000_000, destination: 'CASH' }], storeCreditCode: priorCredit.code,
+  storeCreditIdempotencyKey: 's5-preview-prior-credit' } as any)
+await salesService.create({ userId, shiftId, lines: [{ variantId: g, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }],
+  payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }], storeCreditCode: mixedF.rewardCredit.code,
+  storeCreditIdempotencyKey: 's5-preview-reward-spend' } as any)
+const nineLine = Number(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', mixedF.id, nine).id)
+const s5before = { returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit') }
+const s5: any = await salesService.previewReturnFunding({ invoiceId: mixedF.id, lines: [{ saleItemId: nineLine, qty: 1 }] })
+assert.equal(s5.ok, true, s5.error)
+assert.equal(s5.fourLines.barcode, 2_000_000)
+assert.deepEqual(s5.rewardSettlement, { refundDue: 7_000_000, netRefund: 6_500_000, customerPays: 0 })
+assert.deepEqual({ returns: seed.count('SaleReturn'), ledger: seed.count('RewardClawbackPayment'), credits: seed.count('StoreCredit') }, s5before)
+console.log('reward-return-settlement-preview-s5.db: PASS (read only)')

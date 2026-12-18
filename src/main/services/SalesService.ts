@@ -76,7 +76,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
-import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
+import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue, settleReturn } from '@shared/rewardCredit'
 import { applyRewardChainVerdicts, previewRewardReturn } from './rewardChainVoid'
 import { assertRewardLineageReturnSafe } from './rewardReturnSafety'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
@@ -9090,6 +9090,7 @@ export const salesService = {
     returnTotal?: number
     debtBefore?: number
     reward?: { basisBefore: number; basisAfter: number; voidCount: number; clawback: number } | null
+    rewardSettlement?: { refundDue: number; netRefund: number; customerPays: number } | null
     fourLines?: { creditDebt: number; barcode: number; cheque: number; money: number }
     payments?: Array<{ kind: string; label: string; amount: number; barcode?: boolean; cheque?: { id: number; chequeNo: string | null; dueDateJalali: string | null; status: string; amount: number } }>
     creditGap?: number
@@ -9231,11 +9232,24 @@ export const salesService = {
             : undefined
         }))
         const paidTotal = paymentRows.reduce((sum, p) => sum + toNumberRial(p.amount), 0)
+        // A deliberately narrow read-only preview: an original, fully settled
+        // invoice with no prior return, cheque or overpayment. Here the pooled
+        // credit planner's remainder is entirely backed by real money. Other
+        // cases require the full transactional refund policy; never guess.
+        let rewardSettlement: { refundDue: number; netRefund: number; customerPays: number } | null = null
+        if (reward && reward.voidCount === 1 && reward.clawback > 0 &&
+            invoice.sourceInvoiceId == null && invoice.returns.length === 0 && chequeRows.length === 0 &&
+            debtBefore === 0 && paidTotal === toNumberRial(invoice.grandTotal)) {
+          const backing = await cashLikeRefundableOf(tx, invoice, 0)
+          if (Number.isSafeInteger(money) && money >= 0 && backing >= money)
+            rewardSettlement = { refundDue: money, ...settleReturn({ refundDue: money, x: reward.clawback }) }
+        }
         return {
           ok: true,
           returnTotal,
           debtBefore,
           reward,
+          rewardSettlement,
           fourLines: { creditDebt, barcode, cheque: chequePart, money },
           payments,
           creditGap: Math.max(0, toNumberRial(invoice.grandTotal) - paidTotal),

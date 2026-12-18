@@ -16,6 +16,15 @@ const kept = render({ basisBefore: 130000000, basisAfter: 100000000, voidCount: 
 assert.match(kept, /پاداش با این برگشت معتبر می‌ماند/)
 assert.doesNotMatch(kept, /این برگشت فعلاً ثبت نمی‌شود/)
 assert.doesNotMatch(render(null), /پیش‌بینی پاداش/)
+const renderedEstimate = renderToStaticMarkup(React.createElement(Card, { mode: 'return', preview: {
+  ok: true, returnTotal: 300000, fourLines: {creditDebt:0, barcode:0, cheque:0, money:300000},
+  reward: {basisBefore:100000000,basisAfter:99700000,voidCount:1,clawback:500000},
+  rewardSettlement: {refundDue:300000,netRefund:0,customerPays:200000}
+} }))
+assert.match(renderedEstimate, /سهم وجه واقعی پیش از تسویه/)
+assert.match(renderedEstimate, /کسری پیش‌بینی‌شده برای پرداخت مشتری/)
+assert.match(renderedEstimate, /انتخاب روش و تأیید پرداخت هنوز فعال نیست/)
+assert.match(renderedEstimate, /این برگشت فعلاً ثبت نمی‌شود/)
 const exchange = render({ basisBefore: 130000000, basisAfter: 35000000, voidCount: 1, clawback: 500000 }, 'exchange')
 assert.match(exchange, /با این تعویض/ )
 assert.match(exchange, /این تعویض فعلاً ثبت نمی‌شود/)
