@@ -23,6 +23,7 @@ function fixture(returnTotal: number, refundMethod: string, refundAmount: number
   const credit = seed.insert('StoreCredit', { code: `SETTLE-${seq}`, source: 'REWARD', status: 'CANCELED', amount: 500_000, sourceInvoiceId: inv.id, voidedAt: now })
   seed.insert('StoreCreditLineage', { id: credit, issuedAmount: 500_000, usedAmount: x, usedCount: 1 })
   db.$harness.db.prepare('UPDATE "StoreCredit" SET lineageId=? WHERE id=?').run(credit, credit)
+  seed.insert('StoreCreditRedemption', { creditId: credit, lineageId: credit, invoiceId: inv.id, amount: x, at: now - 120_000 })
   const grant = seed.insert('SaleRewardGrant', { invoiceId: inv.id, rootInvoiceId: inv.id, storeCreditId: credit, lineageId: credit, status: 'VOIDED', thresholdSnapshot: 100_000_000, rewardPerStepSnapshot: 500_000, basisAtIssue: 100_000_000, rewardAmount: 500_000, clawbackAmount: x, voidReturnId: ret, voidedAt: now, idempotencyKey: `grant-${seq}` })
   return { invoiceId: inv.id, returnId: ret, grantId: grant }
 }
@@ -69,6 +70,16 @@ const s5row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx
 assert.equal(Number(seed.one('SELECT previousBarcodeOffset FROM "RewardClawbackPayment" WHERE id=?', s5row.id).previousBarcodeOffset), 2_000_000)
 const bad = fixture(300_000, 'NONE', 0)
 const before = seed.count('RewardClawbackPayment')
+// Corrupt detail rows must not be accepted merely because the aggregate
+// lineage counter still matches the voided grant. Every write rolls back.
+const badGrantForDetail = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', bad.grantId)
+const badUse = seed.one('SELECT * FROM "StoreCreditRedemption" WHERE lineageId=?', badGrantForDetail.lineageId)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.storeCreditRedemption.update({ where: { id: badUse.id }, data: { amount: 499_999 } })
+  await recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 200_000, customerPaidCard: 0 })
+}), /دفتر ریزمصرف پاداش/)
+assert.equal(Number(seed.one('SELECT amount FROM "StoreCreditRedemption" WHERE id=?', badUse.id).amount), 500_000)
+assert.equal(seed.count('RewardClawbackPayment'), before)
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.saleReturn.update({ where: { id: bad.returnId }, data: { note: 'rollback sentinel' } })
   await recordRewardReturnSettlement(tx, { ...bad, refundDue: 300_000, customerPaidCash: 0, customerPaidCard: 0 })

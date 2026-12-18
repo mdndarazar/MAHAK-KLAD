@@ -29,6 +29,7 @@ function fixture(returnTotal: number, refundMethod: string, refundAmount: number
   const credit = seed.insert('StoreCredit', { code: `SETTLE-${seq}`, source: 'REWARD', status: 'CANCELED', amount: 500_000, sourceInvoiceId: inv.id, voidedAt: now })
   seed.insert('StoreCreditLineage', { id: credit, issuedAmount: 500_000, usedAmount: x, usedCount: 1 })
   seedDb.$harness.db.prepare('UPDATE "StoreCredit" SET lineageId=? WHERE id=?').run(credit, credit)
+  seed.insert('StoreCreditRedemption', { creditId: credit, lineageId: credit, invoiceId: inv.id, amount: x, at: now - 120_000 })
   const grant = seed.insert('SaleRewardGrant', { invoiceId: inv.id, rootInvoiceId: inv.id, storeCreditId: credit, lineageId: credit, status: 'VOIDED', thresholdSnapshot: 100_000_000, rewardPerStepSnapshot: 500_000, basisAtIssue: 100_000_000, rewardAmount: 500_000, clawbackAmount: x, voidReturnId: ret, voidedAt: now, idempotencyKey: `grant-${seq}` })
   return { invoiceId: inv.id, returnId: ret, grantId: grant }
 }

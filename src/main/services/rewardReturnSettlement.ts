@@ -10,6 +10,7 @@ import { toClock, toJalaliDate } from '@shared/jalali'
 import { StoreCreditStatus } from '@shared/enums'
 import { BusinessError } from '../errors'
 import { rootInvoiceIdOf } from './rewardChainVoid'
+import { rewardConsumptionSnapshot } from './rewardConsumptionSnapshot'
 
 export async function recordRewardReturnSettlement(
   tx: Prisma.TransactionClient,
@@ -98,6 +99,7 @@ export async function recordRewardReturnSettlement(
     }
     return { id: Number(existing.id), replayed: true }
   }
+  await rewardConsumptionSnapshot(tx, Number(grant.lineageId), x)
   // زمان ثبت دفتر، نه زمان کسب‌وکاری برگشت: گزارش asOf نباید گذشته را بازنویسی کند.
   const at = new Date()
   const row = await tx.rewardClawbackPayment.create({ data: {

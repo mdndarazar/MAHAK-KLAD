@@ -11,6 +11,7 @@ const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { reverseInvoiceRedemptions } = await import('../../src/main/services/StoreCreditService.ts')
 const { clawbackFor, rewardVoidedUnused } = await import('../../src/main/services/rewardChainVoid.ts')
+const { rewardConsumptionSnapshot } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 const db = harnessClient(), seed = makeSeeder(db), sql = db.$harness.db
 const userId = seed.user('s32'), shiftId = seed.insert('Shift', { name: 's32', number: 1, dayJalali: toJalaliDate(new Date()), openedAt: Date.now(), userId })
@@ -32,6 +33,17 @@ assert.ok(child, 'جانشین پاداش باید صادر شود')
 assert.equal(Number(child.amount), 200_000)
 await salesService.create({ userId, shiftId, lines: [{ variantId: hitem, qty: 1, unitPrice: 50_000, discount: 0, tax: 0 }], payments: [], storeCreditCode: child.code, storeCreditIdempotencyKey: 's32-h' } as any)
 assert.equal(await value(), 350_000, 'x باید مصرف خالص کل lineage باشد')
+const snapshot = await db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000))
+assert.deepEqual(snapshot.map((row: any) => row.amount), [300_000, 50_000], 'ماندهٔ مصرف نسل اول و دوم پس از برگشت قبلی')
+// An allocation that did not restore credit does not decrease lineage usage.
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.creditReturnAllocation.create({ data: { eventKey: 's32-snapshot-unrestored', invoiceId: g.id, returnId: ret.id,
+    redemptionId: snapshot[0].id, sourceCreditId: Number(grant.storeCreditId), amount: 10_000,
+    creditRestored: false, settlementAdjusted: true, restrictScope: 'ALL', policyVersion: 1, createdAt: new Date() } })
+  assert.deepEqual((await rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000)).map((row: any) => row.amount), [300_000, 50_000])
+  throw new Error('ROLLBACK-SNAPSHOT-TEST')
+}), /ROLLBACK-SNAPSHOT-TEST/)
+await assert.rejects(db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(grant.lineageId), 349_999)), /دفتر ریزمصرف پاداش/)
 // S34: مصرف نسل اول در x هست اما دیگر در بارکد زنده نیست؛ کسر x از
 // مبلغ اسمی R2 به‌اشتباه صفر می‌دهد، در حالی که ماندهٔ قابل ابطال ۱۵۰ هزار است.
 const liveCredits = await db.storeCredit.findMany({ where: { lineageId: Number(grant.lineageId), status: { in: ['DRAFT', 'ACTIVE', 'PARTIALLY_USED', 'SUSPENDED'] }, voidedAt: null, deletedAt: null } })
