@@ -77,3 +77,11 @@
 - **پروب‌های `_probe-credit-print-after-return` و `_probe-mixed-chain-barcode`:** هر دو در `ZERO_CASH_SHARE_REASON` (`runReturn`، ~۵۶۵۸) رد می‌شوند؛ ربطی به پاداش ندارد و از قبل در `cc079c3` شکست می‌خوردند.
 - **تأیید شده (بدون تغییر کد):** مرحله‌ی ۵ (`reserveSellerReprint` برای REWARD با `printCount > 0`؛ `markPrinted` برای همه‌ی اعتبارها شمارنده را بالا می‌برد)؛ گیت IPC برای REWARD؛ `printCredit` بدون گارد REWARD و قالب بدون بلوک پاداش (با `bbf3bd1`)؛ تست `reward-no-handoff-button` قاعده‌ی تأییدشده را می‌سنجد (نام فایل گمراه‌کننده است).
 - **آزمون‌های دیتابیسی که اجرا نشده‌اند:** R8، R10، N8، B1، N16، S39 (گزارش شود: اجرا نشد).
+
+## ۱۰. وضعیت بعد از `1f4a4f9` (اعتبارسنجی `credit.reward` در مسیر خام)
+- **انجام شد:** مسیر خام `settings:set` (`setRawSetting` در `src/main/ipc/index.ts`) برای کلید `credit.reward` پس از گیت رمز مدیر و پیش از نوشتن، از `normalizeRewardSettingsRaw` (`src/shared/rewardCredit.ts`) می‌گذرد. قبلاً `validateRewardSettingsInput` هیچ فراخوانی در `src` نداشت. `saveBundle` هرگز `credit.reward` را نمی‌نویسد (بررسی شد). کلیدهای دیگر، از جمله `credit.settings`، دست‌نخورده‌اند.
+- **تست:** `tests/reward-credit/reward-settings-raw-ipc.db.ts` از IPC واقعی عبور می‌کند (پنجرهٔ فرستنده، گیت رمز مدیر، حالت‌های نامعتبر، منفی، اعشاری، JSON خراب، فیلد اضافه، و جداسازی `credit.settings`). بدون تغییر FAIL و با تغییر PASS.
+- **تایپ‌چک:** پس از `prisma generate` با موتور جایگزین (فقط برای تایپ‌چک؛ موتور اصلی از اینترنت در دسترس نیست) `tsc --noEmit` بدون خطا.
+- **رگرسیون (`p17`، پس از `1f4a4f9`):** `audit-fixes` ۷۱۹ تست، ۶۶۵ PASS، ۵۴ FAIL (همان تعداد `p16`). `reward-credit`: ۲۲ از ۲۲ PASS. سایر مجموعه‌ها بدون تغییر؛ ۱۶ شکست غیر `audit-fixes` همان مجموعهٔ پایه است.
+- **`fix-s222-print-phase5-raw`:** بدون این تغییر هم FAIL است، پس از این تغییر نیست.
+- **هنوز باز (بدون تغییر در این نشست):** گام ۶ (تسویه‌ی x در برگشت، فراخوانی `settleReturn`، و ورود x به payable)؛ S32، S33، S2، S5؛ P7 کامل؛ P8 باقی‌مانده؛ P9؛ P10؛ به‌روزرسانی §۱۲ سند؛ تصمیم جانشین برای بارکد باطل‌شده (S42)؛ تصمیم پاک‌سازی ترمینال در ریست کارخانه.
