@@ -29,13 +29,14 @@ async function assertRewardConsumptionSources(
 export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expected: number): Promise<Array<{ id: number; amount: number }>> {
   const fail = () => { throw new BusinessError('دفتر ریزمصرف پاداش با مصرف خالص زنجیره تطبیق ندارد؛ تسویه ثبت نشد.') }
   if (!Number.isSafeInteger(lineageId) || lineageId <= 0 || !Number.isSafeInteger(expected) || expected < 0) fail()
-  const uses: Array<{ id: number; creditId: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
-    where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, creditId: true, amount: true }
+  const uses: Array<{ id: number; creditId: number; invoiceId: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+    where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, creditId: true, invoiceId: true, amount: true }
   })
   const ids = uses.map((use) => Number(use.id))
   if (new Set(ids).size !== ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) fail()
   await assertRewardConsumptionSources(tx, lineageId, uses)
   const creditsByUse = new Map(uses.map((use) => [Number(use.id), Number(use.creditId)]))
+  const invoicesByUse = new Map(uses.map((use) => [Number(use.id), Number(use.invoiceId)]))
   const returned = new Map<number, bigint>()
   for (let offset = 0; offset < ids.length; offset += 500) {
     const rows: Array<{ redemptionId: number; sourceCreditId: number; returnId: number; invoiceId: number; amount: unknown }> = await tx.creditReturnAllocation.findMany({
@@ -61,7 +62,8 @@ export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expe
       const amount = toNumberRial(row.amount as number | bigint | string)
       if (amount < 0) fail()
       const id = Number(row.redemptionId)
-      if (!creditsByUse.has(id) || creditsByUse.get(id) !== Number(row.sourceCreditId)) fail()
+      if (!creditsByUse.has(id) || creditsByUse.get(id) !== Number(row.sourceCreditId) ||
+          invoicesByUse.get(id) !== Number(row.invoiceId)) fail()
       returned.set(id, (returned.get(id) ?? 0n) + BigInt(amount))
     }
   }

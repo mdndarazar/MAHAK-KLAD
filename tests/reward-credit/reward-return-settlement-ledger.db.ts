@@ -9,7 +9,7 @@ process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { recordRewardReturnSettlement } = await import('../../src/main/services/rewardReturnSettlement.ts')
-const { loadVoidedRewardSettlementSlices } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
+const { loadVoidedRewardSettlementSlices, rewardConsumptionSnapshot } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { invoiceRemaining, debtAdjustmentsByInvoice, adjustmentsOrEmpty } = await import('../../src/main/services/invoiceDebt.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
@@ -39,6 +39,18 @@ seed.insert('CreditReturnAllocation', { eventKey: 's2-snapshot-prior', invoiceId
   redemptionId: s2use.id, sourceCreditId: s2grant.storeCreditId, restoredCreditId: s2child, amount: 200_000,
   creditRestored: true, settlementAdjusted: true, createdAt: now - 90_000 })
 const s2childUse = seed.insert('StoreCreditRedemption', { creditId: s2child, lineageId: s2grant.lineageId, invoiceId: s2.invoiceId, amount: 200_000, at: now - 80_000 })
+// A forged restored allocation can have an active, self-consistent return and
+// source credit while pointing to a redemption on *another* invoice. Even when
+// its forged amount exactly explains the expected net, it must fail closed.
+const allocationsBefore = seed.count('CreditReturnAllocation')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  const other = seed.invoice({ grandTotal: 1 }).id
+  const ret = await tx.saleReturn.create({ data: { invoiceId: other, kind: 'RETURN', total: 1, returnedAt: new Date(), returnedAtJalali: day } })
+  await tx.creditReturnAllocation.create({ data: { eventKey: 'forged-other-invoice', invoiceId: other, returnId: ret.id,
+    redemptionId: Number(s2use.id), sourceCreditId: Number(s2grant.storeCreditId), amount: 1, creditRestored: true, settlementAdjusted: true } })
+  await rewardConsumptionSnapshot(tx, Number(s2grant.lineageId), 499_999)
+}), /دفتر ریزمصرف پاداش/)
+assert.equal(seed.count('CreditReturnAllocation'), allocationsBefore)
 const s2Input = { ...s2, refundDue: 30_000_000, customerPaidCash: 0, customerPaidCard: 0 }
 const s2row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))
 assert.equal(s2row.replayed, false)
