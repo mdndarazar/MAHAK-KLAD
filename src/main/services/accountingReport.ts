@@ -1001,6 +1001,7 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     manual: number[]
     overpay: number[]
     remainder: number[]
+    reward: number[]
     other: number[]
   }
   lifecycle: {
@@ -1009,6 +1010,7 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     manual: number
     overpay: number
     remainder: number
+    reward: number
     other: number
   }
 }> {
@@ -1043,9 +1045,9 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     overpayRemainder: 0, overpayRemainderCount: 0,
     lifecycleIds: {
       return: [] as number[], exchange: [] as number[], manual: [] as number[],
-      overpay: [] as number[], remainder: [] as number[], other: [] as number[]
+      overpay: [] as number[], remainder: [] as number[], reward: [] as number[], other: [] as number[]
     },
-    lifecycle: { return: 0, exchange: 0, manual: 0, overpay: 0, remainder: 0, other: 0 }
+    lifecycle: { return: 0, exchange: 0, manual: 0, overpay: 0, remainder: 0, reward: 0, other: 0 }
   }
   for (const r of rows) {
     const amount = n(r.amount)
@@ -1060,13 +1062,15 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
       ? 'remainder'
       : r.source === CreditSource.OVERPAY
         ? 'overpay'
-        : r.exchangeInvoiceId != null
-          ? 'exchange'
-          : r.returnId != null
-            ? 'return'
-            : r.source === CreditSource.MANUAL
-              ? 'manual'
-              : 'other'
+        : r.source === CreditSource.REWARD && r.returnId == null
+          ? 'reward'
+          : r.exchangeInvoiceId != null
+            ? 'exchange'
+            : r.returnId != null
+              ? 'return'
+              : r.source === CreditSource.MANUAL
+                ? 'manual'
+                : 'other'
     out.lifecycleIds[lifecycleKey].push(r.id)
     out.lifecycle[lifecycleKey] += amount
 
@@ -1340,12 +1344,13 @@ async function storeCreditStatement(
     /** نشست ۱۷۱ · S170-D3 — باقی‌مانده‌ی اعتبار اضافه‌دریافت (داخل issuedFromOverpay) */
     issuedOverpayRemainder: split.overpayRemainder,
     issuedOverpayRemainderCount: split.overpayRemainderCount,
-    /** سبدهای مانعةالجمع کارت گردش اعتبار؛ جمع شش‌تایی = issued. */
+    /** سبدهای مانعةالجمع کارت گردش اعتبار؛ جمع هفت‌تایی = issued. */
     issuedLifecycleReturn: split.lifecycle.return,
     issuedLifecycleExchange: split.lifecycle.exchange,
     issuedLifecycleManual: split.lifecycle.manual,
     issuedLifecycleOverpay: split.lifecycle.overpay,
     issuedLifecycleRemainder: split.lifecycle.remainder,
+    issuedLifecycleReward: split.lifecycle.reward,
     issuedLifecycleOther: split.lifecycle.other,
     issuedCount: issued.count,
     used: used.sum.amount,
@@ -1792,6 +1797,7 @@ async function bridgeSources(
       storeCreditIssuedManual: 'manual',
       storeCreditIssuedOverpay: 'overpay',
       storeCreditIssuedRemainder: 'remainder',
+      storeCreditIssuedReward: 'reward',
       storeCreditIssuedOther: 'other'
     } as const
     const lifecycleBucket = lifecycleIssueKeys[key as keyof typeof lifecycleIssueKeys]
@@ -1806,6 +1812,7 @@ async function bridgeSources(
         manual: 'صدور دستی اعتبار',
         overpay: 'صدور اعتبار بابت اضافه‌دریافت',
         remainder: 'اعتبار باقی‌ماندهٔ مصرف جزئی',
+        reward: 'صدور اعتبار پاداش',
         other: 'صدور اعتبار با خاستگاه ثبت‌نشده'
       }
       for (const r of rows) {
@@ -2569,6 +2576,7 @@ export async function buildStatements(
       issuedLifecycleManual: sc.issuedLifecycleManual,
       issuedLifecycleOverpay: sc.issuedLifecycleOverpay,
       issuedLifecycleRemainder: sc.issuedLifecycleRemainder,
+      issuedLifecycleReward: sc.issuedLifecycleReward,
       issuedLifecycleOther: sc.issuedLifecycleOther,
       expired: sc.expired,
       expiredInRange: sc.expiredInRange,

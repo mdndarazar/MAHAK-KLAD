@@ -70,6 +70,13 @@ export default function CreditLifecycleCard({ credit, onInspect }: CreditLifecyc
       tone: 'amber'
     },
     {
+      key: 'storeCreditIssuedReward',
+      label: 'پاداش صادرشده',
+      hint: 'پاداش اصلی؛ جانشین برگشت یا تعویض در سبد مربوط به خودش است.',
+      value: credit.issuedLifecycleReward,
+      tone: 'sky'
+    },
+    {
       key: 'storeCreditIssuedOther',
       label: 'خاستگاه نامشخص',
       hint: 'دادهٔ تاریخی که خاستگاهش در یکی از سبدهای دیگر ثبت نشده است.',

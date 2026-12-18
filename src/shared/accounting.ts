@@ -294,13 +294,14 @@ export interface StoreCreditTotals {
   issuedOverpayRemainderCount?: number
   /**
    * گردش اعتبار ـ خاستگاه‌های متقابلاً مجزای صدور. برخلاف فیلدهای قدیمیِ
-   * سازگاری، هر اعتبار صادرشده دقیقاً در یکی از این شش سبد قرار می‌گیرد.
+   * سازگاری، هر اعتبار صادرشده دقیقاً در یکی از این هفت سبد قرار می‌گیرد.
    */
   issuedLifecycleReturn?: Rial
   issuedLifecycleExchange?: Rial
   issuedLifecycleManual?: Rial
   issuedLifecycleOverpay?: Rial
   issuedLifecycleRemainder?: Rial
+  issuedLifecycleReward?: Rial
   issuedLifecycleOther?: Rial
 }
 

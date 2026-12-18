@@ -80,6 +80,7 @@ function inspectorKeyLabel(key: FinancialInspectorKey): string {
     storeCreditIssuedManual: 'اعتبار دستی/مدیریتی صادرشده',
     storeCreditIssuedOverpay: 'اعتبار صادرشده از اضافه‌دریافت',
     storeCreditIssuedRemainder: 'اعتبار باقی‌ماندهٔ مصرف جزئی',
+    storeCreditIssuedReward: 'اعتبار پاداش صادرشده',
     storeCreditIssuedOther: 'اعتبار با خاستگاه ثبت‌نشده',
     storeCreditExpired: 'ماندهٔ اعتبارهای منقضی تا پایان بازه',
     storeCreditExpiredInRange: 'ماندهٔ اعتبارهای منقضی‌شده در بازه',

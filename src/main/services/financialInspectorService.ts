@@ -544,6 +544,11 @@ function officialAmountOf(report: any, key: FinancialInspectorKey): OfficialFina
       hint: 'اعتبارهای تازه‌ای که فقط برای باقی‌ماندهٔ اعتبار قبلی ساخته شده‌اند.',
       amount: lifecycle?.issuedLifecycleRemainder
     },
+    storeCreditIssuedReward: {
+      label: 'اعتبار پاداش صادرشده',
+      hint: 'پاداش اصلی صادرشده بدون سند برگشت؛ اعتبار جانشین در سبد برگشت یا تعویض است.',
+      amount: lifecycle?.issuedLifecycleReward
+    },
     storeCreditIssuedOther: {
       label: 'اعتبار با خاستگاه ثبت‌نشده',
       hint: 'صدورهایی که خاستگاهشان در دادهٔ تاریخی برگشت، تعویض، دستی یا اضافه‌دریافت ثبت نشده است.',

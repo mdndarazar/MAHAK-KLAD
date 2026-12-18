@@ -23,6 +23,7 @@ for (const field of [
   'issuedLifecycleManual',
   'issuedLifecycleOverpay',
   'issuedLifecycleRemainder',
+  'issuedLifecycleReward',
   'issuedLifecycleOther'
 ]) {
   assert.match(types, new RegExp(`${field}\\?: number`), `${field} باید در قرارداد گزارش باشد`)
@@ -32,7 +33,7 @@ assert.match(accounting, /const lifecycleKey = remainderIds\.has\(r\.id\)/,
   'باقی‌مانده باید پیش از خاستگاه‌های دیگر دسته‌بندی شود')
 assert.match(accounting, /r\.source === CreditSource\.OVERPAY[\s\S]{0,180}?r\.exchangeInvoiceId != null[\s\S]{0,180}?r\.returnId != null/,
   'ترتیب اضافه‌دریافت، تعویض و برگشت باید قطعی و مانعةالجمع باشد')
-assert.match(accounting, /sum شش‌تایی = issued|جمع شش‌تایی = issued/,
+assert.match(accounting, /sum هفت‌تایی = issued|جمع هفت‌تایی = issued/,
   'رابطهٔ reconcile دسته‌ها با کل صادرشده باید مستند باشد')
 console.log('  ✓ صدور از یک مجموعهٔ server-side و با اولویت صریح دسته‌بندی می‌شود')
 
@@ -44,6 +45,7 @@ for (const key of [
   'storeCreditIssuedManual',
   'storeCreditIssuedOverpay',
   'storeCreditIssuedRemainder',
+  'storeCreditIssuedReward',
   'storeCreditIssuedOther',
   'storeCreditExpired',
   'storeCreditCanceled'

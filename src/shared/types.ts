@@ -1420,6 +1420,7 @@ export interface SaleStoreCreditBlock {
   issuedLifecycleManual?: number
   issuedLifecycleOverpay?: number
   issuedLifecycleRemainder?: number
+  issuedLifecycleReward?: number
   issuedLifecycleOther?: number
   used: number
   active: number
@@ -1527,6 +1528,7 @@ export const FINANCIAL_SOURCE_KEYS = [
   'storeCreditIssuedManual',
   'storeCreditIssuedOverpay',
   'storeCreditIssuedRemainder',
+  'storeCreditIssuedReward',
   'storeCreditIssuedOther',
   'storeCreditExpired',
   /** ماندهٔ اعتبارهایی که تاریخ انقضایشان داخل بازهٔ انتخاب‌شده است. */
