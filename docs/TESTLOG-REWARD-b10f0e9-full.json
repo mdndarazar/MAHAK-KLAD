@@ -1,0 +1,464 @@
+{
+  "total": 795,
+  "pass": 716,
+  "fail": 79,
+  "failed": [
+    {
+      "file": "tests/audit-fixes/deep-e2e-discount-return-store-credit-chain.mjs",
+      "ms": 75,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-discounted-cheaper-exchange-refund.mjs",
+      "ms": 78,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-discounted-invoice-credit-mixed-exchange-chain.mjs",
+      "ms": 2060,
+      "tail": "Returning A1; childTotal=8500000; initialSourceReturn=9000000; exchangeDiff=-500000; cashIn=0; cashOut=0 | Returning B1; childTotal=9500000; initialSourceReturn=9000000; exchangeDiff=500000; cashIn=500000; cashOut=0 | Discounted mixed-credit chain: FAIL_FINANCIAL_RECONCILIATION; reconciliation=3/9; legacy oracle mismatches=none; B1 accepted=false; net cash=6500000; successor credit=2000000"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-exchange-reject-return-resell-b1.mjs",
+      "ms": 4472,
+      "tail": "To eliminate this warning, add \"type\": \"module\" to /tmp/mahak-s257-isolated/package.json. | (Use `node --trace-warnings ...` to show where the warning was created) | reject -> return -> POS resale: PASS=0/4; MISMATCH=0; HARNESS_ERROR=4"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-global-price-adjustment-exchange-behavior.mjs",
+      "ms": 420,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-invoice-discount-partial-return-and-exchange.mjs",
+      "ms": 491,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-invoice-vs-item-discount-exchange.mjs",
+      "ms": 316,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-n131-exchange-price-variants.mjs",
+      "ms": 310,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-n131-multi-item-exchange-discount.mjs",
+      "ms": 356,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-n131-product-scope-discount-exchange.mjs",
+      "ms": 457,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next10-discount-exchange-credit.mjs",
+      "ms": 265,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next10-followup-141-150.mjs",
+      "ms": 229,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next10-followup-151-160.mjs",
+      "ms": 258,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next10-followup-161-170.mjs",
+      "ms": 425,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next20-followup-171-190.mjs",
+      "ms": 305,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-next20-followup-191-210.mjs",
+      "ms": 323,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-retest-30-settlement-variants.mjs",
+      "ms": 75,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-scenario2-return-resell-cd.mjs",
+      "ms": 3235,
+      "tail": "    at file:///tmp/mahak-s257-isolated/tests/audit-fixes/deep-e2e-scenario2-return-resell-cd.mjs:22:44 |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-scenario3-e100-021-return-resell-b1.mjs",
+      "ms": 2373,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-seller-invoice-discount-exchange-policy.mjs",
+      "ms": 76,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/fix-exchange-credit-tender-reversal-and-cheque-unreached-cases.mjs",
+      "ms": 74,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/fix-pur-002-purchase-total-integers.mjs",
+      "ms": 1941,
+      "tail": "  ✗ update: رد مبلغ اعشاری نیز سند را دست‌نخورده گذاشت |  | نتیجه PUR-002: 8 موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s115-purchase-list-full-range.mjs",
+      "ms": 8620,
+      "tail": "  ✓ فیلتر کامل truncated=false |  | ✗ 16 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s125-sales-product-variant-chunking.mjs",
+      "ms": 2805,
+      "tail": "  ✓ آخرین قلم فاکتور در lookup برگشت حذف نمی‌شود |  | ✗ 5 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s130-a4-layout.mjs",
+      "ms": 75,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s181-bigint-migration.mjs",
+      "ms": 15636,
+      "tail": "  ✓ INSERT خام بدون updatedAt هنوز کار می‌کند |  | ✗ 32 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s181-merge-maintenance-bigint.mjs",
+      "ms": 949,
+      "tail": "  ✓ و آن یکی همان MaintenanceService است |  | ✗ 15 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s182-critical-three.mjs",
+      "ms": 2456,
+      "tail": "  ✓ و «Cannot mix BigInt» نمی‌دهد |  | ✗ 38 بررسی موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s182-high-priority.mjs",
+      "ms": 3014,
+      "tail": "  ✓ ردیف Audit با مبلغ‌های قبلی می‌ماند |  | ✗ 38 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s184-review-high.mjs",
+      "ms": 2638,
+      "tail": "  ✓ و رکوردهای جانشینِ گذشته عمداً دست‌نخورده می‌مانند |  | ✗ 58 بررسی موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s186-review-high2.mjs",
+      "ms": 3273,
+      "tail": "  ✓ و ردیف فروشش سر جایش است |  | ✗ 42 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s188-review-186.mjs",
+      "ms": 4285,
+      "tail": "  ✗ ensureCurrent با نشست دیشب باز، AUTO نمی‌سازد — هیچ خطایی پرتاب نشد |  | نتیجه: 13 موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s205-voided-payment-hides-overpay.mjs",
+      "ms": 2119,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s222-print-phase4-testpage.mjs",
+      "ms": 3691,
+      "tail": "  ✓ پیش‌نمایش از کانال‌های موجود می‌آید (بدون کانال تازه) |  | ✗ 43 بررسی موفق · 15 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s222-print-phase5-raw.mjs",
+      "ms": 5173,
+      "tail": "  ✗ printTestPage RAW + useSystemDialog قبل از چاپ خام رد می‌شود · دریافت [false,false,0,0] · انتظار [false,true,0,0] |  | ✗ 51 بررسی موفق · 9 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s222-print-phase6-remaining-prints.mjs",
+      "ms": 5021,
+      "tail": "  ✓ همان عبارت (خارج از این طرح؛ فقط برای گزارش ثبت شد) |  | ✗ 10 بررسی موفق · 17 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s226-shell-modal-hotkeys.mjs",
+      "ms": 206,
+      "tail": "  ✓ useHotkeys همچنان enabled عمومی را نگه داشته و تصمیم modal را به handler لحظه‌ای Shell واگذار می‌کند |  | ✗ 3 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s306-print-sample-invoice.mjs",
+      "ms": 4778,
+      "tail": "  ✓ نمونه از سازنده‌ی پیش‌نمایش و router واقعی؛ بدون HTML تازه/دروازه‌ی RAW |  | ✗ 11 بررسی موفق · 11 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s307-session-required-code.mjs",
+      "ms": 5875,
+      "tail": "  ✓ د) خطای SESSION_REQUIRED نیست |  | ✗ 18 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s311-shift-overtime-continuity.mjs",
+      "ms": 5658,
+      "tail": "  ✓ قفل: شاخه‌ی اضافه‌کاری در openShift بعد از چک قالب آمده |  | ✗ 19 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s316-return-credit-ux.mjs",
+      "ms": 746,
+      "tail": "  ✓ اعتبارِ بی‌داستان (صدور دستی) جعبه‌ی خالی نمی‌سازد |  | ✗ 26 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s318-0-bridge-baseline.mjs",
+      "ms": 4201,
+      "tail": "  ✓ 18 ردیف در هر سه فیکسچر |  | نتیجه: 7 قبول، 3 رد"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s346-custody-foundation.mjs",
+      "ms": 4278,
+      "tail": "  ✓ گزارش مدیر، ردپای تحویل و شمارش را برمی‌گرداند |  | ✗ 22 بررسی موفق · 6 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s69-cash-close-atomic.mjs",
+      "ms": 2754,
+      "tail": "  ✓ انتظار نقد در هر snapshot یکسان است |  | ✓ 2 بررسی موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s69-consolidation-retry.mjs",
+      "ms": 3120,
+      "tail": "  ✗ Audit تجمیع فقط برای سند واقعی است · دریافت \"1\" · انتظار 1 |  | ✓ 4 بررسی موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s75-shift-atomic.mjs",
+      "ms": 2074,
+      "tail": "  ✗ نشست تازه‌ی نیمه‌کاره ساخته نشده است · دریافت \"1\" · انتظار 1 |  | ✗ 6 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s77-cash-close-repeat.mjs",
+      "ms": 2157,
+      "tail": "  ✗ Audit هر دو snapshot را نگه داشته است · دریافت \"2\" · انتظار 2 |  | ✗ 2 بررسی موفق · 4 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s80-open-session-idempotency.mjs",
+      "ms": 2167,
+      "tail": "  ✗ رد ورودی متفاوت نشست تازه نمی‌سازد · دریافت \"1\" · انتظار 1 |  | ✗ 7 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s98-credit-filter-scale.mjs",
+      "ms": 5391,
+      "tail": "    at file:///tmp/mahak-s257-isolated/tests/audit-fixes/fix-s98-credit-filter-scale.mjs:51:23 |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit-fixes/fix-y12-sale-shift.mjs",
+      "ms": 7147,
+      "tail": "  ✗ shiftId عمده = شیفت باز — انتظار 2، دریافت null |  | نتیجه: 3 موفق · 7 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-y14-y16-exchange-pricing.mjs",
+      "ms": 7612,
+      "tail": "  ✓ ReturnLookup کانال فاکتور (orderType) را دارد |  | نتیجه: 33 موفق · 9 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/fix-y18-unknown-destination-outside-expected.mjs",
+      "ms": 3444,
+      "tail": "  ✓ CashClose ردیف «خارج از نقد مورد انتظار» را نشان می‌دهد |  | نتیجه: 28 موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-111-auto-consolidate.mjs",
+      "ms": 1902,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 152.937178"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-145-terminal-gateway.mjs",
+      "ms": 2493,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 768.283674"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-148-terminal-7-8-scenarios.mjs",
+      "ms": 3698,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 1939.861321"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-151-terminal-actor-from-main.mjs",
+      "ms": 2047,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 182.263924"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-151-terminal-origin-outbox-report.mjs",
+      "ms": 2144,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 218.889074"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-2-16-both-discrepancies.mjs",
+      "ms": 2488,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 73.613617"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-20-manager-emergency-open.mjs",
+      "ms": 2842,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 365.741106"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-gate-callsite-scan.mjs",
+      "ms": 537,
+      "tail": "  • src/main/ipc/index.ts: assertManagerSession wrapped with unknown gate id «terminal.handoff» |   • src/main/ipc/index.ts: assertManagerSession wrapped with unknown gate id «terminal.origin-report» |   • src/main/ipc/index.ts: assertPanelUnlocked unwrapped 58 != expected 55 (identity 0, known 55, pending 0)"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-golden-financial-scenario.mjs",
+      "ms": 5340,
+      "tail": "  پایه :   c3 برگشت نسیه: OK |   اکنون:   c3 برگشت نسیه: REJECT برای این فاکتور پول نقدی یا کارتی واقعی برای بازپرداخت باقی نمانده؛ فقط «بارکد اعتباری» یا |   خروجی کامل: /tmp/mahak-plan1405-golden-UN4FUw/golden-output.txt"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-password-fields.mjs",
+      "ms": 359,
+      "tail": "  ✓ پنجرهٔ سراسری یک بار در Shell |  | ✗ 9 بررسی موفق · 3 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-phone-reports.mjs",
+      "ms": 49905,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 44014.04404"
+    },
+    {
+      "file": "tests/audit-fixes/remote-cloud-reader.mjs",
+      "ms": 1624,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 256.259352"
+    },
+    {
+      "file": "tests/audit-fixes/remote-historical-boundary-totals.mjs",
+      "ms": 1709,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 41.42293"
+    },
+    {
+      "file": "tests/audit-fixes/remote-installer-runtime-loopback.mjs",
+      "ms": 909,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 27.125139"
+    },
+    {
+      "file": "tests/audit-fixes/remote-packaged-child-loopback.mjs",
+      "ms": 346,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 14.237255"
+    },
+    {
+      "file": "tests/audit-fixes/remote-redline-approved-financial-fix.mjs",
+      "ms": 113,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 25.710143"
+    },
+    {
+      "file": "tests/audit-fixes/remote-redline-check.mjs",
+      "ms": 719,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 626.562344"
+    },
+    {
+      "file": "tests/audit-fixes/remote-windows-node24.mjs",
+      "ms": 345,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit/audit-a69-01-opening-float-override.mjs",
+      "ms": 2108,
+      "tail": "  ✓ بدون ورودی: از رکورد ثبت‌شده خوانده می‌شود |  | ✓ 6 بررسی موفق · 7 ناموفق"
+    },
+    {
+      "file": "tests/audit/audit-a71-01-cheque-cleared-owner.mjs",
+      "ms": 2466,
+      "tail": "  ✗ دفتر append-only چهار گذار دارد · دریافت \"4\" · انتظار 4 |  | ✓ 5 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit/audit-a75-01-shift-audit-atomic.mjs",
+      "ms": 2250,
+      "tail": "  ✓ نشست خودکار با Audit خراب هنوز باز می‌شود (فروش متوقف نمی‌شود) |  | ✗ 7 بررسی موفق · 2 ناموفق"
+    },
+    {
+      "file": "tests/audit/audit-a77-02-opening-float-window.mjs",
+      "ms": 2004,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit/audit-s123-allocation-print-chunk-verify.mjs",
+      "ms": 2209,
+      "tail": "  ✓ هیچ IN بیش از ۵۰۰ |  | ✗ 12 بررسی موفق · 1 ناموفق"
+    },
+    {
+      "file": "tests/audit/audit-s139-cash-input-handover-verify.mjs",
+      "ms": 2349,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit/audit-s141-return-ipc-actor-verify.mjs",
+      "ms": 2452,
+      "tail": "  ✗ actor ابطال (ستون یا Audit) = کارمند نشست باز · دریافت null · انتظار 1 |  | نتیجه: 1 موفق · 11 ناموفق"
+    },
+    {
+      "file": "tests/audit/audit-s172-stale-observations-verify.mjs",
+      "ms": 2608,
+      "tail": "} |  | Node.js v22.22.3"
+    },
+    {
+      "file": "tests/audit/audit-s88-staff-report-e2e.mjs",
+      "ms": 1959,
+      "tail": "  ✓ A88-01 رفع‌شده: fromJalali='' ⇒ امروز (۱ فاکتور الف، نه ۲) |  | ✗ 11 بررسی موفق · 1 ناموفق"
+    }
+  ],
+  "slow": [
+    {
+      "file": "tests/audit-fixes/deep-e2e-discount-policy-round4-20.mjs",
+      "ok": true,
+      "ms": 1085275,
+      "tail": "PASS 20/20 — ابطال exchange؛ پنجرهٔ تخفیف مصرف‌شده دوباره صادر نمی‌شود |  | ROUND 4 SUMMARY: 20/20 PASS; 0/20 FAIL; isolated SQLite: /tmp/mahak-discount-policy-round4-20-mTzxz7/isolated.db"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s114-card-transfer-totals-full-range.mjs",
+      "ok": true,
+      "ms": 164263,
+      "tail": "  ✓ فیلتر کامل هشدار ندارد |  | ✓ 12 بررسی موفق · 0 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-4-148-terminal-receipt-html.mjs",
+      "ok": true,
+      "ms": 102418,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 147.95224"
+    },
+    {
+      "file": "tests/audit-fixes/remote-audit-sync-invalidates-grants.mjs",
+      "ok": true,
+      "ms": 91519,
+      "tail": "# skipped 0 | # todo 0 | # duration_ms 3548.39285"
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-100-credit-exchange-chains.mjs",
+      "ok": true,
+      "ms": 77017,
+      "tail": "To eliminate this warning, add \"type\": \"module\" to /tmp/mahak-s257-isolated/package.json. | (Use `node --trace-warnings ...` to show where the warning was created) | 100-chain suite: 100/100; PASS=100; FAIL=0; BLOCKED=0; findings=0; expectedBlocks=79; report=/tmp/mahak-s257-isolated/reports/deep-e2e-100-credit-exchange-chains.md"
+    },
+    {
+      "file": "tests/audit-fixes/fix-s344-credit-settlement-lineage.mjs",
+      "ok": true,
+      "ms": 66077,
+      "tail": "  ✓ invoke مستقیم بدون باز بودن پنل گزارش فروش اجازهٔ خواندن ندارد |  | ✓ زنجیرهٔ امن تسویه با اعتبار پاس شد."
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-discount-matrix-700.mjs",
+      "ok": true,
+      "ms": 62108,
+      "tail": " | کل: 720 سناریو · PASS=720 · FAIL=0 | DISCOUNT-MATRIX PASS — 720 سناریوی تخفیف در همهٔ حالتها بدون هیچ خرابکاری سبز شد."
+    },
+    {
+      "file": "tests/audit-fixes/deep-e2e-gift-barcode-payment-matrix.mjs",
+      "ok": true,
+      "ms": 49962,
+      "tail": " | ════════════════════ گزارشِ نهایی ════════════════════ | نتیجهٔ کلی: PASS=100 FAIL=0 روی 100 سناریو (100 اجرا)"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-gate-decision.mjs",
+      "ok": true,
+      "ms": 30770,
+      "tail": "  ✓ بیرون از فراخوانی IPC بافتی نیست |  | ✓ 95 بررسی موفق · 0 ناموفق"
+    },
+    {
+      "file": "tests/audit-fixes/plan1405-factory-reset.mjs",
+      "ok": true,
+      "ms": 20547,
+      "tail": "  ✓ حالت «کامل»: 79 سبز، 0 شکست |  | 43 سبز، 0 شکست"
+    }
+  ]
+}
