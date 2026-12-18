@@ -327,6 +327,9 @@ export interface CashStatementInput {
   priorCreditSettlements?: RialLike
   cashWithdrawals?: RialLike
   cashDeposits?: RialLike
+  /** وجه واقعی دریافتی مشتری بابت کسری تسویهٔ پاداش، خارج از Payment. */
+  rewardCustomerPaidCash?: RialLike
+  rewardCustomerPaidCard?: RialLike
 }
 
 export interface CashStatement {
@@ -362,6 +365,9 @@ export interface CashStatement {
 export interface CashCloseInput {
   openingFloat?: RialLike
   cashReceived?: RialLike
+  /** پرداخت کسری پاداش بیرون از Payment؛ فقط سهم نقد در کشو است. */
+  rewardCustomerPaidCash?: RialLike
+  rewardCustomerPaidCard?: RialLike
   /**
    * ⚠️ کار الف (جلسه ۳۶) — `priorCashSettlements` از این نسخه فقط **سهم نقدِ**
    * وصول نسیه‌ی بازه‌های قبل است. قبلاً کل وصولی (نقد + کارت + سایر) اینجا
@@ -444,6 +450,8 @@ export interface CashCloseResult {
 
 export interface BridgeInput {
   realCash?: RialLike
+  /** x تسویه‌شده: یک‌بار با علامت منفی در پل، نه پول نقد مستقل. */
+  rewardClawbackSettled?: RialLike
   /**
    * کار الف (جلسه ۳۶) — «دریافتی به حساب مدیر».
    *
@@ -953,7 +961,9 @@ export function normalizeSettlement(input: {
 export function calculateCashStatement(input: CashStatementInput = {}): CashStatement {
   const p = input.payments ?? {}
   const r = input.returns ?? {}
-  const cashReceived = n(p.cash), cardReceived = n(p.card), otherReceived = n(p.other)
+  const cashReceived = n(p.cash) + Math.max(0, n(input.rewardCustomerPaidCash))
+  const cardReceived = n(p.card) + Math.max(0, n(input.rewardCustomerPaidCard))
+  const otherReceived = n(p.other)
   const clearedChequeReceived = n(p.clearedCheques)
   /**
    * ---------------------- کار الف (جلسه ۳۶): مقصد پول ----------------------
@@ -1033,7 +1043,7 @@ export function calculateCashClose(input: CashCloseInput = {}, threshold = 10000
    * نمایش «از نقد دریافتی، این مقدار وصول دوره‌ی قبل است» نگه داشته شده (`priorCashSettlementsIncluded`).
    */
   const expectedCash =
-    openingFloat + n(input.cashReceived) + n(input.clearedCashChequeAmount) + unknownLikelyCashInExpected
+    openingFloat + n(input.cashReceived) + Math.max(0, n(input.rewardCustomerPaidCash)) + n(input.clearedCashChequeAmount) + unknownLikelyCashInExpected
     + n(input.deposits) - n(input.cashReturnRefunds)
     - n(input.cashExchangeRefunds) - n(input.withdrawals)
   const cashDifference = countedCash - expectedCash
@@ -1066,9 +1076,12 @@ export function physicalMoneyInDrawerAndCard(input: {
   priorSettlementTotal?: RialLike
   refundCashTotal?: RialLike
   refundCardTotal?: RialLike
+  rewardCustomerPaidCash?: RialLike
+  rewardCustomerPaidCard?: RialLike
 } = {}): Rial {
   void input.priorSettlementTotal
-  return n(input.receivedTotal) - n(input.refundCashTotal) - n(input.refundCardTotal)
+  return n(input.receivedTotal) + Math.max(0, n(input.rewardCustomerPaidCash)) + Math.max(0, n(input.rewardCustomerPaidCard))
+    - n(input.refundCashTotal) - n(input.refundCardTotal)
 }
 
 /** مبلغ اعتبار صادرشده روی یک سند برگشت (صفر اگر تسویه اعتبار نبوده). */
@@ -1118,6 +1131,9 @@ export function calculateReconciliationBridge(input: BridgeInput = {}): Reconcil
     /** نشست ۵۸ · C4 — پول اضافه‌ای که گرفته شد ولی فروش نیست (بند ۴-۳۵: هرگز بی‌صدا) */
     { key: 'overpayReceived', label: 'دریافت پول اضافه (بیشتر از بدهی)', amount: n(input.overpayReceived), sign: -1, sourceIds: [] }
   ]
+  if (input.rewardClawbackSettled != null) {
+    rows.push({ key: 'rewardClawbackSettled', label: 'پاداش مصرف‌شده تسویه‌شده', amount: Math.max(0, n(input.rewardClawbackSettled)), sign: -1, sourceIds: [] })
+  }
   const explainedTotal = rows.reduce((s, r) => s + r.sign * r.amount, 0)
   const target = n(input.netAccrualSales)
   return { rows, explainedTotal, target, unexplained: target - explainedTotal, balanced: target === explainedTotal }
