@@ -259,3 +259,24 @@ export function isVoidedRewardBarcode(c: { source?: unknown; status?: unknown; v
   if (!c) return false
   return String(c.source ?? '') === 'REWARD' && (String(c.status ?? '') === 'CANCELED' || c.voidedAt != null)
 }
+
+/**
+ * مسیر خام ذخیره (`settings:set` با کلید `credit.reward`): همان اعتبارسنجی بخش ۳ را
+ * پیش از نوشتن اجرا می‌کند. ورودی باید JSON یک شیء باشد؛ خروجی JSON نرمال‌شده است
+ * تا در دیتابیس هیچ مقدار بی‌اعتبار یا غیرکانونیکی نماند. پیام خطا فارسی است.
+ */
+export function normalizeRewardSettingsRaw(raw: unknown):
+  | { ok: true; json: string }
+  | { ok: false; message: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(String(raw ?? ''))
+  } catch {
+    return { ok: false, message: 'تنظیم پاداش باید به‌صورت JSON معتبر باشد.' }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    return { ok: false, message: 'تنظیم پاداش باید یک شیء شامل enabled، thresholdX و rewardY باشد.' }
+  const checked = validateRewardSettingsInput(parsed)
+  if (!checked.ok) return checked
+  return { ok: true, json: JSON.stringify(checked.value) }
+}

@@ -108,6 +108,7 @@ import { backupApplyGateIds, creditPrintGateIds, rawSettingGateIds } from '@shar
 import { trendService, stockInsightService, profitService, costEngine, targetService } from '../services/management'
 import { smsService, smsCampaignService, smsOptOutService } from '../services/sms'
 import { BusinessError } from '../errors'
+import { normalizeRewardSettingsRaw } from '@shared/rewardCredit'
 
 /**
  * wrapper یکسان همه‌ی کانال‌ها.
@@ -504,7 +505,16 @@ async function setRawSetting(input: any): Promise<{ key: string }> {
   }
 
   const before = (await prisma.setting.findUnique({ where: { key } }))?.value ?? null
-  const value = String(input?.value ?? '')
+  let value = String(input?.value ?? '')
+  /**
+   * بخش ۳ — `credit.reward` از این مسیر خام هم باید اعتبارسنجی شود؛ پس از گیت رمز مدیر
+   * (بالاتر) و پیش از نوشتن. کلیدهای دیگر (از جمله `credit.settings`) دست‌نخورده‌اند.
+   */
+  if (key === SETTING_KEYS.creditReward) {
+    const normalized = normalizeRewardSettingsRaw(value)
+    if (!normalized.ok) throw new BusinessError(normalized.message)
+    value = normalized.json
+  }
   /**
    * نشست ۲۲۲ · فاز ۳/۵ (بخش ۷.۱ طرح) — این مسیر مستقیم هم مثل پنل تنظیمات باید
    * حرف بزند: تغییر روش چاپ به «دقیق (RAW)» بدون آزمون موفق همان اجرا مجاز نیست.
