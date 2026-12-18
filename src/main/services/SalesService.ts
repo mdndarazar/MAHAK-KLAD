@@ -1012,10 +1012,32 @@ async function assertRewardInvoiceUnlocked(client: any, invoiceId: number | null
     )
 }
 
-async function assertRewardReturnUnlocked(client: any, returnId: number | null | undefined, action: string): Promise<void> {
+export async function assertRewardReturnUnlocked(client: any, returnId: number | null | undefined, action: string): Promise<void> {
   if (returnId == null) return
   const ret = await client.saleReturn.findUnique({ where: { id: Number(returnId) }, select: { invoiceId: true } })
-  if (ret) await assertRewardInvoiceUnlocked(client, ret.invoiceId, action)
+  if (!ret) return
+  // ریشه و همهٔ فاکتورهای میانی: ابطال برگشت فرزند هم N ریشه را تغییر می‌دهد.
+  let invoiceId: number | null = Number(ret.invoiceId)
+  const seen = new Set<number>()
+  while (invoiceId != null) {
+    if (!Number.isSafeInteger(invoiceId) || invoiceId <= 0 || seen.has(invoiceId) || seen.size >= 500)
+      throw new BusinessError('زنجیرهٔ فاکتور برگشت قابل تطبیق نیست؛ تغییری ثبت نشد.')
+    seen.add(invoiceId)
+    await assertRewardInvoiceUnlocked(client, invoiceId, action)
+    const invoice: { sourceInvoiceId: number | null } | null = await client.saleInvoice.findUnique({ where: { id: invoiceId }, select: { sourceInvoiceId: true } })
+    if (!invoice) throw new BusinessError('فاکتور زنجیرهٔ برگشت پیدا نشد؛ تغییری ثبت نشد.')
+    invoiceId = invoice.sourceInvoiceId == null ? null : Number(invoice.sourceInvoiceId)
+  }
+  // برای داده‌های قدیمی هم پرداخت/مصرف فاکتور مبدأ بررسی می‌شود، نه فقط ردیف
+  // تخصیص جدید؛ در نبود تاریخچهٔ دقیق هرگز فرض نمی‌کنیم برگشت بی‌ارتباط است.
+  const redemptions = await client.storeCreditRedemption.findMany({ where: { invoiceId: Number(ret.invoiceId) }, select: { creditId: true } })
+  const payments = await client.payment.findMany({ where: { invoiceId: Number(ret.invoiceId) }, select: { storeCreditId: true } })
+  const ids = [...new Set([...redemptions.map((row: any) => Number(row.creditId)), ...payments.filter((row: any) => row.storeCreditId != null).map((row: any) => Number(row.storeCreditId))])]
+  const associated = await client.storeCredit.findFirst({
+    where: { source: CreditSource.REWARD, OR: [{ returnId: Number(returnId) }, ...(ids.length ? [{ id: { in: ids } }] : [])] },
+    select: { id: true }
+  })
+  if (associated) throw new BusinessError(`«${action}» برای برگشت یا تعویض مرتبط با بارکد پاداش مجاز نیست؛ تغییری ثبت نشد.`)
 }
 
 async function assertRewardPaymentRowUnlocked(client: any, paymentId: number | null | undefined, action: string): Promise<void> {
@@ -11903,6 +11925,7 @@ export const salesService = {
 
     try {
     return await prisma.$transaction(async (tx) => {
+      await assertRewardReturnUnlocked(tx, input.id, 'ویرایش برگشت یا تعویض')
       const ret = await tx.saleReturn.findUnique({
         where: { id: input.id },
         include: { items: true, invoice: { include: { items: true, returns: { where: { voidedAt: null }, include: { items: true } } } } }
@@ -12420,6 +12443,7 @@ export const salesService = {
     let reviewCtx: { invoiceId: number; receiptNo: number | null; total: number } | null = null
     try {
       return await prisma.$transaction(async (tx) => {
+        await assertRewardReturnUnlocked(tx, input.id, 'ابطال برگشت یا تعویض')
         const ret = await tx.saleReturn.findUnique({
           where: { id: input.id },
           include: { items: true, invoice: { select: { id: true, receiptNo: true, deductInventory: true, status: true } } }
@@ -12990,6 +13014,7 @@ export const salesService = {
     })
 
     return prisma.$transaction(async (tx) => {
+      await assertRewardReturnUnlocked(tx, id, 'ابطال برگشت یا تعویض')
       const ret = await tx.saleReturn.findUnique({
         where: { id },
         include: {
