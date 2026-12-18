@@ -124,6 +124,8 @@ interface LastInvoice {
   }>
   /** اگر مبلغ اعتبار از فاکتور بیشتر بود، شناسهٔ امنِ باقی‌مانده */
   storeCreditRemainder?: StoreCreditSafeRow | null
+  /** بارکد پاداش خرید همین فاکتور (فقط نمایش؛ بدون دکمه) */
+  rewardCredit?: { code: string; amount: number } | null
   /**
    * بخش ۷ — فروش نسیه: باقی‌ماندهٔ بدهی همین فاکتور در لحظه‌ی ثبت.
    * صفر = تسویه‌ی کامل (رفتار همیشگی پنل فروش).
@@ -1414,6 +1416,7 @@ export default function Pos() {
           storeCreditApplied: Math.max(0, Math.round(inv.storeCreditApplied ?? 0)),
           storeCreditOutcomes: Array.isArray(inv.storeCreditOutcomes) ? inv.storeCreditOutcomes : [],
           storeCreditRemainder: inv.storeCreditRemainder ?? null,
+          rewardCredit: inv.rewardCredit ?? null,
           // بخش ۷: باقی‌ماندهٔ بدهی همان عددی است که سرویس حساب کرده است
           remaining: Math.max(0, Math.round(inv.remaining ?? 0)),
           settled: inv.settled !== false
@@ -2028,6 +2031,14 @@ export default function Pos() {
             {last.returnCode && (
               <span className="px-2 py-1 rounded bg-white border font-bold" dir="ltr" title="کد برگشت از فروش">
                 {last.returnCode}
+              </span>
+            )}
+            {last.rewardCredit && (
+              <span
+                className="px-2 py-1 rounded bg-emerald-50 border-2 border-emerald-500 font-bold"
+                title="بارکد پاداش خرید (روی رسید هم چاپ شده است)"
+              >
+                بارکد پاداش: <span dir="ltr">{last.rewardCredit.code}</span> · {money(last.rewardCredit.amount)} ریال
               </span>
             )}
             {!!last.storeCreditApplied && (

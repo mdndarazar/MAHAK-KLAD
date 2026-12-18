@@ -7119,6 +7119,8 @@ export const salesService = {
        * هر خطا ⇒ کل فروش rollback؛ هیچ بارکد نیمه‌کاره‌ای نمی‌ماند.
        */
       let rewardGrant: any = null
+      /** بارکد پاداش برای نمایش در پنل فروش بعد از ثبت (روی رسید هم چاپ می‌شود) */
+      let rewardCreditForUi: { code: string; amount: number } | null = null
       {
         const rewardSettings = await readRewardSettings(tx as any)
         if (rewardSettings.enabled) {
@@ -7150,6 +7152,7 @@ export const salesService = {
               note: `پاداش خرید فاکتور ${faDigits(invoice.receiptNo)}`
             } as any)
             const { credit: withLineage } = await ensureStoreCreditLineage(tx as any, credit)
+            rewardCreditForUi = { code: String(credit.code), amount: Number(plan.reward) }
             rewardGrant = await tx.saleRewardGrant.create({
               data: {
                 invoiceId: invoice.id,
@@ -7186,6 +7189,7 @@ export const salesService = {
         storeCreditApplied,
         storeCreditRemainder,
         storeCreditRemainders,
+        rewardCredit: rewardCreditForUi,
         storeCreditsApplied,
         storeCreditOutcomes: creditOutcomes,
         /** بارکد پاداش صادرشده در همین فاکتور (null = بدون پاداش) */
