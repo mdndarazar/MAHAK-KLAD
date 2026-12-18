@@ -34,6 +34,16 @@ function fixture(returnTotal: number, refundMethod: string, refundAmount: number
   return { invoiceId: inv.id, returnId: ret, grantId: grant }
 }
 const s2 = fixture(30_000_000, 'CASH', 29_500_000)
+// Two generations with a prior partial return: the persisted snapshot must
+// capture only the outstanding 300k + 200k, not the raw 700k redemptions.
+const s2grant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE id=?', s2.grantId)
+const s2use = seed.one('SELECT id FROM "StoreCreditRedemption" WHERE lineageId=?', s2grant.lineageId)
+const s2prior = seed.insert('SaleReturn', { invoiceId: s2.invoiceId, kind: 'RETURN', total: 0, returnedAt: now - 100_000 })
+const s2child = seed.insert('StoreCredit', { code: 'S2-SNAPSHOT-CHILD', source: 'REWARD', status: 'CANCELED', amount: 200_000, lineageId: s2grant.lineageId })
+seed.insert('CreditReturnAllocation', { eventKey: 's2-snapshot-prior', invoiceId: s2.invoiceId, returnId: s2prior,
+  redemptionId: s2use.id, sourceCreditId: s2grant.storeCreditId, restoredCreditId: s2child, amount: 200_000,
+  creditRestored: true, settlementAdjusted: true, createdAt: now - 90_000 })
+const s2childUse = seed.insert('StoreCreditRedemption', { creditId: s2child, lineageId: s2grant.lineageId, invoiceId: s2.invoiceId, amount: 200_000, at: now - 80_000 })
 const s2Input = { ...s2, refundDue: 30_000_000, customerPaidCash: 0, customerPaidCard: 0 }
 const s2row = await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))
 assert.equal(s2row.replayed, false)
@@ -43,6 +53,7 @@ assert.equal(Number(row2.offsetFromRefund), 500_000)
 assert.equal(Number(row2.storeRefundCash), 29_500_000)
 assert.equal(Number(row2.customerPaidCash), 0)
 assert.equal(Number(row2.originTerminalNumber), 2)
+assert.deepEqual(JSON.parse(row2.settledSlicesJson), { version: 1, slices: [{ id: Number(s2use.id), amount: 300_000 }, { id: Number(s2childUse), amount: 200_000 }] })
 assert.equal((await db.$transaction((tx: any) => recordRewardReturnSettlement(tx, s2Input))).replayed, true)
 assert.equal(seed.count('RewardClawbackPayment', 'returnId=?', s2.returnId), 1)
 const s3 = fixture(300_000, 'NONE', 0)

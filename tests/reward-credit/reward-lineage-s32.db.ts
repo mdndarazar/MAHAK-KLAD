@@ -11,7 +11,7 @@ const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { reverseInvoiceRedemptions } = await import('../../src/main/services/StoreCreditService.ts')
 const { clawbackFor, rewardVoidedUnused } = await import('../../src/main/services/rewardChainVoid.ts')
-const { rewardConsumptionSnapshot } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
+const { rewardConsumptionSnapshot, parseRewardSettlementSlices } = await import('../../src/main/services/rewardConsumptionSnapshot.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
 const db = harnessClient(), seed = makeSeeder(db), sql = db.$harness.db
 const userId = seed.user('s32'), shiftId = seed.insert('Shift', { name: 's32', number: 1, dayJalali: toJalaliDate(new Date()), openedAt: Date.now(), userId })
@@ -35,6 +35,19 @@ await salesService.create({ userId, shiftId, lines: [{ variantId: hitem, qty: 1,
 assert.equal(await value(), 350_000, 'x باید مصرف خالص کل lineage باشد')
 const snapshot = await db.$transaction((tx: any) => rewardConsumptionSnapshot(tx, Number(grant.lineageId), 350_000))
 assert.deepEqual(snapshot.map((row: any) => row.amount), [300_000, 50_000], 'ماندهٔ مصرف نسل اول و دوم پس از برگشت قبلی')
+const encoded = JSON.stringify({ version: 1, slices: snapshot })
+assert.deepEqual(parseRewardSettlementSlices(encoded, 350_000), snapshot)
+for (const invalid of [null, '', '{}', JSON.stringify({ version: 2, slices: snapshot }),
+  JSON.stringify({ version: 1, slices: [snapshot[0], snapshot[0]] }),
+  JSON.stringify({ version: 1, slices: [{ id: snapshot[0].id, amount: -1 }] })])
+  assert.throws(() => parseRewardSettlementSlices(invalid, 350_000), /جزئیات سهم‌های تسویه/)
+assert.throws(() => parseRewardSettlementSlices(encoded, 349_999), /جزئیات سهم‌های تسویه/)
+await assert.rejects(db.$transaction(async (tx: any) => {
+  await tx.creditReturnAllocation.create({ data: { eventKey: 's32-snapshot-wrong-source', invoiceId: g.id, returnId: ret.id,
+    redemptionId: snapshot[0].id, sourceCreditId: Number(grant.storeCreditId) + 1000, amount: 1,
+    creditRestored: true, settlementAdjusted: true, restrictScope: 'ALL', policyVersion: 1, createdAt: new Date() } })
+  return rewardConsumptionSnapshot(tx, Number(grant.lineageId), 349_999)
+}), /دفتر ریزمصرف پاداش/)
 // An allocation that did not restore credit does not decrease lineage usage.
 await assert.rejects(db.$transaction(async (tx: any) => {
   await tx.creditReturnAllocation.create({ data: { eventKey: 's32-snapshot-unrestored', invoiceId: g.id, returnId: ret.id,

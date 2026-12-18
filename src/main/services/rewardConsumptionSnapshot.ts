@@ -10,24 +10,24 @@ import { toNumberRial } from '@shared/money'
 export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expected: number): Promise<Array<{ id: number; amount: number }>> {
   const fail = () => { throw new BusinessError('دفتر ریزمصرف پاداش با مصرف خالص زنجیره تطبیق ندارد؛ تسویه ثبت نشد.') }
   if (!Number.isSafeInteger(lineageId) || lineageId <= 0 || !Number.isSafeInteger(expected) || expected < 0) fail()
-  const uses: Array<{ id: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
-    where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, amount: true }
+  const uses: Array<{ id: number; creditId: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+    where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, creditId: true, amount: true }
   })
   const ids = uses.map((use) => Number(use.id))
   if (new Set(ids).size !== ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) fail()
-  const validIds = new Set(ids)
+  const creditsByUse = new Map(uses.map((use) => [Number(use.id), Number(use.creditId)]))
   const returned = new Map<number, bigint>()
   for (let offset = 0; offset < ids.length; offset += 500) {
-    const rows: Array<{ redemptionId: number; amount: unknown }> = await tx.creditReturnAllocation.findMany({
+    const rows: Array<{ redemptionId: number; sourceCreditId: number; amount: unknown }> = await tx.creditReturnAllocation.findMany({
       where: { redemptionId: { in: ids.slice(offset, offset + 500) }, creditRestored: true },
-      select: { redemptionId: true, amount: true }
+      select: { redemptionId: true, sourceCreditId: true, amount: true }
     })
     for (const row of rows) {
       if (row.amount == null) fail()
       const amount = toNumberRial(row.amount as number | bigint | string)
       if (amount < 0) fail()
       const id = Number(row.redemptionId)
-      if (!validIds.has(id)) fail()
+      if (!creditsByUse.has(id) || creditsByUse.get(id) !== Number(row.sourceCreditId)) fail()
       returned.set(id, (returned.get(id) ?? 0n) + BigInt(amount))
     }
   }
@@ -42,5 +42,30 @@ export async function rewardConsumptionSnapshot(tx: any, lineageId: number, expe
     return { id: Number(use.id), amount }
   })
   if (total !== BigInt(expected)) fail()
+  return result
+}
+
+/**
+ * Validate a persisted snapshot before future return-allocation work. Old rows
+ * without a snapshot and damaged/unknown versions fail closed, never mean x=0.
+ * This reader does not itself authorize a return or replace the lineage guard.
+ */
+export function parseRewardSettlementSlices(raw: unknown, expected: number): Array<{ id: number; amount: number }> {
+  const fail = (): never => { throw new BusinessError('جزئیات سهم‌های تسویهٔ پاداش ناقص یا ناسازگار است؛ برگشت ثبت نشد.') }
+  if (typeof raw !== 'string' || !Number.isSafeInteger(expected) || expected < 0) return fail()
+  let data: any
+  try { data = JSON.parse(raw) } catch { return fail() }
+  if (!data || data.version !== 1 || !Array.isArray(data.slices)) return fail()
+  let total = 0n
+  let previousId = 0
+  const result: Array<{ id: number; amount: number }> = []
+  for (const slice of data.slices) {
+    if (!slice || !Number.isSafeInteger(slice.id) || slice.id <= previousId ||
+        !Number.isSafeInteger(slice.amount) || slice.amount < 0) return fail()
+    previousId = slice.id
+    total += BigInt(slice.amount)
+    result.push({ id: slice.id, amount: slice.amount })
+  }
+  if (total !== BigInt(expected)) return fail()
   return result
 }

@@ -99,11 +99,12 @@ export async function recordRewardReturnSettlement(
     }
     return { id: Number(existing.id), replayed: true }
   }
-  await rewardConsumptionSnapshot(tx, Number(grant.lineageId), x)
+  const slices = await rewardConsumptionSnapshot(tx, Number(grant.lineageId), x)
+  const settledSlicesJson = JSON.stringify({ version: 1, slices })
   // زمان ثبت دفتر، نه زمان کسب‌وکاری برگشت: گزارش asOf نباید گذشته را بازنویسی کند.
   const at = new Date()
   const row = await tx.rewardClawbackPayment.create({ data: {
-    ...expected, idempotencyKey: `reward-return:${input.returnId}:grant:${input.grantId}`,
+    ...expected, settledSlicesJson, idempotencyKey: `reward-return:${input.returnId}:grant:${input.grantId}`,
     paidAtJalali: toJalaliDate(at), paidAtTime: toClock(at), createdAt: at
   } })
   return { id: Number(row.id), replayed: false }

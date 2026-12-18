@@ -2724,6 +2724,8 @@ model RewardClawbackPayment {
   clawbackAmount        BigInt
   offsetFromRefund      BigInt   @default(0)
   previousBarcodeOffset BigInt   @default(0)
+  /// Snapshot versioned per redemption at settlement; null for older rows.
+  settledSlicesJson     String?
   customerPaidCash      BigInt   @default(0)
   customerPaidCard      BigInt   @default(0)
   storeRefundCash       BigInt   @default(0)
