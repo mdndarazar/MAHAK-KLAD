@@ -1487,7 +1487,7 @@ export interface SaleBridgeSource {
    * نوع صریح سند اعتبار؛ Financial Inspector نباید از متن label (که برای
    * مدیر و امنیت redacted شده) نوع منبع را حدس بزند.
    */
-  subKind?: 'STORE_CREDIT_ISSUANCE' | 'STORE_CREDIT_REDEMPTION'
+  subKind?: 'STORE_CREDIT_ISSUANCE' | 'STORE_CREDIT_REDEMPTION' | 'REWARD_CUSTOMER_PAYMENT'
   id: number
   label: string
   amount: number
@@ -1517,6 +1517,7 @@ export interface ManagerStoreCreditCodeReveal {
  */
 export const FINANCIAL_SOURCE_KEYS = [
   'realCash',
+  'rewardClawbackSettled',
   'managerAccountReceived',
   'destinationUnknownReceived',
   'storeCreditIssued',

@@ -1517,24 +1517,39 @@ export interface ReturnBridgeItem {
  * در تعویض، پول مشتری از Payment موجود می‌آید؛ بازخوانی ستون‌های دفتر به‌عنوان
  * وجه جدید دوبارشماری است. زمان ثبت دفتر نیز برای گزارش تاریخی رعایت می‌شود.
  */
-async function rewardSettlementTotals(scope: StatementScope, returns: ReturnBridgeItem[]): Promise<{ cash: number; card: number; clawback: number }> {
-  let cash = 0n, card = 0n, clawback = 0n
-  const kindByReturn = new Map(returns.map((r) => [r.id, r.kind]))
-  const ids = [...kindByReturn.keys()]
+type RewardSettlementRow = {
+  id: number
+  returnId: number
+  clawbackAmount: unknown
+  customerPaidCash: unknown
+  customerPaidCard: unknown
+}
+
+/** همان ردیف‌های اسکوپ‌شده برای جمع صورت و اسناد ریزبین؛ تنها منبع انتخاب دفتر. */
+async function rewardSettlementRows(scope: StatementScope, returns: ReturnBridgeItem[]): Promise<RewardSettlementRow[]> {
+  const ids = returns.map((row) => row.id)
+  const out: RewardSettlementRow[] = []
   for (let i = 0; i < ids.length; i += 500) {
     const rows = await (prisma as any).rewardClawbackPayment.findMany({
       where: { returnId: { in: ids.slice(i, i + 500) }, ...(scope.to ? { createdAt: { lte: scope.to } } : {}) },
-      select: { returnId: true, clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
+      select: { id: true, returnId: true, clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
     })
-    for (const row of rows) {
-      const kind = kindByReturn.get(Number(row.returnId))
-      if (!kind) continue
-      const amount = (value: unknown) => BigInt(Math.max(0, toNumberRial(value as any)))
-      clawback += amount(row.clawbackAmount)
-      if (kind === 'RETURN') {
-        cash += amount(row.customerPaidCash)
-        card += amount(row.customerPaidCard)
-      }
+    out.push(...rows)
+  }
+  return out
+}
+
+async function rewardSettlementTotals(scope: StatementScope, returns: ReturnBridgeItem[]): Promise<{ cash: number; card: number; clawback: number }> {
+  let cash = 0n, card = 0n, clawback = 0n
+  const kindByReturn = new Map(returns.map((r) => [r.id, r.kind]))
+  for (const row of await rewardSettlementRows(scope, returns)) {
+    const kind = kindByReturn.get(Number(row.returnId))
+    if (!kind) continue
+    const amount = (value: unknown) => BigInt(Math.max(0, toNumberRial(value as any)))
+    clawback += amount(row.clawbackAmount)
+    if (kind === 'RETURN') {
+      cash += amount(row.customerPaidCash)
+      card += amount(row.customerPaidCard)
     }
   }
   return { cash: toNumberRial(cash), card: toNumberRial(card), clawback: toNumberRial(clawback) }
@@ -1717,7 +1732,8 @@ async function bridgeSources(
   const paymentDrill = async (
     wheres: any[],
     share: (r: PayLite, bucket: string) => number,
-    label: (r: any, amount: number) => string
+    label: (r: any, amount: number) => string,
+    extraSources: SaleBridgeSource[] = []
   ) => {
     const seen = new Set<number>()
     const lite: PayLite[] = []
@@ -1730,15 +1746,20 @@ async function bridgeSources(
       .map((r) => ({ r, amt: share(r, bucket(r)) }))
       .filter((x) => x.amt > 0)
       .sort((x, y) => y.r.id - x.r.id)
-    const pageRows = matching.slice(skip, skip + take)
-    const amountOf = new Map(pageRows.map((x) => [x.r.id, x.amt]))
+    const combined = [
+      ...matching.map((item) => ({ type: 'payment' as const, id: Number(item.r.id), item })),
+      ...extraSources.map((source) => ({ type: 'reward' as const, id: Number(source.id), source }))
+    ].sort((a, b) => b.id - a.id || a.type.localeCompare(b.type))
+    const pageRows = combined.slice(skip, skip + take)
+    const paymentRows = pageRows.filter((row): row is Extract<typeof combined[number], { type: 'payment' }> => row.type === 'payment')
+    const amountOf = new Map(paymentRows.map((row) => [row.item.r.id, row.item.amt]))
     /**
      * نشست ۱۷۳ · S173-D1 — take تا ۲٬۰۰۰ مجاز است؛ `id in pageRows` برای صفحه‌ی بزرگ از سقف IN
      * گزارش‌ها (۵۰۰، REPORT_IN_CHUNK) رد می‌شد، خطا در catch همین تابع بلعیده می‌شد و drill ردیف
      * «وجه واقعی» با ۶۰۰ پرداخت «۰ سند» نشان می‌داد. شناسه‌های صفحه در دسته‌های ۵۰۰تایی خوانده و
      * دوباره به ترتیب id نزولی چیده می‌شوند؛ شمارش و جمع‌ها دست نمی‌خورند.
      */
-    const pageIds = pageRows.map((x) => x.r.id)
+    const pageIds = paymentRows.map((row) => row.item.r.id)
     const full: any[] = []
     for (let i = 0; i < pageIds.length; i += 500)
       full.push(
@@ -1748,8 +1769,11 @@ async function bridgeSources(
           orderBy: { id: 'desc' }
         }))
       )
-    full.sort((a, b) => Number(b.id) - Number(a.id))
-    for (const r of full) {
+    const fullById = new Map(full.map((row) => [Number(row.id), row]))
+    for (const row of pageRows) {
+      if (row.type === 'reward') { out.push(row.source); continue }
+      const r = fullById.get(row.id)
+      if (!r) throw new Error('سند پرداخت در صفحهٔ منابع پیدا نشد.')
       const amt = amountOf.get(r.id) ?? 0
       out.push({
         kind: 'PAYMENT', id: r.id, amount: amt,
@@ -1760,10 +1784,31 @@ async function bridgeSources(
         invoiceId: r.invoiceId, receiptNo: r.invoice?.receiptNo ?? null
       })
     }
-    return { sources: out, page: makePage(matching.length) }
+    return { sources: out, page: makePage(combined.length) }
   }
   const payLabel = (r: any) =>
     `فاکتور ${r.invoice?.receiptNo ?? '—'} · ${r.kind === PaymentEntryKind.CHEQUE ? `چک${r.chequeNo ? ` ${r.chequeNo}` : ''}` : (r.method?.label ?? 'پرداخت')}`
+  const rewardCustomerPaymentSources = async (kind: 'cash' | 'card' | 'both'): Promise<SaleBridgeSource[]> => {
+    const returns = (await returnBridgeItems(scope)).filter((row) => row.kind === 'RETURN')
+    const byId = new Map(returns.map((row) => [Number(row.id), row]))
+    const totals = new Map<number, bigint>()
+    for (const row of await rewardSettlementRows(scope, returns)) {
+      const id = Number(row.returnId)
+      if (!byId.has(id)) continue
+      const cash = BigInt(Math.max(0, toNumberRial(row.customerPaidCash as any)))
+      const card = BigInt(Math.max(0, toNumberRial(row.customerPaidCard as any)))
+      const amount = kind === 'cash' ? cash : kind === 'card' ? card : cash + card
+      totals.set(id, (totals.get(id) ?? 0n) + amount)
+    }
+    return [...totals.entries()].filter(([, amount]) => amount > 0n).map(([id, amount]) => {
+      const ret = byId.get(id)!
+      return {
+        kind: 'RETURN' as const, subKind: 'REWARD_CUSTOMER_PAYMENT' as const, id,
+        amount: toNumberRial(amount), label: `دریافت مشتری برای تسویهٔ پاداش · برگشت #${id}`,
+        dateJalali: ret.dateJalali, invoiceId: ret.invoiceId, receiptNo: ret.receiptNo
+      }
+    })
+  }
   const isCredit = (b: string) => b === 'storeCredit' || b === 'exchangeCredit'
   /** همان شرط «پول واقعی» اضافه‌دریافت در paymentStatement */
   const isRealMoney = (r: PayLite, b: string) =>
@@ -1774,6 +1819,30 @@ async function bridgeSources(
      * می‌شوند. برچسب‌ها deliberately فاقد کد یا بخشی از کد اعتبار هستند؛ بازکردن
      * سند تنها metadata امن می‌دهد و reveal کد مسیر جداگانهٔ مدیر است.
      */
+    if (key === 'rewardClawbackSettled') {
+      const returns = await returnBridgeItems(scope)
+      const byId = new Map(returns.map((row) => [Number(row.id), row]))
+      // هر مرجع ریزبین باید یکتا باشد؛ چند grant روی یک برگشت در یک سند جمع می‌شوند.
+      const amountByReturn = new Map<number, bigint>()
+      for (const row of await rewardSettlementRows(scope, returns)) {
+        const id = Number(row.returnId)
+        if (!byId.has(id)) continue
+        const amount = Math.max(0, toNumberRial(row.clawbackAmount as any))
+        amountByReturn.set(id, (amountByReturn.get(id) ?? 0n) + BigInt(amount))
+      }
+      const matches = [...amountByReturn.entries()]
+        .filter(([, amount]) => amount > 0n)
+        .sort(([a], [b]) => b - a)
+      for (const [id, amount] of matches.slice(skip, skip + take)) {
+        const ret = byId.get(id)!
+        out.push({
+          kind: 'RETURN', id, amount: toNumberRial(amount),
+          label: `تسویهٔ پاداش · برگشت یا تعویض #${id}`,
+          dateJalali: ret.dateJalali, invoiceId: ret.invoiceId, receiptNo: ret.receiptNo
+        })
+      }
+      return { sources: out, page: makePage(matches.length) }
+    }
     if (key === 'storeCreditIssuedAll') {
       const { issuedWhere, issuedIds } = await storeCreditScopes(scope, [])
       const all = await liteRowsByIdChunks<{ id: number }>(
@@ -2016,7 +2085,8 @@ async function bridgeSources(
       return await paymentDrill(
         [events],
         (r, bucket) => r.kind !== PaymentEntryKind.CHEQUE && bucket === wanted ? n(r.amount) : 0,
-        payLabel
+        payLabel,
+        wanted === 'other' ? [] : await rewardCustomerPaymentSources(wanted)
       )
     } else if (key === 'realCash' || key === 'managerAccountReceived' || key === 'destinationUnknownReceived') {
       /**
@@ -2046,7 +2116,8 @@ async function bridgeSources(
           if (r.kind === PaymentEntryKind.CHEQUE) return b === 'managerAccount' || b === 'unknown' ? 0 : n(r.amount)
           return b === 'cash' || b === 'card' || b === 'other' ? n(r.amount) : 0
         },
-        payLabel
+        payLabel,
+        wantManager || wantUnknown ? [] : await rewardCustomerPaymentSources('both')
       )
     } else if ((RETURN_BRIDGE_KEYS as readonly string[]).includes(key)) {
       // نشست ۵۹ — همان پیش‌شرط ردیف اصلی (returnBridgeItems + returnBridgeShare)
@@ -2412,6 +2483,7 @@ export async function buildStatements(
       'بخشی از «دریافتی با مقصد نامشخص» (چک پاس‌شده‌ی قدیمی بی‌مقصد) که بابت فاکتورهای بازه‌های قبل است؛ ' +
       'فروش این بازه نیست و در نقد مورد انتظار هم حساب نشده است.',
     storeCreditUsed: 'کالا خارج شد ولی وجه جدیدی نرسید (مصرف اعتبارِ قبلاً صادرشده)',
+    rewardClawbackSettled: 'پاداش مصرف‌شده که در برگشت یا تعویض تسویه شده است؛ خودِ x ورود یا خروج نقدی نیست.',
     uncollectedCredit: 'فروشِ این بازه که پولش هنوز نرسیده (نسیه)',
     cashRefunds: 'پولی که بابت برگشت ساده از کشو به مشتری پس داده شد — لینک به سند برگشت',
     cardRefunds: 'بازپرداخت برگشت ساده از طریق کارت‌خوان فروشگاه — لینک به سند برگشت',

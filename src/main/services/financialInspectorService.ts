@@ -159,6 +159,8 @@ function effectOf(source: SaleBridgeSource, key: FinancialInspectorKey): Financi
   // جهت از «ردیف مالی» می‌آید، نه صرفاً نوع جدول: priorDebtReturns یک SaleReturn
   // است اما خروج وجه نیست؛ و StoreCreditIssued/Used هر دو غیرنقدی‌اند.
   if (key === 'uncollectedCredit' || key === 'priorDebtReturns') return 'BALANCE'
+  if (key === 'rewardClawbackSettled') return 'NON_CASH'
+  if (source.subKind === 'REWARD_CUSTOMER_PAYMENT') return 'IN'
   if (
     key === 'storeCreditIssued' || key === 'storeCreditUsed' ||
     key.startsWith('storeCreditIssued') || key === 'storeCreditExpired' || key === 'storeCreditExpiredInRange' || key === 'storeCreditCanceled' ||
