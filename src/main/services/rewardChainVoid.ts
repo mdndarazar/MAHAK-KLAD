@@ -205,9 +205,35 @@ export interface RewardChainVerdictResult {
  * ⚠️ x > ۰ فعلاً پشتیبانی نمی‌شود: تسویه‌ی x با بازپرداخت (گام ۶) هنوز متصل نیست.
  * برای جلوگیری از خروج پول بی‌صاحب، در این حالت تراکنش با خطا رد می‌شود.
  */
-export async function applyRewardChainVerdicts(
-  tx: any,
-  input: { invoiceId: number; returnId: number | null; userId: number | null; reason: string; now: Date }
+type RewardVerdictInput = { invoiceId: number; returnId: number | null; userId: number | null; reason: string; now: Date }
+type InternalSettlement = { refundDue: number; customerPaidCash: number; customerPaidCard: number }
+
+export async function applyRewardChainVerdicts(tx: any, input: RewardVerdictInput): Promise<RewardChainVerdictResult> {
+  // Existing operational callers cannot opt out of the x guard.
+  return applyRewardChainVerdictsInternal(tx, input)
+}
+
+/**
+ * Internal building block for a future simple-return transaction. The caller
+ * MUST provide an interactive transaction and derive refundDue from that same
+ * transaction's existing return policy, never directly from IPC. This function
+ * is not wired to createReturn/createExchange; their positive-x guard remains.
+ * Exactly one positive-x void is allowed, and no result is returned unless
+ * the settlement ledger has been written by the same transaction.
+ */
+export async function applyRewardReturnVerdictWithSettlement(
+  tx: any, input: RewardVerdictInput & InternalSettlement
+): Promise<RewardChainVerdictResult> {
+  if (!Number.isSafeInteger(input.returnId) || Number(input.returnId) <= 0 ||
+      ![input.refundDue, input.customerPaidCash, input.customerPaidCard].every((n) => Number.isSafeInteger(n) && n >= 0))
+    throw new BusinessError('اطلاعات تراکنش تسویهٔ پاداش معتبر نیست؛ هیچ تغییری ثبت نشد.')
+  return applyRewardChainVerdictsInternal(tx, input, {
+    refundDue: input.refundDue, customerPaidCash: input.customerPaidCash, customerPaidCard: input.customerPaidCard
+  })
+}
+
+async function applyRewardChainVerdictsInternal(
+  tx: any, input: RewardVerdictInput, settlement?: InternalSettlement
 ): Promise<RewardChainVerdictResult> {
   const root = await rootInvoiceIdOf(tx, input.invoiceId)
   const grants: any[] = await tx.saleRewardGrant.findMany({
@@ -215,8 +241,17 @@ export async function applyRewardChainVerdicts(
     orderBy: { id: 'asc' }
   })
   const out: RewardChainVerdictResult = { basisN: 0, voidedGrantIds: [], clawback: 0, voidedUnused: 0 }
-  if (grants.length === 0) return out
+  if (grants.length === 0) {
+    if (settlement) throw new BusinessError('پاداش قابل ابطال برای این تسویه پیدا نشد؛ هیچ تغییری ثبت نشد.')
+    return out
+  }
   out.basisN = await chainNetValue(tx, root)
+  if (settlement) {
+    const toVoid = grants.filter((grant) => verdictFor({ basisNow: out.basisN,
+      grant: { status: grant.status, thresholdSnapshot: grantThreshold(grant.thresholdSnapshot) } }) === 'VOID')
+    if (toVoid.length !== 1 || await clawbackFor(tx, toVoid[0]) <= 0)
+      throw new BusinessError('تسویهٔ تراکنشی فقط برای یک پاداش ابطالیِ مصرف‌شده قابل بررسی است؛ هیچ تغییری ثبت نشد.')
+  }
 
   for (const grant of grants) {
     const verdict = verdictFor({
@@ -226,7 +261,7 @@ export async function applyRewardChainVerdicts(
     if (verdict !== 'VOID') continue
 
     const x = await clawbackFor(tx, grant)
-    if (x > 0) {
+    if (x > 0 && !settlement) {
       throw new BusinessError(
         'بارکد پاداش این فاکتور خرج شده و با این برگشت/تعویض باطل می‌شود؛ تسویه‌ی آن هنوز در این مسیر فعال نیست و سند ثبت نشد.'
       )
@@ -286,6 +321,13 @@ export async function applyRewardChainVerdicts(
       after: JSON.stringify({ status: 'VOIDED', basisN: out.basisN, clawback: x, unused }),
       note: input.reason
     })
+
+    if (x > 0 && settlement) {
+      // Dynamic import avoids a module-initialization cycle; the ledger writer
+      // validates the newly voided grant, return, x, money and lineage snapshot.
+      const { recordRewardReturnSettlement } = await import('./rewardReturnSettlement')
+      await recordRewardReturnSettlement(tx, { grantId: Number(grant.id), returnId: Number(input.returnId), ...settlement })
+    }
 
     out.voidedGrantIds.push(Number(grant.id))
     out.clawback += x

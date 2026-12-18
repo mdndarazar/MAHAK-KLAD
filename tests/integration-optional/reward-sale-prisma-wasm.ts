@@ -49,6 +49,23 @@ const exchangePreview = await salesService.previewExchangeFunding({ invoiceId: s
   replacements: [{ variantId: spentItem, qty: 1, unitPrice: 99_700_000, discount: 0, tax: 0 }], discountTransferOption: 'NO' } as any)
 assert.equal(exchangePreview.ok, true, exchangePreview.error)
 assert.deepEqual(exchangePreview.rewardExchangeSettlement, { effectiveDiff: 200_000, netRefund: 0, customerPays: 200_000 })
+// Synthetic return only: verify atomic void + ledger in one real Prisma WASM
+// transaction, then deliberately roll back; the operational guard remains.
+const { applyRewardReturnVerdictWithSettlement } = await import('../../src/main/services/rewardChainVoid.ts')
+await assert.rejects(db.$transaction(async (tx: any) => {
+  const now = new Date()
+  const ret = await tx.saleReturn.create({ data: { invoiceId: sale.id, kind: 'RETURN', total: 100_000_000,
+    refundMethod: 'CASH', refundAmount: 99_500_000, returnedAt: now, returnedAtJalali: toJalaliDate(now), userId, shiftId } })
+  await tx.saleReturnItem.create({ data: { returnId: ret.id, saleItemId: line.id, variantId: item,
+    qty: 1, unitPrice: 100_000_000, lineTotal: 100_000_000 } })
+  const result = await applyRewardReturnVerdictWithSettlement(tx, { invoiceId: sale.id, returnId: ret.id, userId,
+    reason: 'probe', now, refundDue: 100_000_000, customerPaidCash: 0, customerPaidCard: 0 })
+  assert.equal(result.clawback, 500_000)
+  assert.equal(await tx.rewardClawbackPayment.count({ where: { returnId: ret.id } }), 1)
+  throw new Error('WASM-ATOMIC-ROLLBACK')
+}), /WASM-ATOMIC-ROLLBACK/)
+assert.equal(await db.rewardClawbackPayment.count(), 0)
+assert.equal((await db.saleRewardGrant.findUnique({ where: { id: grant.id } })).status, 'ISSUED')
 const before = await db.saleReturn.count()
 await assert.rejects(salesService.createReturn({ invoiceId: sale.id, userId, shiftId, lines: [{ saleItemId: line.id, qty: 1 }], refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 100_000_000 } as any), /تسویه.*فعال نیست/)
 assert.equal(await db.saleReturn.count(), before)
