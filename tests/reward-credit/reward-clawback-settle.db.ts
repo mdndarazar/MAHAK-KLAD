@@ -214,7 +214,7 @@ const cashMoves = (returnId: number) =>
   assert.equal(Number(after), Number(before), 'S44: برگشت ثبت نشود')
   const g = sql.prepare('SELECT status FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)) as any
   assert.equal(g.status, 'ISSUED', 'S44: پاداش هنوز ISSUED')
-  assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM "RewardClawbackPayment" WHERE grantId=?').get(Number(grant.id)) as any).n, 0)
+  assert.equal(Number((sql.prepare('SELECT COUNT(*) AS n FROM "RewardClawbackPayment" WHERE grantId=?').get(Number(grant.id)) as any).n), 0)
 }
 
 console.log('reward-clawback-settle: PASS')

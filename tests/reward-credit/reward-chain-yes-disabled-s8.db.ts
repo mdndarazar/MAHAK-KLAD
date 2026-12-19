@@ -68,7 +68,7 @@ try {
 }
 assert.ok(refusal instanceof Error, 'YES باید رد شود')
 assert.match(String((refusal as Error).message), /بازپرداخت|ارزش نهایی برگشتی/, 'توضیح کوتاه فارسی نشان داده شود')
-assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM "SaleReturn" WHERE invoiceId=?').get(F.id).n, 0, 'هیچ برگشتی نباید ثبت شود')
+assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleReturn" WHERE invoiceId=?').get(F.id).n), 0, 'هیچ برگشتی نباید ثبت شود')
 const grant = sql.prepare('SELECT status FROM "SaleRewardGrant" WHERE invoiceId=?').get(F.id) as any
 assert.equal(grant.status, 'ISSUED', 'پاداش دست نخورده بماند')
 

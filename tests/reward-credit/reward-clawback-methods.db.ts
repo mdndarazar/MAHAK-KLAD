@@ -77,7 +77,7 @@ async function spend(grant: any, spendAmt: number) {
   assert.equal(bc.status, 'CANCELED', 'S1: بارکد CANCELED')
   const sr = sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(Number(ret.id)) as any
   assert.equal(Number(sr.refundAmount), 30_000_000, 'S1: بازپرداخت کامل ۳۰ میلیون')
-  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM "RewardClawbackPayment" WHERE grantId=?').get(Number(grant.id)).n, 0, 'S1: بدون ردیف تسویه')
+  assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "RewardClawbackPayment" WHERE grantId=?').get(Number(grant.id)).n), 0, 'S1: بدون ردیف تسویه')
 }
 
 // ---------- S19: برگشت G (خرج‌کننده) پیش از F ⇒ x = ۰ هنگام برگشت F ----------
