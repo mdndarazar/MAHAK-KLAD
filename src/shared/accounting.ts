@@ -474,6 +474,13 @@ export interface BridgeInput {
   priorManagerAccountReceived?: RialLike
   priorDestinationUnknownReceived?: RialLike
   storeCreditUsed?: RialLike
+  /**
+   * بخش ۹-۳ (S2، S3): مبلغ x بارکد پاداشی که در برگشت‌های بازه تسویه شده و از
+   * بازپرداخت کم شده. بدون این ردیف، برگشت پاداش‌دار (مثلاً S3) به اندازه‌ی x
+   * «بدون توضیح» می‌ماند. فقط وقتی ردیف ساخته می‌شود که مبلغ صفر نیست؛ برای داده‌ی
+   * بدون پاداش ساختار ردیف‌ها (و snapshotهای طلایی) بدون تغییر می‌ماند.
+   */
+  rewardClawbackSettled?: RialLike
   uncollectedCredit?: RialLike
   /**
    * ⚠️ نشست ۵۹ — **منسوخ و بی‌اثر** (فقط برای سازگاری امضای فراخوان‌های قدیمی).
@@ -1102,6 +1109,9 @@ export function calculateReconciliationBridge(input: BridgeInput = {}): Reconcil
     { key: 'priorManagerAccountReceived', label: 'دریافتی حساب مدیر بابت فاکتورهای بازه‌های قبل', amount: n(input.priorManagerAccountReceived), sign: -1, sourceIds: [] },
     { key: 'priorDestinationUnknownReceived', label: 'دریافتی با مقصد نامشخص بابت فاکتورهای بازه‌های قبل', amount: n(input.priorDestinationUnknownReceived), sign: -1, sourceIds: [] },
     { key: 'storeCreditUsed', label: 'مصرف اعتبار خرید', amount: n(input.storeCreditUsed), sign: 1, sourceIds: [] },
+    ...(n(input.rewardClawbackSettled) !== 0
+      ? [{ key: 'rewardClawbackSettled', label: 'بارکد پاداش تسویه‌شده در برگشت (x)', amount: n(input.rewardClawbackSettled), sign: -1 as const, sourceIds: [] }]
+      : []),
     { key: 'uncollectedCredit', label: 'نسیه‌ی وصول‌نشده‌ی این بازه', amount: n(input.uncollectedCredit), sign: 1, sourceIds: [] },
     /**
      * نشست ۵۹ — ردیف «برگشت کاهنده‌ی بدهی» با علامت + حذف شد (اثرش از نشست ۵۸ در

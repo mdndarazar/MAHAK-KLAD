@@ -1,13 +1,13 @@
 {
   "note": "نشست ۳۱۸ · فاز ۰ — هش سه برش مبغوه (معادله، HINTS و بلوک ورودی‌های پل+هشدار). تغییر هر یک ⇒ تست fix-s318-0 قرمز.",
   "sha256": {
-    "equation": "7be68d3766be8504aff8b401537fe9bf45293ebfdb2e7a5b33e2e08df1db4163",
+    "equation": "747cb176db400461d48342f0d7b00f47d8be980e9c36e5fb3ffdc68d2482af51",
     "hints": "2c7f3477631ba8ed27c207b54c67cc381ad129686f6cc93d0c8b578f81879871",
-    "bridgeInputBlock": "f898da3454b07636f3bb787d47b5c3ffae883cbe89a6ce61be866c89a926fa0f"
+    "bridgeInputBlock": "4202cf53bea65bd96a19d10a9e33d8727b3f0045ceca2a397eba9b579de0a9e9"
   },
   "sliceLens": {
-    "equation": 3582,
+    "equation": 3802,
     "hints": 4299,
-    "bridgeInputBlock": 3237
+    "bridgeInputBlock": 3378
   }
 }

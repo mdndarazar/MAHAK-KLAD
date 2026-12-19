@@ -578,6 +578,32 @@ async function paymentStatement(
  * `legacyAssumedCount` برمی‌گردد و UI برچسب «فرض‌شده از داده‌ی قدیمی» می‌زند.
  * ---------------------------------------------------------------------------
  */
+/**
+ * بخش ۹-۳ (S2، S3): x (مبلغ تسویه‌شده‌ی بارکد پاداش) و پولی که مشتری مستقیم برای تفاوت x
+ * داده (`RewardClawbackPayment.customerPaidCash/Card`) روی برگشت‌های همان بازه.
+ * همان فیلتر `returnStatement` را دارد؛ ردیف‌ها با `returnId` جمع می‌شوند (به‌دلیل
+ * نبود Prisma relation). پول مشتری داخل `realCash` می‌رود (S24)، چون پول واقعاً وارد
+ * کشو یا عدد مرجع شده است.
+ */
+async function rewardClawbackStatement(scope: StatementScope): Promise<{ settled: number; customerPaid: number }> {
+  const range = dateRange(scope.from, scope.to)
+  const returns = await prisma.saleReturn.findMany({
+    where: { invoice: returnInvoiceWhere(scope), ...returnScopeWhere(scope), voidedAt: null, ...(range ? { returnedAt: range } : {}) },
+    select: { id: true }
+  })
+  const ids = returns.map((r) => Number(r.id))
+  const out = { settled: 0, customerPaid: 0 }
+  for (let i = 0; i < ids.length; i += 500) {
+    const agg = await prisma.rewardClawbackPayment.aggregate({
+      where: { returnId: { in: ids.slice(i, i + 500) } },
+      _sum: { clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
+    })
+    out.settled += Number(agg._sum.clawbackAmount ?? 0)
+    out.customerPaid += Number(agg._sum.customerPaidCash ?? 0) + Number(agg._sum.customerPaidCard ?? 0)
+  }
+  return out
+}
+
 async function returnStatement(scope: StatementScope): Promise<ReturnTotals & { legacyAssumedCount: number; returnCount: number; exchangeCount: number }> {
   const range = dateRange(scope.from, scope.to)
   const rows = await prisma.saleReturn.groupBy({
@@ -2233,9 +2259,10 @@ export async function buildStatements(
     returnBridgeItems(resolvedScope)
   ])
   const retBridge = sumReturnBridge(retItems)
-  const [sc, priorStories] = await Promise.all([
+  const [sc, priorStories, rewardClawback] = await Promise.all([
     storeCreditStatement(resolvedScope, notes),
-    priorCreditSettlementStories(resolvedScope)
+    priorCreditSettlementStories(resolvedScope),
+    rewardClawbackStatement(resolvedScope)
   ])
 
   // ---- صورت تعهدی (بند ۳-ب) — تعویض به‌عنوان برگشت ساده کم نمی‌شود ----
@@ -2291,7 +2318,9 @@ export async function buildStatements(
    */
   const realCash =
     cash.cashReceived + cash.cardReceived + cash.otherReceived +
-    cash.clearedChequeToCash + cash.clearedChequeToCard
+    cash.clearedChequeToCash + cash.clearedChequeToCard +
+    /** بخش ۹-۳ (S24) — پولی که مشتری مستقیم برای تفاوت x داده و در `RewardClawbackPayment` ثبت شده (نقد یا کارت) واقعاً به فروشگاه رسیده */
+    rewardClawback.customerPaid
   const bridgeRaw = calculateReconciliationBridge({
     realCash,
     /**
@@ -2320,6 +2349,8 @@ export async function buildStatements(
     priorManagerAccountReceived: n(pay.totals.priorManagerAccount),
     priorDestinationUnknownReceived: n(pay.totals.priorDestinationUnknown),
     storeCreditUsed: sc.used,
+    /** بخش ۹-۳ — x بارکد پاداش خرج‌شده که در برگشت‌های بازه تسویه شده (ردیف منفی جدا) */
+    rewardClawbackSettled: rewardClawback.settled,
     uncollectedCredit: credit.remaining,
     /** نشست ۵۹ — بازپرداخت‌ها ردیف مستقل منفی؛ debtOnlyReturns دیگر در پل نیست */
     cashRefunds: retBridge.cashRefunds,
