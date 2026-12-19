@@ -37,7 +37,9 @@ import {
   MIN_CREDIT_CODE_LENGTH,
   assessCodeSpace,
   creditAlphabet,
+  creditLastUseNote,
   creditPaperSize,
+  isCreditLastUseNote,
   isCreditReprint,
   normalizeCreditPrefix,
   normalizeRestrictScope,
@@ -351,7 +353,9 @@ export const CREDIT_REDEMPTION_HEADERS = [
   'کلید Idempotency',
   'برگشت‌خورده',
   'دلیل برگشت',
-  'توضیح'
+  'توضیح',
+  /** طرح ۱۴۰۵ · مورد ۱۲ — فقط نمایشی، آخرِ ردیف تا جای ستون‌های قبلی (و جمع در خانه‌ی ۳) نلغزد */
+  'شیفت'
 ]
 
 export function redemptionRow(r: any): (string | number | null)[] {
@@ -366,7 +370,54 @@ export function redemptionRow(r: any): (string | number | null)[] {
     String(r.idempotencyKey ?? ''),
     r.reversed ? 'بله' : '',
     String(r.reversedReason ?? ''),
-    String(r.note ?? '')
+    String(r.note ?? ''),
+    String(r.shiftName ?? '')
+  ]
+}
+
+/**
+ * طرح ۱۴۰۵ · مورد ۱۲ (معماری §۴-۳ بند ۴) — تب «چاپ دوباره»: ستون‌ها و سلول‌ها همین‌جا تعریف می‌شوند (نه در JSX).
+ * «مشکوک» یعنی اعتبار پس از چاپ دوباره مصرف شده است؛ تصمیمش در main گرفته می‌شود و این‌جا فقط نشان داده می‌شود.
+ */
+export const CREDIT_SELLER_REPRINT_HEADERS = [
+  'تاریخ',
+  'ساعت',
+  'فروشنده',
+  'شیفت',
+  'دلیل',
+  'شماره چاپ',
+  'مبلغ',
+  'برگشت/تعویض',
+  'مصرف شده؟ (چه کسی، کدام شیفت)',
+  'تحویل به مشتری ثبت شد؟',
+  'وضعیت'
+]
+
+/** ستون‌های عددی تب «چاپ دوباره» (`creditCellText` قالبشان را می‌گذارد). */
+export function sellerReprintCellFormat(col: unknown): 'money' | 'count' | 'text' {
+  const i = Math.round(Number(col))
+  return i === 6 ? 'money' : i === 5 ? 'count' : 'text'
+}
+
+export function sellerReprintRow(r: any): (string | number)[] {
+  const used = Array.isArray(r?.used) ? r.used : []
+  const usedText = used.length
+    ? used.map((u: any) => `${String(u?.byName ?? '')}${u?.shiftName ? ` · ${String(u.shiftName)}` : ''} · ${String(u?.atJalali ?? '')} ${String(u?.atTime ?? '')}`.trim()).join('؛ ')
+    : 'خیر'
+  const reason = `${String(r?.reasonLabel ?? '')}${r?.explanation ? `: ${String(r.explanation)}` : ''}`
+  const status = r?.released ? 'چاپ نشد (آزاد شد)' : r?.suspicious ? (r?.sameSeller ? '⚠️ مشکوک · مصرف به دست همان فروشنده' : '⚠️ مشکوک') : 'عادی'
+  return [
+    String(r?.atJalali ?? ''),
+    String(r?.atTime ?? ''),
+    String(r?.sellerName ?? ''),
+    String(r?.shiftName ?? '—'),
+    reason,
+    intOf(r?.printNo),
+    intOf(r?.amount),
+    String(r?.docLabel ?? ''),
+    usedText,
+    r?.deliveryRecorded == null ? '—' : r.deliveryRecorded ? 'بله' : 'خیر',
+    status
   ]
 }
 
@@ -435,7 +486,8 @@ export function reminderLogRow(r: any): (string | number | null)[] {
   ]
 }
 
-export const CREDIT_BATCH_HEADERS = ['شناسه دسته', 'عنوان', 'تعداد واقعی', 'مبلغ هر اعتبار', 'جمع مبلغ', 'تاریخ', 'ساعت', 'نوع', 'طول کد رشد کرد؟', 'توضیح']
+// دفتر آزمون ۴-۱۰۰ — پنج ستون مصرف دسته در آخر (جای ستون‌های قبلی خروجی عوض نمی‌شود)
+export const CREDIT_BATCH_HEADERS = ['شناسه دسته', 'عنوان', 'تعداد واقعی', 'مبلغ هر اعتبار', 'جمع مبلغ', 'تاریخ', 'ساعت', 'نوع', 'طول کد رشد کرد؟', 'توضیح', 'کارت مصرف‌شده', 'مبلغ مصرف‌شده', 'مانده', 'منقضی', '۷ روز تا انقضا']
 
 export function batchRow(b: any): (string | number | null)[] {
   return [
@@ -448,7 +500,12 @@ export function batchRow(b: any): (string | number | null)[] {
     String(b.createdAtTime ?? ''),
     String(CREDIT_SOURCE_LABELS[String(b.source ?? '')] ?? b.source ?? ''),
     b.lengthGrown ? 'بله' : '',
-    String(b.note ?? '')
+    String(b.note ?? ''),
+    intOf(b.usedCards),
+    intOf(b.usedAmount),
+    intOf(b.remainingAmount),
+    intOf(b.expiredCards),
+    intOf(b.expiringSoonCards)
   ]
 }
 
@@ -750,6 +807,12 @@ export function buildBulkPayload(draft: BulkDraft, settings: CreditSettings): Bu
     customerLocked: draft.customerLocked === true,
     holderCompany: orNull(draft.holderCompany),
     holderPhone: orNull(draft.holderPhone),
+    // دفتر آزمون ۴-۹۷ — مثل صدور تکی: چهار فیلد دارنده و دلیل استثنا روی همهٔ کارت‌های دسته
+    holderNationalId: base.payload.holderNationalId,
+    holderAddress: base.payload.holderAddress,
+    holderAgent: base.payload.holderAgent,
+    holderNote: base.payload.holderNote,
+    overrideReason: base.payload.overrideReason,
     note: orNull(draft.note)
   }
   if (days !== undefined) payload.days = days
@@ -757,7 +820,7 @@ export function buildBulkPayload(draft: BulkDraft, settings: CreditSettings): Bu
 }
 
 // ---------------------------------------------------------------------------
-// ۵) عملیات مدیریتی (§۸ و §۱۰) — رمز مدیر + دلیل، هر دو اجباری
+// ۵) عملیات مدیریتی (§۸ و §۱۰) — دلیل اجباری؛ رمز اختیاری (دفتر آزمون ۴-۴۶: دروازهٔ سرور تصمیم می‌گیرد)
 // ---------------------------------------------------------------------------
 
 export const CreditOp = {
@@ -793,12 +856,12 @@ export const CREDIT_OP_HELP: Record<CreditOp, string> = {
     'فعال‌سازی از «معلق» یا «منقضی». اگر اعتبار منقضی شده باشد، تمدید تاریخ اجباری است — وگرنه یک ثانیه بعد دوباره منقضی است.',
   EXPIRY: 'تاریخ انقضای جدید (خالی = بدون انقضا). مقدار قبل و بعد در تاریخچه ثبت می‌شود.',
   AMOUNT:
-    'تغییر مبلغ فقط روی اعتباری که **هیچ مصرفی نداشته** مجاز است. روی اعتبار مصرف‌شده ممنوع است، چون سند حسابداری و دفتر مصرفش را خراب می‌کند؛ راه درست ابطال + صدور اعتبار جدید است.',
+    'تغییر مبلغ فقط روی اعتباری که هیچ مصرفی نداشته مجاز است. روی اعتبار مصرف‌شده ممنوع است، چون سند حسابداری و دفتر مصرفش را خراب می‌کند؛ راه درست ابطال + صدور اعتبار جدید است.',
   USES: 'دفعات مجاز، حالت چندباره و سقف هر تراکنش. سقف دفعات هیچ‌وقت نمی‌تواند کمتر از دفعاتی باشد که تا حالا مصرف شده است.',
   HOLDER: 'اطلاعات گیرنده (شخص/شرکت/سازمان). هیچ فیلدی اجباری نیست، ولی دلیل تغییر اجباری است.',
-  RESTRICTION: 'محدودیت کالا/دسته‌بندی، حداقل مبلغ خرید و سقف هر تراکنش. هر سه در Backend اعمال می‌شوند، نه فقط UI.',
+  RESTRICTION: 'محدودیت کالا/دسته‌بندی، حداقل مبلغ خرید و سقف هر تراکنش. هر سه در خود برنامه سنجیده می‌شوند.',
   DELETE:
-    'حذف اعتبار هیچ‌وقت پاک‌کردن واقعی نیست (بند ۴-۲۲): اعتبار **ابطال و آرشیو** می‌شود (Soft Delete)، از فهرست‌ها و از مسیر مصرف بیرون می‌رود، ولی رکورد، کد، مبلغ، پرداختی و دفتر مصرفش به‌عنوان مدرک می‌مانند.'
+    'حذف اعتبار هیچ‌وقت پاک‌کردن واقعی نیست: اعتبار ابطال و آرشیو می‌شود، از فهرست‌ها و از مسیر مصرف بیرون می‌رود، ولی رکورد، کد، مبلغ، پرداختی و دفتر مصرفش به‌عنوان مدرک می‌مانند.'
 }
 
 /** کانال هر عملیات — یک نقشه، تا هیچ‌جای UI اسم کانال را دوباره ننویسد. */
@@ -874,7 +937,8 @@ export function emptyOpDraft(op: CreditOp, id: number): OpDraft {
 /**
  * فرم عملیات مدیریتی ⇒ Payload کانالش.
  *
- * ⚠️ **رمز مدیر و دلیل، هر دو اجباری‌اند** — نه به‌خاطر سلیقه‌ی UI، بلکه چون
+ * دفتر آزمون ۴-۴۶: رمز دیگر در صفحه اجباری نیست؛ کادر خالی و قفل روشن ⇐ دروازهٔ سرور پنجرهٔ «باز کردن قفل» (رمز،
+ * کد یک‌بارمصرف یا مجوز راه دور) را می‌آورد و قفل خاموش ⇐ بی رمز. ⚠️ **دلیل اجباری است** — نه به‌خاطر سلیقه‌ی UI، بلکه چون
  * سرویس main بدون این دو درخواست را رد می‌کند (`assertManagerPassword` +
  * `requireReason`). پس فرم بدون آن‌ها حتی درخواست هم نمی‌فرستد: کاربر پیام
  * فارسی را همان‌جا می‌بیند، نه بعد از یک رفت‌و‌برگشت.
@@ -887,8 +951,6 @@ export function buildOpPayload(draft: OpDraft, credit: any): BuildResult<Record<
   const title = CREDIT_OP_TITLES[draft.op] ?? 'این عملیات'
 
   if (!draft.id) return fail('اول یک اعتبار را از فهرست انتخاب کنید.')
-  if (!managerPassword)
-    return fail(`برای «${title}» رمز مدیر لازم است؛ سرویس بدون رمز این درخواست را رد می‌کند.`)
   if (reason.length < 3) return fail(`برای «${title}» نوشتن دلیل اجباری است (حداقل ۳ کاراکتر) و در تاریخچه ثبت می‌شود.`)
 
   const base: Record<string, unknown> = { id: draft.id, reason, managerPassword }
@@ -996,8 +1058,8 @@ export function buildOpPayload(draft: OpDraft, credit: any): BuildResult<Record<
       const hasUse = intOf(credit?.usedAmount) > 0 || intOf(credit?.usedCount) > 0
       warnings.push(
         hasUse
-          ? 'این اعتبار مصرف داشته است، پس **حذف واقعی نمی‌شود**: آرشیو می‌گردد تا پرداختی و سابقه‌ی حسابداری‌اش نشکند.'
-          : 'این اعتبار هیچ مصرفی نداشته است؛ **ابطال و آرشیو می‌شود** و دیگر قابل مصرف نیست، ولی رکوردش به‌عنوان مدرک می‌ماند.'
+          ? 'این اعتبار مصرف داشته است، پس حذف واقعی نمی‌شود: آرشیو می‌گردد تا پرداختی و سابقه‌ی حسابداری‌اش نشکند.'
+          : 'این اعتبار هیچ مصرفی نداشته است؛ ابطال و آرشیو می‌شود و دیگر قابل مصرف نیست، ولی رکوردش به‌عنوان مدرک می‌ماند.'
       )
       return { ok: true, error: null, warnings, payload: base, override: false }
     }
@@ -1059,6 +1121,23 @@ export interface CreditPreviewLike {
   notes: string[]
   eligibleVariantIds: number[]
   excludedVariantIds: number[]
+}
+
+/**
+ * دفتر آزمون ۴-۹۸ — خطوط زرد «آخرین دفعهٔ مجاز» در پنل فروش و عمده: فقط برای
+ * بارکدی که این خرید واقعاً از آن خرج می‌کند. مبلغ مانده فقط وقتی سهم واقعی همان
+ * سهم پیش‌نمایش است؛ سهم کمتر (چند بارکد یا مبلغ دلخواه) ⇐ همان جمله بی مبلغ.
+ */
+export function creditLastUseLines(
+  rows: readonly { id: string; preview: CreditPreviewLike | null }[],
+  appliedById: Readonly<Record<string, number>>
+): string[] {
+  return rows.flatMap(({ id, preview }) => {
+    const note = preview?.ok ? (preview.notes ?? []).find(isCreditLastUseNote) : undefined
+    const used = Math.max(0, Math.round(Number(appliedById[id]) || 0))
+    if (!preview || !note || used <= 0) return []
+    return [used === Math.round(Number(preview.applied) || 0) ? note : creditLastUseNote(null)]
+  })
 }
 
 export interface PosCreditPlan {
@@ -1351,6 +1430,7 @@ export const CREDIT_ALPHABET_OPTIONS: { value: string; label: string }[] = [
 
 /** گزینه‌های کشوییِ اندازه‌ی کاغذ سند اعتبار (§۱۳). */
 export const CREDIT_PAPER_OPTIONS: { value: string; label: string }[] = [
+  CreditPaper.LIKE_INVOICE,
   CreditPaper.A4,
   CreditPaper.A5,
   CreditPaper.A6,
@@ -1376,6 +1456,8 @@ export const CREDIT_FONT_SIZE_OPTIONS: { value: string; label: string }[] = [
  * (شبیه سربرگِ «چاپ: فونت X · حاشیه Y×Zmm · کاغذ D»)
  */
 export function creditPrintSummaryLabel(form: CreditSettings): string {
+  // دفتر آزمون ۴-۹۳ — «مثل فاکتور»: قلم و حاشیه از قالب فاکتور، نه از این کارت
+  if (form.paper === CreditPaper.LIKE_INVOICE) return `قلم و حاشیه از «قالب فاکتور چاپی» · ${CREDIT_PAPER_LABELS[form.paper]}`
   return `فونت ${form.printFontPx}px · حاشیه ${form.printMarginYMm}×${form.printMarginXMm}mm · ${CREDIT_PAPER_LABELS[form.paper] ?? form.paper}`
 }
 
@@ -1385,6 +1467,7 @@ export function creditPrintSummaryLabel(form: CreditSettings): string {
  */
 export function creditPrintWarnings(form: CreditSettings): string[] {
   const out: string[] = []
+  if (form.paper === CreditPaper.LIKE_INVOICE) return out // ۴-۹۳ — قلم و حاشیهٔ این کارت برای «مثل فاکتور» به کار نمی‌رود
   const width = creditPaperSize(form.paper, form.customWidthMm, form.customHeightMm).widthMm
   if (form.printFontPx >= 14 && width < 105)
     out.push('فونت درشت روی کاغذ باریک (کمتر از A6) ممکن است سطرها بپیچد یا از عرض بیرون بزند — پیش‌نمایش را ببینید.')
@@ -1668,7 +1751,7 @@ export function creditExport(kind: CreditExportKind, data: any): CreditExportShe
         sheetName: 'دفتر مصرف',
         headers: CREDIT_REDEMPTION_HEADERS,
         rows: body,
-        totals: ['جمع', '', '', sum(body, 3), '', '', '', '', '', '', '']
+        totals: ['جمع', '', '', sum(body, 3), '', '', '', '', '', '', '', '']
       }
     }
     case 'timeline': {
@@ -2047,7 +2130,7 @@ export function creditBreakdownCellFormat(col: unknown): CreditCellFormat {
 // ---------------------------------------------------------------------------
 
 /** نماهای صفحه‌ی «مدیریت اعتبار خرید». `detail` تب ندارد (از فهرست باز می‌شود). */
-export type CreditView = 'dashboard' | 'list' | 'detail' | 'reminders' | 'reminderLogs' | 'batches' | 'settings'
+export type CreditView = 'dashboard' | 'list' | 'detail' | 'reminders' | 'reminderLogs' | 'batches' | 'reprints' | 'settings'
 
 /** تب‌های بالای صفحه، به همین ترتیب. تنها منبع نوار تب‌ها. */
 export const CREDIT_VIEW_TABS: readonly { view: CreditView; label: string }[] = [
@@ -2056,6 +2139,8 @@ export const CREDIT_VIEW_TABS: readonly { view: CreditView; label: string }[] = 
   { view: 'reminders', label: 'یادآوری' },
   { view: 'reminderLogs', label: 'لاگ یادآوری' },
   { view: 'batches', label: 'دسته‌ها' },
+  /** طرح ۱۴۰۵ · مورد ۱۲ — چاپ‌های دوباره‌ی فروشنده برای بازبینی روزانه‌ی مدیر */
+  { view: 'reprints', label: 'چاپ دوباره' },
   { view: 'settings', label: 'تنظیمات' }
 ]
 
@@ -2070,6 +2155,7 @@ export const CREDIT_VIEW_CHANNELS: Record<CreditView, string> = {
   reminders: 'creditReminderCandidates',
   reminderLogs: 'creditReminderLogs',
   batches: 'creditBatchList',
+  reprints: 'creditSellerReprints',
   settings: 'creditSettingsGet'
 }
 
@@ -2091,6 +2177,8 @@ export interface CreditViewFilterLike {
   take?: number
   /** صفحه‌ی فعلی فهرست مدیریت اعتبار؛ صفر یعنی صفحه‌ی اول. */
   skip?: number
+  /** دفتر آزمون ۴-۱۰۰ — فقط کارت‌های یک دستهٔ تولید گروهی؛ جای بازهٔ تاریخ را می‌گیرد. */
+  batchId?: number | null
 }
 
 export interface CreditViewRequest {
@@ -2128,6 +2216,7 @@ export function creditViewRequest(view: CreditView, filter: CreditViewFilterLike
   const source = trimmed(filter.source)
   const status = trimmed(filter.status)
   const search = trimmed(filter.search)
+  const batchId = Math.max(0, Math.round(Number(filter.batchId) || 0))
   switch (view) {
     case 'settings':
       return { channel, payload: null, envelope: 'object' }
@@ -2142,7 +2231,8 @@ export function creditViewRequest(view: CreditView, filter: CreditViewFilterLike
       return {
         channel,
         payload: {
-          ...rangeKeys(filter),
+          // دفتر آزمون ۴-۱۰۰ — کلیک روی دسته: کارت‌های همان دسته بی بازهٔ تاریخ (سرویس با batchId «امروز» نمی‌گذارد)
+          ...(batchId ? { batchId } : rangeKeys(filter)),
           ...(search ? { search } : {}),
           ...(source ? { source } : {}),
           ...(status ? { status } : {}),
@@ -2169,6 +2259,8 @@ export function creditViewRequest(view: CreditView, filter: CreditViewFilterLike
         },
         envelope: 'array'
       }
+    case 'reprints':
+      return { channel, payload: { take: Math.min(take, 2000) }, envelope: 'object' }
     default:
       return null
   }
@@ -2240,7 +2332,7 @@ export function creditCellText(cell: string | number | null | undefined, fmt: Cr
  * می‌شود (سوییت جلسه ۳۴ همین هم‌پوشانی را می‌سنجد)، به‌جز `take` که ردیف‌ها را
  * عوض نمی‌کند بلکه فقط تعدادشان را زیاد می‌کند.
  */
-export const CREDIT_SELECTION_RESET_KEYS: readonly string[] = ['fromJalali', 'toJalali', 'search', 'source', 'status', 'onlyWithRemaining']
+export const CREDIT_SELECTION_RESET_KEYS: readonly string[] = ['fromJalali', 'toJalali', 'search', 'source', 'status', 'onlyWithRemaining', 'batchId']
 
 /**
  * امضای همان فیلترها. صفحه به *این یک رشته* وابسته می‌شود، نه به یک آرایه‌ی

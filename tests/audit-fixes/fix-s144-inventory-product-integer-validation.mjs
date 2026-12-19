@@ -88,9 +88,10 @@ await rejects('قیمت خرید ۱۰٫۵', () => db.$transaction((tx) => create
 eq('کالای انتقالی ساخته نشد', seed.count('Product', `name = 'کالای انتقالی ۱۴۴'`), 0)
 
 console.log('\n۵) مسیرهای معتبر حفظ می‌شوند (صفر عمدی و موجودی منفی مجاز)')
-await safe('اصلاح موجودی به ۵', () => productService.adjustStock({ variantId: vid, newQty: 5, note: 'انبارگردانی', managerPassword: PW }))
-eq('کش موجودی', stockOf(vid), 5)
-await safe('اصلاح موجودی به ‎-۲ (منفی مجاز)', () => productService.adjustStock({ variantId: vid, newQty: -2, note: 'تست منفی', managerPassword: PW }))
+// افزایش از مسیر «اصلاح دستی» در سیاست مصوب بسته است (مازاد فقط از «انبارگردانی ← ثبت مازاد»).
+await rejects('افزایش موجودی با adjustStock ممنوع', () => productService.adjustStock({ variantId: vid, newQty: 5, kind: 'CORRECTION', note: 'انبارگردانی', managerPassword: PW }), 'افزایش موجودی از این‌جا ممکن نیست')
+eq('کش موجودی دست‌نخورده', stockOf(vid), 0)
+await safe('اصلاح موجودی به ‎-۲ (منفی مجاز)', () => productService.adjustStock({ variantId: vid, newQty: -2, kind: 'CORRECTION', note: 'تست منفی', managerPassword: PW }))
 eq('کش موجودی', stockOf(vid), -2)
 await safe('upsert معتبر با قیمت تازه', () => productService.upsert({ ...base, managerPassword: PW, variants: [{ id: vid, salePrice: 1100000, purchasePrice: 600000, stock: 0 }] }))
 eq('قیمت فروش تازه', Number(priceOf(vid)?.salePrice), 1100000)

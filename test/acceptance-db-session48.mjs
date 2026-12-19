@@ -195,7 +195,7 @@ section('بند ۴ · سند تعویض با تیک روشن — همان قاع
     userId, invoiceId: inv.id,
     lines: [{ saleItemId: item.id, qty: 2 }],
     replacements: [{ variantId: repl, qty: 3 }],
-    refundMode: 'CASH', autoCentralWithdraw: true
+    methodId: cash, autoCentralWithdraw: true
   })
   eq('انبار مرکزی خالی شد (۱ عدد)', rowQty(central), 0)
   eq('انبار شعبه در تعویض هم دست‌نخورده ماند', rowQty(far), 30)

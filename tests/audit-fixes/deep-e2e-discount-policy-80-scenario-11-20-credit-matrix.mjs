@@ -61,7 +61,9 @@ function createCases(id){
  ]
  throw new Error('scenario missing '+id)
 }
-const specs=createCases(scenario),spec=specs.find(x=>x.key===caseKey)
+const specs=createCases(scenario)
+// بدون envِ ماتریس، اجرای پیش‌فرض روی اولین کیسِ همان سناریو می‌ایستد.
+const spec=specs.find(x=>x.key===caseKey) ?? (process.env.MAHK_D80_CASE ? undefined : specs[0])
 assert.ok(spec,`unknown ${scenario} case ${caseKey}`)
 const dir=mkdtempSync(join(tmpdir(),`mahak-d80-${scenario.toLowerCase()}-`));process.env.HARNESS_DIR=dir;process.env.HARNESS_DB=join(dir,'isolated.db')
 const {harnessClient}=await import('../../test/harness/stubs/prismaClient.mjs')

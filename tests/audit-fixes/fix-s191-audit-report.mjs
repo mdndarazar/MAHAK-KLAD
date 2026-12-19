@@ -90,20 +90,20 @@ console.log('\n۱) نقد روی نسیه: فقط از مازاد واقعی پ�
     userId: user,
     shiftId,
     lines: [{ variantId, qty: 1, unitPrice: 1_000_000, discount: 0, tax: 0, name: 'کالا' }],
-    payments: [{ methodId: cash, amount: 300_000, destination: 'CASH' }]
+    payments: [{ methodId: cash, amount: 300_000, destination: 'CASH' }],
+    debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' }
   })
   const itemId = Number(sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?').get(sale.id)?.id)
   const returned = await salesService.createReturn({
     invoiceId: sale.id,
     lines: [{ saleItemId: itemId, qty: 1 }],
     refundMethod: 'CASH',
-    refundAmount: 200_000,
-    // پس از برگشت کامل، ۳۰۰ ریال پرداخت واقعی اضافه می‌ماند؛ تأیید آن ردیف
-    // اضافه‌دریافتِ باقی‌مانده را شفاف نگه می‌دارد، نه اینکه بدهی پنهان بسازد.
+    // بازپرداخت باید دقیقاً برابر حق امن باشد (S223-D2)؛ خالی گذاشتن مبلغ
+    // همان حق امنِ ۳۰۰٬۰۰۰ را محاسبه و ثبت می‌کند.
     confirmOverpay: true,
     userId: user
   })
-  eq('بازپرداخت نقدی در سقف مازاد واقعی ثبت شد', Number(returned.refundAmount), 200_000)
+  eq('بازپرداخت نقدی در سقف مازاد واقعی ثبت شد', Number(returned.refundAmount), 300_000)
   eq('پس از بازپرداخت هنوز بدهی پنهان ساخته نشد', Number((await salesService.payments({ invoiceId: sale.id })).remaining), 0)
 }
 

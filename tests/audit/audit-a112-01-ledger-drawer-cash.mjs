@@ -28,7 +28,7 @@ const mCash = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقد', kind:
 const mCard = seed.insert('PaymentMethod', { key: 'CARD', label: 'کارتخوان', kind: 'CARD' })
 const mC2C = seed.insert('PaymentMethod', { key: 'C2C', label: 'کارت به کارت', kind: 'CUSTOM' })
 const inv = seed.insert('SaleInvoice', { receiptNo: 11, userId: U, shiftId: sh, status: 'SETTLED', grandTotal: 1_500_000, paidTotal: 1_500_000, issuedAt: at(day, 10), issuedAtJalali: day })
-const pay = (invoiceId, methodId, amount, destination, d, h) => seed.insert('Payment', { invoiceId, methodId, amount, kind: 'CASH', destination, paidAt: at(d, h), paidAtJalali: d, createdByUserId: U, createdShiftId: sh })
+const pay = (invoiceId, methodId, amount, destination, d, h) => seed.insert('Payment', { invoiceId, seq: seed.count('Payment', '"invoiceId" = ?', invoiceId) + 1, methodId, amount, kind: 'CASH', destination, paidAt: at(d, h), paidAtJalali: d, createdByUserId: U, createdShiftId: sh })
 pay(inv, mCash, 600_000, 'CASH', day, 10)      // نقد کشو
 pay(inv, mCard, 400_000, 'CARD', day, 10)      // کارت‌خوان
 pay(inv, mC2C, 300_000, 'MANAGER', day, 10)    // کارت‌به‌کارت حساب مدیر

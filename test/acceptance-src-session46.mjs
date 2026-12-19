@@ -135,11 +135,12 @@ check(12, 'مکانیزم جدیدی ساخته نشده: گیت از همان `
   /import \{[^}]*assertPanelPassword[^}]*\} from '\.\/AuthService'/.test(cardSvc))
 
 // نشست ۱۴۴ · بند ۴-۳۰ — قصد این چک (رمز و کاربر به سرویس برسد) حفظ شد؛ فقط actor
-// دیگر از payload renderer (withUser) نمی‌آید، از نشست main (cardTransferActor ⇒ withSessionActor).
-check(13, 'هندلرهای `pay`/`cancel`/`adjust` با actor نشست main (`cardTransferActor`) رد می‌شوند (رمز و کاربر به سرویس می‌رسد)', 'STRUCTURAL', () =>
+// دیگر از payload renderer (withUser) نمی‌آید؛ ۴-۱۰۲ ج: بازیگر اختیاریِ نشست (cardTransferActor ⇒ withCustodyFenceOrOptionalActor).
+check(13, 'هندلرهای `pay`/`cancel`/`adjust` با بازیگر اختیاریِ نشست main (`cardTransferActor`) رد می‌شوند (بدون وابستگی اجباری به نشست، ۴-۱۰۲ ج)', 'STRUCTURAL', () =>
   ['cardTransferPay', 'cardTransferCancel', 'cardTransferAdjust'].every((ch) =>
     new RegExp(`IPC\\.${ch},[^\\n]*cardTransferActor\\(p`).test(code(ipcMain))) &&
-  /async function cardTransferActor[\s\S]{0,300}await withSessionActor\(/.test(code(ipcMain)))
+  /async function cardTransferActor[\s\S]{0,1200}await withCustodyFenceOrOptionalActor\(/.test(code(ipcMain)) &&
+  !/async function cardTransferActor[\s\S]{0,1200}await withSessionActor\(/.test(code(ipcMain)))
 
 check(14, 'هر چهار صفحه‌ی نمایشی در قفل خودشان مانده‌اند (کلید مخصوص خودشان)', 'STRUCTURAL', () =>
   Object.values(DISPLAY_PAGES).every((k) => new RegExp(`panel=\\{PANEL_KEYS\\.${k}\\}`).test(code(mainTsx))))

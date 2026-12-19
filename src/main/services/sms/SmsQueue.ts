@@ -51,6 +51,31 @@ import {
 import { getSmsProvider } from './providers'
 import { activeLines, secretsOf } from './SmsCredentials'
 
+// ---------------------------------------------------------------------------
+// دفتر آزمون ۴-۱۲۰ — پیام خودکارِ دیررس
+// ---------------------------------------------------------------------------
+
+/**
+ * پیام‌های **خودکارِ رویدادی**: تشکر از خرید (تکی/عمده)، رسید وصول نسیه و
+ * یادآوری‌های اعتبار. ارسال دستی، کمپین و تست از این قاعده بیرون‌اند —
+ * آن‌ها را آدمِ همین حالا می‌خواهد و با وصل شدن سرویس‌دهنده باید بروند.
+ */
+const SMS_AUTO_EVENT_TYPES: ReadonlySet<string> = new Set<string>([
+  SmsEventType.SALE_THANK_YOU,
+  'SALE_THANK_YOU_WHOLESALE',
+  SmsEventType.CREDIT_REMINDER,
+  SmsEventType.CREDIT_REMINDER_NO_EXPIRY,
+  SmsEventType.DEBT_REMINDER,
+  SmsEventType.DEBT_PAYMENT_RECEIPT
+])
+
+export function isAutoSmsEvent(eventType: unknown): boolean {
+  return SMS_AUTO_EVENT_TYPES.has(String(eventType ?? ''))
+}
+
+/** سقف «دیر شد»: ۲۴ ساعت پس از زمان خودِ پیام (زمان‌بندی، وگرنه لحظهٔ ساخت). */
+export const SMS_LATE_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
 /**
  * جمله‌ی لغو از **تنظیمات** خوانده می‌شود، نه از یک ثابت در کد.
  *
@@ -443,6 +468,37 @@ async function processOne(
   providerCfg: { id: number | null; providerKey: string },
   now: Date
 ): Promise<void> {
+  /**
+   * ⏰ دفتر آزمون ۴-۱۲۰ — پیام خودکارِ دیررس دیگر نمی‌رود.
+   *
+   * «تشکر از خرید» دو هفته پیش نباید با وصل شدن سرویس‌دهنده یک‌باره برود.
+   * با وضعیت لغوِ موجود (`CANCELED`) و علت «دیر» بسته می‌شود — بی وضعیت تازه
+   * و بی تغییر ساختار پایگاه — و در فهرست با برچسب «دیر شد؛ فرستاده نشد»
+   * می‌ماند؛ «برگرداندن به صف» همان «ارسال دوباره» است. هیچ تلاشی مصرف نمی‌شود.
+   */
+  if (isAutoSmsEvent(row.eventType)) {
+    const base = row.scheduledAt
+      ? new Date(row.scheduledAt)
+      : row.createdAt
+        ? new Date(row.createdAt)
+        : null
+    if (base && now.getTime() - base.getTime() > SMS_LATE_MAX_AGE_MS) {
+      const late = await (prisma as any).smsOutbox.updateMany({
+        where: { id: row.id, status: SmsOutboxStatus.PROCESSING },
+        data: {
+          status: SmsOutboxStatus.CANCELED,
+          lockedAt: null,
+          lockedBy: null,
+          nextAttemptAt: null,
+          lastErrorCode: 'LATE',
+          lastErrorMessage: 'دیر شد؛ فرستاده نشد.'
+        }
+      })
+      if (late?.count) console.log(`[sms:late] outbox ${row.id} — خودکارِ بیش از ۲۴ ساعت لغو شد`)
+      return
+    }
+  }
+
   /**
    * 🔒 قفل «لغو ۱۱» — **بار دوم، درست قبل از ارسال**.
    *
@@ -1031,11 +1087,18 @@ export const smsQueueService = {
       )
     }
     /** همان داستان «لغو»: نوشتن شرطی تا با کارگر صف مسابقه ندهیم. */
+    /**
+     * دفتر آزمون ۴-۱۲۰ — «ارسال دوباره»ی پیامِ «دیر شد» باید واقعاً برود:
+     * زمانِ مبنا (زمان‌بندی) به همین لحظه می‌افتد تا قانون ۲۴ ساعته همان
+     * لحظه دوباره لغوش نکند. پیام‌های دیگر دست‌نخورده‌اند.
+     */
+    const wasLate = String(row.lastErrorCode ?? '') === 'LATE'
     const res = await (prisma as any).smsOutbox.updateMany({
       where: { id: row.id, status: { in: [SmsOutboxStatus.CANCELED, SmsOutboxStatus.FAILED_FINAL] } },
       data: {
         status: SmsOutboxStatus.PENDING,
         nextAttemptAt: new Date(),
+        ...(wasLate ? { scheduledAt: new Date() } : {}),
         canceledAt: null,
         canceledByUserId: null,
         cancelReason: null,

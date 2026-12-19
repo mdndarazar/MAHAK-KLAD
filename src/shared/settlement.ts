@@ -108,6 +108,14 @@ export { exchangeRefundPartOf } from './accounting'
 export interface DebtAdjustments {
   returnedValue: number
   refundFromReceived: number
+  /**
+   * بخش ۹-۱ — x بارکد پاداش خرج‌شده‌ای که با برگشت باطل شده و هنوز از بازپرداخت
+   * کم شده است. به بدهی موثر فاکتور F اضافه می‌شود (payableEff = payable + x).
+   * پیش‌فرض صفر؛ داده‌ی بدون پاداش هیچ‌وقت این مقدار را ندارد.
+   */
+  rewardDebt?: number
+  /** بخش ۹-۳ — پولی که مشتری بابت تفاوت x (بازپرداخت کمتر از x) مستقیم داده است. */
+  rewardCustomerPaid?: number
 }
 
 /** جمع اثر برگشت‌های ساده‌ی یک فاکتور روی بدهی. */
@@ -135,6 +143,10 @@ export interface RemainingInput {
   received?: number | null
   returnedValue?: number | null
   refundFromReceived?: number | null
+  /** بخش ۹-۱: x خرج‌شده‌ی بارکد پاداش باطل‌شده (به payable اضافه می‌شود) */
+  rewardDebt?: number | null
+  /** بخش ۹-۳: پول مستقیم مشتری برای تفاوت x (به receivedEff اضافه می‌شود) */
+  rewardCustomerPaid?: number | null
 }
 
 export interface RemainingResult {
@@ -142,6 +154,10 @@ export interface RemainingResult {
   received: number
   returnedValue: number
   refundFromReceived: number
+  /** بخش ۹-۱: x پاداش باطل‌شده که در payable است */
+  rewardDebt: number
+  /** بخش ۹-۳: پول مستقیم مشتری برای تفاوت x (در received است) */
+  rewardCustomerPaid: number
   debtReduction: number
   payable: number
   netReceived: number
@@ -157,8 +173,11 @@ export function remainingOf(input: RemainingInput): RemainingResult {
   const received = r0(input.received)
   const returnedValue = Math.max(0, r0(input.returnedValue))
   const refundFromReceived = Math.max(0, r0(input.refundFromReceived))
-  const payable = Math.max(0, grandTotal - returnedValue)
-  const netReceived = received - refundFromReceived
+  const rewardDebt = Math.max(0, r0(input.rewardDebt ?? 0))
+  const rewardCustomerPaid = Math.max(0, r0(input.rewardCustomerPaid ?? 0))
+  // بخش ۹-۱: payableEff = payable عادی + x ؛ receivedEff = دریافتی + پول مستقیم مشتری
+  const payable = Math.max(0, grandTotal - returnedValue) + rewardDebt
+  const netReceived = received + rewardCustomerPaid - refundFromReceived
   const remaining = Math.max(0, payable - netReceived)
   const overpaid = Math.max(0, netReceived - payable)
   const state: SettlementStateCode =
@@ -168,6 +187,8 @@ export function remainingOf(input: RemainingInput): RemainingResult {
     received,
     returnedValue,
     refundFromReceived,
+    rewardDebt,
+    rewardCustomerPaid,
     debtReduction: Math.max(0, returnedValue - refundFromReceived),
     payable,
     netReceived,
@@ -195,14 +216,27 @@ export interface OverpayPaymentInput {
  */
 export function allocateOverpay(
   payments: OverpayPaymentInput[],
-  info: { payable: number; refundFromReceived: number }
+  info: {
+    /** payableEff = payable عادی + x (بخش ۹-۱). */
+    payable: number
+    refundFromReceived: number
+    /**
+     * پولی که مشتری بیرون از `Payment` داده (customerPaidCash + customerPaidCard، بخش ۹-۱ و ۹-۳).
+     * چون در receivedEff است، باید از سقف ردیف‌های Payment کم شود؛ وگرنه کسری مشتری
+     * به‌اشتباه اضافه‌دریافت کاذب می‌شود (مثال S40). پیش‌فرض صفر.
+     */
+    customerPaidOutsidePayment?: number
+  }
 ): Map<number, number> {
   const out = new Map<number, number>()
   /**
    * نشست ۵۹ — `Payment` منفیِ قدیمی دیگر در paidTotal نیست (receivedTotalOf آن را
    * کنار می‌گذارد)، پس اینجا هم نه سقف را بالا می‌برد نه چیزی از آن کم می‌شود.
    */
-  const cap = Math.max(0, r0(info.payable)) + Math.max(0, r0(info.refundFromReceived))
+  const cap = Math.max(
+    0,
+    Math.max(0, r0(info.payable)) + Math.max(0, r0(info.refundFromReceived)) - Math.max(0, r0(info.customerPaidOutsidePayment ?? 0))
+  )
   let cum = 0
   for (const p of payments) {
     const amt = r0(p.amount)

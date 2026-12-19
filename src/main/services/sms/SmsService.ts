@@ -36,6 +36,7 @@ import {
   pickSmsLine,
   parseSmsSwitch,
   DEFAULT_SMS_THANK_YOU,
+  DEFAULT_SMS_DEBT_RECEIPT,
   smsNeedsOptOutNote,
   validateSmsBody,
   isSmsCancelable,
@@ -43,6 +44,10 @@ import {
   SMS_MANUAL_DEDUPE_WINDOW_MS,
   smsReminderManualResendBlocked,
   SMS_CAMPAIGN_PRIORITY,
+  fillSmsManualBody,
+  smsManualUnfillableOf,
+  smsManualUnfillableMessage,
+  smsWorstCaseBody,
   type SmsAutoSettings
 } from '@shared/sms'
 import { enqueueSms, smsQueueService, startSmsQueue, recoverStale, runSmsQueueOnce } from './SmsQueue'
@@ -69,10 +74,22 @@ export interface SmsSettings {
   auto: SmsAutoSettings
   /** کلید سراسری «تشکر از خرید» (یک کلید برای تکی و عمده) */
   thankYou: boolean
+  /** دفتر آزمون ۴-۸۹ — «رسید پرداخت نسیه بعد از وصول»؛ پیش‌فرض خاموش */
+  debtReceiptAuto: boolean
   pricePerSegment: number
   optOutNote: string
   storeName: string
   storePhone: string
+}
+
+/** نام مشتریِ دارای این شماره (نرمال‌شده) — برای پرکردن `{customer_name}` (۴-۱۲۹). */
+async function customerNameForPhone(phone: string): Promise<string | null> {
+  const rows = await db.customer.findMany({ select: { phone: true, name: true } }).catch(() => [])
+  for (const r of rows ?? []) {
+    const p = normalizeSmsPhone(r?.phone)
+    if (p === phone && r?.name) return String(r.name)
+  }
+  return null
 }
 
 export const smsService = {
@@ -103,11 +120,12 @@ export const smsService = {
   },
 
   async settings(): Promise<SmsSettings> {
-    const [autoRaw, priceRaw, noteRaw, thankRaw] = await Promise.all([
+    const [autoRaw, priceRaw, noteRaw, thankRaw, debtReceiptRaw] = await Promise.all([
       readSetting(SMS_SETTING_KEYS.auto),
       readSetting(SMS_SETTING_KEYS.pricePerSegment),
       readSetting(SMS_SETTING_KEYS.optOutNote),
-      readSetting(SMS_SETTING_KEYS.thankYou)
+      readSetting(SMS_SETTING_KEYS.thankYou),
+      readSetting(SMS_SETTING_KEYS.debtReceiptAuto)
     ])
     const storeName = (await readSetting('receipt.storeName')) ?? ''
     const storePhone = (await readSetting('receipt.storePhone')) ?? ''
@@ -115,6 +133,7 @@ export const smsService = {
     return {
       auto: parseSmsAuto(autoRaw),
       thankYou: parseSmsSwitch(thankRaw, DEFAULT_SMS_THANK_YOU),
+      debtReceiptAuto: parseSmsSwitch(debtReceiptRaw, DEFAULT_SMS_DEBT_RECEIPT),
       pricePerSegment: Number.isFinite(price) && price > 0 ? price : 0,
       optOutNote: noteRaw != null && String(noteRaw).trim() !== '' ? String(noteRaw) : DEFAULT_SMS_OPT_OUT_NOTE,
       storeName: String(storeName ?? ''),
@@ -123,7 +142,13 @@ export const smsService = {
   },
 
   async saveSettings(
-    input: { auto?: unknown; thankYou?: unknown; pricePerSegment?: unknown; optOutNote?: unknown },
+    input: {
+      auto?: unknown
+      thankYou?: unknown
+      debtReceiptAuto?: unknown
+      pricePerSegment?: unknown
+      optOutNote?: unknown
+    },
     userId?: number | null
   ): Promise<SmsSettings> {
     const before = await smsService.settings()
@@ -138,6 +163,13 @@ export const smsService = {
     }
     if (input?.thankYou !== undefined) {
       await writeSetting(SMS_SETTING_KEYS.thankYou, String(parseSmsSwitch(input.thankYou, DEFAULT_SMS_THANK_YOU)))
+    }
+    // دفتر آزمون ۴-۸۹ — تیک «رسید پرداخت نسیه بعد از وصول» (پیش‌فرض خاموش)
+    if (input?.debtReceiptAuto !== undefined) {
+      await writeSetting(
+        SMS_SETTING_KEYS.debtReceiptAuto,
+        String(parseSmsSwitch(input.debtReceiptAuto, DEFAULT_SMS_DEBT_RECEIPT))
+      )
     }
     if (input?.optOutNote !== undefined) {
       const v = String(input.optOutNote ?? '').trim() || DEFAULT_SMS_OPT_OUT_NOTE
@@ -155,6 +187,7 @@ export const smsService = {
       note:
         `ویرایش تنظیمات پنل پیامکی · یادآوری خودکار: ${after.auto.enabled ? 'روشن' : 'خاموش'}` +
         ` · تشکر از خرید: ${after.thankYou ? 'روشن' : 'خاموش'}` +
+        ` · رسید نسیه: ${after.debtReceiptAuto ? 'روشن' : 'خاموش'}` +
         (after.auto.enabled ? ` ساعت ${String(after.auto.hour).padStart(2, '0')}:${String(after.auto.minute).padStart(2, '0')}` : '')
     })
     return after
@@ -202,6 +235,7 @@ export const smsService = {
        * تنظیمات بارگذاری نمی‌شود، وضعیت درست دیده شود).
        */
       thankYou: settings.thankYou,
+      debtReceiptAuto: settings.debtReceiptAuto,
       pending: SMS_LIVE_STATUSES.reduce((n, s) => n + (byStatus[s] ?? 0), 0),
       todaySent: Math.round(Number(todaySent) || 0),
       scheduled: Math.round(Number(scheduled) || 0),
@@ -210,6 +244,9 @@ export const smsService = {
       sent: byStatus[SmsOutboxStatus.SENT] ?? 0,
       canceled: byStatus[SmsOutboxStatus.CANCELED] ?? 0,
       provider: active,
+      /** دفتر آزمون ۴-۱۳۱ — خطِ فعالِ آزمایشی؟ (پنل خط زرد می‌دهد.) */
+      providerKey: active?.providerKey ?? null,
+      testMode: active?.providerKey === 'LOG_ONLY',
       providerService: lineService,
       providerAds: lineAds,
       auto: settings.auto,
@@ -268,8 +305,9 @@ export const smsService = {
       db.smsOutbox.findMany({ where, orderBy: { id: 'desc' }, take, skip }),
       db.smsOutbox.count({ where })
     ])
+    const pmap = await providerKeyMap()
 
-    return { rows: (rows ?? []).map(shapeOutbox), total: Math.round(Number(total) || 0), take, skip }
+    return { rows: (rows ?? []).map((r: any) => shapeOutbox(r, pmap)), total: Math.round(Number(total) || 0), take, skip }
   },
 
   /** جزئیات یک پیام + سابقه‌ی تلاش‌ها. */
@@ -281,7 +319,7 @@ export const smsService = {
     const reminderBlocked = smsReminderManualResendBlocked(row.eventType, row.status)
     const attempts = await db.smsAttempt.findMany({ where: { outboxId: id }, orderBy: { attemptNo: 'asc' } })
     return {
-      message: shapeOutbox(row),
+      message: shapeOutbox(row, await providerKeyMap()),
       attempts: (attempts ?? []).map((a: any) => ({
         id: a.id,
         attemptNo: Math.round(Number(a.attemptNo) || 0),
@@ -310,7 +348,11 @@ export const smsService = {
    */
   async estimate(input: { body?: string; recipients?: unknown; pricePerSegment?: unknown }): Promise<any> {
     const settings = await smsService.settings()
-    const body = String(input?.body ?? '')
+    /**
+     * دفتر آزمون ۴-۱۲۹ — برآورد با **بلندترین نام**: روی متنِ خام، بخش‌ها و
+     * همیشه کمتر از واقعیت درمی‌آمدند. متغیرها با نمونه‌های بلند پر می‌شوند.
+     */
+    const body = smsWorstCaseBody(String(input?.body ?? ''))
     const segments = smsSegments(body)
     const count = Array.isArray(input?.recipients)
       ? input.recipients.length
@@ -348,10 +390,17 @@ export const smsService = {
     const phone = normalizeSmsPhone(input?.phone)
     if (!phone) throw new BusinessError('شماره‌ی موبایل معتبر نیست.')
 
-    const body = String(input?.body ?? '').trim()
-    if (!body) throw new BusinessError('متن پیام خالی است.')
-    const check = validateSmsBody(body)
+    const rawBody = String(input?.body ?? '').trim()
+    if (!rawBody) throw new BusinessError('متن پیام خالی است.')
+    const check = validateSmsBody(rawBody)
     if (!check.ok) throw new BusinessError(check.reason)
+    /**
+     * دفتر آزمون ۴-۱۲۹ — متغیری که این‌جا مقداری ندارد (شماره/مبلغ فاکتور،
+     * اعتبار، {campaign_text}) پیش از صف با پیام روشن برمی‌گردد؛ بی رمز و بی
+     * پاک‌شدنِ بقیهٔ متن.
+     */
+    const unfillable = smsManualUnfillableOf(rawBody)
+    if (unfillable.length) throw new BusinessError(smsManualUnfillableMessage(unfillable))
 
     let scheduledAt: Date | null = null
     if (input?.scheduledAt) {
@@ -370,6 +419,21 @@ export const smsService = {
     const wantsAds = input?.advertising === true
     const eventType = wantsAds ? 'CAMPAIGN' : 'MANUAL'
     /**
+     * دفتر آزمون ۴-۱۲۹ — پرکردن دانستنی‌ها **پیش از صف** (همان متن در
+     * پیش‌نمایش و در `bodySnapshot` می‌نشیند): نام مشتریِ همین شماره (و اگر
+     * نیست «مشتری»)، نام/تلفن فروشگاه و جملهٔ لغو سرِ جایش.
+     */
+    const settingsNow = await smsService.settings()
+    const knownName =
+      String(input?.customerName ?? '').trim() || (await customerNameForPhone(phone)) || 'مشتری'
+    const body = fillSmsManualBody(rawBody, {
+      customer_name: knownName,
+      customer_phone: phone,
+      store_name: settingsNow.storeName,
+      store_phone: settingsNow.storePhone,
+      opt_out_note: settingsNow.optOutNote
+    }).text
+    /**
      * 🔴 دو باگ بازبینی سوم، همین‌جا رفع شده‌اند:
      *
      * ۱) **متنِ مقایسه اشتباه بود.** برای پیام تبلیغاتی، `enqueueSms` جمله‌ی
@@ -382,7 +446,7 @@ export const smsService = {
      *    واقعاً زنده یا رفته است، «تکراری» حساب می‌شوند.
      */
     const twinBody = smsNeedsOptOutNote(eventType)
-      ? smsWithOptOutNote(body, (await smsService.settings()).optOutNote)
+      ? smsWithOptOutNote(body, settingsNow.optOutNote)
       : body
     const twin = await db.smsOutbox
       .findFirst({
@@ -444,8 +508,22 @@ export const smsService = {
         (scheduledAt ? ` · زمان‌بندی: ${toJalaliDate(scheduledAt)} ${toClock(scheduledAt)}` : ' · ارسال در اولین فرصت')
     })
 
+    /**
+     * دفتر آزمون ۴-۱۲۰/۴-۱۳۱ — پاسخِ روشنِ همین ثبت:
+     *   · بدون سرویس‌دهنده: «تا وصل نشود فرستاده نمی‌شود»؛
+     *   · سرویس‌دهندهٔ آزمایشی: «به گوشی نمی‌رود».
+     */
+    const activeProvider = await smsCredentialService.active()
+    const notice =
+      activeProvider == null
+        ? 'پیام در صف ثبت شد؛ ولی هنوز سرویس‌دهندهٔ پیامک وصل نیست و تا وصل نشود فرستاده نمی‌شود.'
+        : activeProvider.providerKey === 'LOG_ONLY'
+          ? 'پیام ثبت شد؛ سرویس‌دهنده آزمایشی است و به گوشی نمی‌رود.'
+          : null
+
     return {
       ...res,
+      notice,
       scheduledAtJalali: scheduledAt ? toJalaliDate(scheduledAt) : null,
       scheduledAtTime: scheduledAt ? toClock(scheduledAt) : null
     }
@@ -643,10 +721,33 @@ export function stopSmsAuto(): void {
   autoTimer = null
 }
 
-function shapeOutbox(row: any): any {
+/**
+ * نقشهٔ `SmsProviderConfig.id ⇒ providerKey` — برای برچسب پیام‌های ارسال‌شده
+ * با سرویس‌دهندهٔ آزمایشی (دفتر آزمون ۴-۱۳۱).
+ */
+async function providerKeyMap(): Promise<Map<number, string>> {
+  const rows = await db.smsProviderConfig.findMany({ select: { id: true, providerKey: true } }).catch(() => [])
+  const m = new Map<number, string>()
+  for (const r of rows ?? []) m.set(Math.round(Number(r.id)), String(r.providerKey ?? ''))
+  return m
+}
+
+function shapeOutbox(row: any, providerKeys?: Map<number, string>): any {
   const created = row.createdAt ? new Date(row.createdAt) : null
   const scheduled = row.scheduledAt ? new Date(row.scheduledAt) : null
   const status = String(row.status ?? SmsOutboxStatus.PENDING)
+  /**
+   * دفتر آزمون ۴-۱۲۰/۴-۱۳۱ — برچسب‌های ویژه (وضعیت پایگاه همان است):
+   *   · لغوِ خودکارِ دیررس ⇒ «دیر شد؛ فرستاده نشد»؛
+   *   · ارسال‌شده با خط آزمایشی ⇒ «ثبت شد — آزمایشی، به گوشی نرفت».
+   */
+  let statusLabel = SMS_STATUS_LABELS[status] ?? status
+  if (status === SmsOutboxStatus.CANCELED && String(row.lastErrorCode ?? '') === 'LATE')
+    statusLabel = 'دیر شد؛ فرستاده نشد'
+  const providerKey =
+    row.providerConfigId != null ? providerKeys?.get(Math.round(Number(row.providerConfigId))) : undefined
+  if (status === SmsOutboxStatus.SENT && providerKey === 'LOG_ONLY')
+    statusLabel = 'ثبت شد — آزمایشی، به گوشی نرفت'
   /**
    * یادآوریِ اعتباری که سهمیه‌اش آزاد شده (لغو/ناموفقِ قطعی) فقط از پنل اعتبار
    * قابل ارسال است: آن مسیر سهمیه را مصرف می‌کند.
@@ -655,7 +756,7 @@ function shapeOutbox(row: any): any {
   return {
     id: row.id,
     status,
-    statusLabel: SMS_STATUS_LABELS[status] ?? status,
+    statusLabel,
     eventType: String(row.eventType ?? ''),
     eventLabel: smsEventLabel(row.eventType),
     phone: String(row.phoneSnapshot ?? ''),

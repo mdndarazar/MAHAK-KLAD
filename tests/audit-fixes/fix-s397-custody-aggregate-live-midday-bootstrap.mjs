@@ -6,7 +6,8 @@
  *    member with a personal, non-temporary PIN.
  *  • A segment opened cash-only (no aggregate baseline) is bootstrapped by the
  *    first real aggregate count: evidence-neutral, no guessed expected, no
- *    historical delta, no case, and no POS money turned into OPENING_FLOAT.
+ *    historical carry-over; each new snapshot is still checked against the
+ *    official same-moment reference, and no POS money turned into OPENING_FLOAT.
  *  • A handover that is started and then canceled leaves no active baseline.
  *
  * node --import ./test/harness/register.mjs tests/audit-fixes/fix-s397-custody-aggregate-live-midday-bootstrap.mjs
@@ -88,24 +89,25 @@ console.log('\n[1] رفتن از cash-only به handover تجمیعی: بدون 
   const handover = seed.one('SELECT * FROM "CustodyAggregateBoundary" WHERE boundaryKind=?', 'HANDOVER')
   eq('مرز تحویل با baseline زنجیره‌ای (CHAINED) ثبت شد', handover?.baselineSource, 'CHAINED')
   eq('مرز تحویل به adoption متصل است', Number(handover?.previousBoundaryId), Number(adoption?.id))
-  eq('تحویل بدون تفاوت، اختلاف تازه ندارد', Number(handover?.newDifference), 0)
-  eq('هیچ پروندهٔ مغایرت ساخته نشد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase"'), 0)
+  eq('تحویل مستقل با مرجع رسمی صفر، مغایرتش برابر ۵ میلیون است', Number(handover?.newDifference), 5_000_000)
+  eq('شمارش پذیرفته‌شده با مرجع رسمی، یک پروندهٔ مستقل می‌سازد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'HANDOVER'), 1)
   eq('مبلغ POS به OPENING_FLOAT نقدی تبدیل نشد', count('SELECT COUNT(*) AS n FROM "CashMovement" WHERE type=? AND shiftId IN (?, ?)', 'OPENING_FLOAT', opened.shiftId, accepted.shiftId), 0)
-  eq('شمارش پذیرش، expected واقعی شمارش پایهٔ تحویل‌دهنده را دارد (نه صفر و نه جعلی)', Number(seed.one('SELECT expectedCash FROM "CustodyCount" WHERE kind=? AND handoverId=?', 'HANDOVER_AGGREGATE_RECOUNT', started.id)?.expectedCash), 5_000_000)
+  eq('شمارش پذیرش، مرجع رسمی همان لحظه را می‌گیرد، نه baseline قبلی', Number(seed.one('SELECT expectedCash FROM "CustodyCount" WHERE kind=? AND handoverId=?', 'HANDOVER_AGGREGATE_RECOUNT', started.id)?.expectedCash), 0)
   eq('مسئولیت به گیرنده منتقل شد', (await custodyService.status()).custodian?.id, receiver.id)
 }
 
 console.log('\n[2] cash-only بدون baseline، شمارش تحویل‌دهنده و گیرنده متفاوت: فقط اختلاف تازهٔ همان مرز')
 {
   await resetWith(staff.b, 5_000_000)
+  const beforeHandoverCases = count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase"')
   const giver = staff.c
   const receiver = staff.d
   await custodyService.open({ userId: giver.id, password: giver.permanent, countedCash: 0 })
   const started = await custodyService.handoverStart({ password: giver.permanent, operationalTotal: 5_000_000, toUserId: receiver.id, idempotencyKey: 's397-bootstrap-diff' })
   await custodyService.handoverAccept({ handoverId: started.id, password: receiver.permanent, operationalTotal: 4_000_000 })
   const handover = seed.one('SELECT newDifference FROM "CustodyAggregateBoundary" WHERE boundaryKind=? ORDER BY id DESC LIMIT 1', 'HANDOVER')
-  eq('اختلاف تازه = شمارش گیرنده − (شمارش پایه + حرکت)', Number(handover?.newDifference), -1_000_000)
-  eq('دقیقاً یک پروندهٔ تازه برای همین مرز', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'HANDOVER'), 1)
+  eq('مغایرت گیرنده از مرجع رسمی صفر همان لحظه محاسبه می‌شود', Number(handover?.newDifference), 4_000_000)
+  eq('فقط همان مرز یک پروندهٔ snapshot تازه افزوده است', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase"') - beforeHandoverCases, 1)
 }
 
 console.log('\n[3] تحویل شروع‌شده و لغوشده: baseline فعال نمی‌سازد؛ شمارش دوباره ممکن است')
@@ -152,8 +154,8 @@ console.log('\n[5] پوشش اضطراری و بستن نهایی روی segment
   const opened = await custodyService.open({ userId: giver.id, password: giver.permanent, countedCash: 0 })
   await custodyService.emergencyCover({ userId: cover.id, password: cover.permanent, operationalTotal: 3_000_000, reason: 'مسئول قبلی حاضر نیست و باید پوشش داده شود.' })
   const emergencyBoundary = seed.one('SELECT * FROM "CustodyAggregateBoundary" WHERE boundaryKind=?', 'EMERGENCY_COVER')
-  eq('پوشش اضطراری baseline ADOPTION دارد', emergencyBoundary?.baselineSource, 'ADOPTION')
-  eq('پوشش اضطراری پروندهٔ مغایرت نمی‌سازد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'EMERGENCY_COVER'), 0)
+  eq('پوشش اضطراری مرجع رسمی مستقل دارد', emergencyBoundary?.baselineSource, 'OFFICIAL_REFERENCE')
+  eq('پوشش اضطراری فقط در صورت تفاوت با مرجع پروندهٔ مستقل می‌سازد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'EMERGENCY_COVER'), 1)
   eq('پوشش اضطراری expected جعلی روی شمارش نمی‌نشاند', count('SELECT COUNT(*) AS n FROM "CustodyCount" WHERE shiftId=? AND kind=? AND expectedCash IS NOT NULL', opened.shiftId, 'EMERGENCY_COVER_AGGREGATE_COUNT'), 0)
   eq('مسئولیت به پوشش‌دهنده منتقل شد', (await custodyService.status()).custodian?.id, cover.id)
   await resetWith(cover, 3_000_000)
@@ -165,12 +167,12 @@ console.log('\n[6] Master Override روی segment بدون baseline: همان ش
   const giver = staff.e
   await custodyService.open({ userId: giver.id, password: giver.permanent, countedCash: 0 })
   await custodyService.masterOverride({ managerUserId: manager, managerPassword: '1111', operationalTotal: 1_500_000, reason: 'مسئول غایب است و مدیر مسئولیت صندوق را می‌گیرد.' })
-  eq('Master Override baseline ADOPTION دارد', seed.one('SELECT baselineSource FROM "CustodyAggregateBoundary" WHERE boundaryKind=?', 'MASTER_OVERRIDE')?.baselineSource, 'ADOPTION')
+  eq('Master Override مرجع رسمی مستقل دارد', seed.one('SELECT baselineSource FROM "CustodyAggregateBoundary" WHERE boundaryKind=?', 'MASTER_OVERRIDE')?.baselineSource, 'OFFICIAL_REFERENCE')
   eq('مدیر منتخب مسئول شد', (await custodyService.status()).custodian?.id, manager)
-  eq('Master Override پرونده نمی‌سازد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'MASTER_OVERRIDE'), 0)
+  eq('Master Override snapshot مستقل مغایرت دارد', count('SELECT COUNT(*) AS n FROM "CustodyDiscrepancyCase" WHERE boundaryKind=?', 'MASTER_OVERRIDE'), 1)
 }
 
-console.log('\n[7] بستن نهایی segment بدون baseline: ADOPTION بی‌خطر و rollback در خطا')
+console.log('\n[7] بستن نهایی segment بدون baseline: مرجع رسمی مستقل و rollback کامل در خطا')
 {
   await resetWith({ id: manager, permanent: 'Manager397!' }, 1_500_000)
   const giver = staff.f
@@ -180,8 +182,8 @@ console.log('\n[7] بستن نهایی segment بدون baseline: ADOPTION بی�
   eq('خطای بستن نهایی segment را نیمه‌بسته نمی‌گذارد', (await custodyService.status()).state, 'ACTIVE')
   await custodyService.finalClose({ password: giver.permanent, operationalTotal: 800_000 })
   const final = seed.one('SELECT baselineSource, newDifference FROM "CustodyAggregateBoundary" WHERE boundaryKind=? ORDER BY id DESC LIMIT 1', 'FINAL_CLOSE')
-  eq('بستن نهایی بدون baseline ADOPTION است', final?.baselineSource, 'ADOPTION')
-  eq('بستن نهایی بدون baseline اختلاف جعلی ندارد', Number(final?.newDifference), 0)
+  eq('بستن نهایی بدون baseline هم مرجع رسمی همان لحظه دارد', final?.baselineSource, 'OFFICIAL_REFERENCE')
+  eq('بستن نهایی اختلاف واقعی همان snapshot را ثبت می‌کند', Number(final?.newDifference), 800_000)
   eq('بستن نهایی segment را NO_SESSION می‌کند', (await custodyService.status()).state, 'NO_SESSION')
 }
 

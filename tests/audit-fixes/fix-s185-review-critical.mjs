@@ -74,7 +74,7 @@ console.log('\n— ۱-۲) بند ۴-۲۶: سقف تخفیف عمده، واقع�
 ok('دیگر گیت رمز نیست', !/assertPanelPassword\(\s*\n?\s*PANEL_KEYS\.wholesaleInvoiceModule/.test(SALES))
 ok('آستانه‌ی هاردکد ۵۰ حذف شد', !/WHOLESALE_APPROVAL_PERCENT/.test(SALES))
 ok('سقف از سیاست تنظیمات می‌آید', /wholesaleDiscountCeilingFor\(wPolicy, wholesaleBase\)/.test(SALES))
-ok('و عبور از آن رد کامل است', /throw new BusinessError\(\s*\n\s*`جمع تخفیف این فاکتور عمده/.test(SALES))
+ok('و عبور از آن (بی‌تأیید مدیر) رد کامل است', /if \(!ctx\.allowOverCapApproval\)\s*\n\s*throw new BusinessError\(/.test(SALES))
 ok('پیام صریح می‌گوید با رمز مدیر دور زده نمی‌شود', /این سقف با رمز مدیر هم دور زده نمی‌شود/.test(SALES))
 {
   const { wholesaleDiscountCeilingFor, DEFAULT_DISCOUNT_POLICY, parseDiscountPolicy } =

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-30T19:46:48.794Z",
-  "isolatedDatabase": "/tmp/mahak-prior-a-cd-exchange-9pOnSm/isolated.db",
+  "generatedAt": "2026-12-01T17:18:35.044Z",
+  "isolatedDatabase": "/tmp/mahak-prior-a-cd-exchange-ZZiH2s/isolated.db",
   "suite": "A cash return or exchange versus C/D restricted-category exchange; both orders tested; source pools are exact per category.",
   "totals": {
     "cases": 8,
-    "accepted": 6,
-    "blocked": 2,
+    "accepted": 8,
+    "blocked": 0,
     "harnessErrors": 0
   },
   "cases": [
@@ -62,21 +62,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -100,10 +100,10 @@
           "issued": [
             {
               "id": 4,
-              "code": "CRDKL2G6",
+              "code": "CRJWZ4UF",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -115,7 +115,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -157,21 +157,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 2,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 3,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -203,24 +203,24 @@
         "restrictedCredits": {
           "B": {
             "id": 1,
-            "code": "CRXWP3CR",
+            "code": "CR7MFV9W",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
             "id": 2,
-            "code": "CRTKJNKB",
+            "code": "CRCAQJFV",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
             "id": 3,
-            "code": "CRZ7CB6H",
+            "code": "CRKRQTEH",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -241,10 +241,10 @@
           "issued": [
             {
               "id": 8,
-              "code": "CR2N4TQL",
+              "code": "CRJK23CH",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -256,7 +256,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -298,21 +298,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 6,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -373,21 +373,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 6,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 7,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -419,24 +419,24 @@
         "restrictedCredits": {
           "B": {
             "id": 5,
-            "code": "CR8LGMZU",
+            "code": "CRVNH4RC",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
             "id": 6,
-            "code": "CRU67FWM",
+            "code": "CRE9G6FY",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
             "id": 7,
-            "code": "CR628ARV",
+            "code": "CRBJK9NG",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -446,7 +446,7 @@
       "target": "C",
       "aAction": "EXCHANGE",
       "order": "A_FIRST",
-      "verdict": "BLOCKED",
+      "verdict": "ACCEPTED",
       "steps": [
         {
           "step": "A→A1 exchange 200,000→180,000",
@@ -458,7 +458,7 @@
           "issued": [
             {
               "id": 12,
-              "code": "EJNFE4",
+              "code": "E7JKKA",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -506,21 +506,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 10,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 11,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -537,74 +537,31 @@
         },
         {
           "step": "C→C1 exchange",
-          "accepted": false,
-          "error": "برگشت قبلی #5 سهم اعتبارِ قابل‌ردیابی ندارد؛ اعتبارهای باقی‌مانده محدود به scope «CATEGORY» هستند. مشخص نیست کدام سهم به کالای برگشتی تعلق دارد؛ اعتبار به کالای خارج از محدوده منتقل نمی‌شود و تعویض مستقیم متوقف شد. سابقهٔ اقلام و اعتبار را بررسی کنید؛ هیچ تغییری ثبت نشد.",
-          "mutationFree": true,
-          "before": {
-            "blue": 800000,
-            "stocks": [
-              {
-                "name": "A-200k",
-                "stock": 10
-              },
-              {
-                "name": "B-200k",
-                "stock": 9
-              },
-              {
-                "name": "C-300k",
-                "stock": 9
-              },
-              {
-                "name": "D-300k",
-                "stock": 9
-              },
-              {
-                "name": "A1-180k",
-                "stock": 9
-              },
-              {
-                "name": "C1-280k",
-                "stock": 10
-              },
-              {
-                "name": "D1-280k",
-                "stock": 10
-              }
-            ],
-            "credits": [
-              {
-                "id": 9,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 10,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 11,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              }
-            ],
-            "returns": [
-              {
-                "id": 5,
-                "kind": "EXCHANGE",
-                "total": 200000,
-                "method": "STORE_CREDIT",
-                "refundAmount": 20000,
-                "diff": -20000
-              }
-            ]
+          "accepted": true,
+          "returnId": 6,
+          "diff": -20000,
+          "sourceCreditRestoredAmount": 20000,
+          "issued": [
+            {
+              "id": 13,
+              "code": "CR3PGPE3",
+              "amount": 20000,
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
+              "status": "ACTIVE",
+              "source": "MANUAL",
+              "restrictScope": "CATEGORY",
+              "restrictCategoryIdsJson": "[11]"
+            }
+          ],
+          "check": {
+            "expectedDifference": -20000,
+            "actualDifference": -20000,
+            "expectedSuccessor": 20000,
+            "actualIssued": 20000,
+            "expectedSourceExpiry": 1798748999999,
+            "exactSourceExpiryAmount": 20000,
+            "oldSourceStillUsed": true
           },
           "after": {
             "blue": 800000,
@@ -619,7 +576,7 @@
               },
               {
                 "name": "C-300k",
-                "stock": 9
+                "stock": 10
               },
               {
                 "name": "D-300k",
@@ -631,7 +588,7 @@
               },
               {
                 "name": "C1-280k",
-                "stock": 10
+                "stock": 9
               },
               {
                 "name": "D1-280k",
@@ -644,21 +601,21 @@
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 10,
                 "amount": 100000,
                 "usedAmount": 100000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 11,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
@@ -668,6 +625,14 @@
                 "total": 200000,
                 "method": "STORE_CREDIT",
                 "refundAmount": 20000,
+                "diff": -20000
+              },
+              {
+                "id": 6,
+                "kind": "EXCHANGE",
+                "total": 300000,
+                "method": "STORE_CREDIT",
+                "refundAmount": 0,
                 "diff": -20000
               }
             ]
@@ -682,24 +647,24 @@
         "restrictedCredits": {
           "B": {
             "id": 9,
-            "code": "CRPM4YEG",
+            "code": "CRBL6XFX",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
             "id": 10,
-            "code": "CRNAXXDT",
+            "code": "CRMARCPK",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
             "id": 11,
-            "code": "CRPKYHHC",
+            "code": "CRPHWA47",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -714,16 +679,16 @@
         {
           "step": "C→C1 exchange",
           "accepted": true,
-          "returnId": 6,
+          "returnId": 7,
           "diff": -20000,
           "sourceCreditRestoredAmount": 20000,
           "issued": [
             {
-              "id": 16,
-              "code": "CR9766ZH",
+              "id": 17,
+              "code": "CRD7AJZY",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -735,7 +700,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -773,30 +738,30 @@
             ],
             "credits": [
               {
-                "id": 13,
+                "id": 14,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 14,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 15,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 16,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 6,
+                "id": 7,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -809,14 +774,14 @@
         {
           "step": "A→A1 exchange 200,000→180,000",
           "accepted": true,
-          "returnId": 7,
+          "returnId": 8,
           "refundAmount": 0,
           "diff": -20000,
           "sourceCreditRestoredAmount": 0,
           "issued": [
             {
-              "id": 17,
-              "code": "ELM4XX",
+              "id": 18,
+              "code": "E2E2YV",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -860,30 +825,30 @@
             ],
             "credits": [
               {
-                "id": 13,
+                "id": 14,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 14,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 15,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 16,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 6,
+                "id": 7,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -891,7 +856,7 @@
                 "diff": -20000
               },
               {
-                "id": 7,
+                "id": 8,
                 "kind": "EXCHANGE",
                 "total": 200000,
                 "method": "STORE_CREDIT",
@@ -903,31 +868,31 @@
         }
       ],
       "setup": {
-        "invoiceId": 7,
+        "invoiceId": 8,
         "total": 1000000,
         "creditApplied": 200000,
         "cashPaid": 800000,
         "restrictedCredits": {
           "B": {
-            "id": 13,
-            "code": "CR3FMWPJ",
+            "id": 14,
+            "code": "CRQKE8YR",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
-            "id": 14,
-            "code": "CR8XVC9C",
+            "id": 15,
+            "code": "CRNGUKCK",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
-            "id": 15,
-            "code": "CRN2NJWQ",
+            "id": 16,
+            "code": "CRUBJNYL",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -942,7 +907,7 @@
         {
           "step": "A cash return 200,000",
           "accepted": true,
-          "returnId": 8,
+          "returnId": 9,
           "refundAmount": 200000,
           "diff": null,
           "sourceCreditRestoredAmount": 0,
@@ -981,30 +946,30 @@
             ],
             "credits": [
               {
-                "id": 18,
+                "id": 19,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 19,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 21,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 8,
+                "id": 9,
                 "kind": "RETURN",
                 "total": 200000,
                 "method": "CASH",
@@ -1017,16 +982,16 @@
         {
           "step": "D→D1 exchange",
           "accepted": true,
-          "returnId": 9,
+          "returnId": 10,
           "diff": -20000,
           "sourceCreditRestoredAmount": 20000,
           "issued": [
             {
-              "id": 21,
-              "code": "CRRCU7VY",
+              "id": 22,
+              "code": "CR3P7LG9",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -1038,7 +1003,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -1076,30 +1041,30 @@
             ],
             "credits": [
               {
-                "id": 18,
+                "id": 19,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 19,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 20,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 21,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 8,
+                "id": 9,
                 "kind": "RETURN",
                 "total": 200000,
                 "method": "CASH",
@@ -1107,7 +1072,7 @@
                 "diff": 0
               },
               {
-                "id": 9,
+                "id": 10,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -1119,31 +1084,31 @@
         }
       ],
       "setup": {
-        "invoiceId": 10,
+        "invoiceId": 11,
         "total": 1000000,
         "creditApplied": 200000,
         "cashPaid": 800000,
         "restrictedCredits": {
           "B": {
-            "id": 18,
-            "code": "CR4XKEXX",
+            "id": 19,
+            "code": "CRHHFKRU",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
-            "id": 19,
-            "code": "CRUCHNNA",
+            "id": 20,
+            "code": "CRQ4R7JQ",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
-            "id": 20,
-            "code": "CRLUEQ86",
+            "id": 21,
+            "code": "CRJ2D9E7",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -1158,16 +1123,16 @@
         {
           "step": "D→D1 exchange",
           "accepted": true,
-          "returnId": 10,
+          "returnId": 11,
           "diff": -20000,
           "sourceCreditRestoredAmount": 20000,
           "issued": [
             {
-              "id": 25,
-              "code": "CRFEUUAW",
+              "id": 26,
+              "code": "CRTUT9VT",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -1179,7 +1144,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -1217,30 +1182,30 @@
             ],
             "credits": [
               {
-                "id": 22,
+                "id": 23,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 23,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 24,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 25,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 10,
+                "id": 11,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -1253,7 +1218,7 @@
         {
           "step": "A cash return 200,000",
           "accepted": true,
-          "returnId": 11,
+          "returnId": 12,
           "refundAmount": 200000,
           "diff": null,
           "sourceCreditRestoredAmount": 0,
@@ -1292,30 +1257,30 @@
             ],
             "credits": [
               {
-                "id": 22,
+                "id": 23,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 23,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 24,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 25,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 10,
+                "id": 11,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -1323,7 +1288,7 @@
                 "diff": -20000
               },
               {
-                "id": 11,
+                "id": 12,
                 "kind": "RETURN",
                 "total": 200000,
                 "method": "CASH",
@@ -1335,31 +1300,31 @@
         }
       ],
       "setup": {
-        "invoiceId": 12,
+        "invoiceId": 13,
         "total": 1000000,
         "creditApplied": 200000,
         "cashPaid": 800000,
         "restrictedCredits": {
           "B": {
-            "id": 22,
-            "code": "CRHTUH27",
+            "id": 23,
+            "code": "CRR9A2UF",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
-            "id": 23,
-            "code": "CRPWADDR",
+            "id": 24,
+            "code": "CR9E37BW",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
-            "id": 24,
-            "code": "CRCU4Y32",
+            "id": 25,
+            "code": "CR6V2HA8",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -1369,19 +1334,19 @@
       "target": "D",
       "aAction": "EXCHANGE",
       "order": "A_FIRST",
-      "verdict": "BLOCKED",
+      "verdict": "ACCEPTED",
       "steps": [
         {
           "step": "A→A1 exchange 200,000→180,000",
           "accepted": true,
-          "returnId": 12,
+          "returnId": 13,
           "refundAmount": 0,
           "diff": -20000,
           "sourceCreditRestoredAmount": 0,
           "issued": [
             {
-              "id": 29,
-              "code": "EXD4PH",
+              "id": 30,
+              "code": "E8ZY3W",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -1425,30 +1390,30 @@
             ],
             "credits": [
               {
-                "id": 26,
+                "id": 27,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 27,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 28,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 29,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 12,
+                "id": 13,
                 "kind": "EXCHANGE",
                 "total": 200000,
                 "method": "STORE_CREDIT",
@@ -1460,74 +1425,31 @@
         },
         {
           "step": "D→D1 exchange",
-          "accepted": false,
-          "error": "برگشت قبلی #12 سهم اعتبارِ قابل‌ردیابی ندارد؛ اعتبارهای باقی‌مانده محدود به scope «CATEGORY» هستند. مشخص نیست کدام سهم به کالای برگشتی تعلق دارد؛ اعتبار به کالای خارج از محدوده منتقل نمی‌شود و تعویض مستقیم متوقف شد. سابقهٔ اقلام و اعتبار را بررسی کنید؛ هیچ تغییری ثبت نشد.",
-          "mutationFree": true,
-          "before": {
-            "blue": 800000,
-            "stocks": [
-              {
-                "name": "A-200k",
-                "stock": 10
-              },
-              {
-                "name": "B-200k",
-                "stock": 9
-              },
-              {
-                "name": "C-300k",
-                "stock": 9
-              },
-              {
-                "name": "D-300k",
-                "stock": 9
-              },
-              {
-                "name": "A1-180k",
-                "stock": 9
-              },
-              {
-                "name": "C1-280k",
-                "stock": 10
-              },
-              {
-                "name": "D1-280k",
-                "stock": 10
-              }
-            ],
-            "credits": [
-              {
-                "id": 26,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 27,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 28,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              }
-            ],
-            "returns": [
-              {
-                "id": 12,
-                "kind": "EXCHANGE",
-                "total": 200000,
-                "method": "STORE_CREDIT",
-                "refundAmount": 20000,
-                "diff": -20000
-              }
-            ]
+          "accepted": true,
+          "returnId": 14,
+          "diff": -20000,
+          "sourceCreditRestoredAmount": 20000,
+          "issued": [
+            {
+              "id": 31,
+              "code": "CRXG3HUZ",
+              "amount": 20000,
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
+              "status": "ACTIVE",
+              "source": "MANUAL",
+              "restrictScope": "CATEGORY",
+              "restrictCategoryIdsJson": "[28]"
+            }
+          ],
+          "check": {
+            "expectedDifference": -20000,
+            "actualDifference": -20000,
+            "expectedSuccessor": 20000,
+            "actualIssued": 20000,
+            "expectedSourceExpiry": 1798748999999,
+            "exactSourceExpiryAmount": 20000,
+            "oldSourceStillUsed": true
           },
           "after": {
             "blue": 800000,
@@ -1546,7 +1468,7 @@
               },
               {
                 "name": "D-300k",
-                "stock": 9
+                "stock": 10
               },
               {
                 "name": "A1-180k",
@@ -1558,39 +1480,47 @@
               },
               {
                 "name": "D1-280k",
-                "stock": 10
+                "stock": 9
               }
             ],
             "credits": [
               {
-                "id": 26,
+                "id": 27,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 27,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               },
               {
                 "id": 28,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 29,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 12,
+                "id": 13,
                 "kind": "EXCHANGE",
                 "total": 200000,
                 "method": "STORE_CREDIT",
                 "refundAmount": 20000,
+                "diff": -20000
+              },
+              {
+                "id": 14,
+                "kind": "EXCHANGE",
+                "total": 300000,
+                "method": "STORE_CREDIT",
+                "refundAmount": 0,
                 "diff": -20000
               }
             ]
@@ -1598,31 +1528,31 @@
         }
       ],
       "setup": {
-        "invoiceId": 14,
+        "invoiceId": 15,
         "total": 1000000,
         "creditApplied": 200000,
         "cashPaid": 800000,
         "restrictedCredits": {
           "B": {
-            "id": 26,
-            "code": "CRHKQKA4",
+            "id": 27,
+            "code": "CRPHFBEJ",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
-            "id": 27,
-            "code": "CRGELEMN",
+            "id": 28,
+            "code": "CRVU7JWT",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
-            "id": 28,
-            "code": "CRXDKBQR",
+            "id": 29,
+            "code": "CRYD8ZGP",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }
@@ -1637,16 +1567,16 @@
         {
           "step": "D→D1 exchange",
           "accepted": true,
-          "returnId": 13,
+          "returnId": 15,
           "diff": -20000,
           "sourceCreditRestoredAmount": 20000,
           "issued": [
             {
-              "id": 33,
-              "code": "CRTGUK68",
+              "id": 35,
+              "code": "CRPHWRYF",
               "amount": 20000,
-              "expiresAt": 1795984199999,
-              "expiresAtJalali": "1405/09/08",
+              "expiresAt": 1798748999999,
+              "expiresAtJalali": "1405/10/10",
               "status": "ACTIVE",
               "source": "MANUAL",
               "restrictScope": "CATEGORY",
@@ -1658,7 +1588,7 @@
             "actualDifference": -20000,
             "expectedSuccessor": 20000,
             "actualIssued": 20000,
-            "expectedSourceExpiry": 1795984199999,
+            "expectedSourceExpiry": 1798748999999,
             "exactSourceExpiryAmount": 20000,
             "oldSourceStillUsed": true
           },
@@ -1696,30 +1626,30 @@
             ],
             "credits": [
               {
-                "id": 30,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 31,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
                 "id": 32,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 33,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 34,
+                "amount": 50000,
+                "usedAmount": 50000,
+                "status": "USED",
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 13,
+                "id": 15,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -1732,14 +1662,14 @@
         {
           "step": "A→A1 exchange 200,000→180,000",
           "accepted": true,
-          "returnId": 14,
+          "returnId": 16,
           "refundAmount": 0,
           "diff": -20000,
           "sourceCreditRestoredAmount": 0,
           "issued": [
             {
-              "id": 34,
-              "code": "EET4NY",
+              "id": 36,
+              "code": "EQNAQ2",
               "amount": 20000,
               "expiresAt": null,
               "expiresAtJalali": null,
@@ -1783,30 +1713,30 @@
             ],
             "credits": [
               {
-                "id": 30,
-                "amount": 50000,
-                "usedAmount": 50000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
-                "id": 31,
-                "amount": 100000,
-                "usedAmount": 100000,
-                "status": "USED",
-                "expiresAt": 1795984199999
-              },
-              {
                 "id": 32,
                 "amount": 50000,
                 "usedAmount": 50000,
                 "status": "USED",
-                "expiresAt": 1795984199999
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 33,
+                "amount": 100000,
+                "usedAmount": 100000,
+                "status": "USED",
+                "expiresAt": 1798748999999
+              },
+              {
+                "id": 34,
+                "amount": 50000,
+                "usedAmount": 50000,
+                "status": "USED",
+                "expiresAt": 1798748999999
               }
             ],
             "returns": [
               {
-                "id": 13,
+                "id": 15,
                 "kind": "EXCHANGE",
                 "total": 300000,
                 "method": "STORE_CREDIT",
@@ -1814,7 +1744,7 @@
                 "diff": -20000
               },
               {
-                "id": 14,
+                "id": 16,
                 "kind": "EXCHANGE",
                 "total": 200000,
                 "method": "STORE_CREDIT",
@@ -1826,31 +1756,31 @@
         }
       ],
       "setup": {
-        "invoiceId": 16,
+        "invoiceId": 18,
         "total": 1000000,
         "creditApplied": 200000,
         "cashPaid": 800000,
         "restrictedCredits": {
           "B": {
-            "id": 30,
-            "code": "CRP2HV3V",
+            "id": 32,
+            "code": "CR6X7HY3",
             "amount": 50000,
             "scope": "B category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "C": {
-            "id": 31,
-            "code": "CRP4MZZF",
+            "id": 33,
+            "code": "CRR2G8PE",
             "amount": 100000,
             "scope": "C category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           },
           "D": {
-            "id": 32,
-            "code": "CRZEEU4L",
+            "id": 34,
+            "code": "CRT7J8NH",
             "amount": 50000,
             "scope": "D category only",
-            "expiry": 1795984199999
+            "expiry": 1798748999999
           }
         }
       }

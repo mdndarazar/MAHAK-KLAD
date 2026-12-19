@@ -56,8 +56,8 @@ for (const [id, temporary, permanent] of [[giver, 'GiverTemp383!', 'GiverFinal38
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
 }
 
-const opened = await custodyService.open({ userId: giver, password: 'GiverFinal383!', countedCash: 500 })
-const started = await custodyService.handoverStart({ password: 'GiverFinal383!', countedCash: 500, toUserId: receiver, idempotencyKey: 's383-boundary' })
+const opened = await custodyService.open({ userId: giver, password: 'GiverFinal383!', countedCash: 500, operationalTotal: 500 })
+const started = await custodyService.handoverStart({ password: 'GiverFinal383!', countedCash: 500, operationalTotal: 500, toUserId: receiver, idempotencyKey: 's383-boundary' })
 const watermark = JSON.parse(seed.one('SELECT ledgerWatermark FROM "CustodyHandover" WHERE id=?', started.id)?.ledgerWatermark ?? '{}')
 const captured = JSON.parse(watermark?.incomingSchedule?.scheduleSnapshotJson ?? '{}')
 eq('handover مرزی kind صریح SHIFT_CHANGE دارد', watermark.handoverKind, 'SHIFT_CHANGE')
@@ -77,7 +77,7 @@ seed.setting(SETTING_KEYS.shiftConfig, {
   }]
 })
 
-const accepted = await custodyService.handoverAccept({ handoverId: started.id, password: 'ReceiverFinal383!', countedCash: 500 })
+const accepted = await custodyService.handoverAccept({ handoverId: started.id, password: 'ReceiverFinal383!', countedCash: 500, operationalTotal: 500 })
 const received = seed.one('SELECT templateId, planTitle, scheduledEndAt, rolloverAt, scheduleSnapshotJson FROM "CustodyShiftMeta" WHERE shiftId=?', accepted.shiftId)
 const receivedSnapshot = JSON.parse(received?.scheduleSnapshotJson ?? '{}')
 eq('segment گیرنده identity template captureشده را می‌گیرد', received?.templateId, 'incoming-s383')

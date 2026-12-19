@@ -226,6 +226,7 @@ export async function restoreCreditReturnSources(
       const successor = await issueStoreCredit(tx, {
         amount: share.amount,
         source: String(credit.source ?? 'EXCHANGE'),
+        rewardIssueAuthorized: String(credit.source ?? '') === 'REWARD',
         lineageId: Number(credit.lineageId ?? credit.id),
         returnId: input.returnId,
         sourceInvoiceId: credit.sourceInvoiceId ?? input.invoiceId,

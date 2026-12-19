@@ -44,7 +44,7 @@ const tabCalls = [
 check('بعد: هر سه تب همان فیلتر استاندارد `f` را می‌فرستند', tabCalls.every((body) => /\.\.\.f/.test(body)))
 check('بعد: helper فیلتر سند وابسته در main وجود دارد', /export function reportInvoiceRelationWhere/.test(service))
 check('بعد: شماره فیش روی فاکتور وابسته اعمال می‌شود', /reportInvoiceRelationWhere[\s\S]{0,700}receiptNo: f\.receiptNo/.test(service))
-check('بعد: مشتری روی فاکتور وابسته اعمال می‌شود', /reportInvoiceRelationWhere[\s\S]{0,900}customer: f\.customerSearch/.test(service))
+check('بعد: مشتری روی فاکتور وابسته اعمال می‌شود', /reportInvoiceRelationWhere[\s\S]{0,900}customerOrDebtorSearch\(f\.customerSearch\)/.test(service))
 check('بعد: جستجوی کالا روی قلم فاکتور اعمال می‌شود', /reportInvoiceRelationWhere[\s\S]{0,1300}variantName: \{ contains: ps \}/.test(service))
 check('بعد: تب نسیه helper فیلتر سند را مصرف می‌کند', /async creditList[\s\S]{0,1800}reportInvoiceRelationWhere\(filter\)/.test(service))
 check('بعد: تب برگشت helper فیلتر سند را مصرف می‌کند', (/async returnList[\s\S]{0,1600}reportInvoice(?:Relation|Identity)Where\(filter\)/.test(service) || (/async returnList[\s\S]{0,2200}returnReportScopeWhere\(filter\)/.test(service) && /export async function returnReportScopeWhere[\s\S]{0,1600}reportInvoiceIdentityWhere\(filter\)/.test(service))))

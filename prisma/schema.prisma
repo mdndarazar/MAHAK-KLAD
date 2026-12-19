@@ -133,13 +133,7 @@ model StockMovement {
   consolidationId Int?
   consolidation   Consolidation? @relation(fields: [consolidationId], references: [id])
   note            String?
-  /**
-   * مورد ۱۱ — طبقه‌بندی علت کاهش دستی موجودی:
-   *   DAMAGE     = خرابی/کسری ⇒ با بهای FIFO همان حرکت، زیان موجودی است
-   *   CORRECTION = اصلاح اشتباه ثبت ⇒ زیان نمی‌سازد
-   *   null       = دادهٔ قدیمی یا حرکتی که فروش/خرید/انتقال است ⇒ «نامشخص» و
-   *                بیرون از جمع زیانِ ثبت‌شده می‌ماند (هیچ حدسی زده نمی‌شود).
-   */
+  /// مورد ۱۱ — طبقه‌بندی علت کاهش دستی موجودی: DAMAGE=خرابی/کسری ⇒ زیان، CORRECTION=اصلاح ⇒ بی‌زیان، null=قدیمی/نامشخص
   lossKind        String?
   createdAt       DateTime       @default(now())
 
@@ -456,11 +450,14 @@ model CashMovement {
   refId            Int?
   auditLogId       Int?
   createdAt        DateTime @default(now())
+  /// طرح صندوق فرعی: شمارهٔ صندوقی که گردش در آن رخ داده (null = صندوق اصلی/قدیمی). فقط برچسب است.
+  originTerminalNumber Int?
 
   @@index([shiftId])
   @@index([occurredAt])
   @@index([type])
   @@index([refType, refId])
+  @@index([originTerminalNumber])
 }
 
 /// «تجمیع و انتقال»: بستن نهایی حساب یک بازه + قطعی‌کردن کسر انبار
@@ -609,6 +606,9 @@ model SaleInvoice {
   @@index([exchangeReturnId])
   @@index([sourceInvoiceId])
   @@index([voidedAt])
+  /// طرح صندوق فرعی (§۶): صندوق مبدأ فروش؛ null = صندوق اصلی یا سند قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 model SaleInvoiceItem {
@@ -784,6 +784,22 @@ model PaymentChequeStatusHistory {
 }
 
 // --------------------------- برگشت از فروش ---------------------------
+model TerminalOperation {
+  id               Int      @id @default(autoincrement())
+  terminalNumber   Int
+  requestKey       String
+  channel          String
+  fingerprint      String
+  payloadEncrypted String
+  status           String   @default("PENDING")
+  resultEncrypted  String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([terminalNumber, requestKey])
+  @@index([status, updatedAt])
+}
+
 model SaleReturn {
   id               Int         @id @default(autoincrement())
   invoiceId        Int
@@ -800,6 +816,11 @@ model SaleReturn {
   exchangeRequestKey         String? @unique
   exchangeRequestFingerprint String?
   exchangeRequestResultJson  String?
+  /// Stable idempotency receipt for a simple return submitted by a paired terminal.
+  /// Kept distinct from exchange keys so legacy exchange semantics do not change.
+  returnRequestKey         String? @unique
+  returnRequestFingerprint String?
+  returnRequestResultJson  String?
   /// Historical discount transfer policy selected and committed for this exchange.
   discountTransferOption     String?
   discountTransferAmount    BigInt   @default(0)
@@ -889,6 +910,9 @@ model SaleReturn {
   /// جلسه ۴۰ · کار ب — کوئری «معلق‌های برگشتی» فقط همین ستون را فیلتر می‌کند
   @@index([voidedAt])
   @@index([restockPending])
+  /// طرح صندوق فرعی (§۶): صندوق مبدأ برگشت/تعویض؛ null = صندوق اصلی یا سند قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 /// Append-only provenance ledger for historical discount windows consumed by
@@ -1197,6 +1221,24 @@ model SecondaryStockLog {
 /// migration اول کدهای تکراریِ تاریخی را با پسوند `X<id>` بی‌تصادم می‌کند و کد
 /// اصلی‌شان را در `legacyCode` نگه می‌دارد (هیچ سابقه‌ای پاک نمی‌شود).
 /// ---------------------------------------------------------------------------
+/// صف چاپ Main → صندوق فرعی (طرح §۷): چاپ مجدد اعتبار صادرشده از صندوق فرعی روی چاپگر همان صندوق.
+/// چاپ فقط داده‌ی سند قبلی را بازچاپ می‌کند؛ هیچ اعتبار یا سند تازه‌ای نمی‌سازد.
+model TerminalPrintJob {
+  id             Int      @id @default(autoincrement())
+  terminalNumber Int
+  requestKey     String
+  kind           String   @default("CREDIT_PRINT")
+  refId          Int
+  copies         Int      @default(1)
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  doneAt         DateTime?
+
+  @@unique([terminalNumber, requestKey])
+  @@index([terminalNumber, status])
+}
+
 model StoreCredit {
   id         Int     @id @default(autoincrement())
   /// کد کوتاه (حروف بزرگ + عدد) که روی سند اعتبار چاپ و بعداً اسکن می‌شود.
@@ -1320,9 +1362,13 @@ model StoreCredit {
   note   String?
   userId Int?
 
+  /// طرح صندوق فرعی (معیار ۱۴): شمارهٔ صندوقی که این اعتبار را صادر کرده. null ⇒ صدور از صندوق اصلی/قدیمی.
+  issuedTerminalNumber Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([issuedTerminalNumber])
   @@index([status])
   @@index([issuedAt])
   @@index([usedInvoiceId])
@@ -1756,6 +1802,14 @@ model CardTransferRequest {
   /// دلیل اصلاح (اجباری برای رویداد اصلاحی)
   adjustReason     String?
 
+  /// ---- مشخصات مشتری برای پرداخت توسط مدیر (پاپاپ فروشنده — دستور مالک ۲۰۲۶-۱۲-۰۹) ----
+  /// نام و نام خانوادگی مشتری (در پاپاپ ثبت برگشت/تعویض با «کارت‌به‌کارت مدیر» اجباری)
+  customerFullName String?
+  /// شماره تلفن مشتری (همان پاپاپ؛ اجباری، قالب موبایل ایران)
+  customerPhone    String?
+  /// شماره حساب مقصد (اختیاری — فقط برای راحتی کپی در پیام مدیر)
+  customerAccountNo String?
+
   note String?
 
   @@index([status])
@@ -1766,6 +1820,9 @@ model CardTransferRequest {
   @@index([userId])
   @@index([shiftId])
   @@index([adjustsRequestId])
+  /// طرح صندوق فرعی (§۷): صندوق مبدأ درخواست؛ null = صندوق اصلی یا قدیمی
+  originTerminalNumber Int?
+  @@index([originTerminalNumber])
 }
 
 /// یک جلسه‌ی «شمارش فیزیکی دوره‌ای انبار» در یک تاریخ مشخص.
@@ -2594,4 +2651,93 @@ model LegacyRecoveryOpeningLink {
   at                  DateTime @default(now())
 
   @@index([openingCountId])
+}
+
+/// طرح صندوق فرعی §۷ — outbox اعلان پیام‌رسان (بله/تلگرام).
+/// رخداد در همان تراکنش ثبت سند نوشته می‌شود؛ ارسال بعد از commit و با retry.
+/// eventKey یکتا: یک رخداد حتی با retry درخواست فقط یک ردیف دارد.
+model TerminalNotifyOutbox {
+  id          Int      @id @default(autoincrement())
+  /// کلید رخداد، مثلاً `card-transfer:<id>`
+  eventKey    String   @unique
+  /// CARD_TRANSFER | …
+  channel     String
+  /// snapshot پیام (JSON)؛ تغییر بعدیِ سند متن تاریخی را عوض نمی‌کند
+  payloadJson String
+  /// PENDING → SENDING (با lease) → SENT | SKIPPED
+  status      String   @default("PENDING")
+  attempts    Int      @default(0)
+  /// برای PENDING: زمان تلاش بعدی؛ برای SENDING: پایان lease (بازیابی پس از crash)
+  nextAttemptAt DateTime
+  lastError   String?
+  createdAt   DateTime @default(now())
+  sentAt      DateTime?
+
+  @@index([status, nextAttemptAt])
+}
+
+/// ===========================================================================
+/// بارکد اعتباری پاداش خرید (P3) — یک ردیف برای هر فاکتور منبع.
+/// مرجع: docs/معماری-پیاده‌سازی-نهایی-پاداش.md بخش ۴-۱.
+/// همه‌ی کلیدها scalar اند تا حذف فاکتور یا کاربر، سابقه‌ی مالی را نشکند.
+/// ===========================================================================
+model SaleRewardGrant {
+  id                    Int      @id @default(autoincrement())
+  invoiceId             Int      @unique
+  rootInvoiceId         Int
+  status                String   @default("ISSUED")
+  thresholdSnapshot     BigInt
+  rewardPerStepSnapshot BigInt
+  basisAtIssue          BigInt
+  rewardAmount          BigInt
+  storeCreditId         Int      @unique
+  lineageId             Int
+  issuedTerminalNumber  Int?
+  issuedAt              DateTime @default(now())
+  issuedByUserId        Int?
+  issuedShiftId         Int?
+  voidedAt              DateTime?
+  voidedByUserId        Int?
+  voidReason            String?
+  voidReturnId          Int?
+  voidBasisN            BigInt?
+  clawbackAmount        BigInt   @default(0)
+  voidedUnusedAmount    BigInt?
+  idempotencyKey        String   @unique
+  issuedAtJalali        String?
+  voidedAtJalali        String?
+
+  @@index([rootInvoiceId])
+  @@index([lineageId])
+  @@index([issuedTerminalNumber])
+}
+
+/// ===========================================================================
+/// دفتر تسویه‌ی x در برگشت یا تعویض (P3) — مرجع: بخش ۴-۲.
+/// همه‌ی مبلغ‌ها مثبت‌اند؛ جهت از نام ستون‌ها مشخص است.
+/// پرداخت مشتری در برگشت اینجا ثبت می‌شود و جدول Payment دست نمی‌خورد.
+/// ===========================================================================
+model RewardClawbackPayment {
+  id                    Int      @id @default(autoincrement())
+  grantId               Int
+  returnId              Int
+  clawbackAmount        BigInt
+  offsetFromRefund      BigInt   @default(0)
+  previousBarcodeOffset BigInt   @default(0)
+  customerPaidCash      BigInt   @default(0)
+  customerPaidCard      BigInt   @default(0)
+  storeRefundCash       BigInt   @default(0)
+  storeRefundCard       BigInt   @default(0)
+  method                String
+  userId                Int?
+  shiftId               Int?
+  originTerminalNumber  Int?
+  paidAtJalali          String?
+  paidAtTime            String?
+  idempotencyKey        String   @unique
+  createdAt             DateTime @default(now())
+
+  @@unique([grantId, returnId])
+  @@index([grantId])
+  @@index([returnId])
 }

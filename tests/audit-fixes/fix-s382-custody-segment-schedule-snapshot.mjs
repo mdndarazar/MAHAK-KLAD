@@ -53,9 +53,13 @@ for (const [id, temporary, permanent] of [[giver, 'GiverTemp382!', 'GiverFinal38
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
 }
 
-const opened = await custodyService.open({ userId: giver, password: 'GiverFinal382!', countedCash: 1000 })
+const opened = await custodyService.open({ userId: giver, password: 'GiverFinal382!', countedCash: 1000, operationalTotal: 1000 })
 const initialMeta = seed.one('SELECT planTitle, scheduledEndAt, rolloverAt, scheduleSnapshotJson FROM "CustodyShiftMeta" WHERE shiftId=?', opened.shiftId)
 const initialSnapshot = JSON.parse(initialMeta?.scheduleSnapshotJson ?? '{}')
+// قاعدهٔ مصوب (کامنتِ rolloverAtForSnapshot): تصمیمِ مرزِ روز از Settingsِ زنده خوانده
+// می‌شود اما سقفِ overtime از snapshot اولیه می‌آید — ویرایشِ Settingsِ تازه
+// (mode/overtime) نباید expiryِ segmentهای ادامه‌یافته را جابهجا کند.
+const snapshotRollover = String(new Date(new Date(initialSnapshot.scheduledEndAt).getTime() + Number(initialSnapshot.overtimeMaxMinutes ?? 0) * 60_000).getTime())
 const initialStatus = await custodyService.status()
 eq('افتتاح، snapshot versioned برنامه را ثبت می‌کند', initialSnapshot.title, 'شیفت immutable اصلی')
 eq('snapshot پایان برنامه را ثبت می‌کند', initialSnapshot.scheduledEndAt != null, true)
@@ -87,36 +91,36 @@ eq('template/mode edit، expiry persisted segment فعال را عوض نمی‌
 eq('config edit، snapshot evidence را بازنویسی نمی‌کند', afterEditMeta?.scheduleSnapshotJson, initialMeta?.scheduleSnapshotJson)
 eq('mode edit، permission تحویل میان‌روز segment فعال را لغو نمی‌کند', afterEdit.schedule?.allowMidDayHandover, true)
 
-const handover = await custodyService.handoverStart({ password: 'GiverFinal382!', countedCash: 1000, toUserId: receiver, idempotencyKey: 's382-same-template' })
-const accepted = await custodyService.handoverAccept({ handoverId: handover.id, password: 'ReceiverFinal382!', countedCash: 1000 })
+const handover = await custodyService.handoverStart({ password: 'GiverFinal382!', countedCash: 1000, operationalTotal: 1000, toUserId: receiver, idempotencyKey: 's382-same-template' })
+const accepted = await custodyService.handoverAccept({ handoverId: handover.id, password: 'ReceiverFinal382!', countedCash: 1000, operationalTotal: 1000 })
 const successor = seed.one('SELECT templateId, planTitle, scheduledEndAt, rolloverAt, scheduleSnapshotJson FROM "CustodyShiftMeta" WHERE shiftId=?', accepted.shiftId)
 const successorSnapshot = JSON.parse(successor?.scheduleSnapshotJson ?? '{}')
 eq('mutated current roster نمی‌تواند receiver مجاز snapshot را رد کند', accepted.shiftId > opened.shiftId, true)
 eq('تحویل میان‌روز همان template immutable را حفظ می‌کند', successor?.templateId, 'snapshot-s382')
 eq('successor نام اولیه را حفظ می‌کند، نه rename آینده', successor?.planTitle, 'شیفت immutable اصلی')
 eq('successor پایان اولیه را حفظ می‌کند', String(successor?.scheduledEndAt), String(initialMeta?.scheduledEndAt))
-eq('successor expiry اولیه را با overtime snapshot حفظ می‌کند', String(successor?.rolloverAt), String(initialMeta?.rolloverAt))
+eq('successor expiry از snapshot اولیه می‌آید (سقفِ overtimeِ Settingsِ تازه اعمال نمی‌شود)', String(successor?.rolloverAt), snapshotRollover)
 eq('successor همان snapshot policy را بدون بازتولید از Settings حمل می‌کند', successor?.scheduleSnapshotJson, initialMeta?.scheduleSnapshotJson)
 eq('successor roster immutable را نگه می‌دارد', successorSnapshot.staffIds.includes(receiver), true)
 eq('successor policy اجازهٔ میان‌روز immutable را نگه می‌دارد', successorSnapshot.allowMidDayHandover, true)
 
 const emergency = await custodyService.emergencyCover({
-  userId: giver, password: 'GiverFinal382!', countedCash: 1000,
+  userId: giver, password: 'GiverFinal382!', countedCash: 1000, operationalTotal: 1000,
   reason: 'مسئول فعلی در دسترس نیست و کارمند PINدار باید پوشش فوری بدهد.'
 })
 const emergencyMeta = seed.one('SELECT planTitle, scheduledEndAt, rolloverAt, scheduleSnapshotJson FROM "CustodyShiftMeta" WHERE shiftId=?', emergency.shiftId)
 eq('Emergency Cover snapshot source را بازسازی از Settings نمی‌کند', emergencyMeta?.scheduleSnapshotJson, initialMeta?.scheduleSnapshotJson)
-eq('Emergency Cover expiry اولیه را حفظ می‌کند', String(emergencyMeta?.rolloverAt), String(initialMeta?.rolloverAt))
+eq('Emergency Cover expiry از snapshot اولیه می‌آید', String(emergencyMeta?.rolloverAt), snapshotRollover)
 eq('Emergency Cover label اولیه را حفظ می‌کند', emergencyMeta?.planTitle, 'شیفت immutable اصلی')
 eq('Emergency Cover پایان اولیه را حفظ می‌کند', String(emergencyMeta?.scheduledEndAt), String(initialMeta?.scheduledEndAt))
 
 const overridden = await custodyService.masterOverride({
-  managerUserId: manager, managerPassword: '1111', countedCash: 1000,
+  managerUserId: manager, managerPassword: '1111', countedCash: 1000, operationalTotal: 1000,
   reason: 'مسئول فعلی در دسترس نیست و مدیر باید با شمارش فیزیکی مسئولیت را تحویل بگیرد.'
 })
 const overrideMeta = seed.one('SELECT planTitle, scheduledEndAt, rolloverAt, scheduleSnapshotJson FROM "CustodyShiftMeta" WHERE shiftId=?', overridden.shiftId)
 eq('Master Override snapshot source را بازسازی از Settings نمی‌کند', overrideMeta?.scheduleSnapshotJson, initialMeta?.scheduleSnapshotJson)
-eq('Master Override expiry اولیه را حفظ می‌کند', String(overrideMeta?.rolloverAt), String(initialMeta?.rolloverAt))
+eq('Master Override expiry از snapshot اولیه می‌آید', String(overrideMeta?.rolloverAt), snapshotRollover)
 eq('Master Override label اولیه را حفظ می‌کند', overrideMeta?.planTitle, 'شیفت immutable اصلی')
 eq('Master Override پایان اولیه را حفظ می‌کند', String(overrideMeta?.scheduledEndAt), String(initialMeta?.scheduledEndAt))
 

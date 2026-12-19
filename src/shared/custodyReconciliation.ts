@@ -44,6 +44,33 @@ export type CustodyBoundaryReconciliation = {
   totalTheoreticalDifference: number
 }
 
+/**
+ * Owner-approved rule for every counted boundary: compare this independent
+ * observation with the one official Cashbox/Drawer+POS reference at the same
+ * moment. A previous count or prior discrepancy is never carried into this
+ * subtraction. Keep this separate from the historical chained reconciler so
+ * old immutable records and compatibility callers retain their meaning.
+ */
+export function reconcileCustodyAgainstReference(input: {
+  officialReferenceTotal: number | bigint
+  observedTotal: number | bigint
+  physicalMovement?: number | bigint
+}): CustodyBoundaryReconciliation {
+  const officialReferenceTotal = wholeRial(input.officialReferenceTotal, 'عدد مرجع رسمی صندوق و کارت‌خوان', true)
+  const observedTotal = wholeRial(input.observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
+  const physicalMovement = wholeRial(input.physicalMovement ?? 0, 'حرکت فیزیکی', true)
+  const difference = observedTotal - officialReferenceTotal
+  if (!Number.isSafeInteger(difference)) throw new RangeError('مغایرت مرز از سقف امن مبلغ ریالی خارج است.')
+  return {
+    physicalMovement,
+    operationalExpectedTotal: officialReferenceTotal,
+    theoreticalExpectedTotal: officialReferenceTotal,
+    observedTotal,
+    newDifference: difference,
+    totalTheoreticalDifference: difference
+  }
+}
+
 function wholeRial(value: unknown, label: string, allowNegative = false): number {
   const raw = typeof value === 'bigint' ? Number(value) : value
   if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || (!allowNegative && raw < 0))
@@ -76,7 +103,7 @@ export function custodyPhysicalMovement(input: CustodyPhysicalMovementInput = {}
  */
 export function reconcileCustodyBoundary(input: CustodyBoundaryInput): CustodyBoundaryReconciliation {
   const priorAcceptedObservedTotal = wholeRial(input.priorAcceptedObservedTotal, 'شمارش پذیرفته‌شدهٔ قبلی')
-  const priorTheoreticalTotal = wholeRial(input.priorTheoreticalTotal, 'مبلغ نظری قبلی')
+  const priorTheoreticalTotal = wholeRial(input.priorTheoreticalTotal, 'مبلغ نظری قبلی', true)
   const observedTotal = wholeRial(input.observedTotal, 'شمارش مجموع کشو و کارت‌خوان')
   const physicalMovement = custodyPhysicalMovement(input.movement)
   const operationalExpectedTotal = priorAcceptedObservedTotal + physicalMovement

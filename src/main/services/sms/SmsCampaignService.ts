@@ -30,6 +30,9 @@ import {
   smsSegments,
   smsWithOptOutNote,
   validateSmsBody,
+  fillSmsManualBody,
+  smsManualUnfillableOf,
+  smsManualUnfillableMessage,
   SMS_MANUAL_DEDUPE_WINDOW_MS,
   type SmsEventType
 } from '@shared/sms'
@@ -198,6 +201,45 @@ async function pricePerSegment(): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
+// دفتر آزمون ۴-۱۲۹ — پرکردن متغیرهای دانستنی پیش از صف
+// ---------------------------------------------------------------------------
+
+/** نقشهٔ «شماره ⇒ نام مشتری» از دفترچهٔ برنامه (نرمال‌شده). */
+async function phoneNameMap(): Promise<Map<string, string>> {
+  const rows = await (prisma as any).customer.findMany({ select: { phone: true, name: true } }).catch(() => [])
+  const m = new Map<string, string>()
+  for (const r of rows ?? []) {
+    const p = normalizeSmsPhone(r?.phone)
+    if (p && r?.name && !m.has(p)) m.set(p, String(r.name))
+  }
+  return m
+}
+
+/** نام/تلفن فروشگاه — همان‌هایی که پیام تشکر می‌گیرد (۴-۱۲۹). */
+async function storeInfo(): Promise<{ storeName: string; storePhone: string }> {
+  return {
+    storeName: String((await readSetting('receipt.storeName')) ?? '').trim(),
+    storePhone: String((await readSetting('receipt.storePhone')) ?? '').trim()
+  }
+}
+
+/** متغیرهای دانستنیِ یک گیرنده (همگام، با داده‌های ازپیش‌خوانده‌شده). */
+function fillVarsFor(
+  phone: string,
+  note: string,
+  names: Map<string, string>,
+  store: { storeName: string; storePhone: string }
+): Record<string, string> {
+  return {
+    customer_name: names.get(phone) || 'مشتری',
+    customer_phone: phone,
+    store_name: store.storeName,
+    store_phone: store.storePhone,
+    opt_out_note: note
+  }
+}
+
+// ---------------------------------------------------------------------------
 // سرویس کمپین
 // ---------------------------------------------------------------------------
 
@@ -220,11 +262,23 @@ export const smsCampaignService = {
     const bodyRaw = String(input?.body ?? '').trim()
     const check = validateSmsBody(bodyRaw)
     if (!check.ok) throw new BusinessError(check.reason)
+    /** دفتر آزمون ۴-۱۲۹ — متغیر بی‌مقدار پیش از صف با پیام روشن (پیش‌نمایش قرمز). */
+    const unfillable = smsManualUnfillableOf(bodyRaw)
+    if (unfillable.length) throw new BusinessError(smsManualUnfillableMessage(unfillable))
 
     const audience = await buildAudience(input)
     const note = await currentOptOutNote()
-    const finalBody = smsWithOptOutNote(bodyRaw, note)
-    const segments = smsSegments(finalBody)
+    /**
+     * دفتر آزمون ۴-۱۲۹ — پیش‌نمایش متن نهاییِ **یک گیرنده** را نشان می‌دهد و
+     * بخش‌ها/هزینه با بلندترین نام حساب می‌شود تا برآورد کمتر از واقعیت نباشد.
+     */
+    const names = await phoneNameMap()
+    const store = await storeInfo()
+    const fillOne = (p: string): string =>
+      smsWithOptOutNote(fillSmsManualBody(bodyRaw, fillVarsFor(p, note, names, store)).text, note)
+    const finalBody = audience.phones.length ? fillOne(audience.phones[0]) : smsWithOptOutNote(bodyRaw, note)
+    let segments = smsSegments(finalBody)
+    for (const p of audience.phones) segments = Math.max(segments, smsSegments(fillOne(p)))
     const price = await pricePerSegment()
     const cost = smsCostEstimate(segments, audience.phones.length, price)
 
@@ -291,6 +345,9 @@ export const smsCampaignService = {
     const bodyRaw = String(input?.body ?? '').trim()
     const check = validateSmsBody(bodyRaw)
     if (!check.ok) throw new BusinessError(check.reason)
+    /** دفتر آزمون ۴-۱۲۹ — متغیر بی‌مقدار پیش از صف با پیام روشن (همه یا هیچ). */
+    const unfillable = smsManualUnfillableOf(bodyRaw)
+    if (unfillable.length) throw new BusinessError(smsManualUnfillableMessage(unfillable))
 
     const audience = await buildAudience(input)
     if (!audience.phones.length)
@@ -304,7 +361,17 @@ export const smsCampaignService = {
 
     const note = await currentOptOutNote()
     const finalBody = smsWithOptOutNote(bodyRaw, note)
-    const segments = smsSegments(finalBody)
+    /**
+     * دفتر آزمون ۴-۱۲۹ — هر گیرنده متنِ پرشدهٔ خودش را می‌گیرد (نام مشتریِ
+     * همان شماره، وگرنه «مشتری») و بخش‌ها/هزینه با بلندترین نام حساب می‌شود.
+     */
+    const names = await phoneNameMap()
+    const store = await storeInfo()
+    const filledBodies = audience.phones.map((p) =>
+      fillSmsManualBody(bodyRaw, fillVarsFor(p, note, names, store)).text
+    )
+    let segments = smsSegments(finalBody)
+    for (const b of filledBodies) segments = Math.max(segments, smsSegments(smsWithOptOutNote(b, note)))
     const price = await pricePerSegment()
     const sendable = audience.phones.length
     const cost = smsCostEstimate(segments, sendable, price)
@@ -361,12 +428,13 @@ export const smsCampaignService = {
 
           let q = 0
           let f = 0
+          let fillIdx = 0
           for (const phone of audience.phones) {
             const res = await enqueueSms(
               {
                 eventType: 'CAMPAIGN',
                 phone,
-                body: finalBody,
+                body: filledBodies[fillIdx++] ?? finalBody,
                 campaignId: created.id,
                 relatedEntity: 'SmsCampaign',
                 relatedEntityId: created.id,

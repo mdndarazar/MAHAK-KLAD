@@ -11,7 +11,8 @@ if (!FILE) throw new Error('HARNESS_DB تعیین نشده است')
 
 let shared = null
 export function harnessClient() {
-  if (!shared) shared = createClient(FILE)
+  // HARNESS_ATTACH=1: فرایند کودکِ آزمون Restart فایل موجود را باز می‌کند و آن را بازنویسی نمی‌کند.
+  if (!shared) shared = createClient(FILE, { fresh: process.env.HARNESS_ATTACH !== '1' })
   return shared
 }
 

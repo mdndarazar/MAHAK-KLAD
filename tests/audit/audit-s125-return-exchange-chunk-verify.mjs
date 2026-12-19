@@ -76,11 +76,11 @@ console.log('\n— ۱) createExchange با ۵۰۱ کالای جایگزین')
   const reps = mkVariants(501, 'R', priceOf)
   const itemId = seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?', sale.id).id
   // شناسه‌ی ناموجود وسط ۵۰۱ جایگزین ⇒ رد با پیام هدف، بی‌اثر
-  const bogus = await safe(() => salesService.createExchange({ invoiceId: sale.id, lines: [{ saleItemId: itemId, qty: 1 }], replacements: [...reps.slice(0, 500).map((variantId) => ({ variantId, qty: 1 })), { variantId: 99999999, qty: 1 }], userId, shiftId }))
-  eq('شناسه‌ی ناموجود: رد با پیام «کالاهای جایگزین» پیدا نشد', /کالاهای جایگزین» در انبار پیدا نشد/.test(bogus?.__error ?? ''), true)
+  const bogus = await safe(() => salesService.createExchange({ invoiceId: sale.id, lines: [{ saleItemId: itemId, qty: 1 }], replacements: [...reps.slice(0, 500).map((variantId) => ({ variantId, qty: 1 })), { variantId: 99999999, qty: 1 }], userId, shiftId, methodId: cash, destination: 'CASH' }))
+  eq('شناسه‌ی ناموجود: رد با پیام «کالاهای جایگزین» پیدا نشد', /یکی از کالاهای جایگزین پیدا نشد/.test(bogus?.__error ?? ''), true)
   eq('شناسه‌ی ناموجود: هیچ سند برگشتی نماند', seed.count('SaleReturn', 'invoiceId = ?', sale.id), 0)
   eq('شناسه‌ی ناموجود: موجودی قلم ۱ دست‌نخورده', stockOf(reps[0]), 10)
-  const r = await safe(() => salesService.createExchange({ invoiceId: sale.id, lines: [{ saleItemId: itemId, qty: 1 }], replacements: reps.map((variantId) => ({ variantId, qty: 1 })), userId, shiftId }))
+  const r = await safe(() => salesService.createExchange({ invoiceId: sale.id, lines: [{ saleItemId: itemId, qty: 1 }], replacements: reps.map((variantId) => ({ variantId, qty: 1 })), userId, shiftId, methodId: cash, destination: 'CASH' }))
   eq('تعویض بدون خطا', r?.__error ?? null, null)
   eq('returnTotal = ۱۰۰٬۰۰۰', r?.returnTotal, 100000)
   eq('exchangeTotal = ۵۰۷٬۷۷۷ (قیمت قلم ۵۰۱ لحاظ شده)', r?.exchangeTotal, SUM501)
@@ -98,7 +98,7 @@ console.log('\n— ۲) createReturn کامل روی فاکتور ۵۰۱ قلمی
 let sale2, vids2
 {
   vids2 = mkVariants(501, 'S', priceOf)
-  sale2 = await salesService.create({ userId, shiftId, lines: vids2.map((variantId, i) => ({ variantId, qty: 1, unitPrice: priceOf(i), discount: 0, tax: 0 })), payments: [] })
+  sale2 = await salesService.create({ userId, shiftId, lines: vids2.map((variantId, i) => ({ variantId, qty: 1, unitPrice: priceOf(i), discount: 0, tax: 0 })), payments: [], debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' } })
   eq('فاکتور ۵۰۱ قلمی ساخته شد', seed.count('SaleInvoiceItem', 'invoiceId = ?', sale2.id), 501)
   eq('موجودی قلم ۵۰۱ بعد از فروش ۹', stockOf(vids2[500]), 9)
   const r = await safe(() => salesService.createReturn({ invoiceId: sale2.id, full: true, lines: [], refundMethod: 'NONE', userId }))
@@ -113,7 +113,7 @@ let sale2, vids2
 console.log('\n— ۳) returnUpdate از ۱ قلم به ۵۰۱ قلم و سپس فقط قلم ۵۰۱')
 {
   const vids = mkVariants(501, 'U', priceOf)
-  const sale = await salesService.create({ userId, shiftId, lines: vids.map((variantId, i) => ({ variantId, qty: 1, unitPrice: priceOf(i), discount: 0, tax: 0 })), payments: [] })
+  const sale = await salesService.create({ userId, shiftId, lines: vids.map((variantId, i) => ({ variantId, qty: 1, unitPrice: priceOf(i), discount: 0, tax: 0 })), payments: [], debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' } })
   const items = seed.rows('SELECT id, variantId FROM "SaleInvoiceItem" WHERE invoiceId = ? ORDER BY id', sale.id)
   const byVar = new Map(items.map((it) => [it.variantId, it.id]))
   const r0 = await safe(() => salesService.createReturn({ invoiceId: sale.id, full: false, lines: [{ saleItemId: byVar.get(vids[0]), qty: 1 }], refundMethod: 'NONE', userId }))

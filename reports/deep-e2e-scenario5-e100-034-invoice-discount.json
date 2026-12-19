@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-08T21:36:07.053Z",
-  "isolatedDatabase": "/tmp/mahak-e100-034-discount-X5vCct/isolated.db",
+  "generatedAt": "2026-12-01T17:20:12.347Z",
+  "isolatedDatabase": "/tmp/mahak-e100-034-discount-wRVI7h/isolated.db",
   "case": "E100-034; positive-exchange credit provenance and later C+D settlement",
   "checks": {
     "noDiscountControlPass": true,
@@ -321,13 +321,13 @@
           },
           {
             "redemptionId": 6,
-            "sourceCreditId": 6,
+            "sourceCreditId": 5,
             "amount": 80000,
             "creditRestored": true
           },
           {
             "redemptionId": 7,
-            "sourceCreditId": 5,
+            "sourceCreditId": 6,
             "amount": 0,
             "creditRestored": false
           }
@@ -358,7 +358,7 @@
             "id": 8,
             "amount": 20000,
             "redemptionId": 6,
-            "sourceCreditId": 6,
+            "sourceCreditId": 5,
             "creditRestored": false,
             "settlementAdjusted": false,
             "restrictScope": "ALL",
@@ -368,7 +368,7 @@
             "id": 9,
             "amount": 100000,
             "redemptionId": 7,
-            "sourceCreditId": 5,
+            "sourceCreditId": 6,
             "creditRestored": false,
             "settlementAdjusted": false,
             "restrictScope": "ALL",
@@ -452,13 +452,13 @@
             ],
             [
               5,
-              100000,
+              20000,
               1,
               "PARTIALLY_USED"
             ],
             [
               6,
-              20000,
+              100000,
               1,
               "PARTIALLY_USED"
             ]
@@ -526,13 +526,13 @@
             ],
             [
               5,
-              100000,
+              20000,
               1,
               "PARTIALLY_USED"
             ],
             [
               6,
-              20000,
+              100000,
               1,
               "PARTIALLY_USED"
             ]

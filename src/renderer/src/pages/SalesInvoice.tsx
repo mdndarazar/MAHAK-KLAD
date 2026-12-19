@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { call, CH } from '../lib/api'
+import { call, CH, GATE_REQUIRED_EVENT } from '../lib/api'
 // نشست ۲۲۲ · فاز ۳ — نقطه‌ی مشترک چاپ (پرسش/بی‌پرس + چاپگر)
 import { printWith } from '../lib/printFlow'
 import { useHotkeys } from '../hooks/useHotkeys'
@@ -30,6 +30,7 @@ import StockSourceModal from '../components/StockSourceModal'
 import { usePanelOpen } from '../hooks/usePanelLocks'
 import { CENTRAL_WITHDRAW_GATE, PANEL_KEYS } from '@shared/panels'
 import PartyPicker, { type Party } from '../components/PartyPicker'
+import AmountInput from '../components/AmountInput'
 import JalaliDateInput from '../components/JalaliDateInput'
 import VariantSearchBox, { type VariantSearchBoxHandle } from '../components/VariantSearchBox'
 import { SHORTCUTS } from '../lib/shortcuts'
@@ -38,6 +39,10 @@ import { describeChargeRule } from '@shared/charges'
 import { OrderType } from '@shared/enums'
 import { purchasePageRequest, purchaseRangeDirty } from '@shared/purchaseListPaging'
 import type { SecondaryWarehouseRow, StoreCreditSafeRow } from '@shared/types'
+import DebtorPhoneHint from '../components/DebtorPhoneHint'
+import DebtDuePicker from '../components/DebtDuePicker'
+import { creditCartCoverage, creditLastUseLines, isLineExcluded, posPreviewPayload, type CreditPreviewLike } from '@shared/creditUi'
+import { posMultiCreditPlan } from '@shared/posMultiCreditPlan'
 import {
   STOCK_PICK_TEXT,
   STORE_PICK_KEY,
@@ -139,6 +144,10 @@ type Tab = 'form' | 'list'
 const monthStart = () => `${jalaliToday().slice(0, 8)}01`
 const effPrice = (l: WLine, percent: number) =>
   l.manualPrice != null ? Math.round(l.manualPrice) : Math.round(l.listPrice * (1 - (percent || 0) / 100))
+/** دفتر آزمون ۴-۱۱۴ — رد «قیمت کمتر از قیمت مرجع» و متن خط زرد تغییر قیمت روز (پنل فروش و فاکتور عمده یکی). */
+const PRICE_GATE = 'sales.price-below-reference'
+const priceChangeNote = (name: string, from: number, to: number, saleStart: boolean) =>
+  saleStart ? `قیمت «${name}» با شروع حراج از ${money(from)} به ${money(to)} ریال رسید.` : `قیمت «${name}» از ${money(from)} به ${money(to)} ریال تغییر کرد؛ مبلغ تازه را از مشتری بگیرید.`
 
 export default function SalesInvoice() {
   const [tab, setTab] = useState<Tab>('form')
@@ -159,8 +168,19 @@ export default function SalesInvoice() {
   const [editId, setEditId] = useState<number | null>(null)
   const [editNo, setEditNo] = useState<number | null>(null)
   const [loadingEdit, setLoadingEdit] = useState(false)
+  /**
+   * ۴-۱۱۳ — دلیل و روشِ باز شدن پنجرهٔ سراسریِ «کار در دورهٔ بسته‌شده» (رویداد
+   * `mahak-gate-reason` از پنجره)، مبلغ پیشِ ویرایش برای پیام «✏️ …»، و آخرین
+   * ذخیره تا پس از تأیید، «ثبت» دوباره همان ویرایش برود.
+   */
+  const gateReasonRef = useRef('')
+  const gateMethodRef = useRef('')
+  const editBeforeTotalRef = useRef(0)
+  const saveRef = useRef<((overpayReq?: OverpayRequest) => Promise<void>) | null>(null)
 
   const [dateJalali, setDateJalali] = useState(jalaliToday())
+  /** ۴-۱۱۱ ب — تاریخ دستی عوض نشده ⇒ با عوض شدن روز خودش امروز می‌شود (صفحهٔ بازماندهٔ دیشب). */
+  const [dateTouched, setDateTouched] = useState(false)
   const [customer, setCustomer] = useState<Party | null>(null)
   const [lines, setLines] = useState<WLine[]>([])
   const [percent, setPercent] = useState(0)
@@ -183,6 +203,7 @@ export default function SalesInvoice() {
    * متن = پیام فارسی سرور (کدام کالا، مبلغ واردشده/مرجع). سرور دست نخورد.
    */
   const [priceNeedPw, setPriceNeedPw] = useState<string | null>(null)
+  const [priceNotes, setPriceNotes] = useState<string[]>([])
   const [deductInventory, setDeductInventory] = useState(true)
   /**
    * «مشتری راه دور» (مورد ۷) — همان چک‌باکس پنل فروش تکی، برای فاکتور عمده.
@@ -201,6 +222,8 @@ export default function SalesInvoice() {
   const [creditCode, setCreditCode] = useState('')
   const [creditInfo, setCreditInfo] = useState<StoreCreditSafeRow | null>(null)
   const [creditErr, setCreditErr] = useState<string | null>(null)
+  const [creditLooked, setCreditLooked] = useState('') // ۴-۷۴: کدی که «بررسی» پذیرفت؛ کد نیمه‌کاره هرگز به پیش‌نمایش نمی‌رود
+  const [creditPreview, setCreditPreview] = useState<CreditPreviewLike | null>(null)
   const [creditBusy, setCreditBusy] = useState(false)
   /** فوکوس داخل فیلد بارکد اعتبار ⇒ بارکدخوان سراسری خاموش (وگرنه دنبال کالا می‌گشت) */
   const [creditFocus, setCreditFocus] = useState(false)
@@ -208,6 +231,15 @@ export default function SalesInvoice() {
   const [methodId, setMethodId] = useState<number | null>(null)
   const [paid, setPaid] = useState(0)
   const [paidTouched, setPaidTouched] = useState(false)
+  /** دفتر آزمون ۴-۵۷ — مشخصات بدهکار، همان کادرهای پنل فروش تکی؛ تلفن `null` = تلفن خریدار انتخاب‌شده. */
+  const [debtorFirst, setDebtorFirst] = useState('')
+  const [debtorLast, setDebtorLast] = useState('')
+  const [debtorPhoneTyped, setDebtorPhoneTyped] = useState<string | null>(null)
+  const [debtorNationalId, setDebtorNationalId] = useState('')
+  /** دفتر آزمون ۴-۸۳ — «موعد پرداخت» اختیاری نسیه؛ پس از ثبت، جدا ذخیره می‌شود. */
+  const [debtDue, setDebtDue] = useState<string | null>(null)
+  /** ۴-۵۶ — ردیف دوم پرداخت در فاکتور تازه: نقد + کارت (رقم‌های لاتین)؛ روش کارت `null` = اولین روش کارتی */
+  const [split2, setSplit2] = useState({ on: false, cash: '', card: '', cardId: null as number | null })
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -453,17 +485,19 @@ export default function SalesInvoice() {
   useBarcodeScanner(addByBarcode, { enabled: tab === 'form' && !modalOpen && !creditFocus })
 
   /**
-   * بررسی بارکد اعتبار *بدون* مصرف کردنش. با هر تغییرِ کد (یا اسکن) خودکار صدا
-   * زده می‌شود، چون مبلغ اعتبار باید *قبل از ثبت* از «مبلغ دریافتی» کم شود.
+   * بررسی بارکد اعتبار *بدون* مصرف کردنش، چون مبلغ اعتبار باید *قبل از ثبت* از «مبلغ دریافتی» کم شود. ۴-۷۵: با Enter
+   * (بارکدخوان)، دکمهٔ «بررسی» یا پیش از ثبت صدا زده می‌شود؛ تا جواب نیامده هیچ کدی «پذیرفته» نیست.
    */
   const lookupCredit = useCallback(async (raw: string) => {
     const code = raw.trim()
     setCreditInfo(null)
     setCreditErr(null)
+    setCreditLooked('')
     if (!code) return
     setCreditBusy(true)
     try {
       setCreditInfo(await call<StoreCreditSafeRow>(CH.storeCreditLookup, { code }))
+      setCreditLooked(code)
     } catch (e: any) {
       // پیام‌های تفکیک‌شده‌ی فارسی از main («قبلاً مصرف شده» / «منقضی» / …)
       setCreditErr(e.message)
@@ -473,19 +507,10 @@ export default function SalesInvoice() {
   }, [])
 
   /**
-   * بررسی خودکار با کمی تاخیر: فروشنده‌ی عمده معمولاً بارکد را اسکن می‌کند و
-   * نباید مجبور باشد دکمه‌ی «بررسی» را هم بزند.
+   * ۴-۷۵ — بی بررسی خودکار وسط تایپ (هر کد نیمه‌کاره یک تلاش اشتباه قفل کد بود): بررسی با Enter (بارکدخوان خودش
+   * Enter می‌فرستد)، دکمهٔ «بررسی» یا پیش از ثبت. با هر تغییر کد نتیجهٔ قبلی پاک می‌شود.
    */
-  useEffect(() => {
-    const code = creditCode.trim()
-    if (!code) {
-      setCreditInfo(null)
-      setCreditErr(null)
-      return
-    }
-    const id = setTimeout(() => void lookupCredit(code), 400)
-    return () => clearTimeout(id)
-  }, [creditCode, lookupCredit])
+  useEffect(() => (setCreditInfo(null), setCreditErr(null), setCreditLooked('')), [creditCode])
 
   // ---------------- جمع‌ها ----------------
   const totals = useMemo(() => {
@@ -528,13 +553,21 @@ export default function SalesInvoice() {
 
   /**
    * ---------- بخش ۶: سهم «بارکد اعتبار» از همین فاکتور ----------
-   * تا سقف «قابل پرداخت». اگر اعتبار بیشتر بود، مابقی سمت main به شکل یک بارکد
-   * اعتبار *جدید* به مشتری برمی‌گردد و سوخت نمی‌شود.
+   * ۴-۷۴ — مثل پنل فروش تکی: پیش‌نمایش سرور با اقلام و مشتری همین فاکتور (ماندهٔ واقعی، بارکد مخصوص کالا) و همان posMultiCreditPlan؛ مانده روی همان بارکد می‌ماند.
    */
-  const creditApplied = useMemo(
-    () => (creditInfo && !editId ? Math.min(Math.max(0, Math.round(creditInfo.amount || 0)), totals.payable) : 0),
-    [creditInfo, editId, totals.payable]
-  )
+  const creditLines = useMemo(() => lines.map((l) => ({ variantId: l.variantId, qty: l.qty, categoryId: l.categoryId ?? null, lineTotal: Math.max(0, effPrice(l, percent) * l.qty) })), [lines, percent])
+  useEffect(() => {
+    const payload = creditInfo && !editId && creditLooked === creditCode.trim() ? posPreviewPayload({ code: creditLooked, payable: totals.payable, requested: null, customerId: customer?.id ?? null, lines: creditLines }) : null
+    if (!payload) return setCreditPreview(null)
+    let alive = true
+    call<CreditPreviewLike>(CH.creditPreview, payload).then((p) => void (alive && setCreditPreview(p)), () => void (alive && setCreditPreview(null)))
+    return () => void (alive = false)
+  }, [creditInfo, editId, creditLooked, creditCode, totals.payable, customer?.id, creditLines])
+  const creditPlan = useMemo(() => posMultiCreditPlan({ payable: totals.payable, rows: creditInfo && creditPreview && !editId ? [{ id: 'w', code: creditLooked, expiresAt: creditInfo.expiresAtJalali, restrictScope: creditInfo.restrictScope, preview: creditPreview }] : [], lines: creditLines, requestedInput: null }), [creditInfo, creditPreview, editId, creditLooked, totals.payable, creditLines])
+  const creditApplied = creditPlan.applied
+  /** ۴-۹۶ — مثل پنل فروش: اقلام بیرون از بارکدِ مخصوص کالا/دسته (فقط از پیش‌نمایشِ پذیرفته) و دلیل بارکدی که روی این فاکتور نمی‌نشیند. */
+  const creditCoverage = useMemo(() => creditCartCoverage({ lines: creditLines, excludedVariantIds: creditPreview?.ok ? creditPlan.excludedVariantIds : [], scopeLabel: creditInfo?.restrictScopeLabel ?? null }), [creditLines, creditPreview, creditPlan.excludedVariantIds, creditInfo])
+  const creditReason = creditInfo && creditPreview && creditApplied <= 0 ? creditPlan.error : null
   /** مبلغی که *واقعاً* باید از خریدار عمده گرفته شود: قابل پرداخت منهای اعتبار. */
   const cashDue = useMemo(() => Math.max(0, totals.payable - creditApplied), [totals.payable, creditApplied])
 
@@ -542,6 +575,19 @@ export default function SalesInvoice() {
     if (!paidTouched) setPaid(cashDue)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cashDue, paidTouched])
+  /** ۴-۵۶ — نقد + کارت فقط با یک روش نقدی و یک روش کارتی؛ «مبلغ دریافتی» همان جمع دو سهم است. */
+  const cashMethod = methods.find((m) => m.kind === 'CASH')
+  const cardMethod = methods.find((m) => m.kind === 'CARD' && m.id === split2.cardId) ?? methods.find((m) => m.kind === 'CARD')
+  const split = split2.on && !editId && !!cashMethod && !!cardMethod
+  const splitCashAmount = Number(split2.cash || 0)
+  const splitCardAmount = Number(split2.card || 0)
+  useEffect(() => void (split && (setPaidTouched(true), setPaid(splitCashAmount + splitCardAmount))), [split, splitCashAmount, splitCardAmount])
+  /** ۴-۵۷ — بدهی همین فاکتور تازه، همان‌طور که سرور می‌شمارد (ردیف پرداخت فقط با روش پرداخت می‌رود). */
+  const saleDebt = editId ? 0 : Math.max(0, cashDue - (methodId ? Math.max(0, Math.round(paid)) : 0))
+  const debtorPhone = debtorPhoneTyped ?? customer?.phone ?? ''
+  const debtorReady =
+    debtorFirst.trim().length > 0 && debtorLast.trim().length > 0 && (debtorPhone.match(/[0-9۰-۹]/g) ?? []).length >= 8
+  useEffect(() => setDebtorPhoneTyped(null), [customer?.id])
 
   const setLine = (key: string, patch: Partial<WLine>) =>
     setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)))
@@ -596,6 +642,14 @@ export default function SalesInvoice() {
     setErr(null)
     // نشست ۱۶۷ (S167-D3) — کادر رمز قیمت مرجع خصوصیت همان فاکتور است
     setPriceNeedPw(null)
+    // ۴-۵۷ و ۴-۵۶: مشخصات بدهکار و ردیف دوم پرداخت فقط مال همان فاکتورند
+    setDebtorFirst('')
+    setDebtorLast('')
+    setDebtorPhoneTyped(null)
+    setDebtorNationalId('')
+    // دفتر آزمون ۴-۸۳ — موعد هم مال همان فاکتور است
+    setDebtDue(null)
+    setSplit2((s) => ({ ...s, on: false, cash: '', card: '' }))
     setEditId(null)
     setEditNo(null)
     // جلسه ۵۱ — «دفتر مبدأ داشتن» خصوصیتِ همان فاکتورِ در حال ویرایش است
@@ -607,6 +661,7 @@ export default function SalesInvoice() {
       setDiscountMode('PERCENT')
       setDeductInventory(true)
       setDateJalali(jalaliToday())
+      setDateTouched(false)
       // منوی «کسر از انبار» هم مثل «کسر از موجودی انبار» به پیش‌فرض برمی‌گردد
       setStockSourceKey(STORE_PICK_KEY)
       setPlanSummary(null)
@@ -666,16 +721,43 @@ export default function SalesInvoice() {
     return plan
   }, [lines, stockSourceKey, askChain])
 
+  /** دفتر آزمون ۴-۱۱۴ — مثل پنل فروش، فقط ردیف‌های بی قیمت دستی (ردیف دستی همان قاعدهٔ امروز را دارد). */
+  const refreshListPrices = useCallback(async (): Promise<string[]> => {
+    const auto = lines.filter((l) => l.manualPrice == null && l.barcode)
+    const fresh = await Promise.all(auto.map((l) => call<any>(CH.variantByBarcode, { barcode: l.barcode }).catch(() => null)))
+    const changed = auto.flatMap((l, i) => { const p = fresh[i]?.id === l.variantId ? Math.round(Number(fresh[i].salePrice) || 0) : 0; return p > 0 && p !== l.listPrice ? [{ ...l, to: p }] : [] })
+    if (!changed.length) return []
+    const onSale = new Set((await call<{ variantId: number }[]>(CH.priceAdjustActiveDiscounts, { variantIds: changed.map((c) => c.variantId) }).catch(() => [])).map((r) => r.variantId))
+    const to = new Map(changed.map((c) => [c.key, c.to]))
+    setLines((prev) => prev.map((l) => (to.has(l.key) ? { ...l, listPrice: to.get(l.key)! } : l)))
+    return changed.map((c) => priceChangeNote(c.name, c.listPrice, c.to, c.to < c.listPrice && onSale.has(c.variantId)))
+  }, [lines])
+
   const save = useCallback(async (overpayReq: OverpayRequest = {}) => {
     if (busy) return
     if (!lines.length) return setErr('فاکتور خالی است؛ حداقل یک قلم اضافه کنید')
     if (!isValidJalaliDate(dateJalali)) return setErr('تاریخ فاکتور معتبر نیست')
+    // ۴-۷۵: کدی که هنوز «بررسی» نشده اول بررسی می‌شود و نتیجه‌اش کنار کادر می‌آید (مثل پنل فروش تکی)؛ ثبت با کلیک بعدی
+    if (!editId && creditCode.trim() && creditLooked !== creditCode.trim() && !creditErr)
+      return void (creditBusy || lookupCredit(creditCode).then(() => setErr('بارکد اعتبار بررسی شد؛ نتیجه را کنار کادر بارکد ببینید و دوباره «ثبت» را بزنید.')))
+    // ۴-۵۶: همان قاعده‌های پنل فروش تکی برای نقد + کارت؛ کمتر از قابل پرداخت ⇐ باقی نسیه با کادرهای بدهکار
+    if (split && !(splitCashAmount > 0 && splitCardAmount > 0))
+      return setErr('پرداخت ترکیبی باید یک سهم نقدیِ مثبت و یک سهم کارتیِ مثبت داشته باشد.')
+    if (split && splitCashAmount + splitCardAmount > cashDue)
+      return setErr(`جمع نقد و کارت از قابل پرداخت (${money(cashDue)} ریال) بیشتر است؛ اکنون ${money(splitCashAmount + splitCardAmount)} ریال است.`)
+    // ۴-۵۷: همان پیام پنل فروش تکی، پیش از هر تماسی (سرور همین قاعده را داخل تراکنش هم دارد)
+    if (saleDebt > 0 && !debtorReady)
+      return setErr('این فاکتور بدهی دارد: نام، نام خانوادگی و شماره تلفن بدهکار الزامی است (شماره تلفن دست‌کم ۸ رقم).')
     setBusy(true)
     setOverpayFlow(null)
     setSessionBlock(null)
     setSessionReady(false)
     sessionBlockedRef.current = false
     try {
+      // دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌های بی قیمت دستی پیش از ثبت (ویرایش نه: مرجع ردیف‌های قبلی قیمت همان فاکتور است)
+      const repriced = editId ? [] : await refreshListPrices()
+      setPriceNotes(repriced)
+      if (repriced.length) return
       /** پایه‌ی payload — `autoCentralWithdraw` و `stockPlan` در هر تلاش تعیین می‌شوند. */
       const base = {
         customerId: customer?.id ?? null,
@@ -716,8 +798,23 @@ export default function SalesInvoice() {
          * ویرایش: در ویرایش `keepPayments: true` است و پرداختی‌ها (از جمله ردیف
          * اعتبار مصرف‌شده) دست‌نخورده می‌مانند، وگرنه یک اعتبار دو بار خرج می‌شد.
          */
-        storeCreditCode: editId ? null : creditCode.trim() || null,
-        payments: methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : []
+        storeCreditCode: editId || creditLooked !== creditCode.trim() ? null : creditLooked || null, // ۴-۶۹ و ۴-۷۵: فقط کدی که «بررسی» پذیرفت
+        payments: split
+          ? [{ methodId: cashMethod!.id, amount: splitCashAmount, destination: 'CASH' }, { methodId: cardMethod!.id, amount: splitCardAmount, destination: 'CARD' }]
+          : methodId && paid > 0 ? [{ methodId, amount: Math.round(paid) }] : [],
+        // ۴-۵۶: همان مسیر آمادهٔ هسته؛ کسری فقط با پرچم صریح `allowPartial` و بدهکارِ ۴-۵۷
+        ...(split ? { splitPayment: true, ...(saleDebt > 0 ? { allowPartial: true } : {}) } : {}),
+        // ۴-۵۷ (مورد ۷): هویت بدهکار فقط برای فاکتور تازه‌ای که بدهی می‌سازد
+        ...(saleDebt > 0
+          ? {
+              debtor: {
+                firstName: debtorFirst.trim(),
+                lastName: debtorLast.trim(),
+                phone: debtorPhone.trim(),
+                nationalId: debtorNationalId.trim() || null
+              }
+            }
+          : {})
       }
       /**
        * ---------------------------------------------------------------------
@@ -750,7 +847,9 @@ export default function SalesInvoice() {
           // نشست ۶۳ — confirmOverpay / overpayAsCredit / managerPassword فقط از ماشین حالت فلو
           ...overpayReq,
           // نشست ۱۵۶ — رمز عوارض دستی کمتر از خودکار (رمز مدیرِ فلو اضافه‌دریافت اولویت دارد)
-          managerPassword: overpayReq.managerPassword ?? (chargePw.trim() || undefined)
+          managerPassword: overpayReq.managerPassword ?? (chargePw.trim() || undefined),
+          // ۴-۱۱۳ — دلیلِ یک‌بار نوشته‌شده در پنجرهٔ سراسری (ویرایش/جابه‌جاییِ روز بسته)
+          overrideReason: gateReasonRef.current || undefined
         }
         try {
           /**
@@ -760,12 +859,28 @@ export default function SalesInvoice() {
            */
           const inv = editId
             ? await call<any>(CH.saleUpdate, { ...payload, payments: undefined, keepPayments: true, id: editId })
-            : await call<any>(CH.saleCreate, payload)
+            : await call<any>(CH.saleCreate, payload, lines.some((l) => l.manualPrice != null) ? undefined : { quietGates: [PRICE_GATE] })
           overpayPlanRef.current = null
           setLastSaved({ id: inv.id, receiptNo: inv.receiptNo, paid: Math.max(0, Math.round(paid)) })
+          // ۴-۱۱۳ — دلیل و روش برای همین «ثبت» مصرف شد؛ برای تلاش بعدی پاک می‌شود.
+          gateReasonRef.current = ''
+          gateMethodRef.current = ''
+          /**
+           * دفتر آزمون ۴-۸۳ — موعد پرداخت: جدا از ثبت فروش، با شمارهٔ فاکتورِ همین
+           * لحظه (AuditLog، بی رمز). نوشتنِ نشدن فاکتور را خراب نمی‌کند؛ فقط پیام.
+           */
+          if (!editId && debtDue && saleDebt > 0) {
+            try {
+              await call(CH.debtDueSet, { invoiceId: inv.id, dueJalali: debtDue })
+            } catch {
+              setErr('موعد ذخیره نشد؛ در پنجرهٔ پرداختی‌ها بگذارید.')
+            }
+            setDebtDue(null)
+          }
           // نشست ۱۵۶ — رمز عوارض دستی بعد از ثبت موفق پاک می‌شود (در فلو اضافه‌دریافت برای تلاش دوم می‌ماند)
           setChargePw('')
           setPriceNeedPw(null)
+          setPriceNotes([])
           // همان کادر زرد پنل فروش تکی، عیناً روی همین پنل (مورد ۷)
           setWarn(inv.stockWarnings?.length ? inv.stockWarnings.join('\n') : null)
           /** خلاصه‌ی مبدأ کسر (`summarizePlan` سمت سرور) — `null` = مثل قبل، همه از انبار فروشگاه. */
@@ -777,6 +892,15 @@ export default function SalesInvoice() {
                 : summaryTextLines(sources.groups ?? [], faDigits)
               : null
           )
+          const creditRow = inv.storeCreditsApplied?.[0]?.credit, creditMiss = inv.storeCreditOutcomes?.[0] // ۴-۷۴
+          // ۴-۱۱۳ بند ۶ — پیام نتیجهٔ ویرایشِ روزِ بسته با روش عبور از قفل
+          if (inv.closedPeriod) {
+            flash(
+              `✏️ فاکتور ${faDigits(inv.receiptNo)} روز بستهٔ ${faDigits(dateJalali)} ویرایش شد · ` +
+                `پیش ${money(editBeforeTotalRef.current)} · پس ${money(Math.round(Number(inv.grandTotal ?? totals.payable)))} · ` +
+                `مجوز: ${gateMethodRef.current || 'نشست مدیر'}`
+            )
+          } else
           flash(
             `فاکتور فروش عمده شماره ${faDigits(inv.receiptNo)} ${editId ? 'ویرایش شد' : 'ثبت شد'} · ` +
               `${faDigits(totals.qty)} عدد · ${money(totals.payable)} ریال · ` +
@@ -790,12 +914,15 @@ export default function SalesInvoice() {
               // بخش ۶: اعتبار مصرف‌شده روی همین فاکتور (پول نقد نیست)
               (inv.storeCreditApplied > 0
                 ? ` · بارکد اعتبار ${money(inv.storeCreditApplied)} ریال مصرف شد` +
+                  (creditRow && creditRow.status !== 'USED' && creditRow.remaining > 0 ? ` و ${money(creditRow.remaining)} ریال روی همین بارکد ماند؛ کاغذ را به مشتری برگردانید` : ' و بارکد تمام شد') +
                   (inv.storeCreditRemainder
                     ? ` · ${inv.storeCreditRemainder.publicReference} (${money(
                         inv.storeCreditRemainder.amount
                       )} ریال) برای مشتری صادر و چاپ شد`
                     : '')
-                : '') +
+                : creditMiss?.status === 'UNUSED'
+                  ? ' · مبلغ دریافتی کل فاکتور را پوشاند؛ بارکد خرج نشد و سالم است'
+                  : creditMiss ? ' · بارکد هنگام ثبت پذیرفته نشد و خرج نشد (دلیلش را با «بررسی» همان کد ببینید)' : '') +
               // مورد ۷: کد برگشت همین فاکتور عمده (روی رسید چاپی هم می‌آید)
               (inv.returnCode
                 ? ` · کد فاکتور برای برگشت از فروش: ${inv.returnCode} · مهلت ${faDigits(
@@ -861,6 +988,10 @@ export default function SalesInvoice() {
         )
       else {
         overpayPlanRef.current = null
+        // ۴-۱۱۴ — بی ردیف دستی و قیمت درست همین لحظه عوض شده: همان یکی‌سازی، بی کادر رمز و پنجره؛ وگرنه مثل امروز
+        const repriced = e?.code === `GATE_REQUIRED:${PRICE_GATE}` && !editId ? await refreshListPrices() : []
+        if (repriced.length) return void setPriceNotes(repriced)
+        if (e?.code === `GATE_REQUIRED:${PRICE_GATE}` && !lines.some((l) => l.manualPrice != null)) window.dispatchEvent(new CustomEvent(GATE_REQUIRED_EVENT, { detail: { id: PRICE_GATE, message } }))
         // نشست ۱۶۷ (S167-D3) — رمز مدیرِ قیمت دستی/قیمت مرجع ⇒ کادر رمز کنار «مبلغ قابل پرداخت»
         if (needsManagerPassword(message)) setPriceNeedPw(message)
         setErr(message)
@@ -880,19 +1011,39 @@ export default function SalesInvoice() {
     note,
     methodId,
     paid,
-    creditCode,
+    creditCode, creditLooked, creditErr, creditBusy, lookupCredit,
     totals,
     resetForm,
     editId,
     autoCentral,
     remoteCustomer,
     chargePw,
+    saleDebt, debtorReady, debtorFirst, debtorLast, debtorPhone, debtorNationalId,
+    split, splitCashAmount, splitCardAmount, cashMethod, cardMethod,
     // جلسه ۵۱ — مبدأ کسر
     planPathActive,
     resolveStockPlan,
     settings.sale.wholesaleReturnCodeDays,
-    settings.sale.wholesaleReturnCodeDaysRemote
+    settings.sale.wholesaleReturnCodeDaysRemote,
+    refreshListPrices
   ])
+
+  /**
+   * ۴-۱۱۳ — پنجرهٔ سراسریِ «کار در دورهٔ بسته‌شده» با هر راهی باز شد: دلیل و روش
+   * را از همان رویداد برمی‌داریم و «ثبت» دوباره همان ویرایش می‌رود (بند ۱).
+   */
+  useEffect(() => {
+    saveRef.current = save
+    const onReason = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; reason?: unknown; method?: unknown }>).detail
+      if (detail?.id !== 'period.closed-entry') return
+      gateReasonRef.current = typeof detail.reason === 'string' ? detail.reason : ''
+      gateMethodRef.current = typeof detail.method === 'string' ? detail.method : ''
+      if (editId != null) void saveRef.current?.({})
+    }
+    window.addEventListener('mahak-gate-reason', onReason)
+    return () => window.removeEventListener('mahak-gate-reason', onReason)
+  }, [save, editId])
 
   /**
    * چاپ رسید یک فاکتور ثبت‌شده با مبلغ پرداختی دلخواه.
@@ -1014,10 +1165,19 @@ export default function SalesInvoice() {
     try {
       const inv = await call<any>(CH.saleGet, { id: row.id })
       if (!inv) throw new Error('این فاکتور پیدا نشد؛ لیست را تازه کنید')
+      // ۴-۱۱۲ ج — پاسخ همان لحظه، پیش از پرکردن فرم (متن یخ‌زدهٔ الف؛ بدون پنجره)
+      if (inv.consolidated) {
+        setErr(
+          'این فاکتور در «تجمیع و انتقال» قطعی شده و ویرایش نمی‌شود، حتی با رمز مدیر. برای اصلاح، برگشت یا تعویض بزنید (رمز نمی‌خواهد) یا فاکتور تازه ثبت کنید.'
+        )
+        return
+      }
+      editBeforeTotalRef.current = Math.round(Number(inv.grandTotal ?? 0))
       const pct = inv.wholesaleDiscountPercent ?? 0
       setEditId(inv.id)
       setEditNo(inv.receiptNo)
       setDateJalali(inv.issuedAtJalali)
+      setDateTouched(true)
       setCustomer(inv.customer ?? null)
       setPercent(pct)
       setDeductInventory(!!inv.deductInventory)
@@ -1091,8 +1251,79 @@ export default function SalesInvoice() {
     flash('ویرایش لغو شد؛ فاکتور ثبت‌شده بدون تغییر ماند')
   }, [resetForm])
 
+  /**
+   * ۴-۴۱ (ب) — خط آگاهی «امروز یک بار تجمیع شده»: از `sale:periodLock:status.todayConsolidation`.
+   * فقط نمایش است؛ فروشِ بعد از لحظهٔ تجمیع آزاد است و در تجمیع بعدی حساب می‌شود.
+   */
+  const [consolidatedToday, setConsolidatedToday] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, {})
+        if (alive) setConsolidatedToday(!!st?.todayConsolidation)
+      } catch {
+        /* فقط آگاهی؛ بی‌صدا */
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  /**
+   * ۴-۱۱۱ ب — تاریخ با روز جلو می‌رود: صفحه‌ای که از دیشب باز مانده هیچ‌وقت
+   * بی‌صدا تاریخ دیروز نمی‌فرستد. فقط وقتی کاربر دستی عوض نکرده و در حال
+   * ویرایش فاکتور موجود نیست.
+   */
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (editId != null || dateTouched) return
+      const today = jalaliToday()
+      setDateJalali((d) => (d === today ? d : today))
+    }, 60_000)
+    return () => window.clearInterval(t)
+  }, [editId, dateTouched])
+
+  /**
+   * ۴-۱۱۱ ب — خط زرد پیش از ثبت برای تاریخ روزِ بستهٔ گذشته: «روز … بسته
+   * (تجمیع‌شده) است؛ فاکتور با همین تاریخ ثبت می‌شود و در تجمیع بعدی حساب می‌شود».
+   * ثبت هرگز نمی‌ایستد؛ فقط آگاهی. (برای امروز، خط «تجمیع شده» بالاتر هست.)
+   */
+  const [closedDateInfo, setClosedDateInfo] = useState<{ enforced: boolean; backdated: boolean; dayJalali: string } | null>(null)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      try {
+        const st = await call<any>(CH.salePeriodLock, { atJalali: dateJalali })
+        if (alive) setClosedDateInfo({ enforced: !!st?.enforced && !!st?.backdated, backdated: !!st?.backdated, dayJalali: st?.dayJalali ?? dateJalali })
+      } catch {
+        if (alive) setClosedDateInfo(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [dateJalali])
+
   return (
     <div className="page">
+      {consolidatedToday && (
+        <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+          امروز یک بار تجمیع شده؛ این فروش در تجمیع بعدی حساب می‌شود.
+        </div>
+      )}
+      {closedDateInfo?.enforced && closedDateInfo.backdated && (
+        <div className="rounded px-2 py-1 border-2 bg-amber-50 border-amber-400 kbd leading-6">
+          روز {faDigits(closedDateInfo.dayJalali)} بسته (تجمیع‌شده) است؛ فاکتور با همین تاریخ ثبت می‌شود و در تجمیع بعدی حساب می‌شود.
+        </div>
+      )}
       <div className="bg-white rounded shadow p-2 flex items-center gap-2 flex-wrap">
         <h1 className="text-lg font-bold">فاکتور فروش (عمده)</h1>
         <span className="kbd">
@@ -1280,7 +1511,14 @@ export default function SalesInvoice() {
           <div className="bg-white rounded shadow p-2 grid grid-cols-12 gap-2 items-start">
             <div className="col-span-2">
               <div className="mb-1">تاریخ</div>
-              <JalaliDateInput value={dateJalali} onChange={setDateJalali} className="inp" />
+              <JalaliDateInput
+                value={dateJalali}
+                onChange={(v) => {
+                  setDateJalali(v)
+                  setDateTouched(true)
+                }}
+                className="inp"
+              />
             </div>
             <div className="col-span-3">
               <PartyPicker
@@ -1344,6 +1582,7 @@ export default function SalesInvoice() {
               <div className="mb-1">وضعیت تسویه</div>
               <select
                 className="inp"
+                disabled={split}
                 value={methodId ?? ''}
                 onChange={(e) => setMethodId(e.target.value ? Number(e.target.value) : null)}
               >
@@ -1404,12 +1643,13 @@ export default function SalesInvoice() {
                 {lines.map((l, i) => {
                   const eff = effPrice(l, percent)
                   const short = deductInventory && l.qty > l.stock
+                  const outOfCredit = creditCoverage.restricted && isLineExcluded(l.variantId, creditCoverage.excludedIds)
                   return (
-                    <tr key={l.key} className={short ? 'bg-red-50' : ''}>
+                    <tr key={l.key} className={short ? 'bg-red-50' : outOfCredit ? 'bg-amber-50' : ''}>
                       <td>{faDigits(i + 1)}</td>
                       <td>{faDigits(l.code)}</td>
                       <td>{faDigits(l.barcode)}</td>
-                      <td>{l.name}</td>
+                      <td>{l.name}{outOfCredit && <span className="kbd bg-amber-200 border border-amber-400 rounded px-1 mx-1" title="اعتبار خریدِ اسکن‌شده روی این قلم قابل استفاده نیست؛ مبلغ این ردیف باید نقد/کارتی پرداخت شود.">خارج از دامنه‌ی اعتبار</span>}</td>
                       <td className={`text-center ${short ? 'text-red-600 font-bold' : ''}`}>
                         {faDigits(l.stock)} {l.unit}
                       </td>
@@ -1531,6 +1771,8 @@ export default function SalesInvoice() {
             </div>
           )}
 
+          {/* دفتر آزمون ۴-۱۱۴ — قیمت روز ردیف‌ها پیش از ثبت عوض شده بود */}
+          {priceNotes.length > 0 && <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">{priceNotes.join('\n')}</div>}
           {/* هشدار زرد برگشتی از main بعد از ثبت/ویرایش (کسر از انبار مرکزی / موجودی منفی) */}
           {warn && (
             <div className="rounded px-3 py-2 border bg-amber-100 border-amber-300 whitespace-pre-line leading-6">
@@ -1638,14 +1880,18 @@ export default function SalesInvoice() {
                   <span className="text-emerald-800 font-bold">
                     اعتبار معتبر: {money(creditApplied)} ریال از این فاکتور کم شد
                     {creditInfo?.expiresAtJalali ? ` · تا ${faDigits(creditInfo.expiresAtJalali)}` : ''}
-                    {creditInfo && creditInfo.amount > creditApplied
-                      ? ` · ${money(creditInfo.amount - creditApplied)} ریال باقی‌مانده به‌صورت بارکد اعتبار جدید برمی‌گردد`
+                    {creditInfo && creditInfo.remaining > creditApplied && (!creditInfo.multiUse || creditInfo.usesLeft > 1)
+                      ? ` · ${money(creditInfo.remaining - creditApplied)} ریال روی همین بارکد می‌ماند؛ کاغذ را به مشتری برگردانید.`
                       : ''}
                   </span>
+                ) : creditReason ? (
+                  <span className="text-amber-800 font-bold whitespace-pre-line">{creditReason}</span>
                 ) : (
-                  'خالی بگذارید = بدون اعتبار. بارکد سند تعویض را اسکن کنید تا مبلغش از این فاکتور کم شود.'
+                  'خالی بگذارید = بدون اعتبار. بارکد سند تعویض را اسکن کنید، یا کدش را بنویسید و Enter یا «بررسی» را بزنید تا مبلغش از این فاکتور کم شود.'
                 )}
               </div>
+              {creditCoverage.message && <div className="kbd leading-6 text-amber-900 font-bold whitespace-pre-line">{creditCoverage.message}</div>}
+              {creditLastUseLines([{ id: 'w', preview: creditPreview }], creditPlan.appliedById).map((t, i) => <div className="kbd leading-6 text-amber-900 font-bold whitespace-pre-line" key={i}>{t}</div>)}
             </label>
             <label className="col-span-2">
               <div className="mb-1">مبلغ دریافتی</div>
@@ -1654,7 +1900,7 @@ export default function SalesInvoice() {
                 min={0}
                 className="inp"
                 value={paid}
-                disabled={!!editId}
+                disabled={!!editId || split}
                 onChange={(e) => {
                   setPaidTouched(true)
                   setPaid(Math.max(0, +e.target.value || 0))
@@ -1669,7 +1915,9 @@ export default function SalesInvoice() {
                       </button>
                     </>
                   ) : paid >= cashDue ? (
-                    creditApplied > 0
+                    creditApplied > 0 && paid > cashDue ? (
+                      <span className="text-amber-800 font-bold">{`هشدار: دریافتی به‌اضافهٔ سهم بارکد ${money(paid + creditApplied - totals.payable)} ریال از قابل پرداخت بیشتر است؛ ${paid >= totals.payable ? 'بارکد خرج نمی‌شود و سالم می‌ماند.' : `از بارکد فقط ${money(totals.payable - paid)} ریال خرج می‌شود.`}`}</span>
+                    ) : creditApplied > 0
                       ? `تسویه کامل (${money(creditApplied)} ریال با بارکد اعتبار + ${money(paid)} ریال دریافتی)`
                       : 'تسویه کامل'
                   ) : (
@@ -1678,6 +1926,69 @@ export default function SalesInvoice() {
                   )}
               </div>
             </label>
+            {/* ۴-۵۶ — ردیف دوم پرداخت (فاکتور تازه): نقد + کارت با هم؛ کمتر از قابل پرداخت ⇐ باقی نسیه با کادرهای بدهکار */}
+            {!editId && cashMethod && cardMethod ? (
+              <div className="col-span-12 rounded border border-sky-300 bg-sky-50 p-2 space-y-1">
+                <label className="flex items-center gap-2 font-bold cursor-pointer">
+                  <input type="checkbox" className="w-4 h-4" checked={split2.on} onChange={(e) => (setSplit2((s) => ({ ...s, on: e.target.checked })), e.target.checked || setPaidTouched(false))} />
+                  پرداخت ترکیبی نقد + کارت
+                </label>
+                {split ? (
+                  <div className="grid grid-cols-3 gap-2 items-start">
+                    <label><div className="kbd">نقد (صندوق)</div><AmountInput className="inp bg-white" value={split2.cash} onChange={(cash) => setSplit2((s) => ({ ...s, cash }))} /></label>
+                    <label><div className="kbd">کارت (کارت‌خوان)</div><AmountInput className="inp bg-white" value={split2.card} onChange={(card) => setSplit2((s) => ({ ...s, card }))} /></label>
+                    <label><div className="kbd">روش کارت</div><select className="inp" value={cardMethod.id} onChange={(e) => setSplit2((s) => ({ ...s, cardId: Number(e.target.value) }))}>
+                      {methods.filter((m) => m.kind === 'CARD').map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                    </select></label>
+                    <div className="col-span-3 kbd">جمع: {money(splitCashAmount + splitCardAmount)} ریال · قابل پرداخت: {money(cashDue)} ریال{saleDebt > 0 ? ` · نسیه: ${money(saleDebt)} ریال` : ''}</div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {/* ۴-۵۷ — مشخصات بدهکار (مثل پنل فروش تکی)؛ فقط وقتی همین فاکتور تازه بدهی می‌سازد */}
+            {saleDebt > 0 ? (
+              <div className="col-span-12 rounded border border-amber-300 bg-amber-50 p-2 space-y-1">
+                <div className="font-bold text-amber-900">مشخصات بدهکار · بدهی این فاکتور: {money(saleDebt)} ریال</div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {(
+                    [
+                      ['نام *', debtorFirst, setDebtorFirst, 'مثلاً مریم'],
+                      ['نام خانوادگی *', debtorLast, setDebtorLast, 'مثلاً رضایی'],
+                      ['شماره تلفن *', debtorPhone, setDebtorPhoneTyped, '۰۹۱۲…'],
+                      ['کد ملی (اختیاری)', debtorNationalId, setDebtorNationalId, '']
+                    ] as const
+                  ).map(([label, value, set, hint]) => (
+                    <label key={label} className="block">
+                      <div className="kbd">{label}</div>
+                      <input className="inp bg-white" value={value} placeholder={hint} onChange={(e) => set(e.target.value)} />
+                    </label>
+                  ))}
+                </div>
+                {/* دفتر آزمون ۴-۸۳ — موعد پرداخت اختیاری، کنار کادرهای بدهکار ۴-۵۷؛ پس از ثبت جدا ذخیره می‌شود */}
+                <DebtDuePicker value={debtDue} onChange={setDebtDue} />
+                <div className="kbd leading-6">
+                  {debtorReady
+                    ? 'این مشخصات فقط روی همین فاکتور ثبت می‌شود و کارت مشتری سراسری نمی‌سازد.'
+                    : 'بدون نام، نام خانوادگی و شماره تلفن بدهکار، فاکتور نسیه ثبت نمی‌شود.'}
+                  {debtorPhoneTyped == null && customer?.phone ? ' · تلفن از خریدار انتخاب‌شده آمد و قابل تغییر است.' : ''}
+                </div>
+              </div>
+            ) : null}
+            {/* دفتر آزمون ۴-۸۸ — خط زرد زیر کادر: فاکتورهای باز همین شماره + هشدار سقف نسیه (کامپوننت مشترک هر دو پنل؛
+                بیرونِ بلوک ۴-۵۷ تا ساختار استخراج‌شدهٔ آزمون tl-4-57 دست‌نخورده بماند) */}
+            {saleDebt > 0 ? (
+              <DebtorPhoneHint
+                phone={debtorPhone}
+                invoiceCredit={saleDebt}
+                capRial={settings.sale.debtCapRial ?? 0}
+                first={debtorFirst}
+                last={debtorLast}
+                onFill={(f, l) => {
+                  if (f) setDebtorFirst(f)
+                  if (l) setDebtorLast(l)
+                }}
+              />
+            ) : null}
             <label className="col-span-12">
               <div className="mb-1">یادداشت</div>
               <input className="inp" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -1859,6 +2170,11 @@ export default function SalesInvoice() {
                         )}
                       </td>
                       <td className="whitespace-nowrap">
+                        {r.consolidated ? (
+                          <span className="mx-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800" title="در «تجمیع و انتقال» قطعی شده؛ ویرایش نمی‌شود">
+                            تجمیع‌شده
+                          </span>
+                        ) : null}
                         <button className="text-brand" onClick={() => void startEdit(r)} disabled={loadingEdit}>
                           {loadingEdit ? '…' : 'ویرایش'}
                         </button>

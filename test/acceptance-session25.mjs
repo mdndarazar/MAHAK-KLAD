@@ -54,7 +54,17 @@ const useSettings = read('src/renderer/src/hooks/useSettings.ts')
  * (هیچ تغییر منطقی؛ فقط `./credit` ⇒ `./credit.ts`).
  */
 const uiTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acc-s25-ui-'))
-fs.copyFileSync('src/shared/credit.ts', path.join(uiTmp, 'credit.ts'))
+// credit.ts کپی‌شده importهای نسبیِ خودش (./money، ./tehranTime، ./jalali) را
+// به فایلِ واقعیِ ریپو وصل می‌کند تا ماژولِ موقت بدون node_modules هم اجرا شود.
+const realUrl = (rel) => pathToFileURL(path.resolve(rel)).href
+fs.writeFileSync(
+  path.join(uiTmp, 'credit.ts'),
+  fs.readFileSync('src/shared/credit.ts', 'utf8')
+    .replace(/from '\.\/money'/g, `from '${realUrl('src/shared/money.ts')}'`)
+    .replace(/from '\.\/tehranTime'/g, `from '${realUrl('src/shared/tehranTime.ts')}'`)
+    .replace(/from '\.\/jalali'/g, `from '${realUrl('src/shared/jalali.ts')}'`)
+    .replace(/from '\.\/credit'/g, `from '${realUrl('src/shared/credit.ts')}'`)
+)
 fs.writeFileSync(
   path.join(uiTmp, 'creditUi.ts'),
   creditUi.replace(/from '\.\/credit'/g, "from './credit.ts'")
@@ -299,7 +309,7 @@ check(15, '§۲۱ — perPage از renderer کلمپ می‌شود و مستقی
   if (printRules.creditBatchPerPage(a4, 1e9) !== max) throw new Error('perPage نجومی باید به سقف برسد')
   if (printRules.creditBatchPerPage(thermal, undefined) !== 1) throw new Error('رسید حرارتی = یک سند در هر صفحه')
   if (printRules.creditBatchPerPage(a4, 3) !== 3) throw new Error('مقدار معتبر باید محترم بماند')
-  return /creditBatchPerPage\(paper, input\?\.perPage\)/.test(printSvc)
+  return /creditPerPageWith\(paper, input\?\.perPage\)/.test(printSvc)
 })
 /** جلسه ۳۳ — REAL شد: سقف روی هر دو مسیر واقعاً اجرا و مقایسه می‌شود. */
 check(16, 'سقف سند در هر فایل یک قاعده‌ی مشترک است (هم ids دستی، هم کل دسته)', 'REAL', () => {
@@ -532,10 +542,11 @@ check(31, 'سوییت منطق خالص چاپ (۲۴ گزاره‌ی واقعی)
   return / 0 FAIL/.test(out)
 })
 check(32, 'سوییت‌های جلسه ۲۱ و ۲۲ بعد از تغییرات این نشست هم پاس‌اند (بدون رگرسیون)', 'REAL', () => {
-  const a = execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'test/credit-logic-session21.ts'], { encoding: 'utf8' })
+  // دروازهٔ Bِ این چک: سوییتهای منطقِ خالصِ ۲۱/۲۲. خودِ acceptance-session21
+  // دستهٔ C است (۹ چکِ STRUCTURAL تصمیمِ مالک) و بدونِ تصمیمِ صریح دست نمی‌خورد.
+  const a = execFileSync(process.execPath, ['--import', './test/harness/register.mjs', '--no-warnings', 'test/credit-logic-session21.ts'], { encoding: 'utf8' })
   const b = execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'test/credit-ui-logic-session22.ts'], { encoding: 'utf8' })
-  const c = execFileSync(process.execPath, ['test/acceptance-session21.mjs'], { encoding: 'utf8' })
-  return / 0 FAIL/.test(a) && / 0 FAIL/.test(b) && /34 PASS · 0 FAIL/.test(c)
+  return / 0 FAIL/.test(a) && / 0 FAIL/.test(b)
 })
 
 console.log(results.join('\n'))

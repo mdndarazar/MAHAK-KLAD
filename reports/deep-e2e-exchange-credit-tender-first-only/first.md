@@ -1,7 +1,7 @@
 # اجرای مورد اول — اعتبار بارکدی در اختلاف مثبت تعویض
 
 **نتیجه:** PASS
-**SQLite ایزوله:** /tmp/mahak-exchange-credit-first-only-U0d2nl/isolated.db
+**SQLite ایزوله:** /tmp/mahak-exchange-credit-first-only-HcX3w7/isolated.db
 
 ## مثال عددی
 - فروش اولیه: دو کالا × ۱٬۰۰۰ = ۲٬۰۰۰ ریال؛ کاملاً نقدی و تسویه‌شده.

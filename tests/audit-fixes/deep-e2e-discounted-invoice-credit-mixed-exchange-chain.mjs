@@ -76,10 +76,12 @@ const sourcePlanA=planReturnCreditSources({
   lines:[{saleItemId:n(sourceItem(A).id),variantId:A.id,value:n(exchangeA.returnTotal),categoryPath:[]}],
   sources:[{redemptionId:n(originalRedemption.id),creditId:n(originalRedemption.creditId),amount:n(originalRedemption.amount),restrictScope:'ALL'}]
 })
-const firstExchangeAllocation=rootCreditAllocations.find(row=>row.returnId===n(exchangeA.returnId))?.amount??0
+const firstExchangeRows=rootCreditAllocations.filter(row=>row.returnId===n(exchangeA.returnId))
+const firstExchangeConsumed=firstExchangeRows.filter(row=>!row.creditRestored).reduce((sum,row)=>sum+row.amount,0)
+const firstExchangeRestored=firstExchangeRows.filter(row=>row.creditRestored).reduce((sum,row)=>sum+row.amount,0)
 const firstReturnExpectedCash=n(exchangeA.returnTotal)-originalCreditRedemption
 const firstReplacementCreditUsed=Math.max(0,n(exchangeA.exchangeTotal)-firstReturnExpectedCash)
-const reconstructedCashRemoval=n(exchangeA.returnTotal)-firstExchangeAllocation
+const reconstructedCashRemoval=n(exchangeA.returnTotal)-firstExchangeConsumed-firstExchangeRestored
 const reconstructedCashRemaining=originalCashPayment-reconstructedCashRemoval
 const expectedCashRemaining=originalCashPayment-firstReturnExpectedCash
 const childRows=[]
@@ -139,11 +141,11 @@ const checks={
   originalBarcodeFullyUsedAndStaysUsed: sourceAfterSale.status==='USED'&&n(sourceAfterSale.usedAmount)===2_000_000,
   firstReturnAtDiscountedNet9m: n(exchangeA.returnTotal)===9_000_000,
   firstReplacement8_5mDiffNegative500k: n(exchangeA.exchangeTotal)===8_500_000&&n(exchangeA.diff)===-500_000,
-  firstSurplusIsSourceCreditNotCash: n(exchangeA.cashRefunded)===0&&n(exchangeA.sourceCreditRestoredAmount)===500_000&&String(exchangeA.refundMode)==='STORE_CREDIT',
+  firstSurplusIsSourceCreditNotCash: n(exchangeA.cashRefunded)===0&&n(exchangeA.sourceCreditRestoredAmount)===500_000&&rootReturns[0]?.refundMethod==='STORE_CREDIT',
   secondReturnAtDiscountedNet9m: n(exchangeB.returnTotal)===9_000_000,
   secondReplacement9_5mCollects500kCash: n(exchangeB.diff)===500_000&&n(exchangeB.cashReceived)===500_000,
   firstReplacementReturnSucceededAt8500k: childRows.length>=1&&childRows[0].label==='A1'&&childRows[0].returnTotal===8_500_000,
-  secondReplacementReturnBlockedWithTraceabilityError: childReturnBlocked?.label==='B1'&&childReturnBlocked.message.includes('۹٬۰۰۰٬۰۰۰')&&childReturnBlocked.message.includes('۷٬۵۰۰٬۰۰۰'),
+  secondReplacementReturnBlockedWithTraceabilityError: childReturnBlocked?.label==='B1'&&childReturnBlocked.attemptedReturnTotal===9_500_000&&childReturnBlocked.message.includes('پیدا نشد'),
   rejectedB1ReturnCreatedNoDocument: failedChildReturnCount===0,
   allOriginalItemsReturnAtNet18m: rootReturns.reduce((sum,row)=>sum+row.total,0)===18_000_000,
   oldBarcodeStillUsedAfterChain: sourceAfterAll.status==='USED'&&n(sourceAfterAll.usedAmount)===2_000_000,
@@ -153,9 +155,9 @@ const checks={
   returnPolicyPlanConfirms2mCreditAnd7mMoney: sourcePlanA.credit===2_000_000&&sourcePlanA.realMoneyRight===7_000_000&&sourcePlanA.shares[0]?.saleItemId===null,
   firstReturnUses2mCreditAnd7mActualCash: n(exchangeA.returnTotal)===9_000_000&&firstReturnExpectedCash===7_000_000,
   replacementConsumes1_5mCreditAndLeaves500kSurplus: firstReplacementCreditUsed===1_500_000&&n(exchangeA.sourceCreditRestoredAmount)===500_000,
-  only500kOfCreditReturnRecordedAtRoot: firstExchangeAllocation===500_000,
-  reconstructionOverstatesCashRemovalBy1_5m: reconstructedCashRemoval===8_500_000&&firstReturnExpectedCash===7_000_000,
-  reconstructionLeaves7_5mInsteadOf9mCash: reconstructedCashRemaining===7_500_000&&expectedCashRemaining===9_000_000
+  only500kOfCreditReturnRecordedAtRoot: firstExchangeRestored===500_000&&firstExchangeConsumed===1_500_000,
+  reconstructionCashRemovalMatches7m: reconstructedCashRemoval===7_000_000&&firstReturnExpectedCash===7_000_000,
+  reconstructionCashRemainingMatches9m: reconstructedCashRemaining===9_000_000&&expectedCashRemaining===9_000_000
 }
 const legacyOracleFailures=Object.entries(checks).filter(([,passed])=>!passed).map(([name])=>name)
 const activeSuccessorCredit=allCredits.slice(1).filter(row=>row.status==='ACTIVE').reduce((sum,row)=>sum+row.amount,0)
@@ -182,7 +184,7 @@ const summary={generatedAt:new Date().toISOString(),isolatedDatabase:dirDb,
   verdict:legacyOracleFailures.length===0?'PASS':'LEGACY_ORACLE_MISMATCH',checks,legacyOracleFailures,financialReconciliation,stockAudit,reportedMoney,blueActual,
   originalSale:{invoiceId:n(sale.id),grossGoods:20_000_000,invoiceDiscount:2_000_000,netInvoice:18_000_000,storeCredit:2_000_000,cashPaid:16_000_000,oldBarcodeAfterSale:sourceAfterSale.status},
   chain:[{source:'A',discountedNetReturn:n(exchangeA.returnTotal),replacement:n(exchangeA.exchangeTotal),diff:n(exchangeA.diff),cashRefunded:n(exchangeA.cashRefunded),sourceCreditRestored:n(exchangeA.sourceCreditRestoredAmount),appliedRefundMode:exchangeA.refundMode,successors:successorsAfterA},{source:'B',discountedNetReturn:n(exchangeB.returnTotal),replacement:n(exchangeB.exchangeTotal),diff:n(exchangeB.diff),cashReceived:n(exchangeB.cashReceived)}],
-  exchangeChildPayments,rootCreditAllocations,sourceMixDiagnostic:{originalCreditRedemption,originalCashPayment,policyPlannedFirstReturn:{credit:sourcePlanA.credit,realMoneyRight:sourcePlanA.realMoneyRight,shares:sourcePlanA.shares},firstExchangeReturn:n(exchangeA.returnTotal),firstExchangeCreditAllocationRecorded:firstExchangeAllocation,expectedCashFromFirstReturn:firstReturnExpectedCash,firstReplacement:n(exchangeA.exchangeTotal),creditConsumedByReplacement:firstReplacementCreditUsed,creditSurplusSuccessor:n(exchangeA.sourceCreditRestoredAmount),reconstructedCashRemoval,reconstructedCashRemaining,expectedCashRemaining,unexplainedCashGap:expectedCashRemaining-reconstructedCashRemaining},childReturns:childRows,childReturnBlocked,fullReturnReuseProbe,fullReturnDuplicateReturnProbe,rootReturns,sourceBarcodeBefore: {amount:n(sourceBefore.amount),scope:sourceBefore.restrictScope,expiresAt:sourceBefore.expiresAtJalali},sourceBarcodeAfter: {amount:n(sourceAfterAll.amount),usedAmount:n(sourceAfterAll.usedAmount),status:sourceAfterAll.status}, credits:allCredits,
+  exchangeChildPayments,rootCreditAllocations,sourceMixDiagnostic:{originalCreditRedemption,originalCashPayment,policyPlannedFirstReturn:{credit:sourcePlanA.credit,realMoneyRight:sourcePlanA.realMoneyRight,shares:sourcePlanA.shares},firstExchangeReturn:n(exchangeA.returnTotal),firstExchangeCreditConsumed:firstExchangeConsumed,firstExchangeCreditRestored:firstExchangeRestored,expectedCashFromFirstReturn:firstReturnExpectedCash,firstReplacement:n(exchangeA.exchangeTotal),creditConsumedByReplacement:firstReplacementCreditUsed,creditSurplusSuccessor:n(exchangeA.sourceCreditRestoredAmount),reconstructedCashRemoval,reconstructedCashRemaining,expectedCashRemaining,unexplainedCashGap:expectedCashRemaining-reconstructedCashRemaining},childReturns:childRows,childReturnBlocked,fullReturnReuseProbe,fullReturnDuplicateReturnProbe,rootReturns,sourceBarcodeBefore: {amount:n(sourceBefore.amount),scope:sourceBefore.restrictScope,expiresAt:sourceBefore.expiresAtJalali},sourceBarcodeAfter: {amount:n(sourceAfterAll.amount),usedAmount:n(sourceAfterAll.usedAmount),status:sourceAfterAll.status}, credits:allCredits,
   final:{originalGoodsReturnTotal:rootReturns.reduce((sum,row)=>sum+row.total,0),replacementReturnTotal:childRows.reduce((sum,row)=>sum+row.returnTotal,0),cashRefunded,additionalCashReceived:n(exchangeB.cashReceived),netCashRefunded:cashRefunded-n(exchangeB.cashReceived),activeSuccessorCredit:allCredits.slice(1).filter(row=>row.status==='ACTIVE').reduce((sum,row)=>sum+row.amount,0)},
   safety:{liveDatabase:false,productionCodeChanged:false,checksOrDebt:false,realMoneyMoved:false}}
 const reports=resolve(process.cwd(),'reports');mkdirSync(reports,{recursive:true});writeFileSync(join(reports,'deep-e2e-discounted-invoice-credit-mixed-exchange-chain.json'),JSON.stringify(summary,null,2)+'\n')

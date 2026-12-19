@@ -29,6 +29,27 @@ export function normalizeJalaliYmd(s: string | null | undefined): string | null 
   return jalaliYmd(jy, jm, jd)
 }
 
+/**
+ * مالی۲ — ورودیِ نامعتبرِ «روز» (مثل `1405/08/31` در آبانِ ۳۰ روزه) را به آخرین روزِ
+ * واقعِ همان ماه clamp میکند تا بازهٔ ماهی به امروز کشیده نشود (رفتارِ قبلیِ
+ * `normalize || jalaliToday` دقیقاً همین کششِ نادرست بود: `to` از `08/31` به امروزِ
+ * `09/17` میپرید و فروشِ امروز به بازهٔ آبان میخورد). فقط روز clamp میشود؛ ماه/سالِ
+ * نامعتبر و ورودیِ خالی ⇒ null (همان قراردادِ `normalizeJalaliYmd`؛ ورودیِ غایب همچنان
+ * به فراخواننده اجازهٔ پیشفرضِ «امروز» را میدهد)؛ ورودیِ معتبر عیناً همان خروجیِ
+ * `normalizeJalaliYmd` را برمیگرداند.
+ */
+export function clampJalaliYmd(value?: string | null): string | null {
+  const s = norm(String(value ?? ''))
+  const parts = s.split('/')
+  if (parts.length !== 3) return null
+  const [jy, jm, jd] = parts.map(Number)
+  if (![jy, jm, jd].every((n) => Number.isInteger(n))) return null
+  if (!jalaali.isValidJalaaliDate(jy, jm, 1)) return null
+  if (jalaali.isValidJalaaliDate(jy, jm, jd)) return jalaliYmd(jy, jm, jd)
+  const day = Math.min(Math.max(jd, 1), jalaali.jalaaliMonthLength(jy, jm))
+  return jalaliYmd(jy, jm, day)
+}
+
 function parse(s: string): { jy: number; jm: number; jd: number } {
   const [jy, jm, jd] = norm(s).split('/').map(Number)
   return { jy, jm, jd }

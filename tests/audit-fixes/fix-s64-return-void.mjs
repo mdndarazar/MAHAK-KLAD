@@ -68,7 +68,7 @@ const cash = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقدی', kind
 const today = toJalaliDate(new Date())
 const shiftId = seed.insert('Shift', { name: 'صبح', number: 1, dayJalali: today, openedAt: Date.now() - 3600_000, userId })
 /** بخش‌های تاریخی این تست اثرهای مالی را می‌سنجند؛ مدیر آگاهانه قفل عملیات را برای همان setup خاموش کرده است. */
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 let vseq = 0
 const variant = (price) => {
   const id = seed.variant(product, `سایز ${++vseq}`)
@@ -215,14 +215,14 @@ const auditF = seed.one(`SELECT after FROM "AuditLog" WHERE entity = 'SaleReturn
 truthy('Audit سطح MANAGER قفل عملیات را نگه می‌دارد', String(auditF?.after ?? '').includes('"correctionAuthScope":"MANAGER"'))
 
 /** مدیر اگر آگاهانه قفل را خاموش کند، همان سیاست OPEN فقط برای این عمل اعمال می‌شود. */
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 const G = await safe('فاکتور نسیه با قفل عملیاتِ عمداً خاموش', () => twoItems(0))
 const rG = await safe('برگشت با قفل عملیاتِ عمداً خاموش', () => ret(G.inv.id, G.items[0].id))
 await safe('قفلِ عمداً خاموش: ابطال روز جاری بی‌رمز انجام می‌شود', () => voidIt(retId(rG), 'ابطال با قفل عمداً خاموش'))
 const auditG = seed.one(`SELECT after FROM "AuditLog" WHERE entity = 'SaleReturn' AND entityId = ? AND action = 'VOID' ORDER BY id DESC`, retId(rG))
 truthy('Audit سطح OPEN فقط پس از تنظیم صریح مدیر است', String(auditG?.after ?? '').includes('"correctionAuthScope":"OPEN"'))
 /** ادامه‌ی سناریوهای مالی قدیمی هم صراحتاً همین حالت را می‌خواهند. */
-seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false })
+seed.setting(SETTING_KEYS.panelLocks, { [PANEL_KEYS.salesReturnCorrection]: false, [PANEL_KEYS.salesReturn]: false })
 
 // ===========================================================================
 console.log('\n۷) روز عملیاتی و تأیید هویت شخصی مدیر')

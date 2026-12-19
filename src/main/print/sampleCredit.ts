@@ -19,7 +19,8 @@ import { readCreditSettings } from '../services/StoreCreditService'
 import { printHtml } from './printer'
 import { resolvePrintTargetName } from './target'
 import { creditDocHtml, type CreditDocData } from './templates'
-import { creditRenderSpec } from './creditSpec'
+import { creditLikeInvoiceSpec, creditRenderSpec } from './creditSpec'
+import { creditLikeInvoiceTarget, printCreditLikeInvoice } from '../services/PrintService'
 import { parseCreditSettings, type CreditSettings } from '@shared/credit'
 import { faDigits, jalaliToday, jalaliAddDays, money, toClock } from '@shared/jalali'
 
@@ -99,7 +100,7 @@ export async function creditSampleHtml(input: { draft?: CreditSampleDraft } = {}
   const tpl = await settingsService.receiptTemplate()
   const saved = await readCreditSettings()
   const settings = input?.draft ? parseCreditSettings({ ...saved, ...input.draft }) : saved
-  const spec = creditRenderSpec(settings)
+  const spec = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
   return creditDocHtml(await sampleDocData(settings, tpl), tpl, spec)
 }
 
@@ -108,8 +109,13 @@ export async function runCreditSamplePrint(input: { deviceName?: string; silent?
   try {
     const tpl = await settingsService.receiptTemplate()
     const settings = await readCreditSettings()
-    const spec = creditRenderSpec(settings)
+    const spec = creditLikeInvoiceSpec(settings, tpl) ?? creditRenderSpec(settings)
     const html = creditDocHtml(await sampleDocData(settings, tpl), tpl, spec)
+    if (spec.likeInvoice) { // دفتر آزمون ۴-۹۳ — «مثل فاکتور»: روی چاپگر فاکتور با همان روش چاپ و برش
+      const target = await creditLikeInvoiceTarget(tpl, input?.deviceName, input?.silent)
+      await printCreditLikeInvoice(html, tpl, target)
+      return { ok: true, msg: `چاپ آزمایشی سند اعتبار روی «${target.deviceName}» انجام شد.` }
+    }
     const { deviceName } = await resolvePrintTargetName({ requestedDeviceName: input?.deviceName, savedName: '' })
     await printHtml(html, { silent: input?.silent ?? false, deviceName })
     return { ok: true, msg: `چاپ آزمایشی سند اعتبار روی «${deviceName ?? 'چاپگر پیش‌فرض'}» انجام شد.` }

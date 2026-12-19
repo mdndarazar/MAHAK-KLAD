@@ -47,16 +47,17 @@ const cashM = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقدی', kin
 const creditM = seed.insert('PaymentMethod', { key: 'STORE_CREDIT', label: 'اعتبار خرید', kind: 'STORE_CREDIT', isActive: 1, sortOrder: 2 })
 const exchM = seed.insert('PaymentMethod', { key: 'EXCHANGE_CREDIT', label: 'اعتبار تعویض', kind: 'EXCHANGE_CREDIT', isActive: 1, sortOrder: 3 })
 const pay = (methodId, amount, hour, destination) => seed.insert('Payment', {
-  invoiceId: inv.id, methodId, amount, kind: 'CASH', destination,
+  invoiceId: inv.id, seq: seed.count('Payment', '"invoiceId" = ?', inv.id) + 1, methodId, amount, kind: 'CASH', destination,
   paidAt: at(day, hour), paidAtJalali: day, createdByUserId: userId, createdShiftId: shiftId
 })
 
 // ۴٬۰۰۰ مصرف اعتبار (۲٬۰۰۰ خرید + ۲٬۰۰۰ تعویض) صبح زود، سه وصول نقدی واقعی بعدازظهر
 const baseCredit = pay(creditM, 1_000, 8, null)
 const baseExch = pay(exchM, 1_000, 8, null)
-const cols = seed.rows('SELECT * FROM "Payment" WHERE id = ?', baseCredit).map((r) => Object.keys(r))[0].filter((c) => c !== 'id')
-const clone = sql.prepare(`INSERT INTO "Payment" (${cols.map((c) => `"${c}"`).join(',')}) SELECT ${cols.map((c) => `"${c}"`).join(',')} FROM "Payment" WHERE id = ?`)
-for (let i = 0; i < 1999; i++) { clone.run(baseCredit); clone.run(baseExch) }
+const cols = seed.rows('SELECT * FROM "Payment" WHERE id = ?', baseCredit).map((r) => Object.keys(r))[0].filter((c) => c !== 'id' && c !== 'seq')
+const clone = sql.prepare(`INSERT INTO "Payment" (${[...cols, 'seq'].map((c) => `"${c}"`).join(',')}) SELECT ${cols.map((c) => `"${c}"`).join(',')}, ? FROM "Payment" WHERE id = ?`)
+let cloneSeq = Number(seed.one('SELECT COALESCE(MAX(seq), 0) AS m FROM "Payment" WHERE "invoiceId" = ?', inv.id).m) + 1
+for (let i = 0; i < 1999; i++) { clone.run(cloneSeq++, baseCredit); clone.run(cloneSeq++, baseExch) }
 const real = [pay(cashM, 100_000, 15, 'CASH'), pay(cashM, 200_000, 16, 'CASH'), pay(cashM, 300_000, 17, 'CASH')]
 eq('داده: ۴٬۰۰۳ پرداخت روی فاکتور دوره‌ی قبل', seed.rows('SELECT COUNT(*) c FROM "Payment"')[0].c, 4003)
 
@@ -72,9 +73,10 @@ eq('truncated = false', r1.sections?.priorSettlements?.truncated ?? null, false)
 eq('هشدار کاذب «وصول نسیه… فقط ۴٬۰۰۰» نیست', (r1.warnings ?? []).some((w) => w.includes('وصول نسیه‌ی بازه‌های قبل پیدا شد')), false)
 
 console.log('\n۲) وصول واقعی واقعاً بالای سقف ⇒ هشدار با عدد درست')
-const cashCols = seed.rows('SELECT * FROM "Payment" WHERE id = ?', real[0]).map((r) => Object.keys(r))[0].filter((c) => c !== 'id')
-const cloneCash = sql.prepare(`INSERT INTO "Payment" (${cashCols.map((c) => `"${c}"`).join(',')}) SELECT ${cashCols.map((c) => `"${c}"`).join(',')} FROM "Payment" WHERE id = ?`)
-for (let i = 0; i < 3998; i++) cloneCash.run(real[0])
+const cashCols = seed.rows('SELECT * FROM "Payment" WHERE id = ?', real[0]).map((r) => Object.keys(r))[0].filter((c) => c !== 'id' && c !== 'seq')
+const cloneCash = sql.prepare(`INSERT INTO "Payment" (${[...cashCols, 'seq'].map((c) => `"${c}"`).join(',')}) SELECT ${cashCols.map((c) => `"${c}"`).join(',')}, ? FROM "Payment" WHERE id = ?`)
+let cloneCashSeq = Number(seed.one('SELECT COALESCE(MAX(seq), 0) AS m FROM "Payment" WHERE "invoiceId" = ?', inv.id).m) + 1
+for (let i = 0; i < 3998; i++) cloneCash.run(cloneCashSeq++, real[0])
 const r2 = await salesLedger.ledger({ fromJalali: day, toJalali: day })
 const prior2 = r2.rows.filter((r) => r.eventType === 'CREDIT_SETTLEMENT')
 eq('totalCount = ۴٬۰۰۱ (فقط وصول واقعی)', r2.sections?.priorSettlements?.totalCount ?? null, 4001)

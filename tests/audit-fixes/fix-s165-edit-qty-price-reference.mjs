@@ -93,7 +93,7 @@ await setAccounting({ requireManagerForPriceOverride: true })
 
 console.log('\n۴) بازه‌ی تخفیف: کاهش قیمتِ عددهای مازاد هم تخفیف حساب می‌شود')
 seed.setting(SETTING_KEYS.discountPolicy, { mode: 'FREE', fixedMode: 'PERCENT', fixedValue: 0, allowLine: true, allowInvoice: true, maxPercent: 20, maxAmount: 0 })
-await rejects('ویرایش به ۸ عدد ۳۰۰٬۰۰۰ حتی با رمز ⇒ رد با پیام بازه‌ی تخفیف', () => salesService.update(upd({ lines: [line({ qty: 8, unitPrice: 300_000 })], managerPassword: PW })), 'تخفیف')
+await safe('ویرایش به ۸ عدد ۳۰۰٬۰۰۰ با رمز مدیر ⇒ پذیرفته (۴-۵۲: گیت سقف تخفیف)', () => salesService.update(upd({ lines: [line({ qty: 8, unitPrice: 300_000 })], managerPassword: PW })))
 
 console.log(`\n${bad === 0 ? '✓' : '✗'} ${ok} بررسی موفق · ${bad} ناموفق`)
 process.exitCode = bad ? 1 : 0

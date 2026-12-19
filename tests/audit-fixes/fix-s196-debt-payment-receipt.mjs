@@ -55,10 +55,11 @@ const variant = (price) => {
 const ROOT = join(import.meta.dirname, '../..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 
-console.log('\n۱) پیش‌فرض تیک خاموش است و داده‌ی قدیمی false می‌خواند')
+console.log('\n۱) پیش‌فرض تیک روشن است (دفتر آزمون ۴-۸۲) و «خاموش» ذخیره‌شده خاموش می‌ماند')
 {
-  eq('parseSaleDefaults بدون کلید', parseSaleDefaults({ cashierName: 'x' }).debtPaymentReceiptPrint, false)
-  eq('parseSaleDefaults تهی', parseSaleDefaults(null).debtPaymentReceiptPrint, false)
+  eq('parseSaleDefaults بدون کلید', parseSaleDefaults({ cashierName: 'x' }).debtPaymentReceiptPrint, true)
+  eq('parseSaleDefaults تهی', parseSaleDefaults(null).debtPaymentReceiptPrint, true)
+  eq('parseSaleDefaults خاموشِ ذخیره‌شده', parseSaleDefaults({ debtPaymentReceiptPrint: false }).debtPaymentReceiptPrint, false)
 }
 
 console.log('\n۲) ثبت پرداخت بدون تیک چاپ: remaining و Audit همان مسیر امروز')
@@ -179,27 +180,27 @@ console.log('\n۷) عمده و خرد یکسان')
 console.log('\n۸) تنظیمات: بی‌رمز رد؛ با رمز مدیر Audit')
 {
   const cur = await settingsService.saleDefaults()
-  eq('تیک پیش‌فرض خاموش', cur.debtPaymentReceiptPrint, false)
+  eq('تیک پیش‌فرض روشن', cur.debtPaymentReceiptPrint, true)
   let threw = false
   try {
-    await settingsService.saveBundle({ sale: { ...cur, debtPaymentReceiptPrint: true } })
+    await settingsService.saveBundle({ sale: { ...cur, debtPaymentReceiptPrint: false } })
   } catch (e) {
     threw = /رمز|مدیر/.test(String(e?.message ?? e))
   }
   truthy('بی‌رمز رد شد', threw)
-  eq('بعد از رد هنوز خاموش', (await settingsService.saleDefaults()).debtPaymentReceiptPrint, false)
-  await safe('روشن با رمز مدیر', () =>
-    settingsService.saveBundle({ sale: { ...cur, debtPaymentReceiptPrint: true }, managerPassword: PW, userId })
+  eq('بعد از رد هنوز روشن', (await settingsService.saleDefaults()).debtPaymentReceiptPrint, true)
+  await safe('خاموش با رمز مدیر', () =>
+    settingsService.saveBundle({ sale: { ...cur, debtPaymentReceiptPrint: false }, managerPassword: PW, userId })
   )
-  eq('تیک روشن شد', (await settingsService.saleDefaults()).debtPaymentReceiptPrint, true)
+  eq('تیک خاموش شد', (await settingsService.saleDefaults()).debtPaymentReceiptPrint, false)
   const note = seed.one(`SELECT note FROM "AuditLog" WHERE action = 'SETTINGS_UPDATE' ORDER BY id DESC LIMIT 1`)?.note
-  truthy('یادداشت فیش وصول روشن', String(note).includes('فیش وصول نسیه روشن شد'))
+  truthy('یادداشت فیش وصول خاموش', String(note).includes('فیش وصول نسیه خاموش شد'))
 }
 
 console.log('\n۹) منبع: چاپ پشت تیک است و SalesService چاپ را import نمی‌کند')
 {
   const modal = read('src/renderer/src/components/InvoicePaymentsModal.tsx')
-  truthy('چاپ فقط اگر تیک', /if\s*\(\s*!debtReceiptPrint/.test(modal) && /CH\.printDebtPayment/.test(modal))
+  truthy('چاپ خودکار فقط اگر تیک', /if \(debtReceiptPrint && printedPaymentId\) void printDebtReceipt\(printedPaymentId\)/.test(modal) && /CH\.printDebtPayment/.test(modal))
   truthy('چاپ بعد از finally پرداخت', /if \(debtReceiptPrint && printedPaymentId\)/.test(modal))
   const sales = read('src/main/services/SalesService.ts')
   truthy(

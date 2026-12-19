@@ -41,15 +41,23 @@ db.$harness.db.prepare('UPDATE "User" SET role=? WHERE id IN (?,?)').run('CASHIE
 const now = new Date()
 seed.setting(SETTING_KEYS.shiftConfig, {
   byTime: true,
-  custodyMode: 'SINGLE_SHIFT',
+  custodyMode: 'MULTI_SHIFT',
   overtimeMaxMinutes: 30,
   templates: [{
     id: 's386-terminal', name: 'شیفت گزارش نهایی S386', startTime: hm(minutes(now) - 5), endTime: hm(minutes(now) + 5),
     isActive: true, daysMask: 127, staffIds: [custodian, witness], reminderRepeatMin: 15, allowMidDayHandover: true
+  }, {
+    id: 's386-midnight-anchor', name: 'لنگر روز کاری S386', startTime: '00:00', endTime: '00:01',
+    isActive: true, daysMask: 127, staffIds: [], reminderRepeatMin: 15, allowMidDayHandover: false
   }]
 })
 await custodyService.setPin({ userId: manager, newPassword: 'Manager386!', currentPassword: '1111' })
-await custodyService.setConfig({ config: { enabled: true }, managerUserId: manager, managerPassword: 'Manager386!' })
+const legacyPlanId = seed.insert('ShiftPlan', {
+  title: 'برنامه آزمون S386', startMinute: 0, durationMinutes: 1439,
+  crossesMidnight: false, daysMask: 127, isActive: true
+})
+seed.insert('ShiftPlanStaff', { planId: legacyPlanId, userId: custodian })
+await custodyService.setConfig({ config: { enabled: true, mode: 'MULTI_SHIFT' }, managerUserId: manager, managerPassword: 'Manager386!' })
 for (const [id, temporary, permanent] of [[custodian, 'CustodyTemp386!', 'CustodyFinal386!'], [witness, 'WitnessTemp386!', 'WitnessFinal386!']]) {
   await custodyService.setPin({ userId: id, newPassword: temporary, managerUserId: manager, managerPassword: 'Manager386!', reason: 'راه‌اندازی آزمون گزارش شواهد نهایی' })
   await custodyService.setPin({ userId: id, currentPassword: temporary, newPassword: permanent })
@@ -117,8 +125,10 @@ eq('شمارش شاهد صبح شخص واقعی شمارش‌کننده را د
 eq('یادداشت شاهد صبح کنار evidence پایدار است', witnessCount?.note, recoveryNote)
 eq('پروندهٔ recovery evidence صریح دارد', resolution?.evidence, 'MORNING_WITNESS')
 eq('پروندهٔ recovery resolved است', resolution?.status, 'RESOLVED')
+eq('expected تاریخیِ شب در پرونده به‌عنوان snapshot مستقل حفظ می‌شود', Number(resolution?.nightExpectedCash), 1000)
+eq('شمارش شاهد از مرجع رسمی فعلیِ Cashbox در همان لحظه استفاده می‌کند', Number(witnessCount?.expectedCash), 2000)
 eq('پروندهٔ recovery همان اختلاف immutable شمارش شاهد را نگه می‌دارد', Number(resolution?.provisionalDifference), Number(witnessCount?.differenceCash))
-eq('اختلاف واقعی witness از شمارش ۹۴۰ در برابر ledger ۱۰۰۰ می‌آید', Number(resolution?.provisionalDifference), -60)
+eq('اختلاف witness از شمارش ۹۴۰ در برابر مرجع رسمی مستقل ۲۰۰۰ می‌آید', Number(resolution?.provisionalDifference), -1060)
 eq('recovery بدون تصمیم مدیر، مسئولیت را به شاهد نسبت نمی‌دهد', resolution?.attributedToName, null)
 eq('recovery بدون تصمیم مدیر، انتساب فردی ندارد', resolution?.differenceAttribution, 'UNASSIGNED')
 

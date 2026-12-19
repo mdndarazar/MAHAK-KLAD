@@ -1,16 +1,18 @@
 import { app, dialog, BrowserWindow } from 'electron'
-import { copyFile, mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, join, resolve as resolvePath, sep } from 'node:path'
+import { basename, dirname, join, resolve as resolvePath, sep } from 'node:path'
 import { prisma, databaseFile } from '../db/client'
 import { audit } from './AuditService'
 import { BusinessError } from '../errors'
-import { mergeBackup, summarizeBackup } from './MergeService'
+import { mergeBackup, summarizeBackup, countInvoicesAlreadyInProgram, mergeAlreadyPresentMessage } from './MergeService'
 import { AuditAction } from '@shared/enums'
 import { SETTING_KEYS, parseBackupConfig, type BackupConfig } from '@shared/receipt'
 import { toJalaliDate, toClock } from '@shared/jalali'
 import type { BackupEntry, MergeReport } from '@shared/types'
 import { assertPanelPasswordStrict } from './AuthService'
+import { gateAction } from './locks/gate'
+import { backupApplyGateIds } from '@shared/gateCatalog'
 import { PANEL_KEYS } from '@shared/panels'
 
 /**
@@ -43,6 +45,92 @@ const importedDir = () => join(backupsDir(), 'imported')
 
 function stamp(d = new Date()): string {
   return `${toJalaliDate(d).replace(/\//g, '-')}_${toClock(d).replace(/:/g, '-')}`
+}
+
+// ---------------------------------------------------------------------------
+// ۴-۱۳۵ — سلامت بکاپ و جای دیسک (فروش هرگز منتظر بکاپ نمی‌ماند)
+// ---------------------------------------------------------------------------
+
+/** کمینهٔ جای خالی پس از بکاپ: بیشینهٔ ۲ گیگابایت و دو برابر حجم پایگاه. */
+const MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
+/** تأخیر میان دو تلاش سنجش بکاپ («چند ثانیه بعد دوباره»). */
+const VERIFY_RETRY_MS = 3000
+
+/** هشدار فعال بکاپ برای خط زرد تنظیمات؛ با بکاپ سالم بعدی پاک می‌شود. */
+let lastBackupWarning: 'DISK' | 'VERIFY' | null = null
+/** آخرین روز (UTC) که هشدار جای دیسک رفت — پیام روزی یک بار. */
+let lastDiskWarnDay = ''
+/** seam آزمون: سنجش جای دیسک مصنوعی (پاک کردن = statfs واقعی). */
+let diskFreeProbe: (() => Promise<number>) | null = null
+
+export function setDiskFreeForTests(fn: (() => Promise<number>) | null): void {
+  diskFreeProbe = fn
+}
+
+export function getBackupWarningForTests(): 'DISK' | 'VERIFY' | null {
+  return lastBackupWarning
+}
+
+async function dirFreeBytes(dir: string): Promise<number> {
+  if (diskFreeProbe) return diskFreeProbe()
+  try {
+    const s = await statfs(dir)
+    return Number(s.bavail) * Number(s.bsize)
+  } catch {
+    return Number.MAX_SAFE_INTEGER // سنجش ناموفق ⇐ بکاپ متوقف نمی‌شود
+  }
+}
+
+/** آیا پس از بکاپ جای کافی می‌ماند؟ نیاز = بیشینهٔ ۲GB و ۲×حجم پایگاه. */
+async function diskSpaceOk(dir: string): Promise<{ ok: boolean; free: number }> {
+  const dbSize = await stat(databaseFile()).then((s) => s.size).catch(() => 0)
+  const need = Math.max(MIN_FREE_BYTES, dbSize * 2)
+  const free = await dirFreeBytes(dir)
+  return { ok: free >= need, free }
+}
+
+/** خط زرد + پیام تلگرام/بلهٔ جای دیسک (audit ⇒ messengerEvents؛ روزی یک بار). */
+async function warnDiskLow(free: number): Promise<void> {
+  lastBackupWarning = 'DISK'
+  const day = new Date().toISOString().slice(0, 10)
+  if (lastDiskWarnDay === day) return
+  lastDiskWarnDay = day
+  await audit(prisma, {
+    action: AuditAction.DISK_SPACE_LOW,
+    entity: 'Backup',
+    userId: null,
+    after: JSON.stringify({ freeBytes: free }),
+    note: 'جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید'
+  }).catch(() => null)
+}
+
+/** خط زرد + پیامِ شکست سنجش بکاپ (فایلِ خراب داخل copyVerified پاک شده). */
+async function warnVerifyFail(): Promise<void> {
+  lastBackupWarning = 'VERIFY'
+  await audit(prisma, {
+    action: AuditAction.BACKUP_VERIFY_FAIL,
+    entity: 'Backup',
+    userId: null,
+    after: JSON.stringify({}),
+    note: 'بکاپ امروز سالم ساخته نشد؛ دوباره تلاش می‌شود'
+  }).catch(() => null)
+}
+
+/** کپی + سنجش با یک تلاش دیگر؛ فایلِ خراب پاک می‌شود (سالم‌های قبلی می‌مانند). */
+async function copyVerified(source: string, target: string): Promise<void> {
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, VERIFY_RETRY_MS))
+    try {
+      await copyFile(source, target)
+      await summarizeBackup(target)
+      return
+    } catch (e) {
+      lastError = e
+      await unlink(target).catch(() => {})
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
 
 // ---------------------------------------------------------------------------
@@ -107,12 +195,30 @@ export async function runBackup(opts: { scheduled?: boolean } = {}): Promise<str
   }
 
   const { dir } = await resolveAutoDir(config)
+  // ۴-۱۳۵ — جای دیسک کم ⇐ بکاپ گرفته نمی‌شود (خط زرد + پیام روزی؛ فروش ادامه دارد)
+  const space = await diskSpaceOk(dir)
+  if (!space.ok) {
+    await warnDiskLow(space.free)
+    if (!opts.scheduled) {
+      throw new BusinessError('جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید.')
+    }
+    return null
+  }
+
   const target = join(dir, `shop-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.db`)
   // WAL را داخل فایل اصلی بنویس تا کپی، یک دیتابیس کامل باشد
   await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => null)
-  await copyFile(databaseFile(), target)
+  try {
+    await copyVerified(databaseFile(), target)
+  } catch {
+    // ۴-۱۳۵ — دو تلاش شد و باز خراب: فایل پاک شد؛ سالم‌های قبلی می‌مانند و چرخش نمی‌شود
+    await warnVerifyFail()
+    if (!opts.scheduled) throw new BusinessError('بکاپ سالم ساخته نشد؛ دوباره تلاش کنید.')
+    return null // lastAutoAt عقب نمی‌افتد ⇒ نوبت بعدی دوباره تلاش
+  }
+  lastBackupWarning = null
 
-  // نگه‌داشتن فقط n نسخه‌ی آخر (در همان پوشه‌ای که بکاپ آنجا ساخته شد)
+  // نگه‌داشتن فقط n نسخه‌ی آخر (در همان پوشه‌ای که بکاپ آنجا ساخته شد) — فقط پس از بکاپ سالم
   const keep = Math.max(1, config.keep || KEEP_DAYS)
   const files = (await readdir(dir).catch(() => [] as string[]))
     .filter((f) => f.endsWith('.db') && f.startsWith('shop-'))
@@ -126,12 +232,54 @@ export async function runBackup(opts: { scheduled?: boolean } = {}): Promise<str
   return target
 }
 
+/**
+ * طرح ۱۴۰۵ §۴-۲ (مورد ۸) — «بکاپ محافظت‌شده» پیش از صفر کردن: یک کپی کامل در `backups/imported/` و یک ردیف در
+ * `backup.imports`، مثل بکاپ‌های واردشده؛ پس چرخش ندارد و در فهرست بازگردانی می‌آید. پیش از ثبت ردیف، فایل با
+ * همان سنجش بکاپ‌های واردشده (`summarizeBackup` ← `assertValidBackupFile`) سنجیده می‌شود؛ شکست ⇒ فایل پاک و خطا.
+ * چک‌پوینت WAL را صداکننده (صفر کردن) درست پیش از همین تابع می‌زند.
+ */
+export async function createProtectedBackup(label: string): Promise<{ id: string; fileName: string; path: string; size: number }> {
+  const dir = importedDir()
+  await mkdir(dir, { recursive: true })
+  const id = `imported-${Date.now()}-factory-reset.db`
+  const target = join(dir, id)
+  await copyFile(databaseFile(), target)
+  try {
+    await summarizeBackup(target)
+  } catch {
+    await unlink(target).catch(() => {})
+    throw new BusinessError('بکاپ پیش از صفر کردن ساخته یا سنجیده نشد؛ هیچ چیزی پاک نشد.')
+  }
+  const info = await stat(target)
+  const row: LedgerRow = { id, fileName: `${label} – ${stamp()}.db`, size: info.size, at: new Date().toISOString(), appliedAt: null, appliedMode: null }
+  try {
+    await writeLedger([...(await readLedger()), row])
+  } catch (e) {
+    await unlink(target).catch(() => {})
+    throw e
+  }
+  return { id, fileName: row.fileName, path: target, size: info.size }
+}
+
 /** بررسی هر ۶ ساعت + یک بار در استارت برنامه (بازه‌ی واقعی از تنظیمات است). */
 export function scheduleBackup(): void {
-  const tick = () =>
+  const tick = () => {
+    // ۴-۱۳۵ — سنجش جای دیسک روزی یک بار، حتی وقتی بکاپی گرفته نمی‌شود
+    // (پر شدن دیسک ثبت فروش را هم نگه می‌دارد؛ فقط هشدار است).
+    void (async () => {
+      try {
+        const config = await readBackupConfig()
+        const { dir } = await resolveAutoDir(config)
+        const { ok, free } = await diskSpaceOk(dir)
+        if (!ok) await warnDiskLow(free)
+      } catch {
+        /* سنجش هشداری است؛ خطا هرگز بکاپ یا برنامه را نمی‌گیرد */
+      }
+    })()
     runBackup({ scheduled: true })
       .then((p) => (p ? console.log('[backup] auto backup:', p) : undefined))
       .catch((e) => console.error('[backup] failed', e))
+  }
   tick()
   setInterval(tick, CHECK_MS)
 }
@@ -200,6 +348,11 @@ function isAutoBackupId(id: string): boolean {
   return /^shop-[A-Za-z0-9._-]+\.db$/i.test(id)
 }
 
+/** دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از «جایگزینی کامل»: فقط در پوشهٔ بکاپ برنامه. */
+function isSafetyBackupId(id: string): boolean {
+  return /^before-restore-[A-Za-z0-9._-]+\.db$/i.test(id)
+}
+
 function isImportedBackupId(id: string): boolean {
   // forget باید بتواند یک فایل imported باقی‌مانده از ledger قدیمی/خراب را هم
   // پاک کند، اما فقط زیر پوشه‌ی خصوصی imported و هرگز با یک path دلخواه.
@@ -225,6 +378,14 @@ async function resolveListedBackup(idInput: unknown): Promise<string> {
     throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
   }
 
+  // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از بازگردانی: فقط زیر پوشهٔ بکاپ برنامه،
+  // با همان سنجش نام امنِ بکاپ‌های خودکار؛ هرگز یک path دلخواه از رندرر.
+  if (isSafetyBackupId(id)) {
+    const safety = backupChild(backupsDir(), id)
+    if (existsSync(safety)) return safety
+    throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
+  }
+
   if (!isAutoBackupId(id))
     throw new BusinessError('این شناسه در فهرست بکاپ‌های قابل‌اعتماد وجود ندارد.')
 
@@ -235,7 +396,7 @@ async function resolveListedBackup(idInput: unknown): Promise<string> {
   throw new BusinessError('این فایل بکاپ روی دیسک پیدا نشد؛ ممکن است پاک یا جابه‌جا شده باشد.')
 }
 
-function toEntry(row: LedgerRow, path: string, source: 'auto' | 'imported'): BackupEntry {
+function toEntry(row: LedgerRow, path: string, source: 'auto' | 'imported' | 'safety'): BackupEntry {
   const at = new Date(row.at)
   return {
     id: row.id,
@@ -259,11 +420,11 @@ export const backupService = {
   async createManual(input: { userId?: number | null; managerPassword?: string | null } = {}) {
     // RE-AUDIT-HIGH-03: این خروجی یک کپی کاملِ قابل‌انتقال از دیتابیس مالی است؛
     // دیالوگ ویندوز گیت امنیتی نیست و IPC مستقیم نباید آن را دور بزند.
-    const scope = await assertPanelPasswordStrict(
+    const scope = await gateAction('backup.export-file', async () => await assertPanelPasswordStrict(
       PANEL_KEYS.settings,
       input?.managerPassword ?? null,
       'تهیه‌ی فایل بکاپ کامل در مسیر دلخواه'
-    )
+    ))
     const win = focusedWindow()
     const defaultPath = join(app.getPath('documents'), `پشتیبان-فروشگاه-${stamp()}.db`)
     const options = {
@@ -281,7 +442,19 @@ export const backupService = {
     // چک‌پوینت: اگر WAL فعال باشد، هر چیزی که در ژورنال مانده اول داخل فایل اصلی
     // نوشته شود تا کپی، یک دیتابیس *کامل* باشد.
     await prisma.$queryRawUnsafe('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => null)
-    await copyFile(databaseFile(), target)
+    // ۴-۱۳۵ — جای دیسک + سنجش پس از کپی (مثل بکاپ خودکار؛ مسیر دلخواه شما)
+    const space = await diskSpaceOk(dirname(target))
+    if (!space.ok) {
+      await warnDiskLow(space.free)
+      throw new BusinessError('جای دیسک کم است؛ پوشهٔ بکاپ را به درایو دیگر ببرید یا تعداد نسخه‌ها را کم کنید.')
+    }
+    try {
+      await copyVerified(databaseFile(), target)
+    } catch {
+      await warnVerifyFail()
+      throw new BusinessError('بکاپ سالم ساخته نشد؛ دوباره تلاش کنید.')
+    }
+    lastBackupWarning = null
     const info = await stat(target)
 
     await audit(prisma, {
@@ -372,6 +545,25 @@ export const backupService = {
         /* این پوشه هنوز ساخته نشده یا در دسترس نیست */
       }
     }
+
+    // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی پیش از «جایگزینی کامل» در فهرست بازگردانی:
+    // فقط پوشهٔ بکاپ برنامه (نه مسیر دلخواه)؛ در چرخش نسخه‌ها نیست و پاک نمی‌شود.
+    try {
+      const safetyFiles = (await readdir(backupsDir()))
+        .filter((f) => f.endsWith('.db') && isSafetyBackupId(f))
+        .sort()
+        .reverse()
+      for (const f of safetyFiles) {
+        const path = join(backupsDir(), f)
+        const info = await stat(path).catch(() => null)
+        if (!info) continue
+        out.push(
+          toEntry({ id: f, fileName: f, size: info.size, at: info.mtime.toISOString() }, path, 'safety'),
+        )
+      }
+    } catch {
+      /* پوشهٔ بکاپ هنوز ساخته نشده */
+    }
     out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     return out
   },
@@ -383,6 +575,21 @@ export const backupService = {
     return { ...config, effectiveDir: dir, defaultDir: backupsDir(), fallback }
   },
 
+  /** ۴-۱۳۵ — حجم پایگاه، حجم بکاپ‌ها و جای خالی دیسک (خط تنظیمات + خط زرد هشدار). */
+  async stats(): Promise<{ dbBytes: number; backupsBytes: number; freeBytes: number; warning: 'DISK' | 'VERIFY' | null }> {
+    const dbBytes = await stat(databaseFile()).then((s) => s.size).catch(() => 0)
+    let backupsBytes = 0
+    for (const d of [backupsDir(), importedDir()]) {
+      const names = await readdir(d).catch(() => [] as string[])
+      for (const name of names) {
+        const st = await stat(join(d, name)).catch(() => null)
+        if (st?.isFile()) backupsBytes += st.size
+      }
+    }
+    const freeBytes = await dirFreeBytes(backupsDir())
+    return { dbBytes, backupsBytes, freeBytes, warning: lastBackupWarning }
+  },
+
   /** ذخیره‌ی تنظیمات بکاپ خودکار (مسیر و بازه‌ی زمانی) — مورد ۶. */
   async saveConfig(
     input: Partial<BackupConfig> & { userId?: number | null; managerPassword?: string | null } = {}
@@ -392,11 +599,11 @@ export const backupService = {
      * فروشنده مدرک قبل از دستکاری را از IPC مستقیم حذف می‌کرد. پنل تنظیمات
      * همیشه قفل است؛ رمز مدیر یا دوم/سوم همین پنل.
      */
-    await assertPanelPasswordStrict(
+    await gateAction('backup.auto-settings', async () => await assertPanelPasswordStrict(
       PANEL_KEYS.settings,
       input?.managerPassword ?? null,
       'تغییر تنظیمات بکاپ خودکار'
-    )
+    ))
     const before = await readBackupConfig()
     const next = parseBackupConfig({
       ...before,
@@ -455,11 +662,11 @@ export const backupService = {
      * به پاک‌سازی اسناد تبدیل کند. زمان‌بند داخلی همچنان مستقیماً runBackup را
      * صدا می‌زند و نیازی به رمز ندارد؛ این گیت فقط IPC دستی است.
      */
-    const scope = await assertPanelPasswordStrict(
+    const scope = await gateAction('backup.run-now', async () => await assertPanelPasswordStrict(
       PANEL_KEYS.settings,
       input?.managerPassword ?? null,
       'تهیه‌ی بکاپ فوری و چرخش نسخه‌های قبلی'
-    )
+    ))
     const path = await runBackup()
     const info = path ? await stat(path).catch(() => null) : null
     await audit(prisma, {
@@ -500,11 +707,11 @@ export const backupService = {
      * نشست ۲۰۶ — بدون این گیت، فروشنده بکاپ قبل از دستکاری را از IPC پاک
      * می‌کرد و ردّ دزدی از بین می‌رفت. تأیید قبل از unlink.
      */
-    await assertPanelPasswordStrict(
+    await gateAction('backup.forget', async () => await assertPanelPasswordStrict(
       PANEL_KEYS.settings,
       input?.managerPassword ?? null,
       'حذف فایل بکاپ از فهرست'
-    )
+    ))
     const ledger = await readLedger()
     const row = ledger.find((r) => r.id === id)
     const rest = ledger.filter((r) => r.id !== id)
@@ -518,6 +725,9 @@ export const backupService = {
       // نام auto معتبر است، اما حتی برای آن هم فقط در پوشه‌های پیکربندی‌شده پاک
       // می‌کنیم؛ هرگز یک path رسیده از renderer را به unlink نمی‌دهیم.
       for (const dir of await autoBackupDirs()) await unlink(backupChild(dir, id)).catch(() => {})
+    } else if (isSafetyBackupId(id)) {
+      // دفتر آزمون ۴-۱۰۶ — بکاپ ایمنی فقط از پوشهٔ بکاپ برنامه پاک می‌شود.
+      await unlink(backupChild(backupsDir(), id)).catch(() => {})
     } else {
       throw new BusinessError('این شناسه در فهرست بکاپ‌های قابل‌اعتماد وجود ندارد.')
     }
@@ -571,13 +781,13 @@ export const backupService = {
         'نوع بازگردانی باید «جایگزینی کامل» یا «ادغام» باشد؛ مقدار نامعتبر پذیرفته نمی‌شود و هیچ فایلی جایگزین نمی‌شود.'
       )
     // نشست ۱۸۴ — مخرب‌ترین عملیات برنامه؛ هیچ مسیری نباید بی‌رمز باشد.
-    const scope = await assertPanelPasswordStrict(
+    const scope = await gateAction(backupApplyGateIds(input?.mode), async () => await assertPanelPasswordStrict(
       PANEL_KEYS.settings,
       input?.managerPassword ?? null,
       input?.mode === 'merge'
         ? 'ادغام یک فایل بکاپ با داده‌ی فعلی'
         : 'جایگزینی کامل داده‌ی فعلی با یک فایل بکاپ'
-    )
+    ))
     const path = await this.resolve(input?.id)
     // فایل imported قدیمی یا auto روی دیسک ممکن است از نسخه‌ای قبل از gate
     // آمده باشد؛ پیش از safety-backup یا replace، SQLite/schema آن را دوباره
@@ -586,6 +796,11 @@ export const backupService = {
     const fileName = (await readLedger()).find((r) => r.id === input.id)?.fileName ?? basename(path)
 
     if (input?.mode === 'merge') {
+      // دفتر آزمون ۴-۱۰۵ — سنجش فقط‌خواندنی پیش از ادغام: اگر حتی یک فاکتور
+      // بکاپ همین حالا در برنامه باشد، ادغام فروش را دوباره می‌شمارد؛ رد می‌شویم
+      // و هیچ چیز عوض نمی‌شود (خودِ mergeBackup دست نمی‌خورد).
+      const alreadyPresent = await countInvoicesAlreadyInProgram(path)
+      if (alreadyPresent > 0) throw new BusinessError(mergeAlreadyPresentMessage(alreadyPresent))
       const report = await mergeBackup({ file: path, fileName, userId: input.userId ?? null })
       await this.markApplied(input.id, 'merge')
       // نشست ۱۸۱: تا امروز ادغام هیچ ردیف Audit مستقلی نداشت و فقط داخل

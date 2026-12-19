@@ -90,7 +90,7 @@ for (const ch of ['cardTransferPay', 'cardTransferCancel', 'cardTransferAdjust']
   truthy(`IPC.${ch} با withSessionActor (actor از نشست main)`, new RegExp(`handle\\(IPC\\.${ch},[^\\n]*(?:withSessionActor|cardTransferActor)\\(`).test(ipc))
   truthy(`IPC.${ch} دیگر withUser نیست`, !new RegExp(`handle\\(IPC\\.${ch},[^\\n]*withUser\\(`).test(ipc))
 }
-truthy('helper cardTransferActor خودش withSessionActor را صدا می‌زند', /async function cardTransferActor[\s\S]{0,300}await withSessionActor\(/.test(ipc))
+truthy('helper cardTransferActor بازیگر اختیاری (۴-۱۰۲ ج) را صدا می‌زند، نه withSessionActor', /async function cardTransferActor[\s\S]{0,1200}await withCustodyFenceOrOptionalActor\(/.test(ipc) && !/async function cardTransferActor[\s\S]{0,1200}await withSessionActor\(/.test(ipc))
 truthy('IPC کارت‌به‌کارت برچسب‌های قابل‌جعل (userName/shiftId/shiftName) renderer را خنثی می‌کند', /function cardTransferActor[\s\S]{0,700}userName: null[\s\S]{0,120}shiftId: null[\s\S]{0,120}shiftName: null/.test(ipc))
 truthy('IPC.stockCountSubmit با withOptionalSessionActor', /handle\(IPC\.stockCountSubmit,[^\n]*withOptionalSessionActor\(/.test(ipc))
 truthy('IPC.stockCountSubmit دیگر withUser نیست', !/handle\(IPC\.stockCountSubmit,[^\n]*withUser\(/.test(ipc))

@@ -55,7 +55,10 @@ registerIpcHandlers()
 const { notePanelUnlocked: __unlock186 } = await import('../../src/main/services/panelSession.ts')
 const { PANEL_KEYS: __PK186 } = await import('../../src/shared/panels.ts')
 __unlock186(__PK186.secondaryStock, 'MANAGER')
-const ipc = (ch, payload) => handlers.get(ch)(null, payload)
+// IPC اکنون فقط درخواستِ پنجرهٔ معتبر را وارد گیت‌ها می‌کند؛ sender ساختگیِ زنده.
+electron.BrowserWindow.fromWebContents = () => ({ isDestroyed: () => false })
+const sender = { id: 7102, isDestroyed: () => false, once: () => {} }
+const ipc = (ch, payload) => handlers.get(ch)({ sender }, payload)
 
 let ok = 0
 let bad = 0
@@ -133,6 +136,8 @@ eq('موجودی فروشگاه ۲ ⇒ ۳', stockOf(vid), 3)
 truthy('scope OPEN در note Audit', /تأیید قفل انتقال به انبار فروشگاه: OPEN/.test(String(lastAudit('SECONDARY_TO_STORE')?.note ?? '')))
 
 console.log('\n۴) بقیه‌ی IPCهای تغییردهنده‌ی انبار مرکزی ⇒ actor از نشست main (userId رندرر نادیده)')
+// بخشِ «انبار مرکزی» برای راستی‌آزماییِ actor قفلش خاموش می‌شود (گیتِ قفل در سناریوی ۲/۳ سنجیده شد).
+setLocks({ [PANEL_KEYS.secondaryStock]: false, [PANEL_KEYS.secondaryToStore]: false, [PANEL_KEYS.secondaryToStoreNewProduct]: false })
 const created = await ipcOk('IPC.secondaryStockUpsert (ثبت) با userId جعلی', IPC.secondaryStockUpsert, { name: 'کاپشن مرکزی ۱۴۹', qty: 4, userId: forged })
 eq('actor در Audit SECONDARY_STOCK_CREATE', Number(lastAudit('SECONDARY_STOCK_CREATE')?.userId), actor)
 eq('actor در سابقه‌ی ثبت', Number(lastLog()?.userId), actor)

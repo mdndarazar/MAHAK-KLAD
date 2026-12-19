@@ -55,15 +55,15 @@ db.prepare('UPDATE "SaleInvoice" SET issuedAt = ?, issuedAtJalali = ?, userId = 
 
 const cashMethod = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقد', kind: 'CASH' })
 seed.insert('Payment', {
-  invoiceId: inv.id, methodId: cashMethod, amount: 300_000, kind: 'CASH',
+  invoiceId: inv.id, seq: 1, methodId: cashMethod, amount: 300_000, kind: 'CASH',
   paidAt: at(day, 11), paidAtJalali: day, createdByUserId: eventUser, createdShiftId: eventShift
 })
 seed.insert('Payment', {
-  invoiceId: inv.id, methodId: cashMethod, amount: 400_000, kind: 'CASH',
+  invoiceId: inv.id, seq: 2, methodId: cashMethod, amount: 400_000, kind: 'CASH',
   paidAt: at(day, 12), paidAtJalali: day, createdByUserId: otherUser, createdShiftId: unrelatedShift
 })
 seed.insert('Payment', {
-  invoiceId: inv.id, methodId: cashMethod, amount: 500_000, kind: 'CASH',
+  invoiceId: inv.id, seq: 3, methodId: cashMethod, amount: 500_000, kind: 'CASH',
   paidAt: at(otherDay, 11), paidAtJalali: otherDay, createdByUserId: otherUser, createdShiftId: otherShift
 })
 seed.insert('SaleReturn', {
@@ -79,7 +79,7 @@ seed.insert('SaleReturn', {
 
 const chequeMethod = seed.insert('PaymentMethod', { key: 'CHEQUE', label: 'چک', kind: 'CUSTOM' })
 const chequeId = seed.insert('Payment', {
-  invoiceId: inv.id, methodId: chequeMethod, amount: 600_000, kind: 'CHEQUE',
+  invoiceId: inv.id, seq: 4, methodId: chequeMethod, amount: 600_000, kind: 'CHEQUE',
   chequeNo: 'S72', chequeStatus: 'CLEARED', paidAt: at('1405/01/31', 10),
   paidAtJalali: '1405/01/31', clearedAt: at(day, 15), clearedAtJalali: day,
   createdByUserId: invoiceUser, createdShiftId: invoiceShift, clearedShiftId: eventShift

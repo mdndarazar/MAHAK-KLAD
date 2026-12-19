@@ -4,7 +4,7 @@ import { call, CH } from '../lib/api'
 import { exportTable } from '../lib/exportCsv'
 import JalaliDateInput from '../components/JalaliDateInput'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart } from '@shared/jalali'
+import { faDigits, money, isValidJalaliDate, jalaliToday, jalaliMonthStart, jalaliAddDays, toJalaliDate } from '@shared/jalali'
 import type { ConsolidationDay, ConsolidationDaysResult, SaleReportResult } from '@shared/types'
 
 /**
@@ -58,11 +58,94 @@ const SALE_HEADERS = [
   'جمع مبلغ برگشت'
 ]
 
+/**
+ * ۴-۱۱۱ الف + ۴-۱۳۲ — تیک «تجمیع خودکار روزهای گذشته» (پیش‌فرض روشن)، تیک
+ * یادآوری اختیاریِ شیفت آخر (پیش‌فرض خاموش)، خط «آخرین تجمیع خودکار» و فهرست
+ * «فاکتورهای با تاریخ آینده» (شماره، تاریخ، مبلغ — برنامه خودش تاریخی را عوض نمی‌کند).
+ */
+function AutoConsolidatePanel() {
+  const [auto, setAuto] = useState(true)
+  const [remind, setRemind] = useState(false)
+  const [state, setState] = useState<any>(null)
+  const load = useCallback(async () => {
+    try {
+      const [a, r, s] = await Promise.all([
+        call<string | null>(CH.settingsGet, { key: 'consolidation.auto' }),
+        call<string | null>(CH.settingsGet, { key: 'consolidation.remind' }),
+        call<string | null>(CH.settingsGet, { key: 'autoConsolidate.state' })
+      ])
+      setAuto(a !== '0')
+      setRemind(r === '1')
+      setState(s ? JSON.parse(s) : null)
+    } catch {
+      /* فقط آگاهی */
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  const toggle = async (key: 'consolidation.auto' | 'consolidation.remind', next: boolean) => {
+    try {
+      await call(CH.settingsSet, { key, value: next ? '1' : '0' })
+      await load()
+    } catch (e: any) {
+      /* خطا در همان صفحه دیده نمی‌شود؛ تیک برمی‌گردد */
+    }
+  }
+  const lastAutoAt = state?.lastAutoAt ? new Date(state.lastAutoAt) : null
+  const future: { id: number; receiptNo: number; dayJalali: string; grandTotal: number }[] = state?.clock?.futureInvoices ?? []
+  return (
+    <div className="bg-white rounded shadow p-2 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2 font-bold">
+          <input type="checkbox" className="w-4 h-4" checked={auto} onChange={(e) => void toggle('consolidation.auto', e.target.checked)} />
+          تجمیع خودکار روزهای گذشته
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className="w-4 h-4" checked={remind} onChange={(e) => void toggle('consolidation.remind', e.target.checked)} />
+          یادآوری هنگام بستن صندوق شیفت آخر
+        </label>
+        {lastAutoAt && (
+          <span className="kbd">
+            آخرین تجمیع خودکار: {faDigits(toJalaliDate(lastAutoAt))} ساعت {String(lastAutoAt.getHours()).padStart(2, '0')}:
+            {String(lastAutoAt.getMinutes()).padStart(2, '0')} · {faDigits((state.lastAutoDays ?? []).length)} روز
+          </span>
+        )}
+      </div>
+      {future.length > 0 && (
+        <div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs">
+          <b>فاکتورهای با تاریخ آینده (تاریخ را برنامه عوض نمی‌کند):</b>
+          <table className="tbl mt-1">
+            <thead>
+              <tr>
+                <th>شماره</th>
+                <th>تاریخ</th>
+                <th>مبلغ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {future.map((f) => (
+                <tr key={f.id}>
+                  <td>{faDigits(f.receiptNo)}</td>
+                  <td>{faDigits(f.dayJalali)}</td>
+                  <td>{money(f.grandTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Consolidation() {
   const nav = useNavigate()
   const [from, setFrom] = useState(jalaliMonthStart())
   const [to, setTo] = useState(jalaliToday())
   const [days, setDays] = useState<ConsolidationDaysResult | null>(null)
+  /** ۴-۱۳۳ — روزهای تجمیع‌نشدهٔ پیش از «از تاریخ» (یک سال پیش تا روز پیش از بازه). */
+  const [beforeRange, setBeforeRange] = useState<{ count: number; earliest: string } | null>(null)
   const [report, setReport] = useState<SaleReportResult | null>(null)
   const [history, setHistory] = useState<any[]>([])
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -93,6 +176,21 @@ export default function Consolidation() {
       setHistory(h)
       // پیش‌فرض: همه‌ی روزهای تجمیع‌نشده تیک‌خورده‌اند (کار شیفت آخر ساده شود)
       setPicked(new Set(d.pendingDays))
+      // ۴-۱۳۳ — همان کانال برای یک سال پیش تا روز پیش از «از تاریخ»: اگر روزی
+      // تجمیع‌نشده پیش از بازه مانده باشد، خط زرد بالای جدول می‌گوید و «نمایش»
+      // بازه را تا همان روز عقب می‌برد. فقط خواندن؛ CashboxService دست نمی‌خورد.
+      try {
+        const early = await call<ConsolidationDaysResult>(CH.consolidationDays, {
+          fromJalali: jalaliAddDays(fromJalali, -365),
+          toJalali: jalaliAddDays(fromJalali, -1)
+        })
+        const pend = (early.days ?? [])
+          .filter((x) => x.pendingInvoiceCount > 0)
+          .sort((a, b) => String(a.dayJalali).localeCompare(String(b.dayJalali)))
+        setBeforeRange(pend.length ? { count: pend.length, earliest: pend[0].dayJalali } : null)
+      } catch {
+        setBeforeRange(null)
+      }
     } catch (e: any) {
       setErr(e.message)
     } finally {
@@ -202,6 +300,8 @@ export default function Consolidation() {
         </div>
       </div>
 
+      <AutoConsolidatePanel />
+
       <div className="bg-white rounded shadow p-2 flex flex-wrap gap-3 items-end">
         <div>
           <div className="mb-1">از تاریخ</div>
@@ -239,6 +339,20 @@ export default function Consolidation() {
           </div>
         )}
       </div>
+
+      {/* ۴-۱۳۳ — خط زرد کم‌رنگ بالای جدول: روز تجمیع‌نشدهٔ پیش از بازه؛ «نمایش» بازه را عقب می‌برد. */}
+      {beforeRange && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-1.5 text-xs" role="status">
+          {faDigits(beforeRange.count)} روز تجمیع‌نشده پیش از این بازه: {faDigits(beforeRange.earliest)} —{' '}
+          <button
+            className="btn btn-secondary py-0 px-2 text-xs"
+            disabled={busy}
+            onClick={() => pickRange(beforeRange.earliest, to)}
+          >
+            نمایش
+          </button>
+        </div>
+      )}
 
       {(msg || err) && (
         <div
@@ -510,6 +624,10 @@ export default function Consolidation() {
               فاکتورهای همان روزها به این تجمیع گره می‌خورند، پس دوباره تجمیع نمی‌شوند و موجودی دو بار کم نخواهد شد.
               بعد از این نقطه، تنها راه بازگشت موجودی «برگشت از فروش» است.
             </p>
+            {/* ۴-۴۱ (ج) — جلوی کار را نمی‌گیرد؛ فقط روشن‌تر می‌کند. */}
+            {confirm?.includes(jalaliToday()) && (
+              <p className="kbd text-amber-700">امروز هنوز تمام نشده؛ بهتر است آخر شب تجمیع کنید. ادامه می‌دهید؟</p>
+            )}
             {confirm && confirm.length > 1 && (
               <p className="kbd">روزها: {confirm.map((d) => faDigits(d)).join('، ')}</p>
             )}

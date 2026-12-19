@@ -6,6 +6,7 @@ import { BusinessError } from '../errors'
 import { AuditAction, CashMovementType } from '@shared/enums'
 import { toJalaliDate, toClock, jalaliStartOfDay, jalaliEndOfDay, jalaliToday, money, faDigits } from '@shared/jalali'
 import { reportDayInput } from './reportDate'
+import { currentTerminalNumber } from './locks/callContext'
 import { toNumberRial } from '@shared/money'
 
 type Client = Prisma.TransactionClient | typeof prisma
@@ -98,7 +99,11 @@ export async function recordCashMovement(
       userId: input.userId ?? null,
       description: input.description ?? cashMovementLabel(input.type),
       refType: input.refType ?? null,
-      refId: input.refId ?? null
+      refId: input.refId ?? null,
+      originTerminalNumber: (() => {
+        const t = currentTerminalNumber()
+        return typeof t === 'number' && Number.isSafeInteger(t) && t > 0 ? t : null
+      })()
     }
   })
 

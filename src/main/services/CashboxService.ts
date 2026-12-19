@@ -660,6 +660,11 @@ export const cashboxService = {
        * PIN-authenticated morning witness, not by its absent former owner.
        * IPC strips this internal-only marker before reaching this service. */
       internalCustodyRecovery?: boolean
+      /** ۴-۱۰۴ — فقط از مسیر بازیابی داخلی حضانت: «نقد مورد انتظار»ِ شمارش
+       * شاهد صبح همان مرز تجمیعی است (پایه + گردش نشست)، نه فرمول نقدیِ
+       * کهنه. بدون `internalCustodyRecovery` نادیده گرفته می‌شود؛ IPC هم
+       * فیلد را پیش از سرویس پاک می‌کند. */
+      expectedCashOverride?: number
     }
   ) {
     /** Legacy IPC receives this marker only when custody is enabled. */
@@ -690,12 +695,37 @@ export const cashboxService = {
     // CashSession یا بستن اختیاری Shift، باید روشن باشد که این نشست مال همان actor
     // است. این guard برای حالت `closeShift: false` هم لازم است، چون آن حالت فقط
     // snapshot صندوق می‌سازد و به `closeInTx` نمی‌رسد.
-    if (shift && !input.internalCustodyRecovery) shiftService.assertClosingActor(shift, input.userId, 'بستن صندوق')
+    if (shift && !input.internalCustodyRecovery) await shiftService.assertClosingActor(shift, input.userId, 'بستن صندوق')
 
     // بازه: اگر شیفت مشخص است، بازه‌ی خود شیفت؛ وگرنه بازه‌ی انتخابی کاربر.
     // ممیزی A114-02 — بی‌نشست، '' یا نامعتبر یا معکوس ⇒ خطای فارسی (نه کل تاریخچه با jalaliStartOfDay(''))
     if (!shift) input = destructiveRangeInput(input, 'بستن صندوق')
     const range = resolveRange(input as any)
+    /**
+     * ۴-۱۵۸ — نشست بسته‌شده‌ای که هرگز شمرده نشده، دیرهنگام شمرده نمی‌شود.
+     * تنها استثنا، فرم شمارش نیمه‌شب (۰۰:۰۰ تا ۰۰:۳۰) است که از این مسیر نمی‌گذرد.
+     * بازشماری‌های مدیر هم جدا از این مسیر ثبت می‌شوند و این گیت آن‌ها را عوض نمی‌کند.
+     */
+    if (shift && shift.closedAt && !input.internalCustodyRecovery) {
+      const counted = await prisma.cashSession.count({ where: { shiftId: shift.id } })
+      if (!counted)
+        throw new BusinessError(
+          'این نشست بسته شده و شمرده نشده است. شمارش دیرهنگام آن از «بستن صندوق» ممکن نیست؛ فقط فرم شمارش نیمه‌شب تا ۰۰:۳۰ ممکن بود. تکلیف این نشست با مدیر است.',
+          'SHIFT_CLOSED_UNCOUNTED'
+        )
+    }
+    /**
+     * ۴-۱۵۷ — بازهٔ تاریخی بدون انتخاب نشست نباید به نشست باز امروز منسوب شود.
+     * اگر شیفت باز (امروز) از مسیر پیش‌فرض آمده و بازه‌ی درخواستی روز آن را شامل نمی‌شود،
+     * شمارش رد می‌شود؛ مدیر باید نشست قبلی (مثلاً دیروز) را از فیلتر «نشست» انتخاب کند.
+     */
+    if (shift && input.shiftId == null && !input.explicitShift && !input.internalCustodyRecovery && shift.dayJalali) {
+      if (range.toJalali < shift.dayJalali || range.fromJalali > shift.dayJalali)
+        throw new BusinessError(
+          `بازه‌ی انتخابی شامل روز نشست باز (${faDigits(shift.dayJalali)}) نیست و شمارش آن به نشست امروز منسوب می‌شود. برای شمارش یک نشست قبلی، آن نشست را از فیلتر «نشست» انتخاب کنید.`,
+          'SHIFT_RANGE_MISMATCH'
+        )
+    }
     /**
      * بند ۴-۴۷ — بستن دوباره بی‌صدا ممنوع است.
      *
@@ -720,7 +750,7 @@ export const cashboxService = {
     if (priorClose && !input.allowRepeatClose)
       throw new BusinessError(
         `این ${shift ? 'نشست' : 'بازه'} قبلاً در ${
-          priorClose.closedAt ? toJalaliDate(priorClose.closedAt) : toJalaliDate(priorClose.createdAt)
+          faDigits(priorClose.closedAt ? toJalaliDate(priorClose.closedAt) : toJalaliDate(priorClose.createdAt))
         } بسته/تجمیع شده است. اگر مطمئن هستید، بستن دوباره را تأیید کنید؛ اثر خالص نقد و انبار دوباره اعمال نمی‌شود.`
       )
     const filter: SaleReportFilter = shift
@@ -784,10 +814,23 @@ export const cashboxService = {
     }
     const acc = report.accounting ?? null
 
-    if (!s.count && !input.note)
+    /**
+     * ۴-۱۰۳ — «خالی» یعنی هیچ فاکتور، دریافت، برگشت یا گردش صندوقی در این
+     * نشست/بازه نباشد؛ شیفتِ فقط‌وصول (یا فقط گردش) بی‌یادداشت بسته می‌شود.
+     * عدد انتظار و اختلاف از همین‌جا به بعد دست نمی‌خورند.
+     */
+    const winFrom = shift ? shift.openedAt : range.from
+    const winTo = shift ? (shift.closedAt ?? new Date()) : range.to
+    const [paymentCount, returnCount, movementCount] = await Promise.all([
+      prisma.payment.count({ where: { createdAt: { gte: winFrom, lte: winTo } } }),
+      prisma.saleReturn.count({ where: { returnedAt: { gte: winFrom, lte: winTo } } }),
+      shift
+        ? prisma.cashMovement.count({ where: { shiftId: shift.id } })
+        : prisma.cashMovement.count({ where: { occurredAt: { gte: winFrom, lte: winTo } } })
+    ])
+    if (!s.count && !paymentCount && !returnCount && !movementCount && !input.note)
       throw new BusinessError(
-        'در این بازه هیچ فاکتور فروشی ثبت نشده است، پس صندوقی برای بستن وجود ندارد. ' +
-          'اگر آگاهانه می‌خواهید یک بستن صندوق خالی ثبت شود، در فیلد یادداشت دلیلش را بنویسید.'
+        'این نشست هیچ فاکتور، دریافت، برگشت یا گردش صندوقی ندارد؛ اگر آگاهانه بستن خالی ثبت می‌کنید، یادداشت بنویسید.'
       )
 
     // ---- گردش نقدی خارج از فروش: موجودی اول، برداشت، واریز (بند ۱۶) ----
@@ -851,7 +894,7 @@ export const cashboxService = {
      * و `managerAccountReceived` فقط برای *نمایش* پاس می‌شود؛ در فرمول هیچ نقشی
      * ندارد و نباید داشته باشد (آن پول داخل کشو نیست).
      */
-    const closeResult = calculateCashClose(
+    let closeResult = calculateCashClose(
       {
         openingFloat,
         // فقط نقد فیزیکی — کارت/سایر عمداً بیرون‌اند
@@ -874,6 +917,23 @@ export const cashboxService = {
       },
       threshold
     )
+    /** ۴-۱۰۴ — انتظار تجمیعیِ شمارش شاهد صبح (پایه + گردش همان نشست) جای
+     * فرمول نقدیِ کهنه می‌نشیند تا اختلافِ «شمارش مجموع کشو و کارت‌خوان»
+     * با همان عددِ نقد مورد انتظارِ فهرست پرونده‌ها سنجیده شود. فقط از
+     * مسیر داخلی بازیابی حضانت؛ بقیهٔ فراخوان‌ها عدد فرمول را نگه می‌دارند. */
+    if (input.internalCustodyRecovery && input.expectedCashOverride != null) {
+      const expected = Math.round(Number(input.expectedCashOverride))
+      if (Number.isSafeInteger(expected) && expected >= 0) {
+        const overriddenDifference = (countedCash ?? 0) - expected
+        closeResult = {
+          ...closeResult,
+          expectedCash: expected,
+          cashDifference: overriddenDifference,
+          state: overriddenDifference < 0 ? 'SHORTAGE' : overriddenDifference > 0 ? 'OVERAGE' : 'MATCHED',
+          requiresNote: Math.abs(overriddenDifference) > Math.max(0, threshold)
+        }
+      }
+    }
 
     /**
      * بند ۴ — اگر مغایرت از آستانه گذشت، یادداشت **اجباری** است. بدون این
@@ -1091,9 +1151,17 @@ export const cashboxService = {
    * این متد فقط می‌خواند و هیچ چیزی ثبت نمی‌کند.
    */
   async expected(
-    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; countedCash?: number | null; openingFloat?: number | null } = {}
+    input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; countedCash?: number | null; openingFloat?: number | null; box?: number | 'MAIN' | null } = {}
   ) {
     validateCashCloseInput(input)
+    /**
+     * طرح صندوق فرعی — عدد مرجع یک صندوق (`box`) با **همان** فرمول رسمی و فقط با فیلتر مبدأ.
+     * موجودی اول، واریز و برداشت صندوق اصلی‌اند؛ صندوق فرعی آن‌ها را ندارد (۰).
+     * `box` نبودن ⇒ عدد رسمی کل (بدون هیچ تغییری).
+     */
+    const isSubBox = typeof input.box === 'number'
+    const boxFilter: Partial<SaleReportFilter> =
+      input.box === undefined ? {} : { invoiceOrigin: input.box ?? 'MAIN', returnOrigin: input.box ?? 'MAIN' }
     // ممیزی A114-02 — پیش‌نمایش = ثبت: بی‌نشست، تاریخ ''/نامعتبر/معکوس ⇒ همان خطای فارسی close
     if (input.shiftId == null) input = destructiveRangeInput(input, 'بستن صندوق')
     const range = resolveRange(input as any)
@@ -1101,8 +1169,18 @@ export const cashboxService = {
       input.shiftId != null
         ? await prisma.shift.findUnique({ where: { id: input.shiftId }, select: { id: true, openedAt: true, closedAt: true } })
         : null
-    const filter: SaleReportFilter =
-      input.shiftId != null ? { shiftId: input.shiftId } : { fromJalali: range.fromJalali, toJalali: range.toJalali }
+    const window =
+      selectedShift?.openedAt != null
+        ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
+        : { from: range.from, to: range.to }
+    const filter: SaleReportFilter = {
+      ...boxFilter,
+      ...(input.shiftId != null
+        ? { shiftId: input.shiftId }
+        : input.from != null || input.to != null
+          ? { from: window.from.toISOString(), to: window.to.toISOString() }
+          : { fromJalali: range.fromJalali, toJalali: range.toJalali })
+    }
     const report = await salesService.reportRows(filter)
     const acc = report.accounting ?? null
     /**
@@ -1110,19 +1188,18 @@ export const cashboxService = {
      * resolveReportPeriod فروش)، نه «امروز» پیش‌فرض resolveRange. قبلاً برای شیفت شب عبوری از
      * نیمه‌شب موجودی اول و برداشت دیروز از پیش‌نمایش حذف می‌شد و پیش‌نمایش ≠ ثبت نهایی بود.
      */
-    const window =
-      selectedShift?.openedAt != null
-        ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
-        : { from: range.from, to: range.to }
     const paymentMutations = await paymentMutationsInWindow(window.from, window.to)
     const movements = await cashMovementTotals({
       shiftId: input.shiftId ?? null,
       from: window.from,
-      to: window.to
+      to: window.to,
+      // طرح صندوق فرعی: هر صندوق فقط گردش‌های برچسب‌خورده با شماره‌ی خودش را می‌بیند؛ اصلی = بی‌برچسب.
+      originTerminalNumber: input.box === undefined ? undefined : isSubBox ? (input.box as number) : null
     })
     const policy = await settingsService.accountingPolicy()
-    const openingFloat =
-      input.openingFloat != null
+    const openingFloat = isSubBox
+      ? 0
+      : input.openingFloat != null
         ? assertRecordedOpeningFloat(movements.openingFloat, input.openingFloat)
         : movements.openingFloat
     const handoverWarning = await cashHandoverWarning(selectedShift, openingFloat)
@@ -1179,6 +1256,67 @@ export const cashboxService = {
         ...(handoverWarning ? [handoverWarning] : []),
         ...(unknownDestinationWarning(result.unknownDestinationOutside) ? [unknownDestinationWarning(result.unknownDestinationOutside)!] : [])
       ]
+    }
+  },
+
+  /**
+   * مرجع رسمیِ مجموع کشو + کارت‌خوان، از همان خروجی/طبقه‌بندی «کنترل صندوق».
+   * `from`/`to` اجازه می‌دهند snapshot یک timestamp با همان موتور گزارش محدود شود؛
+   * در صورت استفاده از تاریخ شمسی، رفتار بازهٔ کامل روز حفظ می‌شود.
+   */
+  async expectedPhysicalTotal(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string; box?: number | 'MAIN' | null } = {}) {
+    const report = await this.expected(input)
+    const cash = Number(report.expectedCash)
+    const card = Number(report.components?.cardExpected ?? 0)
+    const cardRefunds = Number(report.accounting?.returns?.cardRefunds ?? 0) +
+      Number(report.accounting?.returns?.exchangeCardRefunds ?? 0)
+    const total = cash + card - cardRefunds
+    if (![cash, card, cardRefunds, total].every(Number.isSafeInteger))
+      throw new BusinessError('عدد مرجع رسمی صندوق و کارت‌خوان معتبر نیست.', 'CASHBOX_PHYSICAL_REFERENCE_INVALID')
+    // عدد منفی یعنی بازپرداخت از پول روز قبل (مدیر کشو را خالی نکرده). ثبت و نمایش می‌شود؛
+    // فروش، برگشت، تعویض و تحویل شیفت متوقف نمی‌شوند.
+    const negative = total < 0
+    const warning = negative
+      ? `عدد مرجع منفی است (${total}): بازپرداخت بیش از پول موجود در کشو/کارت‌خوان ثبت شده؛ احتمالاً مدیر صندوق روز قبل را خالی نکرده است.`
+      : null
+    const warnings = warning ? [...(report.warnings ?? []), warning] : (report.warnings ?? [])
+    return { total, cash, card, cardRefunds, negative, warning, warnings, report }
+  },
+
+  /**
+   * طرح صندوق فرعی — عدد مرجع **هر صندوق** (اصلی + فرعی‌ها) با همان فرمول رسمی و فیلتر مبدأ.
+   * مغایرت رسمی فقط با `total` (عدد کل) سنجیده می‌شود؛ این ردیف‌ها برای ردیابی کسری‌اند.
+   * اگر جمع صندوق‌ها با کل نخواند، اختلاف در `unattributed` دیده می‌شود و هشدار می‌دهد (پنهان نمی‌شود).
+   */
+  async boxReferences(input: { shiftId?: number | null; fromJalali?: string; toJalali?: string; from?: string; to?: string } = {}) {
+    const [invGroups, retGroups] = await Promise.all([
+      prisma.saleInvoice.groupBy({ by: ['originTerminalNumber'], where: { originTerminalNumber: { not: null } }, _count: { _all: true } }),
+      prisma.saleReturn.groupBy({ by: ['originTerminalNumber'], where: { originTerminalNumber: { not: null } }, _count: { _all: true } })
+    ])
+    const numbers = [
+      ...new Set(
+        [...invGroups, ...retGroups]
+          .map((g: any) => Number(g.originTerminalNumber))
+          .filter((n) => Number.isSafeInteger(n) && n > 0)
+      )
+    ].sort((a, b) => a - b)
+    const official = await this.expectedPhysicalTotal(input)
+    const rows: Array<{ box: number | 'MAIN'; total: number; cash: number; card: number; cardRefunds: number; negative: boolean; warning: string | null }> = []
+    for (const box of ['MAIN' as const, ...numbers]) {
+      const r = await this.expectedPhysicalTotal({ ...input, box })
+      rows.push({ box, total: r.total, cash: r.cash, card: r.card, cardRefunds: r.cardRefunds, negative: r.negative, warning: r.warning })
+    }
+    const attributed = rows.reduce((sum, r) => sum + r.total, 0)
+    const unattributed = official.total - attributed
+    return {
+      total: official.total,
+      rows,
+      attributed,
+      unattributed,
+      balanced: unattributed === 0,
+      warnings: unattributed === 0
+        ? []
+        : [`جمع عدد مرجع صندوق‌ها با عدد کل برابر نیست (اختلاف ${unattributed} ریال)؛ داده‌ای بدون مبدأ قابل‌شناسایی است.`]
     }
   },
 

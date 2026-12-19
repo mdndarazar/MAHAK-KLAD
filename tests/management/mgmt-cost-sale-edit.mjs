@@ -17,6 +17,7 @@ const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { costEngine } = await import('../../src/main/services/management/CostEngine.ts')
 const { profitService } = await import('../../src/main/services/management/ProfitService.ts')
 const { toJalaliDate } = await import('@shared/jalali')
+const { DEFAULT_MANAGER_PASSWORD } = await import('../../src/shared/receipt.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -96,6 +97,9 @@ eq('قبل از ویرایش سود واقعی ۱ میلیون', before.realProf
 eq('یک قلم فی قفل دارد', costCount(), 1)
 eq('مانده لات ۲', lotLeft(), 2)
 
+// کاهش با تخفیف نباید اضافه‌دریافت تازه بسازد؛ پرداخت از پنجرهٔ پرداختی‌ها باطل می‌شود.
+const salePay = sql.prepare('SELECT id FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL').get(sale.id)
+await salesService.deletePayment({ id: Number(salePay.id), userId, reason: 'ویرایش تخفیف فاکتور', managerPassword: DEFAULT_MANAGER_PASSWORD, overrideReason: 'ویرایش تخفیف فاکتور' })
 await salesService.update({
   id: sale.id,
   userId,

@@ -27,6 +27,24 @@ export interface DebtPaymentReceiptData {
   settled: boolean
   laterChange: DebtReceiptLaterChange
   reprint: boolean
+  /**
+   * دفتر آزمون ۴-۸۲ — ریز تازهٔ رسید پرداخت نسیه، همه برای لحظهٔ همین پرداخت (اختیاری؛ دادهٔ قدیمی بی آن‌ها هم چاپ می‌شود).
+   * جمع فاکتور − پرداخت‌شده − کم شده با برگشت = باقی‌مانده؛ چک در جریان پرداخت‌شده حساب نمی‌شود.
+   */
+  debtorName?: string | null
+  debtorPhone?: string | null
+  invoiceTotal?: number | null
+  paidToDate?: number | null
+  returnReduced?: number | null
+  pendingCheques?: number | null
+  destinationLabel?: string | null
+  receivedBy?: string | null
+}
+
+/** دفتر آزمون ۴-۸۲ — مقصد پول این پرداخت به زبان مشتری (چک تا پاس شدن مقصد ندارد). */
+export function debtReceiptDestinationLabel(destination: unknown): string | null {
+  const d = String(destination ?? '').toUpperCase()
+  return d === 'CASH' ? 'نقد' : d === 'CARD' ? 'کارت‌خوان فروشگاه' : d === 'MANAGER' ? 'کارت‌به‌کارت به حساب مدیر' : null
 }
 
 export function readPaymentAddSnapshot(

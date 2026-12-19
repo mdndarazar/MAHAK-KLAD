@@ -18,6 +18,7 @@ const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { costEngine } = await import('../../src/main/services/management/CostEngine.ts')
 const { profitService } = await import('../../src/main/services/management/ProfitService.ts')
 const { toJalaliDate } = await import('@shared/jalali')
+const { DEFAULT_MANAGER_PASSWORD } = await import('../../src/shared/receipt.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -96,12 +97,15 @@ eq('درآمد پیش از ویرایش ۶۰ میلیون است', before.revenu
 // فاکتور اول بیرون از پنجرهٔ فعلی است؛ ویرایش تخفیف آیتم را بازسازی و شناسهٔ تازه می‌دهد.
 const target = sales[0]
 const oldItem = Number(sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?').get(target.id).id)
+// کاهشِ جمعِ فاکتور نباید روی پرداختِ تمام‌شده اضافه‌دریافت تازه بسازد (گیتِ مصوب)؛
+// پرداخت از پنجرهٔ پرداختی‌ها باطل می‌شود، بعد ویرایشِ اقلام با keepPayments.
+const targetPay = sql.prepare('SELECT id FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL').get(target.id)
+await salesService.deletePayment({ id: Number(targetPay.id), userId, reason: 'ویرایش تخفیف فاکتور', managerPassword: DEFAULT_MANAGER_PASSWORD, overrideReason: 'ویرایش تخفیف فاکتور' })
 await salesService.update({
   id: target.id,
   userId,
   shiftId,
   keepPayments: true,
-  confirmOverpay: true,
   lines: [{ variantId: v, qty: 1, unitPrice: 2_000_000, discount: 200_000, tax: 0 }]
 })
 const currentItem = Number(sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId = ?').get(target.id).id)

@@ -74,7 +74,9 @@ const twoItemSale = async (paid) => {
   return salesService.create({
     userId, shiftId,
     lines: [{ variantId: a, qty: 1, unitPrice: 600, discount: 0, tax: 0 }, { variantId: b, qty: 1, unitPrice: 400, discount: 0, tax: 0 }],
-    payments: paid > 0 ? [{ methodId: cash, amount: paid, destination: 'CASH' }] : []
+    payments: paid > 0 ? [{ methodId: cash, amount: paid, destination: 'CASH' }] : [],
+    // فروشِ نسیه (کمتر از جمع کل) بدون نام/تلفن بدهکار ثبت نمی‌شود — گیتِ مصوب.
+    ...(paid < 1000 ? { debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' } } : {})
   })
 }
 const ret = (invoiceId, saleItemId, refundMethod = RefundMethod.NONE, refundAmount = undefined) =>
@@ -151,7 +153,8 @@ console.log('\n— ۳) برگشت بدون بازپرداخت روی فاکتو�
 console.log('\n— ۴) پرداخت ۵۰۰ + برگشت ۶۰۰ با بازپرداخت نقدی ۵۰۰: تا بدهی مانده، نقد از صندوق خارج نمی‌شود')
 {
   const inv = await twoItemSale(500)
-  const r4 = await ret(inv.id, itemsOf(inv.id)[0].id, RefundMethod.CASH, 500)
+  // درخواست باید دقیقاً برابر حق امن (۱۰۰) باشد؛ خالی گذاشتن مبلغ همان را ثبت می‌کند.
+  const r4 = await ret(inv.id, itemsOf(inv.id)[0].id, RefundMethod.CASH)
   const row4 = seed.one('SELECT refundAmount, refundMethod FROM "SaleReturn" WHERE id = ?', r4.id)
   eq('خروج نقد فقط ۱۰۰ (پول ۵۰۰ − کالای مانده ۴۰۰)', Number(row4?.refundAmount ?? -1), 100)
   eq('روش نقد ماند', String(row4?.refundMethod ?? ''), RefundMethod.CASH)
@@ -229,7 +232,8 @@ console.log('\n— ۱۲) کارت‌به‌کارت هم تا وقتی بدهی 
 {
   const inv = await twoItemSale(500)
   const it = itemsOf(inv.id)
-  const r12 = await ret(inv.id, it[0].id, RefundMethod.CARD_TO_CARD, 500)
+  // درخواست باید دقیقاً برابر حق امن (۱۰۰) باشد؛ خالی گذاشتن مبلغ همان را ثبت می‌کند.
+  const r12 = await ret(inv.id, it[0].id, RefundMethod.CARD_TO_CARD)
   const row12 = seed.one('SELECT refundAmount, refundMethod FROM "SaleReturn" WHERE id = ?', r12.id)
   eq('کارت‌به‌کارت فقط ۱۰۰', Number(row12?.refundAmount ?? -1), 100)
   last = null
@@ -244,10 +248,11 @@ console.log('\n— ۱۳) بند ۴-۳۷: اعتبار خرید برای فاکت
   eq('نسیهٔ ۳۰۰: هنوز بدهی ⇒ اعتبار صادر نشد', seed.one('SELECT refundMethod FROM "SaleReturn" WHERE id = ?', r13b.id).refundMethod, RefundMethod.NONE)
   eq('و مبلغ اعتبار صفر', Number(seed.one('SELECT refundAmount FROM "SaleReturn" WHERE id = ?', r13b.id).refundAmount ?? -1), 0)
   const inv3 = await twoItemSale(1000)
+  // درخواست باید دقیقاً برابر حق امن (۶۰۰) باشد؛ خالی گذاشتن مبلغ همان را ثبت می‌کند.
   const ok3 = await safe('ولی روی فاکتور تسویه‌شده، اعتبار تا سقف پول دریافتی مجاز است', () =>
-    ret(inv3.id, itemsOf(inv3.id)[0].id, RefundMethod.STORE_CREDIT, 300)
+    ret(inv3.id, itemsOf(inv3.id)[0].id, RefundMethod.STORE_CREDIT)
   )
-  eq('برگشت با اعتبار ۳۰۰ ثبت شد', !!ok3, true)
+  eq('برگشت با اعتبار ۶۰۰ ثبت شد', !!ok3, true)
   last = null
 }
 console.log('\n— ۱۴) ترمیم داده‌ی قدیمی: Payment منفی روی سند تعویض قدیمی')

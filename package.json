@@ -1,13 +1,14 @@
 {
   "name": "mahak-pos",
   "version": "0.1.0",
-  "description": "نرم‌افزار فروش و انبارداری فروشگاه پوشاک (فاز اول - آفلاین)",
+  "description": "ArkaPOS — فروش و انبارداری",
   "main": "out/main/index.js",
-  "author": "",
+  "author": "ArkaPOS",
   "license": "UNLICENSED",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "npm run db:generate && electron-vite build",
+    "postbuild": "node tools/build-remote-hub.mjs",
     "build:check": "electron-vite build",
     "start": "electron-vite preview",
     "db:generate": "prisma generate",
@@ -15,15 +16,17 @@
     "db:studio": "prisma studio",
     "dist:win": "npm run build && electron-builder --win --x64",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "check:syntax": "node tools/esbuild-check.mjs"
+    "check:syntax": "node tools/esbuild-check.mjs",
+    "branch:sync": "node tools/arena-branch-sync.mjs --sync",
+    "branch:ready": "node tools/arena-branch-sync.mjs --check"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "bwip-js": "^4.5.1",
     "jalaali-js": "^1.2.7",
     "electron-updater": "^6.3.9",
-    "ws": "^8.18.0",
-    "better-sqlite3": "^9.2.2"
+    "selfsigned": "^5.5.0",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
@@ -46,11 +49,13 @@
   },
   "build": {
     "appId": "ir.shop.mahakpos",
-    "productName": "MahakPOS",
+    "productName": "ArkaPOS",
+    "executableName": "MahakPOS",
     "files": [
       "out/**/*",
       "prisma/schema.prisma",
-      "resources/**/*"
+      "resources/**/*",
+      {"from": "node_modules/.prisma", "to": "node_modules/.prisma", "filter": ["**/*"]}
     ],
     "extraResources": [
       {
@@ -63,12 +68,11 @@
       }
     ],
     "win": {
+      "icon": "branding/arkapos.ico",
+      "extraResources": [{"from":"out/main/remote-hub-child.cjs","to":"remote/remote-hub-child.cjs"},{"from":"build/remote-runtime/node.exe","to":"remote/node.exe"},{"from":"build/remote-runtime/LICENSE","to":"remote/LICENSE"}],
       "target": [
         "nsis"
       ]
-    },
-    "asarUnpack": [
-      "**/*.node"
-    ]
+    }
   }
 }

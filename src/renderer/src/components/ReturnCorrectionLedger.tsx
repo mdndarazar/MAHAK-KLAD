@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { call, CH } from '../lib/api'
 import { faDigits, money } from '@shared/jalali'
 
@@ -17,6 +17,8 @@ type CorrectionRow = {
   cardPaidOut: number
   unrecoveredAmount: number
   creditOutcome: string
+  /** دفتر آزمون ۴-۷۰ — مبلغ اعتبار همین ردیف (فقط نمایش؛ از ستون creditAffectedAmount). */
+  creditAffectedAmount: number
   originalUser: string
   correctingUser: string
   approvingManager: string | null
@@ -40,6 +42,15 @@ const effectLabel = (type: string) =>
     CREDIT_REMAINS_ACTIVE: 'اعتبار همچنان باقی است',
     CREDIT_CONSUMED: 'اعتبار مصرف شده است'
   } as Record<string, string>)[type] ?? type
+
+/** دفتر آزمون ۴-۷۰ — ستون «اعتبار» به‌جای کد انگلیسی، عبارت فارسی می‌دهد (فقط نمایش). */
+const creditOutcomeLabel = (outcome: string) =>
+  ({
+    NONE: 'ندارد',
+    CANCELED_UNUSED: 'اعتبار مصرف‌نشده لغو شد',
+    REMAINS_ACTIVE: 'اعتبار هنوز باقی است',
+    CONSUMED: 'کامل خرج شده'
+  } as Record<string, string>)[outcome] ?? outcome
 
 /**
  * دفتر فقط‌خواندنیِ اثرهای جبرانی؛ این جدول عمداً کنار گزارش برگشت می‌آید تا
@@ -92,8 +103,12 @@ export default function ReturnCorrectionLedger({ fromJalali, toJalali }: { fromJ
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
+              {rows.map((row) => {
+                /** دفتر آزمون ۴-۷۰ — فقط وقتی اعتبار کامل خرج شده و به سند بازنگشته، خط قرمز زیر ردیف. */
+                const creditMismatch = row.creditOutcome === 'CONSUMED' && row.creditAffectedAmount > 0
+                return (
+                <Fragment key={row.id}>
+                <tr>
                   <td>#{faDigits(row.id)}<br /><span className="kbd">{faDigits(row.createdAtJalali)} {faDigits(row.createdAtTime)}</span></td>
                   <td>برگشت #{faDigits(row.returnId)}<br /><span className="kbd">روز {faDigits(row.originalDayJalali)}</span></td>
                   <td>{row.originalUser}<br /><span className="kbd">شیفت {row.originalShiftId == null ? '—' : faDigits(row.originalShiftId)}</span></td>
@@ -103,13 +118,22 @@ export default function ReturnCorrectionLedger({ fromJalali, toJalali }: { fromJ
                   <td>{money(row.cardRecovered)}</td>
                   <td className={row.cashPaidOut || row.cardPaidOut ? 'text-rose-700 font-bold' : ''}>{money(row.cashPaidOut + row.cardPaidOut)}</td>
                   <td className={row.unrecoveredAmount ? 'text-red-700 font-bold' : ''}>{money(row.unrecoveredAmount)}</td>
-                  <td>{row.creditOutcome}</td>
+                  <td>{creditOutcomeLabel(row.creditOutcome)}</td>
                   <td>
                     <div>{row.effects.map((effect) => `${effectLabel(effect.type)}${effect.qty ? ` (${faDigits(effect.qty)} عدد)` : effect.amount ? ` (${money(effect.amount)})` : ''}`).join(' · ') || 'بدون اثر'}</div>
                     <div className="kbd mt-1">{row.reason}</div>
                   </td>
                 </tr>
-              ))}
+                {creditMismatch && (
+                  <tr className="bg-red-50">
+                    <td colSpan={11} className="text-red-700 font-bold text-xs">
+                      اعتبار خرج‌شده، بازیافت‌نشده: {money(row.creditAffectedAmount)}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                )
+              })}
               {!busy && !rows.length && (
                 <tr><td colSpan={11} className="text-center py-4 text-slate-500">در این بازه اصلاح جبرانی ثبت نشده است.</td></tr>
               )}

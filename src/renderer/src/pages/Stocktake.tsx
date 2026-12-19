@@ -8,6 +8,7 @@ import StocktakeReminderBanner from '../components/StocktakeReminderBadge'
 import { itemsLabel, PendingStockBadge, type CardTransferRow } from '../components/CardTransferPanel'
 import { usePendingRestock, pendingToneBox } from '../hooks/usePendingRestock'
 import PasswordField from '../components/PasswordField'
+import { SAVED_TEXT, UnsavedBadge, useLeaveGuard } from '../components/UnsavedChanges'
 import { PANEL_KEYS } from '@shared/panels'
 import { usePanelLock } from '../hooks/usePanelLocks'
 import { faDigits, isValidJalaliDate, jalaliToday, jalaliMonthStart, money, toLatinDigits } from '@shared/jalali'
@@ -113,6 +114,15 @@ interface DiscrepancyRow {
   hasPending?: boolean
 }
 
+/** دفتر آزمون ۴-۱۲۸ — جمع حرکت‌های فاصلهٔ شمارش، به تفکیک دلیل + خطوط آگاهی */
+type CountWindowPart = {
+  siteOrderOut: number
+  siteCancelIn: number
+  shopSaleOut: number
+  shopReturnIn: number
+  lines: string[]
+}
+
 /**
  * جلسه ۴۴ · کار ب — «مغایرت نیازمند بررسی» از این پس ستونِ `diffAtCountWithPending`
  * است (شمارش منهای موجودی فیزیکیِ مورد انتظار = قابل‌فروش + معلق). ستون خام
@@ -132,7 +142,8 @@ const DISC_HEADERS = [
   'موجودی فیزیکیِ مورد انتظار (قابل‌فروش + معلق)',
   'مغایرت نیازمند بررسی (با احتساب معلق)',
   'اختلاف خام با لحظه‌ی شمارش (بی‌معلق)',
-  'اختلاف با موجودی امروز'
+  'اختلاف با موجودی امروز',
+  'عملیات'
 ]
 
 const CT_HEADERS = [
@@ -186,7 +197,28 @@ export default function Stocktake() {
     rows: DiscrepancyRow[]
     hasAnyCount: boolean
     pendingRestockQty?: number
+    /** دفتر آزمون ۴-۱۱۶ — جلسهٔ آخرین شمارش هر واریانت (کانال «ثبت مازاد») */
+    sessionsByVariant?: Record<number, number>
+    /** دفتر آزمون ۴-۱۲۸ — خطوط آگاهی «در فاصلهٔ شمارش…» هر واریانت */
+    countWindowByVariant?: Record<number, CountWindowPart>
   } | null>(null)
+  // ---------------- دفتر آزمون ۴-۱۱۶/۴-۱۲۴/۴-۱۲۸ — «ثبت مازاد» و «اعمال کسری‌ها»
+  const [surplusRow, setSurplusRow] = useState<DiscrepancyRow | null>(null)
+  const [surplusQty, setSurplusQty] = useState(1)
+  const [surplusReason, setSurplusReason] = useState('')
+  const [surplusPw, setSurplusPw] = useState('')
+  const [surplusErr, setSurplusErr] = useState<string | null>(null)
+  const [checkedShort, setCheckedShort] = useState<Set<number>>(new Set())
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkCause, setBulkCause] = useState<'DAMAGE' | 'CORRECTION'>('DAMAGE')
+  const [bulkRowCause, setBulkRowCause] = useState<Record<number, 'DAMAGE' | 'CORRECTION'>>({})
+  const [bulkNote, setBulkNote] = useState('')
+  const [bulkPw, setBulkPw] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkResults, setBulkResults] = useState<{ name: string; ok: boolean; msg: string }[] | null>(null)
+  const [bulkErr, setBulkErr] = useState<string | null>(null)
+  /** زمان آغاز شمارش — دفتر آزمون ۴-۱۲۸ (هنگام ورود به تب «ثبت شمارش») */
+  const [countStartedAt, setCountStartedAt] = useState<string | null>(null)
   /** فیلتر «درخواست‌های کارت‌به‌کارت» کنار مغایرت‌ها (بند ۴، خط آخر) */
   const [showCardTransfers, setShowCardTransfers] = useState(true)
   const [cardRows, setCardRows] = useState<CardTransferRow[]>([])
@@ -257,7 +289,13 @@ export default function Stocktake() {
     setErr(null)
     try {
       const [d, ct] = await Promise.all([
-        call<{ rows: DiscrepancyRow[]; hasAnyCount: boolean; pendingRestockQty?: number }>(CH.stockCountDiscrepancy, {
+        call<{
+          rows: DiscrepancyRow[]
+          hasAnyCount: boolean
+          pendingRestockQty?: number
+          sessionsByVariant?: Record<number, number>
+          countWindowByVariant?: Record<number, CountWindowPart>
+        }>(CH.stockCountDiscrepancy, {
           fromJalali,
           toJalali,
           onlyMismatched
@@ -292,6 +330,11 @@ export default function Stocktake() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab])
 
+  // دفتر آزمون ۴-۱۲۸ — زمان آغاز شمارش: لحظهٔ ورود به تب «ثبت شمارش»؛ بی آن (ثبت دستی قدیمی) «امروز».
+  useEffect(() => {
+    if (tab === 'count' && !countStartedAt) setCountStartedAt(new Date().toISOString())
+  }, [tab, countStartedAt])
+
   // ======================= الف) ثبت شمارش =======================
   const filledCount = useMemo(() => Object.values(counted).filter((v) => String(v).trim() !== '').length, [counted])
 
@@ -314,24 +357,120 @@ export default function Stocktake() {
     setBusy(true)
     setErr(null)
     try {
-      const res = await call<{ id: number; itemCount: number; mismatchedCount: number }>(CH.stockCountSubmit, {
+      // دفتر آزمون ۴-۱۲۸ — زمان آغاز شمارش همراه ثبت می‌رود؛ بی زمانِ ثبت‌شده در تب، امروز (ابتدای روز) مبناست.
+      const startOfDay = new Date()
+      startOfDay.setHours(0, 0, 0, 0)
+      const res = await call<{
+        id: number
+        itemCount: number
+        mismatchedCount: number
+        countWindow?: { variantId: number; lines: string[] }[] | null
+      }>(CH.stockCountSubmit, {
         dateJalali: countDate,
         note: countNote.trim() || null,
+        openedAt: countStartedAt ?? startOfDay.toISOString(),
         items
       })
+      // دفتر آزمون ۴-۱۲۸ — خطوط آگاهی «در فاصلهٔ شمارش…» در پیام ثبت هم می‌آیند.
+      const winLines = (res.countWindow ?? []).flatMap((w) => w.lines ?? [])
       flash(
         `شمارش فیزیکی شماره ${faDigits(res.id)} ثبت شد · ${faDigits(res.itemCount)} کالا · ` +
           `${faDigits(res.mismatchedCount)} مورد اختلاف با موجودی سیستمی. ` +
-          'موجودی انبار عمداً تغییر نکرد: این یک سند مشاهده است، نه اصلاح انبار.'
+          'موجودی انبار عمداً تغییر نکرد: این یک سند مشاهده است، نه اصلاح انبار.' +
+          (winLines.length ? `\n${winLines.join('\n')}` : '')
       )
       setCounted({})
       setItemNotes({})
       setCountNote('')
+      setCountStartedAt(null) // شمارش بعدی، زمان آغاز تازه می‌گیرد
       await loadSessions(0)
     } catch (e: any) {
       setErr(e.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  // ============ دفتر آزمون ۴-۱۱۶/۴-۱۲۴/۴-۱۲۸ — «ثبت مازاد» و «اعمال کسری‌ها» ============
+  const winLinesOf = (r: DiscrepancyRow): string[] => disc?.countWindowByVariant?.[r.variantId]?.lines ?? []
+
+  /** ۴-۱۱۶ — ثبت مازاد کنار ردیف مغایرت: سقف = اختلاف شمارش، شرح ≥۳، رمز «اصلاح دستی موجودی». */
+  const doSurplus = async () => {
+    if (!surplusRow) return
+    const diff = surplusRow.diffAtCount
+    const qty = Number(toLatinDigits(String(surplusQty)).trim())
+    const reason = surplusReason.trim()
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > diff)
+      return setSurplusErr(`تعداد مازاد باید عدد صحیح ۱ تا ${faDigits(diff)} (اختلاف شمارش همین ردیف) باشد.`)
+    if (reason.length < 3) return setSurplusErr('شرح علت مازاد الزامی است (دست‌کم ۳ نویسه).')
+    const sessionId = disc?.sessionsByVariant?.[surplusRow.variantId]
+    if (!sessionId) return setSurplusErr('جلسهٔ آخرین شمارش این ردیف پیدا نشد؛ گزارش مغایرت را تازه کنید.')
+    setBusy(true)
+    setSurplusErr(null)
+    try {
+      await call(CH.stockCountSurplus, {
+        sessionId,
+        variantId: surplusRow.variantId,
+        qty,
+        reason,
+        managerPassword: surplusPw || undefined
+      })
+      flash(`مازاد ${faDigits(qty)} عدد «${surplusRow.name ?? 'کالا'}» ثبت شد (دلیل STOCKTAKE، ارجاع جلسهٔ شمارش).`)
+      setSurplusRow(null)
+      await loadDiscrepancy()
+    } catch (e: any) {
+      setSurplusErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * ۴-۱۲۴ — «اعمال کسری‌های تیک‌خورده»: هر ردیف جداگانه از همان کانال «اصلاح دستی
+   * موجودی»؛ هدف = «موجودی الان» منهای «اختلاف لحظهٔ شمارش» (نه برابری با عدد شمرده).
+   * اگر یکی رد شود بقیه ثبت می‌شوند؛ نتیجهٔ هر ردیف جدا نشان داده می‌شود.
+   */
+  const doBulk = async () => {
+    const rows = (disc?.rows ?? []).filter((r) => checkedShort.has(r.variantId) && r.hasCount && r.diffAtCount < 0)
+    if (!rows.length) return setBulkErr('هیچ ردیفی با تیک «اعمال کسری» پیدا نشد؛ مغایرت را تازه کنید.')
+    const note = bulkNote.trim()
+    if (note.length < 3) return setBulkErr('شرح علت کسری برای همهٔ ردیف‌ها الزامی است (دست‌کم ۳ نویسه).')
+    setBulkErr(null)
+    setBulkBusy(true)
+    try {
+      // «موجودی الان» تازه می‌شود تا هدف هر ردیف در لحظهٔ اعمال درست باشد.
+      const fresh = await call<{ rows: DiscrepancyRow[] }>(CH.stockCountDiscrepancy, {
+        fromJalali,
+        toJalali,
+        onlyMismatched: false
+      })
+      const freshMap = new Map((fresh?.rows ?? []).map((x) => [x.variantId, x]))
+      const results: { name: string; ok: boolean; msg: string }[] = []
+      for (const r of rows) {
+        const now = freshMap.get(r.variantId)?.systemQty ?? r.systemQty
+        const newQty = now + r.diffAtCount // کم کردن «اختلاف لحظهٔ شمارش» (منفی) از «موجودی الان»
+        try {
+          await call(CH.stockAdjust, {
+            variantId: r.variantId,
+            newQty,
+            kind: bulkRowCause[r.variantId] ?? bulkCause,
+            note,
+            managerPassword: bulkPw || undefined
+          })
+          results.push({ name: r.name ?? String(r.variantId), ok: true, msg: `شد ⇒ ${faDigits(newQty)}` })
+        } catch (e: any) {
+          results.push({ name: r.name ?? String(r.variantId), ok: false, msg: String(e?.message ?? e) })
+        }
+      }
+      setBulkResults(results)
+      if (results.some((x) => x.ok)) {
+        setCheckedShort(new Set())
+        await loadDiscrepancy()
+      }
+    } catch (e: any) {
+      setBulkErr(e.message)
+    } finally {
+      setBulkBusy(false)
     }
   }
 
@@ -345,18 +484,23 @@ export default function Stocktake() {
       setSchedule(saved)
       setReminderDirty(false)
       flash(
-        saved.enabled
-          ? `تنظیمات یادآوری ذخیره شد · ${faDigits(saved.dates.length)} تاریخ مشخص` +
+        `${SAVED_TEXT} · ` +
+          (saved.enabled
+            ? `تنظیمات یادآوری: ${faDigits(saved.dates.length)} تاریخ مشخص` +
               (saved.everyDays ? ` · تکرار هر ${faDigits(saved.everyDays)} روز` : '')
-          : 'یادآوری انبارگردانی خاموش شد.'
+            : 'یادآوری انبارگردانی خاموش شد.')
       )
+      return true
     } catch (e: any) {
       setErr(e.message)
+      return false
     } finally {
       setSchedulePw('')
       setBusy(false)
     }
   }
+  // دفتر آزمون ۴-۳۸: بیرون رفتن از صفحه یا تب با تغییر ذخیره‌نشدهٔ یادآوری می‌پرسد
+  const leave = useLeaveGuard(reminderDirty, saveSchedule, loadSchedule)
 
   const addDate = () => {
     if (!isValidJalaliDate(newDate)) return setErr('تاریخ معتبر نیست (قالب صحیح: ۱۴۰۵/۰۶/۲۵)')
@@ -431,19 +575,20 @@ export default function Stocktake() {
 
   return (
     <div className="page">
+      {leave.dialog}
       <div className="bg-white rounded shadow p-2 flex items-center gap-2 flex-wrap">
         <h1 className="text-lg font-bold">انبارگردانی</h1>
         <div className="flex gap-1 flex-wrap">
-          <button className={`btn ${tab === 'count' ? 'btn-primary' : ''}`} onClick={() => setTab('count')}>
+          <button className={`btn ${tab === 'count' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('count'))}>
             ثبت شمارش فیزیکی
           </button>
-          <button className={`btn ${tab === 'sessions' ? 'btn-primary' : ''}`} onClick={() => setTab('sessions')}>
+          <button className={`btn ${tab === 'sessions' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('sessions'))}>
             جلسه‌های شمارش
           </button>
-          <button className={`btn ${tab === 'discrepancy' ? 'btn-primary' : ''}`} onClick={() => setTab('discrepancy')}>
+          <button className={`btn ${tab === 'discrepancy' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('discrepancy'))}>
             مغایرت نیازمند بررسی
           </button>
-          <button className={`btn ${tab === 'reminder' ? 'btn-primary' : ''}`} onClick={() => setTab('reminder')}>
+          <button className={`btn ${tab === 'reminder' ? 'btn-primary' : ''}`} onClick={() => leave.guard(() => setTab('reminder'))}>
             یادآوری انبارگردانی
           </button>
         </div>
@@ -461,7 +606,7 @@ export default function Stocktake() {
       </div>
 
       {/* بند ۵ — یادآوری، بالای خودِ ماژول انبار هم دیده می‌شود */}
-      <StocktakeReminderBanner showGoToForm={tab !== 'count'} onGoToForm={() => setTab('count')} />
+      <StocktakeReminderBanner showGoToForm={tab !== 'count'} onGoToForm={() => leave.guard(() => setTab('count'))} />
 
       {(msg || err) && (
         <div
@@ -528,8 +673,8 @@ export default function Stocktake() {
 
           <div className="rounded border-2 border-sky-300 bg-sky-50 p-3 leading-7">
             <b>این فرم موجودی انبار را تغییر نمی‌دهد.</b> فقط عددی که روی قفسه شمرده‌اید ثبت می‌شود و سیستم، موجودی
-            سیستمیِ <b>همان لحظه</b> را کنارش نگه می‌دارد تا اختلاف مشخص شود. اصلاح موجودی مثل همیشه از پنل کالاها انجام
-            می‌گیرد — وگرنه همان مغایرتی که باید دیده شود بی‌صدا پاک می‌شد.
+            سیستمیِ <b>همان لحظه</b> را کنارش نگه می‌دارد تا اختلاف مشخص شود. کسری از «اصلاح دستی موجودی» در پنل کالاها
+            (یا «اعمال همهٔ کسری‌ها»، ۴-۱۲۴)؛ مازاد با دکمهٔ «ثبت مازاد».
           </div>
 
           <div className="tbl-card">
@@ -762,9 +907,32 @@ export default function Stocktake() {
               ستون «مغایرت نیازمند بررسی (با احتساب معلق)» = شمارش فیزیکی منهای <b>موجودی فیزیکیِ مورد انتظار</b>{' '}
               (قابل‌فروش + معلق برگشتی)، و ستون «اختلاف خام» همان عددِ قبلی بی‌معلق است. برای کالای بی‌معلق این دو
               عدد یکی‌اند؛ پس هیچ گزارش قدیمی‌ای عوض نشده. کالای معلقِ ردیف‌های شمارش‌شده، عددِ <b>همان روزِ شمارش</b>{' '}
-              است (snapshot) نه عددِ امروز، تا مغایرتِ ثبت‌شده در گذشته ثابت بماند.
+              است (وضعیت ثبت‌شده در همان لحظه) نه عددِ امروز، تا مغایرتِ ثبت‌شده در گذشته ثابت بماند.
             </div>
           </div>
+
+          {/* دفتر آزمون ۴-۱۲۴ — نوار «اعمال کسری‌های تیک‌خورده» */}
+          {checkedShort.size > 0 && (
+            <div className="rounded border-2 border-amber-400 bg-amber-50 p-3 flex items-center gap-3 flex-wrap">
+              <span className="font-bold">
+                {faDigits(checkedShort.size)} ردیف کسری تیک‌خورده — هر ردیف جداگانه با «موجودی الان − اختلاف لحظهٔ شمارش»
+                از کانال «اصلاح دستی موجودی» ثبت می‌شود.
+              </span>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setBulkResults(null)
+                  setBulkErr(null)
+                  setBulkOpen(true)
+                }}
+              >
+                اعمال کسری‌های تیک‌خورده
+              </button>
+              <button className="btn" onClick={() => setCheckedShort(new Set())}>
+                برداشتن همهٔ تیک‌ها
+              </button>
+            </div>
+          )}
 
           <div className="tbl-card">
             <table className="tbl text-sm">
@@ -784,7 +952,15 @@ export default function Stocktake() {
                     className={r.needsReview ? 'bg-amber-50' : rowPendingQty(r) ? 'bg-sky-50/60' : ''}
                   >
                     <td className="tabular-nums">{faDigits(r.code ?? '—')}</td>
-                    <td>{r.name ?? '—'}</td>
+                    <td>
+                      {r.name ?? '—'}
+                      {/* دفتر آزمون ۴-۱۲۸ — خط آگاهی «در فاصلهٔ شمارش…» زیر نام کالا */}
+                      {(disc?.countWindowByVariant?.[r.variantId]?.lines ?? []).map((l) => (
+                        <div key={l} className="text-[11px] leading-5 text-amber-700 mt-0.5">
+                          ⚠ {l}
+                        </div>
+                      ))}
+                    </td>
                     <td className="tabular-nums">{faDigits(r.systemQty)}</td>
                     <td className="tabular-nums">{r.returnedQty ? signed(r.returnedQty) : faDigits(0)}</td>
                     <td className="tabular-nums">{r.hasCount ? faDigits(r.countedQty ?? 0) : 'بدون شمارش'}</td>
@@ -822,6 +998,40 @@ export default function Stocktake() {
                       {r.hasCount ? signed(r.diffAtCount) : 'بدون شمارش'}
                     </td>
                     <td className="tabular-nums">{r.hasCount ? signed(r.diffNow) : '—'}</td>
+                    {/* دفتر آزمون ۴-۱۱۶/۴-۱۲۴ — «ثبت مازاد» کنار مازاد · تیک کنار کسری */}
+                    <td className="whitespace-nowrap">
+                      {r.hasCount && r.diffAtCount > 0 && (
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            setSurplusRow(r)
+                            setSurplusQty(r.diffAtCount)
+                            setSurplusReason('')
+                            setSurplusPw('')
+                            setSurplusErr(null)
+                          }}
+                        >
+                          ثبت مازاد
+                        </button>
+                      )}
+                      {r.hasCount && r.diffAtCount < 0 && (
+                        <label className="flex items-center gap-1 cursor-pointer" title="برای اعمال کسری تیک بزنید">
+                          <input
+                            type="checkbox"
+                            checked={checkedShort.has(r.variantId)}
+                            onChange={(e) =>
+                              setCheckedShort((prev) => {
+                                const next = new Set(prev)
+                                if (e.target.checked) next.add(r.variantId)
+                                else next.delete(r.variantId)
+                                return next
+                              })
+                            }
+                          />
+                          <span className="kbd">اعمال کسری</span>
+                        </label>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!disc?.rows.length && (
@@ -980,7 +1190,7 @@ export default function Stocktake() {
             <button className="btn" onClick={() => void loadSchedule()} disabled={busy}>
               بازگردانی از دیتابیس
             </button>
-            {reminderDirty && <span className="kbd text-amber-700 font-bold">تغییرات ذخیره نشده</span>}
+            <UnsavedBadge show={reminderDirty} />
           </div>
 
           <div className="kbd leading-6">
@@ -1030,6 +1240,173 @@ export default function Stocktake() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </Modal>
+
+      {/* دفتر آزمون ۴-۱۱۶ — پنجرهٔ «ثبت مازاد» کنار ردیف مغایرت */}
+      <Modal
+        open={!!surplusRow}
+        title="ثبت مازاد از انبارگردانی"
+        onClose={() => setSurplusRow(null)}
+        width="max-w-lg"
+        footer={
+          <>
+            <button className="btn" onClick={() => setSurplusRow(null)} disabled={busy}>
+              انصراف
+            </button>
+            <button className="btn btn-primary" onClick={() => void doSurplus()} disabled={busy}>
+              {busy ? 'در حال ثبت…' : 'ثبت مازاد'}
+            </button>
+          </>
+        }
+      >
+        {surplusRow && (
+          <div className="space-y-3">
+            <div className="rounded border border-slate-300 p-2">
+              <div className="font-bold">{surplusRow.name ?? 'کالا'}</div>
+              <div className="kbd">کد: {faDigits(surplusRow.code ?? '—')} · اختلاف شمارش: {signed(surplusRow.diffAtCount)} (سقف ثبت مازاد)</div>
+            </div>
+            {/* دفتر آزمون ۴-۱۲۸ — خط آگاهی در همین پنجره */}
+            {winLinesOf(surplusRow).map((l) => (
+              <div key={l} className="bg-amber-100 border border-amber-300 rounded px-3 py-2 text-amber-900 text-sm leading-6">
+                ⚠ {l}
+              </div>
+            ))}
+            <label className="block">
+              <div className="mb-1">تعداد مازاد (۱ تا {faDigits(surplusRow.diffAtCount)})</div>
+              <input
+                type="number"
+                min={1}
+                max={surplusRow.diffAtCount}
+                className="inp"
+                value={surplusQty}
+                onChange={(e) => setSurplusQty(Math.max(1, Math.round(+e.target.value || 0)))}
+              />
+            </label>
+            <label className="block">
+              <div className="mb-1">دلیل مازاد (دست‌کم ۳ حرف)</div>
+              <input className="inp" value={surplusReason} onChange={(e) => setSurplusReason(e.target.value)} />
+            </label>
+            <div>
+              <div className="mb-1">رمز «اصلاح دستی موجودی» (رمز مدیر یا رمز دوم پنل کالاها؛ قفل خاموش ⇒ بی‌رمز)</div>
+              <PasswordField value={surplusPw} onChange={(e) => setSurplusPw(e.target.value)} />
+            </div>
+            <div className="kbd leading-6">
+              بها با آخرین قیمت خرید حساب می‌شود. (کادر بهای دستی در این پنجره نیست؛ موجودی فقط با دلیل STOCKTAKE و
+              ارجاع همین جلسهٔ شمارش بالا می‌رود.)
+            </div>
+            {surplusErr && <div className="bg-amber-100 border border-amber-300 rounded px-3 py-2">{surplusErr}</div>}
+          </div>
+        )}
+      </Modal>
+
+      {/* دفتر آزمون ۴-۱۲۴ — پنجرهٔ «اعمال کسری‌های تیک‌خورده» */}
+      <Modal
+        open={bulkOpen}
+        title="اعمال کسری‌های تیک‌خورده"
+        onClose={() => setBulkOpen(false)}
+        width="max-w-2xl"
+        footer={
+          bulkResults ? (
+            <button className="btn" onClick={() => setBulkOpen(false)}>
+              بستن
+            </button>
+          ) : (
+            <>
+              <button className="btn" onClick={() => setBulkOpen(false)} disabled={bulkBusy}>
+                انصراف
+              </button>
+              <button className="btn btn-primary" onClick={() => void doBulk()} disabled={bulkBusy}>
+                {bulkBusy ? 'در حال ثبت…' : `ثبت ${faDigits(checkedShort.size)} کسری`}
+              </button>
+            </>
+          )
+        }
+      >
+        {bulkResults ? (
+          <div className="space-y-2">
+            <div className="kbd">نتیجهٔ هر ردیف جداگانه ثبت شد (اگر یکی رد شده باشد بقیه ثبت شده‌اند):</div>
+            {bulkResults.map((r) => (
+              <div
+                key={r.name}
+                className={`rounded border px-3 py-2 text-sm ${r.ok ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}
+              >
+                <b>{r.name}</b> — {r.ok ? '✓ ' : '✗ '}
+                {r.msg}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="kbd leading-6">
+              هر ردیف با «موجودی الان − اختلاف لحظهٔ شمارش» از کانال «اصلاح دستی موجودی» ثبت می‌شود (نه با برابر کردن با
+              عدد شمرده). مازاد در این دکمه نیست.
+            </div>
+            {(disc?.rows ?? [])
+              .filter((r) => checkedShort.has(r.variantId))
+              .map((r) => (
+                <div key={r.variantId} className="rounded border border-slate-300 p-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-bold">
+                      {r.name ?? 'کالا'} — {faDigits(r.systemQty)} ⇐ {faDigits(r.countedQty ?? 0)}
+                    </span>
+                    {/* دفتر آزمون ۴-۱۲۴ — ردیفی که از زمان شمارش فروش/حرکت داشته: خط زرد با «موجودی الان» */}
+                    {r.systemQtyAtCount != null && r.systemQty !== r.systemQtyAtCount && (
+                      <div className="w-full rounded bg-amber-100 border border-amber-300 px-2 py-1 text-[11px] leading-5 text-amber-900">
+                        ⚠ از لحظهٔ شمارش موجودی عوض شده ({faDigits(r.systemQtyAtCount)} ⇐ {faDigits(r.systemQty)} الان)؛ با
+                        «موجودی الان» اعمال می‌شود، نه عدد شمرده.
+                      </div>
+                    )}
+                    {/* دفتر آزمون ۴-۱۲۸ — خط آگاهی کنار ردیف‌های «اعمال همهٔ کسری‌ها» */}
+                    {(disc?.countWindowByVariant?.[r.variantId]?.lines ?? []).map((l) => (
+                      <div key={l} className="w-full text-[11px] leading-5 text-amber-700">
+                        ⚠ {l}
+                      </div>
+                    ))}
+                    <label className="flex items-center gap-1">
+                      <span className="kbd">علت این ردیف</span>
+                      <select
+                        className="inp py-1"
+                        value={bulkRowCause[r.variantId] ?? bulkCause}
+                        onChange={(e) =>
+                          setBulkRowCause((p) => ({ ...p, [r.variantId]: e.target.value as 'DAMAGE' | 'CORRECTION' }))
+                        }
+                      >
+                        <option value="DAMAGE">خرابی/کسری</option>
+                        <option value="CORRECTION">اصلاح اشتباه</option>
+                      </select>
+                    </label>
+                  </div>
+                  {r.systemQtyAtCount != null && r.systemQty !== r.systemQtyAtCount && (
+                    <div className="bg-amber-100 border border-amber-300 rounded px-2 py-1 text-amber-900 text-sm">
+                      این ردیف بعد از شمارش فروش رفته؛ با «موجودی الان» ({faDigits(r.systemQty)}) اعمال می‌شود، نه با عدد
+                      شمرده ({faDigits(r.countedQty ?? 0)}).
+                    </div>
+                  )}
+                  {winLinesOf(r).map((l) => (
+                    <div key={l} className="bg-amber-100 border border-amber-300 rounded px-2 py-1 text-amber-900 text-sm">
+                      ⚠ {l}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            <label className="block">
+              <div className="mb-1">علت برای همه (برای هر ردیف بالا عوض‌شدنی است)</div>
+              <select className="inp" value={bulkCause} onChange={(e) => setBulkCause(e.target.value as 'DAMAGE' | 'CORRECTION')}>
+                <option value="DAMAGE">خرابی/کسری</option>
+                <option value="CORRECTION">اصلاح اشتباه</option>
+              </select>
+            </label>
+            <label className="block">
+              <div className="mb-1">شرح برای همه (دست‌کم ۳ حرف)</div>
+              <input className="inp" value={bulkNote} onChange={(e) => setBulkNote(e.target.value)} />
+            </label>
+            <div>
+              <div className="mb-1">رمز «اصلاح دستی موجودی» — یک بار برای همه (رمز مدیر یا رمز دوم پنل کالاها)</div>
+              <PasswordField value={bulkPw} onChange={(e) => setBulkPw(e.target.value)} />
+            </div>
+            {bulkErr && <div className="bg-amber-100 border border-amber-300 rounded px-3 py-2">{bulkErr}</div>}
           </div>
         )}
       </Modal>

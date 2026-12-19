@@ -13,10 +13,15 @@ export const app = {
   isPackaged: false,
   on: () => {},
   whenReady: async () => {},
-  quit: () => {}
+  quit: () => {},
+  // مسیر «جایگزینی کامل» بکاپ (۴-۱۰۶) بعد از کپی، ری‌استارت را صدا می‌زند.
+  relaunch: () => {},
+  exit: () => {}
 }
 export const safeStorage = {
-  isEncryptionAvailable: () => false,
+  // Harness-only reversible stand-in; production Electron provides OS-backed
+  // encryption. Enable it only in tests explicitly exercising the terminal outbox.
+  isEncryptionAvailable: () => process.env.HARNESS_SAFE_STORAGE === '1',
   encryptString: (s) => Buffer.from(String(s), 'utf8'),
   decryptString: (b) => Buffer.from(b).toString('utf8')
 }

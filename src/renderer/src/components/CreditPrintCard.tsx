@@ -34,6 +34,7 @@ export default function CreditPrintCard({
     [settings.paper, settings.customWidthMm, settings.customHeightMm]
   )
   const isCustom = settings.paper === CreditPaper.CUSTOM
+  const likeInvoice = settings.paper === CreditPaper.LIKE_INVOICE // دفتر آزمون ۴-۹۳ — قلم و حاشیه از قالب فاکتور
   /** عرض واقعی کاغذ برای چسباندن `<iframe sandbox>` به همان ابعاد @page. */
   const previewWidthCss = `${Math.max(48, paperSpec.widthMm)}mm`
 
@@ -82,7 +83,7 @@ export default function CreditPrintCard({
       </div>
       <p className="text-xs text-slate-600 leading-5">
         کاغذ و متن قوانین را بالا در «بارکد و سند چاپی» تنظیم کنید؛ این کارت فقط ظاهر چاپ را حسّاب می‌کند.
-        چاپ آزمایشی یک سند «نمونه» روی چاپگر پیش‌فرض می‌زند و هیچ اثری روی شمارنده یا اعتبار واقعی ندارد.
+        چاپ آزمایشی یک سند «نمونه» روی {likeInvoice ? 'چاپگر فاکتور' : 'چاپگر پیش‌فرض'} می‌زند و هیچ اثری روی شمارنده یا اعتبار واقعی ندارد.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2 items-end">
@@ -91,7 +92,7 @@ export default function CreditPrintCard({
           <select
             className="inp"
             value={String(settings.printFontPx)}
-            disabled={busy !== 'none'}
+            disabled={busy !== 'none' || likeInvoice}
             onChange={(e) => set({ printFontPx: Number(e.target.value) || 11 })}
           >
             {CREDIT_FONT_SIZE_OPTIONS.map((o) => (
@@ -109,7 +110,7 @@ export default function CreditPrintCard({
             min={0}
             max={20}
             value={settings.printMarginXMm}
-            disabled={busy !== 'none'}
+            disabled={busy !== 'none' || likeInvoice}
             onChange={(e) => set({ printMarginXMm: Number(e.target.value) })}
           />
         </label>
@@ -121,7 +122,7 @@ export default function CreditPrintCard({
             min={0}
             max={20}
             value={settings.printMarginYMm}
-            disabled={busy !== 'none'}
+            disabled={busy !== 'none' || likeInvoice}
             onChange={(e) => set({ printMarginYMm: Number(e.target.value) })}
           />
         </label>
@@ -142,14 +143,14 @@ export default function CreditPrintCard({
           {busy === 'preview' ? '…' : 'پیش‌نمایش'}
         </button>
         <button type="button" className="btn btn-primary" onClick={onTestPrint} disabled={busy !== 'none'}>
-          {busy === 'print' ? '…' : 'چاپ آزمایشی (چاپگر پیش‌فرض)'}
+          {busy === 'print' ? '…' : likeInvoice ? 'چاپ آزمایشی (چاپگر فاکتور)' : 'چاپ آزمایشی (چاپگر پیش‌فرض)'}
         </button>
         {status && (
           <span role="status" className={status.kind === 'ok' ? 'text-green-700 text-xs' : 'text-red-700 text-xs'}>
             {status.msg}
           </span>
         )}
-        <span className="text-xs text-slate-500 mr-auto">{isCustom ? `ابعاد: ${settings.customWidthMm}×${settings.customHeightMm}mm` : `ابعاد: ${paperSpec.widthMm}×${paperSpec.heightMm ?? '∞'}mm`}</span>
+        <span className="text-xs text-slate-500 mr-auto">{likeInvoice ? 'ابعاد: مثل فاکتور' : isCustom ? `ابعاد: ${settings.customWidthMm}×${settings.customHeightMm}mm` : `ابعاد: ${paperSpec.widthMm}×${paperSpec.heightMm ?? '∞'}mm`}</span>
       </div>
 
       {/* پیش‌نمایش واقعی تو در توی iframe (لاگ حذف آن از tests آمده: یکی از گارد ایستا). */}

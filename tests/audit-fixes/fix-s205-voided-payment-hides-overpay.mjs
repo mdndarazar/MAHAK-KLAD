@@ -60,25 +60,29 @@ const variantId = seed.variant(product, 'سایز')
 sql.prepare('UPDATE "ProductVariant" SET stock = 50, salePrice = 500 WHERE id = ?').run(variantId)
 const line = (qty) => ({ variantId, qty, unitPrice: 500, discount: 0, tax: 0 })
 
-console.log('\n۱) فاکتور ۱۰۰۰ با پرداخت ۱۳۰۰، بعد ابطال پرداخت')
+console.log('\n۱) فاکتور ۱۰۰۰ با دو پرداخت؛ اضافه‌دریافتِ قدیمی ۳۰۰ روی یکی، بعد ابطال همان')
+// ساختِ اضافه‌دریافتِ تازه با پرداختِ بیشتر از جمع کل امروز «در هیچ حالتی» ممنوع است؛
+// دادهٔ قدیمیِ (سابق) را همان‌طور که در دنیای واقعی می‌آید مستقیم می‌نشانیم.
 const inv = await salesService.create({
   userId,
   shiftId,
   lines: [line(2)],
-  payments: [{ methodId: cash, amount: 1300, destination: 'CASH' }],
-  confirmOverpay: true
+  payments: [
+    { methodId: cash, amount: 400, destination: 'CASH' },
+    { methodId: cash, amount: 600, destination: 'CASH' }
+  ]
 })
-const pay = sql.prepare('SELECT id, overpayAmount, voidedAt FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL').get(inv.id)
+const seedPay = sql.prepare('SELECT id FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL ORDER BY seq LIMIT 1').get(inv.id)
+sql.prepare('UPDATE "Payment" SET overpayAmount = 300 WHERE id = ?').run(seedPay.id)
+const pay = sql.prepare('SELECT id, overpayAmount, voidedAt FROM "Payment" WHERE id = ?').get(seedPay.id)
 eq('پرداخت زنده با اضافه‌دریافت ۳۰۰', Number(pay?.overpayAmount ?? -1), 300)
-await salesService.deletePayment({ id: pay.id, userId, reason: 'ثبت اشتباه', managerPassword: PW, overrideReason: 'ثبت اشتباه' })
-eq('پرداخت باطل شد', sql.prepare('SELECT voidedAt FROM "Payment" WHERE id = ?').get(pay.id)?.voidedAt != null, true)
 
-console.log('\n۲) ویرایش به ۵۰۰ با پرداخت ۶۰۰ — اضافه‌ی تازه ۱۰۰')
+console.log('\n۲) ویرایش به ۵۰۰ روی پرداختِ ۱۰۰۰ — اضافه‌ی تازه ۲۰۰ (۵۰۰ − ۳۰۰ِ ثبت‌شده)')
 await throwsWith(
-  'بدون تأیید، اضافه‌دریافت ۱۰۰ بی‌صدا ثبت نمی‌شود',
+  'حتی با تأیید، اضافه‌دریافتِ تازه ثبت نمی‌شود',
   () => salesService.update({
     id: inv.id, userId, shiftId, lines: [line(1)],
-    payments: [{ methodId: cash, amount: 600, destination: 'CASH' }]
+    keepPayments: true, confirmOverpay: true
   }),
   'اضافه‌دریافت'
 )
@@ -88,22 +92,32 @@ eq(
   1000
 )
 
+await salesService.deletePayment({ id: pay.id, userId, reason: 'ثبت اشتباه', managerPassword: PW, overrideReason: 'ثبت اشتباه' })
+eq('پرداخت باطل شد', sql.prepare('SELECT voidedAt FROM "Payment" WHERE id = ?').get(pay.id)?.voidedAt != null, true)
+// پرداختِ باطل در prevOverpay نیست: زنده ۶۰۰ است و ویرایشِ ۵۰۰ یعنی اضافه‌ی تازهٔ ۱۰۰ — رد!
+await throwsWith(
+  'پرداختِ باطل در prevOverpay نیامد — ویرایشِ افزاینده حتی با تأیید رد شد',
+  () => salesService.update({
+    id: inv.id, userId, shiftId, lines: [line(1)],
+    keepPayments: true, confirmOverpay: true
+  }),
+  'اضافه‌دریافت'
+)
 const okEdit = await salesService.update({
-  id: inv.id, userId, shiftId, lines: [line(1)],
-  payments: [{ methodId: cash, amount: 600, destination: 'CASH' }],
-  confirmOverpay: true
+  id: inv.id, userId, shiftId, lines: [{ variantId, qty: 1, unitPrice: 600, discount: 0, tax: 0 }],
+  keepPayments: true
 })
-eq('با تأیید ویرایش شد', !!okEdit, true)
+eq('ویرایشِ بدونِ افزایشِ اضافه‌دریافت، بدون تأیید هم انجام شد', !!okEdit, true)
 eq(
-  'جمع فاکتور ۵۰۰ شد',
+  'جمع فاکتور ۶۰۰ شد',
   Number(sql.prepare('SELECT grandTotal FROM "SaleInvoice" WHERE id = ?').get(inv.id)?.grandTotal),
-  500
+  600
 )
 const live = sql.prepare(
   'SELECT amount, overpayAmount FROM "Payment" WHERE invoiceId = ? AND voidedAt IS NULL ORDER BY id DESC'
 ).get(inv.id)
 eq('پرداخت زنده ۶۰۰ است', Number(live?.amount), 600)
-eq('اضافه‌دریافت زنده ۱۰۰ است نه ۳۰۰', Number(live?.overpayAmount), 100)
+eq('اضافه‌دریافت زنده صفر است — پرداختِ باطلِ ۳۰۰دار در ویرایشِ موفق لحاظ نشد', Number(live?.overpayAmount), 0)
 
 console.log(`\n${bad === 0 ? '✓' : '✗'} ${ok} بررسی موفق · ${bad} ناموفق`)
 process.exitCode = bad ? 1 : 0

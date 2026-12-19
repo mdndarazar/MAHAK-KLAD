@@ -445,10 +445,10 @@ console.log('\n— ۶) ساختار و پیش‌فرض‌های دست‌نخو�
     /await printHtml\(input\.html/.test(routeSrc)
   ], [true, true])
   const ps = readSrc('src/main/services/PrintService.ts')
-  check('چهار مسیر رسید از router رد می‌شوند و دو مسیر فاز ۶ دست‌نخورده‌اند', [
+  check('شش مسیر رسید (با صورت‌حساب بدهکار ۴-۸۷ و سند اعتبار «مثل فاکتور»، ۴-۹۳) از router رد می‌شوند و دو مسیر فاز ۶ دست‌نخورده‌اند', [
     (ps.match(/await printMaybeRaw\(/g) || []).length,
     (ps.match(/await printHtml\(/g) || []).length
-  ], [4, 2])
+  ], [6, 2])
 }
 
 console.log('\n— ۷) مسیر واقعی با ماک Electron')

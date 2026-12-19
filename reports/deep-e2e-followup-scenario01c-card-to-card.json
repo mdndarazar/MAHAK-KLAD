@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-30T19:45:45.314Z",
+  "generatedAt": "2026-12-01T17:16:37.597Z",
   "scenario": "1C (settlement variant, not an independent scenario)",
   "status": "PASS",
-  "isolatedDatabase": "/tmp/mahak-followup-c2c-EAYS4p/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-c2c-6PNMz1/isolated.db",
   "amounts": {
     "sale": 1000000,
     "cash": 600000,

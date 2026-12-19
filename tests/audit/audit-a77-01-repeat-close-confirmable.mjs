@@ -33,7 +33,9 @@ const variantId = seed.variant(product, 'سایز')
 sql.prepare('UPDATE "ProductVariant" SET stock = 10, salePrice = 1000 WHERE id = ?').run(variantId)
 const cash = seed.insert('PaymentMethod', { key: 'CASH', label: 'نقدی', kind: 'CASH', isActive: 1, sortOrder: 1 })
 await salesService.create({ userId: user, lines: [{ variantId, qty: 1, unitPrice: 1000, discount: 0, tax: 0 }], payments: [{ methodId: cash, amount: 1000, destination: 'CASH' }] })
-sql.exec('UPDATE "Shift" SET closedAt = NULL')
+// گیت مالکیتِ نشست باز (SHIFT_OWNERSHIP_REQUIRED): بستن فقط برای کارمندِ ثبت‌شدهٔ
+// همان نشست — سناریو باید نشست را به کارمندِ خودش ثبت کند.
+sql.exec(`UPDATE "Shift" SET closedAt = NULL, userId = ${user}`)
 await cashboxService.close({ fromJalali: today, toJalali: today, userId: user, closeShift: false, explicitShift: true, shiftId: null })
 let msg = ''
 try { await cashboxService.close({ fromJalali: today, toJalali: today, userId: user, closeShift: false, explicitShift: true, shiftId: null }) } catch (e) { msg = String(e.message) }

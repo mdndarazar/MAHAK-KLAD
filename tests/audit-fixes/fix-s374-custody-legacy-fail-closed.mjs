@@ -17,6 +17,8 @@ const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mj
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { custodyService } = await import('../../src/main/services/CustodyService.ts')
 const { shiftService } = await import('../../src/main/services/ShiftService.ts')
+const { settingsService } = await import('../../src/main/services/SettingsService.ts')
+const { parseShiftConfig } = await import('../../src/shared/receipt.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -36,7 +38,30 @@ const rejects = async (label, code, work) => {
 const manager = seed.user('مدیر S374')
 const cashier = seed.user('صندوقدار S374')
 await custodyService.setPin({ userId: manager, newPassword: 'Manager374!', currentPassword: '1111' })
-await custodyService.setConfig({ config: { enabled: true }, managerUserId: manager, managerPassword: 'Manager374!' })
+// This recovery scenario specifically exercises a scheduled multi-shift
+// expiry; single-shift responsibility intentionally does not auto-roll over.
+const initialShiftConfig = parseShiftConfig(await settingsService.shiftConfig())
+await settingsService.saveCustodySchedulingWorkflow({
+  shift: {
+    ...initialShiftConfig,
+    custodyMode: 'MULTI_SHIFT',
+    custodyModeConfigured: true,
+    singleShiftCustodianUserId: null,
+    templates: [{
+      ...initialShiftConfig.templates[0], id: 's374-overnight-test', name: 'برنامه آزمون',
+      startTime: '00:00', endTime: '23:59', isActive: true, daysMask: 127, staffIds: [cashier]
+    }]
+  },
+  reason: 'برنامه چندشیفتی برای آزمون بازیابی'
+})
+// setConfig also requires a persisted legacy ShiftPlan assignment when
+// enabling multi-shift; the canonical template above controls this scenario.
+const legacyPlanId = seed.insert('ShiftPlan', {
+  title: 'برنامه آزمون', startMinute: 0, durationMinutes: 1439,
+  crossesMidnight: false, daysMask: 127, isActive: true
+})
+seed.insert('ShiftPlanStaff', { planId: legacyPlanId, userId: cashier })
+await custodyService.setConfig({ config: { enabled: true, mode: 'MULTI_SHIFT' }, managerUserId: manager, managerPassword: 'Manager374!' })
 await custodyService.setPin({ userId: cashier, newPassword: 'Cashier374!', managerUserId: manager, managerPassword: 'Manager374!', reason: 'راه‌اندازی آزمون' })
 await custodyService.setPin({ userId: cashier, currentPassword: 'Cashier374!', newPassword: 'Cashier3744!' })
 
@@ -62,7 +87,7 @@ eq('هیچ نشست دوم legacy ساخته نشد', Number(db.$harness.db.prep
 // The normal configuration route must not create this contradiction. Restore
 // the feature row, create a real unresolved case, then prove that Settings
 // refuses to hide its recovery path.
-seed.setting('custody.config', { enabled: true, mode: 'SINGLE_SHIFT' })
+seed.setting('custody.config', { enabled: true, mode: 'MULTI_SHIFT' })
 db.$harness.db.prepare('UPDATE "CustodyShiftMeta" SET rolloverAt=? WHERE shiftId=?').run(Date.now() - 1_000, opened.shiftId)
 const rollover = await custodyService.ensureRolledOver()
 eq('rollover پرونده بازیابی باز ایجاد می‌کند', !!rollover?.resolutionId, true)
@@ -70,7 +95,7 @@ const shiftsAtRecovery = Number(db.$harness.db.prepare('SELECT COUNT(*) AS n FRO
 eq('پرونده بازیابی باز هم status را governed نگه می‌دارد', (await custodyService.status()).governed, true)
 eq('shift:current با پرونده بازیابی، AUTO legacy نمی‌سازد', await shiftService.current(), null)
 eq('پرونده بازیابی شمار Shift را تغییر نمی‌دهد', Number(db.$harness.db.prepare('SELECT COUNT(*) AS n FROM "Shift"').get().n), shiftsAtRecovery)
-await rejects('تنظیمات نمی‌تواند حضانت را با پرونده بازیابی باز خاموش کند', 'CUSTODY_RECOVERY_OPEN', () => custodyService.setConfig({ config: { enabled: false }, managerUserId: manager, managerPassword: 'Manager374!' }))
+await rejects('تنظیمات نمی‌تواند حضانت را با پرونده بازیابی باز خاموش کند', 'CUSTODY_RECOVERY_OPEN', () => custodyService.setConfig({ config: { enabled: false, mode: 'MULTI_SHIFT' }, managerUserId: manager, managerPassword: 'Manager374!' }))
 
 console.log(`\n${bad === 0 ? '✓' : '✗'} ${ok} بررسی موفق · ${bad} ناموفق`)
 process.exitCode = bad ? 1 : 0

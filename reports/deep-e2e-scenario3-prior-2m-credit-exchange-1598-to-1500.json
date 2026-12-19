@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-10-27T14:05:34.309Z",
-  "isolatedDatabase": "/tmp/mahak-e100-prior-2m-credit-exchange-qH3swu/isolated.db",
+  "generatedAt": "2026-12-01T17:19:50.396Z",
+  "isolatedDatabase": "/tmp/mahak-e100-prior-2m-credit-exchange-MUXCJV/isolated.db",
   "assumptions": {
     "invoiceMeaning": "50,000,000 gross sale; prior 2,000,000 store-credit barcode is a tender; customer pays the remaining 48,000,000 cash. Thus the POS invoice grandTotal remains 50,000,000 and is fully paid.",
     "sourceBarcode": {
       "id": 1,
-      "code": "CRFE2HQT",
+      "code": "CRCM9RQW",
       "amount": 2000000,
       "statusAfterUse": "USED",
       "scope": "ALL",
-      "expiry": "1405/09/05"
+      "expiry": "1405/10/10"
     },
     "sourceScope": "ALL invoice-wide pool; no item-level attribution is assigned."
   },
@@ -49,7 +49,7 @@
     "returnTotal": 15980000,
     "exchangeTotal": 15000000,
     "diff": -980000,
-    "requestedRefundMode": "CASH",
+    "requestedRefundMode": "STORE_CREDIT",
     "appliedRefundMode": "STORE_CREDIT",
     "settlement": "CREDIT",
     "cashRefunded": 0,
@@ -71,6 +71,17 @@
         "returnId": 1,
         "redemptionId": 1,
         "sourceCreditId": 1,
+        "amount": 1020000,
+        "creditRestored": false,
+        "saleItemId": null,
+        "restrictScope": "ALL"
+      },
+      {
+        "id": 2,
+        "invoiceId": 1,
+        "returnId": 1,
+        "redemptionId": 1,
+        "sourceCreditId": 1,
         "amount": 980000,
         "creditRestored": true,
         "saleItemId": null,
@@ -80,13 +91,13 @@
     "successorRows": [
       {
         "id": 2,
-        "code": "CRPL38UZ",
+        "code": "CRNKWCTB",
         "amount": 980000,
         "usedAmount": 0,
         "usedCount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
+        "expiresAt": 1798748999999,
+        "expiresAtJalali": "1405/10/10",
         "source": "MANUAL",
         "scope": "ALL",
         "variants": null,
@@ -98,7 +109,7 @@
       "amount": 2000000,
       "usedAmount": 2000000,
       "status": "USED",
-      "expiresAt": "1405/09/05"
+      "expiresAt": "1405/10/10"
     },
     "childInvoice": {
       "id": 2,

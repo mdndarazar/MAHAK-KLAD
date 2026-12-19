@@ -31,9 +31,9 @@ try{
  const itemA=items.find(x=>n(x.variantId)===originals[0])
  const replacementLine={variantId:replacement,qty:1,unitPrice:targetPrice,discount:0,tax:0}
  const lines=[{saleItemId:n(itemA.id),qty:1}]
- const preview=await salesService.previewExchangeFunding({invoiceId:n(sale.id),lines,replacements:[replacementLine]})
+ const preview=await salesService.previewExchangeFunding({invoiceId:n(sale.id),lines,replacements:[replacementLine],discountTransferOption:'NO'})
  assert.equal(preview.ok,true)
- const exchange=await salesService.createExchange({userId,shiftId,invoiceId:n(sale.id),lines,replacements:[replacementLine],methodId:cash,managerPassword:DEFAULT_MANAGER_PASSWORD,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:'multi-item-seller-discount-high-price'})
+ const exchange=await salesService.createExchange({userId,shiftId,invoiceId:n(sale.id),lines,replacements:[replacementLine],methodId:cash,managerPassword:DEFAULT_MANAGER_PASSWORD,discountTransferOption:'NO',expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:'multi-item-seller-discount-high-price'})
  const returnRow=seed.one('SELECT total,exchangeDiff,refundMethod,refundAmount FROM "SaleReturn" WHERE id=?',exchange.returnId)
  const child=seed.one('SELECT id,grandTotal,paidTotal,discountTotal,settledAt FROM "SaleInvoice" WHERE id=?',exchange.exchangeInvoiceId)
  const payments=seed.rows('SELECT p.amount,p.kind,p.destination,m.kind methodKind,m.key FROM "Payment" p JOIN "PaymentMethod" m ON m.id=p.methodId WHERE p.createdShiftId=? ORDER BY p.id',shiftId)

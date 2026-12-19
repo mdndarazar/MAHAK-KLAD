@@ -1,6 +1,6 @@
 {
   "case": "one-category-percent-discount",
-  "isolatedDatabase": "/tmp/mahak-category-scoped-discount-iFy1T0/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-category-scoped-discount-PZrNZj/isolated.db",
   "status": "PASS",
   "scope": {
     "selectedCategory": 1,
@@ -13,6 +13,6 @@
       "childCategoryItem": 9000000,
       "outsideCategoryItem": 10000000
     },
-    "batchTitle": "10٪ تخفیف روی قیمت فروش · دسته‌ی «Selected category» و زیردسته‌هایش"
+    "batchTitle": "۱۰٪ تخفیف روی قیمت فروش · دسته‌ی «Selected category» و زیردسته‌هایش"
   }
 }

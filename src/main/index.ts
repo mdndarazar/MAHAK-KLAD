@@ -1,5 +1,6 @@
 /** نشست ۱۸۱ (S181-D1) — اولین چیزی که در فرایند main بار می‌شود: پچ BigInt→JSON. */
 import '@shared/bigintJson'
+import { isTerminalMode, callTerminal } from './terminalClient/terminalClient'
 import { app, BrowserWindow, Menu, dialog, shell } from 'electron'
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -9,12 +10,17 @@ import { seed } from './db/seed'
 import { registerIpcHandlers } from './ipc'
 import { scheduleBackup } from './services/BackupService'
 import { schedulePriceAdjust } from './services/PriceAdjustService'
+import { midnightCloseService } from './services/MidnightCloseService'
 import { smsService, smsNotificationSender, setSmsReminderSource, setSmsOutcomeHook } from './services/sms'
 import { storeCreditService } from './services/StoreCreditService'
 import { setNotificationSender } from './services/NotificationSender'
 import { startWooSyncScheduler } from './services/WooSyncService'
+import { startAutoConsolidate } from './services/AutoConsolidateService'
+import { startTerminalGateway } from './services/terminal/terminalGateway'
 
 let mainWindow: BrowserWindow | null = null
+if (!app.requestSingleInstanceLock()) app.quit() // تک‌نمونه: پیش‌نیاز بازیابی امن قفل‌های کهنهٔ راه دور (CloudSyncService)
+else app.on('second-instance', () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus() } })
 
 /**
  * آماده‌سازی دیتابیس قبل از هر کوئری.
@@ -131,12 +137,27 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (!app.hasSingleInstanceLock()) return // نمونهٔ دوم: ready پس از quit هم می‌آید؛ نه دیتابیس، نه زمان‌بند، نه پنجره
   const ready = await prepareDatabase()
   if (!ready) {
     app.quit()
     return
   }
   registerIpcHandlers()
+  // معیار ۱۴ — صندوق فرعی: کارهای چاپ صندوق مبدأ را از Main می‌گیرد و روی چاپگر همین دستگاه چاپ می‌کند.
+  if (isTerminalMode()) {
+    const { createTerminalPrintPump } = await import('./terminalClient/terminalPrintPump')
+    const { printHtml } = await import('./print/printer')
+    createTerminalPrintPump({
+      call: callTerminal,
+      printHtml: async (html: string) => {
+        await printHtml(html)
+      }
+    }).start(15_000)
+  }
+  // Runs independently of renderer activity so the 00:30 timeout is durable
+  // even when no page is polling the popup.
+  midnightCloseService.start()
   scheduleBackup()
   // همگام‌سازی خودکار موجودی سایت WooCommerce (فقط stock_quantity؛ خطایش فروشگاه را نمی‌خواباند)
   startWooSyncScheduler()
@@ -144,9 +165,17 @@ app.whenReady().then(async () => {
   try {
     const { startCloudSync } = await import('./services/CloudSyncService')
     startCloudSync()
+    void import('./services/cloud/remoteSetupIpc').then(setup => setup.registerRemoteSetupHandlers()).catch(() => {})
   } catch {}
   // زمان‌بندی خودکار تغییر قیمت گروهی (شروع/پایان سر وقت)
   schedulePriceAdjust()
+  /**
+   * ۴-۱۱۱ الف — تجمیع خودکار روزهای تمام‌شده: پس از باز شدن پنجره و در مرز روز،
+   * پشت صحنه؛ بعد از صف دستورهای ربات (۴-۱۱۰) و بستن خودکار (ترتیب همین بند).
+   * فروش هرگز منتظرش نمی‌ماند و `CashboxService.ts` فقط صدا زده می‌شود. فقط بوت
+   * واقعی این‌جا صدا زده می‌شود — آزمون‌ها `registerIpcHandlers` را مستقیم صدا می‌زنند.
+   */
+  startAutoConsolidate()
   /**
    * پنل پیامکی: ساخت قالب‌های سیستمی جاافتاده + آزادکردن قفل‌های یتیم + روشن
    * کردن کارگرِ صف.
@@ -211,12 +240,30 @@ app.whenReady().then(async () => {
   installApplicationMenu()
   createWindow()
 
+  // دستهٔ۱۰ — دروازهٔ صندوق فرعی (۴-۱۴۵): با بوت برنامه بالا می‌آید؛ شلوغیِ پورت
+  // یا خطای دیگر نباید فروشگاه را بخواباند (وضعیت در تنظیمات → صندوق‌های فرعی).
+  // allowCtx: قاعدهٔ «پول فقط نقد/کارت» (۴-۱۴۳ — نه نسیه، نه چک) از دیتابیسِ
+  // همان دستگاه خوانده می‌شود.
+  try {
+    await startTerminalGateway({
+      allowCtx: {
+        isAllowedPaymentMethod: async (methodId: number) => {
+          const m = await prisma.paymentMethod.findUnique({ where: { id: methodId } })
+          return m !== null && (m.kind === 'CASH' || m.kind === 'CARD')
+        }
+      }
+    })
+  } catch (e) {
+    console.error('[terminal] دروازهٔ صندوق فرعی بالا نیامد', e)
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
 app.on('window-all-closed', async () => {
+  await import('./services/CloudSyncService').then(service => service.stopCloudSync()).catch(() => {})
   await prisma.$disconnect()
   if (process.platform !== 'darwin') app.quit()
 })

@@ -89,6 +89,7 @@ console.log('\n— B1 — تعویض با بازپرداخت نقدی: نه اع
   seed.insert('SaleReturn', {
     invoiceId: inv.id, kind: 'EXCHANGE', total: 1_000_000, exchangeTotal: 400_000,
     exchangeDiff: -600_000, exchangeSettlement: 'CASH_REFUND',
+    refundMethod: 'CASH', refundAmount: 600_000,
     returnedAt: at('1405/03/10', 11), returnedAtJalali: '1405/03/10'
   })
   const s = await report('1405/03/10', '1405/03/10')
@@ -104,16 +105,17 @@ console.log('\n— B1/ب — Payment منفیِ داده‌ی قدیمی نبا�
   prisma.$harness.db.prepare('UPDATE "SaleInvoice" SET issuedAt = ?, issuedAtJalali = ? WHERE id = ?')
     .run(at('1405/04/10', 10).getTime(), '1405/04/10', inv.id)
   seed.insert('Payment', {
-    invoiceId: inv.id, methodId: cashMethod, amount: 1_000_000, kind: 'CASH', destination: 'CASH',
+    invoiceId: inv.id, seq: 1, methodId: cashMethod, amount: 1_000_000, kind: 'CASH', destination: 'CASH',
     paidAt: at('1405/04/10', 10), paidAtJalali: '1405/04/10'
   })
   seed.insert('Payment', {
-    invoiceId: inv.id, methodId: cashMethod, amount: -600_000, kind: 'CASH', destination: 'CASH',
+    invoiceId: inv.id, seq: 2, methodId: cashMethod, amount: -600_000, kind: 'CASH', destination: 'CASH',
     paidAt: at('1405/04/10', 11), paidAtJalali: '1405/04/10'
   })
   seed.insert('SaleReturn', {
     invoiceId: inv.id, kind: 'EXCHANGE', total: 1_000_000, exchangeTotal: 400_000,
     exchangeDiff: -600_000, exchangeSettlement: 'CASH_REFUND',
+    refundMethod: 'CASH', refundAmount: 600_000,
     returnedAt: at('1405/04/10', 11), returnedAtJalali: '1405/04/10'
   })
   const s = await report('1405/04/10', '1405/04/10')

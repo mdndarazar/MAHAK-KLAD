@@ -62,7 +62,7 @@ const oldPay = seed.insert('Payment', { invoiceId: oldInv, methodId: cash, amoun
 seed.insert('PaymentChequeStatusHistory', { paymentId: oldPay, status: 'CLEARED', clearedShiftId: sOld, changedAt: oldT })
 // شیفت قدیمی که پاس چکِ فاکتور تازه را ثبت کرده ⇒ باید بماند
 const sClear = shift('پاس چک فاکتور تازه')
-const chq = seed.insert('Payment', { invoiceId: newInv, methodId: cash, amount: 1000, paidAt: Date.now(), paidAtJalali: today, kind: 'CHEQUE' })
+const chq = seed.insert('Payment', { invoiceId: newInv, seq: seed.count('Payment', '"invoiceId" = ?', newInv) + 1, methodId: cash, amount: 1000, paidAt: Date.now(), paidAtJalali: today, kind: 'CHEQUE' })
 seed.insert('PaymentChequeStatusHistory', { paymentId: chq, status: 'CLEARED', clearedShiftId: sClear, changedAt: oldT })
 linked.push(sClear)
 const sFresh = seed.insert('Shift', { name: 'امروز', number: 1, dayJalali: today, openedAt: Date.now(), userId })

@@ -1,7 +1,7 @@
 # گزارش ۱۰۰ سناریوی مستقل زنجیرهٔ فروش/اعتبار/برگشت/تعویض
 
 **اجرا:** 100/100 جریان · PASS 100 · FAIL 0 · خطای غیرمنتظره 0 · توقف امن 0 · finding 0 · رد مورد انتظار 79.
-**دیتابیس:** SQLite موقت ایزوله (/tmp/mahak-e2e-100-6MtKlU/isolated.db).
+**دیتابیس:** SQLite موقت ایزوله (/tmp/mahak-e2e-100-8RVM9L/isolated.db).
 **تعریف blue:** physical cash received + POS received - cash refund - POS refund; store credit and pending/paid C2C transfers are excluded.
 **تسویه/چک/نسیه:** 446 فاکتور؛ پرداخت‌نشده 0؛ تسویه‌نشده 0؛ پرداخت چکی 0؛ جدول بدهی 0.
 **ماتریس:** تعداد بارکد فروش 0/1/2/3/4/6; tender فروش CASH/CARD/SPLIT; روش‌های برگشت CASH/CARD_TO_CARD/STORE_CREDIT/NONE/CARD.
@@ -114,161 +114,85 @@
 ## یافته‌های double-spend / تبدیل اعتبار به پول نقد
 
 ## توقف‌های ایمن نیازمند بازبینی سیاست/تخصیص
-- سناریوی 1، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRPWTC7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 2، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAEJCLR) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 3، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKRKDTP) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 4، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRFW6MLB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۴ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 5، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRCAKAAY) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 6، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3VZJ8E) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 7، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRZEGX4Y) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 8، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR4PBDL6) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 9، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRWYBXX8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 10، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR6K7QCP) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۹ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 11، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRDNYBH6) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 12، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRVN86CU) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 13، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR7KA7AX) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۵۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 14، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRGTUZZL) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۵۶ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 15، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRCHGPB4) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 16، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBNAGU7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۴ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
+- سناریوی 1، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR664J3E) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 2، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRFULG86) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 3، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRACNEHQ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 4، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRD6CYR) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۴ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 5، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR327HWB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 6، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3QER79) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 7، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBLP2N4) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 8، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRPWK9NE) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 9، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR8D4NJL) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 10، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRTY4E7F) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۹ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 11، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXXCF2V) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 12، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRWTN9PT) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 13، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRY4DJY9) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۵۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 14، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRCN42B8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۵۶ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 15، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAZW7LN) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 16، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRP3UQUF) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۴ در تاریخ ۱۴۰۵/۰۹/۱۰.
 - سناریوی 16، رد مورد انتظار و mutation-free: credit-only cashout probe: با این برگشت مبلغ اضافه‌ای برای صدور اعتبار خرید ساخته نمی‌شود؛ یا بازپرداخت همان اضافه را پوشش داده یا فاکتور هنوز بدهکار است.
-- سناریوی 17، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRCG8AEM) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 18، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR8EQXUB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۷۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 19، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRFCT6N7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۷۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 21، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRZMD739) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۸۶ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 25، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRD9ML46) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 26، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKXGVWN) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 31، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRX8T8DP) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۲۹ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 36، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3C4B6X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۵۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
+- سناریوی 17، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRU2Q7BL) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۶۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 18، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQYK8JB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۷۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 19، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRZXRREP) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۷۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 21، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRB939BT) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۸۶ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 25، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRCT2JH9) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 26، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRYWJEGF) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۰۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 31، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKVVH7X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۲۹ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 36، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAKBLWD) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۵۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
 - سناریوی 36، رد مورد انتظار و mutation-free: credit-only cashout probe: با این برگشت مبلغ اضافه‌ای برای صدور اعتبار خرید ساخته نمی‌شود؛ یا بازپرداخت همان اضافه را پوشش داده یا فاکتور هنوز بدهکار است.
-- سناریوی 37، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3EVH9W) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۵۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 38، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXGW83F) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۶۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 39، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQA79PT) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۶۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 40، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRTF4TR8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۷۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 41، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRYQVVY2) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۷۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 42، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRPNWAVE) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 43، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKNH7BK) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 44، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR6CHJU6) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۹۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 45، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRMRWH8Y) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۹۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 46، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRNDWZRW) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۰۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 47، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR7KEJ3P) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۰۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 48، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBZFUUB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۱۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 49، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRM2AMML) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۱۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 50، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRGKKHAH) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 51، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRHFEHDU) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 52، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR38JUH7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۳۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 53، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3F69C7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۳۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 54، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRVWERBQ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 55، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRN9JCXW) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 56، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXWF4WG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۹ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 57، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRMCYC2G) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۵۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 58، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR4336BC) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۵۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 59، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRPWX6PW) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۶۱ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 60، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRY74TAU) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۶۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 61، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRJBX7RT) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 62، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRUJN78D) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۴ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 63، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRP2DBYB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 64، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRHEGWQM) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۸۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 65، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRDFXNLG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۸۶ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 66، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRHNY2X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
+- سناریوی 37، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRQR4DC) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۵۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 38، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRTMHMCA) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۶۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 39، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRM2LCGJ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۶۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 40، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR2ZM2UY) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۷۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 41، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRPZWAY9) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۷۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 42، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3TAW2G) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 43، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRX8UKFY) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۸۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 44، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRNJWVWZ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۹۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 45، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR6ZFM3K) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۱۹۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 46، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRW46ZBG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۰۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 47، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRVV26B2) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۰۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 48، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR2HJUFE) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۱۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 49، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRJV3D4D) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۱۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 50، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR9GKEYA) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 51، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRLY6EJ3) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۲۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 52، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRGHV96D) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۳۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 53، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRFPPDEB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۳۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 54، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXLTDLH) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 55، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQB3CJM) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 56، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXT9YGW) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۴۹ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 57، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR9NBJP2) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۵۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 58، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQ36FGV) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۵۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 59، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRTHZMPZ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۶۱ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 60، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRHULWNR) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۶۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 61، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRL68Q2Q) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 62، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRTGKBLB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۴ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 63، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRPJTALC) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۷۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 64، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR4GG3YG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۸۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 65، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRHQ6Q3) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۸۶ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 66، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3V7Z7C) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
 - سناریوی 66، رد مورد انتظار و mutation-free: credit-only cashout probe: با این برگشت مبلغ اضافه‌ای برای صدور اعتبار خرید ساخته نمی‌شود؛ یا بازپرداخت همان اضافه را پوشش داده یا فاکتور هنوز بدهکار است.
-- سناریوی 67، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR29JQLL) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 68، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRV7ABRQ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۹ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 69، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRP7BMX8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۰۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 70، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRLPJ6LX) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۰۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 71، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRRN8D8Z) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱۱ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 72، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAXA2CB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 73، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRDNKC4H) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۲۰ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 76، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAUXHJC) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۳۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 79، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR8N822L) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۴۶ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 81، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR8N3EKU) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۵۵ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 85، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBMAMY6) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۷۲ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 86، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXBCLPE) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۷۷ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 91، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRMQRYB8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۹۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 92، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRMAAB6X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۰۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 93، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRT93NLF) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۰۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 94، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRZ4ZALZ) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۱۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 95، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKJXHAU) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۱۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 96، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAFCRYY) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۲۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 97، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRDXFNE4) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۲۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 98، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR8ZCTQG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 99، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRAZTBZG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳۸ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
-- سناریوی 100، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRNAREVM) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۴۳ در تاریخ ۱۴۰۵/۰۸/۰۸.
-۲ تلاش دیگر باقی مانده است؛ بعد از آن ورود رمز برای ۱۰ دقیقه قفل می‌شود.
+- سناریوی 67، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKNCMF8) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 68، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKUGFFC) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۲۹۹ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 69، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR48TAPA) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۰۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 70، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRWY3ACN) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۰۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 71، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRWX388X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱۱ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 72، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBLCDD7) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۱۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 73، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRY87T2K) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۲۰ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 76، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRNPZGQK) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۳۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 79، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRM8AGTE) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۴۶ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 81، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CR3DVB6X) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۵۵ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 85، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRXTPY4Q) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۷۲ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 86، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRBTC6WB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۷۷ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 91، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CREBXD7A) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۳۹۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 92، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRKT39XG) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۰۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 93، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRUQK73Y) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۰۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 94، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRMV83BB) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۱۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 95، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRH7WJKF) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۱۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 96، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRHM3YAR) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۲۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 97، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRR44888) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۲۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 98، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQKXGCL) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 99، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRQFDUMH) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۳۸ در تاریخ ۱۴۰۵/۰۹/۱۰.
+- سناریوی 100، رد مورد انتظار و mutation-free: panel lookup/preview check of fully used barcode: این اعتبار (CRE2KEKD) کامل مصرف شده است — آخرین مصرف روی فاکتور شماره ۴۴۳ در تاریخ ۱۴۰۵/۰۹/۱۰.
 - هیچ double-spend تأییدشده یا پرداخت نقد/POSِ بدون پشتوانه در نتایج نهایی ثبت نشد. هر تلاش بازاستفادهٔ کد کاملاًمصرف‌شده که رد شد، بدون invoice/payment/stock/redemption اضافی بود.
 
 ## تطبیق ریزبه‌ریز

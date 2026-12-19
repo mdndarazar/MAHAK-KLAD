@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-30T19:46:06.738Z",
+  "generatedAt": "2026-12-01T17:17:21.257Z",
   "independentScenario": 6,
-  "isolatedDatabase": "/tmp/mahak-followup-s07-epTye4/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-s07-hTfvoA/isolated.db",
   "status": "EVALUATED_WITH_FINDINGS",
-  "passBranches": 9,
+  "passBranches": 8,
   "expectedBlocks": 0,
-  "policyGapBranches": 0,
+  "policyGapBranches": 1,
   "reproducedBugBranches": 0,
   "unexpectedBlocks": 0,
   "purchaseBarcodeCounts": [
@@ -361,7 +361,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -434,7 +434,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -507,7 +507,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -580,7 +580,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -614,7 +614,7 @@
       "originalBarcodePostReturn": [
         {
           "id": 1,
-          "code": "CRDA9MH9",
+          "code": "CRVG2A47",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -624,24 +624,24 @@
         {
           "id": 2,
           "sourceId": 1,
-          "code": "CRXZE9KL",
+          "code": "CRMC29UC",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
           "id": 2,
-          "code": "CRXZE9KL",
+          "code": "CRMC29UC",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
@@ -766,7 +766,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -776,7 +776,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -786,7 +786,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -796,7 +796,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -806,7 +806,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -897,7 +897,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -907,7 +907,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -917,7 +917,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -927,7 +927,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -937,7 +937,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -1028,7 +1028,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1038,7 +1038,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1048,7 +1048,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1058,7 +1058,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1068,7 +1068,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -1159,7 +1159,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1169,7 +1169,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1179,7 +1179,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1189,7 +1189,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1199,7 +1199,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -1248,28 +1248,28 @@
       "originalBarcodePostReturn": [
         {
           "id": 3,
-          "code": "CRCGTLTE",
+          "code": "CRKF4QPV",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 4,
-          "code": "CR9GQ96J",
+          "code": "CRBGBD63",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 5,
-          "code": "CRTT8LND",
+          "code": "CR6E4URX",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 6,
-          "code": "CRP9L32R",
+          "code": "CRHBW4JE",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -1278,88 +1278,88 @@
       "sourceSuccessorRaw": [
         {
           "id": 7,
-          "sourceId": 4,
-          "code": "CRBXDPM8",
+          "sourceId": 3,
+          "code": "CREFJR2E",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 8,
-          "sourceId": 3,
-          "code": "CR34DYB8",
+          "sourceId": 4,
+          "code": "CRMRPUP6",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 9,
-          "sourceId": 6,
-          "code": "CRBD8UKF",
+          "sourceId": 5,
+          "code": "CRV79CCJ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 10,
-          "sourceId": 5,
-          "code": "CRCVHTZ6",
+          "sourceId": 6,
+          "code": "CRBLVZUW",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
           "id": 7,
-          "code": "CRBXDPM8",
+          "code": "CREFJR2E",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 8,
-          "code": "CR34DYB8",
+          "code": "CRMRPUP6",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 9,
-          "code": "CRBD8UKF",
+          "code": "CRV79CCJ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 10,
-          "code": "CRCVHTZ6",
+          "code": "CRBLVZUW",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
@@ -1502,7 +1502,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1512,7 +1512,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1522,7 +1522,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1532,7 +1532,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1542,7 +1542,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1552,7 +1552,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1562,7 +1562,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1572,7 +1572,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1582,7 +1582,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -1691,7 +1691,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1701,7 +1701,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1711,7 +1711,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1721,7 +1721,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1731,7 +1731,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1741,7 +1741,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1751,7 +1751,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1761,7 +1761,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1771,7 +1771,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -1880,7 +1880,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1890,7 +1890,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1900,7 +1900,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1910,7 +1910,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1920,7 +1920,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1930,7 +1930,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1940,7 +1940,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1950,7 +1950,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -1960,7 +1960,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -2069,7 +2069,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2079,7 +2079,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2089,7 +2089,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2099,7 +2099,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2109,7 +2109,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2119,7 +2119,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2129,7 +2129,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2139,7 +2139,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2149,7 +2149,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -2198,28 +2198,28 @@
       "originalBarcodePostReturn": [
         {
           "id": 11,
-          "code": "CR4UADWM",
+          "code": "CRKPCZBN",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 12,
-          "code": "CRBZM22U",
+          "code": "CR6M9U66",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 13,
-          "code": "CRPZ63J2",
+          "code": "CRM3LJML",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 14,
-          "code": "CRZP8VAP",
+          "code": "CR6T9XK6",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -2229,87 +2229,87 @@
         {
           "id": 15,
           "sourceId": 11,
-          "code": "CR28NBW6",
+          "code": "CRKNWUCQ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 16,
           "sourceId": 12,
-          "code": "CRCRGJPA",
+          "code": "CRMC6Y22",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 17,
           "sourceId": 13,
-          "code": "CRW84EFP",
+          "code": "CR4CK2EE",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 18,
           "sourceId": 14,
-          "code": "CR2EDTBC",
+          "code": "CR7ZY8J7",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
           "id": 15,
-          "code": "CR28NBW6",
+          "code": "CRKNWUCQ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 16,
-          "code": "CRCRGJPA",
+          "code": "CRMC6Y22",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 17,
-          "code": "CRW84EFP",
+          "code": "CR4CK2EE",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 18,
-          "code": "CR2EDTBC",
+          "code": "CR7ZY8J7",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
@@ -2470,7 +2470,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2480,7 +2480,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2490,7 +2490,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2500,7 +2500,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2510,7 +2510,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2520,7 +2520,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2530,7 +2530,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2540,7 +2540,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2550,7 +2550,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2560,7 +2560,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2570,7 +2570,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2580,7 +2580,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2590,7 +2590,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -2717,7 +2717,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2727,7 +2727,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2737,7 +2737,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2747,7 +2747,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2757,7 +2757,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2767,7 +2767,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2777,7 +2777,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2787,7 +2787,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2797,7 +2797,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2807,7 +2807,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2817,7 +2817,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2827,7 +2827,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2837,7 +2837,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -2964,7 +2964,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2974,7 +2974,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2984,7 +2984,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -2994,7 +2994,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3004,7 +3004,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3014,7 +3014,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3024,7 +3024,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3034,7 +3034,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3044,7 +3044,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3054,7 +3054,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3064,7 +3064,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3074,7 +3074,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3084,7 +3084,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -3211,7 +3211,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3221,7 +3221,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3231,7 +3231,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3241,7 +3241,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3251,7 +3251,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3261,7 +3261,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3271,7 +3271,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3281,7 +3281,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3291,7 +3291,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3301,7 +3301,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3311,7 +3311,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3321,7 +3321,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3331,7 +3331,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -3458,7 +3458,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3468,7 +3468,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3478,7 +3478,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3488,7 +3488,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3498,7 +3498,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3508,7 +3508,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3518,7 +3518,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3528,7 +3528,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3538,7 +3538,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3548,7 +3548,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3558,7 +3558,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3568,7 +3568,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3578,7 +3578,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -3705,7 +3705,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3715,7 +3715,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3725,7 +3725,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3735,7 +3735,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3745,7 +3745,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3755,7 +3755,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3765,7 +3765,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3775,7 +3775,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3785,7 +3785,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3795,7 +3795,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3805,7 +3805,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3815,7 +3815,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -3825,7 +3825,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -3886,28 +3886,28 @@
       "originalBarcodePostReturn": [
         {
           "id": 19,
-          "code": "CRUCAA6J",
+          "code": "CRE7GEYK",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 20,
-          "code": "CRKT9W4M",
+          "code": "CRF44KMR",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 21,
-          "code": "CRTLCMKP",
+          "code": "CRR7NWQJ",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 22,
-          "code": "CRE3VNXP",
+          "code": "CRPCRV8U",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -3916,88 +3916,88 @@
       "sourceSuccessorRaw": [
         {
           "id": 23,
-          "sourceId": 22,
-          "code": "CRK7KRXQ",
+          "sourceId": 19,
+          "code": "CRN4CUD2",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 24,
           "sourceId": 20,
-          "code": "CRJJXAUW",
+          "code": "CRQWG32P",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 25,
           "sourceId": 21,
-          "code": "CRHDCXMX",
+          "code": "CRC9A322",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 26,
-          "sourceId": 19,
-          "code": "CRMPNRW4",
+          "sourceId": 22,
+          "code": "CRT78A9V",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
           "id": 23,
-          "code": "CRK7KRXQ",
+          "code": "CRN4CUD2",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 24,
-          "code": "CRJJXAUW",
+          "code": "CRQWG32P",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 25,
-          "code": "CRHDCXMX",
+          "code": "CRC9A322",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 26,
-          "code": "CRMPNRW4",
+          "code": "CRT78A9V",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
@@ -4188,7 +4188,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4198,7 +4198,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4208,7 +4208,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4218,7 +4218,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4228,7 +4228,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4238,7 +4238,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4248,7 +4248,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4258,7 +4258,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4268,7 +4268,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4278,7 +4278,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4288,7 +4288,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4298,7 +4298,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4308,7 +4308,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4318,7 +4318,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4328,7 +4328,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4338,7 +4338,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4348,7 +4348,7 @@
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -4493,7 +4493,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4503,7 +4503,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4513,7 +4513,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4523,7 +4523,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4533,7 +4533,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4543,7 +4543,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4553,7 +4553,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4563,7 +4563,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4573,7 +4573,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4583,7 +4583,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4593,7 +4593,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4603,7 +4603,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4613,7 +4613,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4623,7 +4623,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4633,7 +4633,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4643,7 +4643,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4653,7 +4653,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -4798,7 +4798,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4808,7 +4808,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4818,7 +4818,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4828,7 +4828,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4838,7 +4838,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4848,7 +4848,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4858,7 +4858,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4868,7 +4868,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4878,7 +4878,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4888,7 +4888,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4898,7 +4898,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4908,7 +4908,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4918,7 +4918,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4928,7 +4928,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4938,7 +4938,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4948,7 +4948,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -4958,7 +4958,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -5103,7 +5103,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5113,7 +5113,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5123,7 +5123,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5133,7 +5133,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5143,7 +5143,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5153,7 +5153,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5163,7 +5163,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5173,7 +5173,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5183,7 +5183,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5193,7 +5193,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5203,7 +5203,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5213,7 +5213,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5223,7 +5223,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5233,7 +5233,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5243,7 +5243,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5253,7 +5253,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5263,7 +5263,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -5312,28 +5312,28 @@
       "originalBarcodePostReturn": [
         {
           "id": 27,
-          "code": "CRZGNCGN",
+          "code": "CRWAEPQM",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 28,
-          "code": "CRTC9PRZ",
+          "code": "CRC72LUG",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 29,
-          "code": "CRQGEXKV",
+          "code": "CR6YCTJQ",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 30,
-          "code": "CRYNUV76",
+          "code": "CRUZDZCU",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -5342,57 +5342,57 @@
       "sourceSuccessorRaw": [
         {
           "id": 32,
-          "sourceId": 29,
-          "code": "CRBHQ67W",
+          "sourceId": 27,
+          "code": "CRUVVNRP",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 33,
           "sourceId": 28,
-          "code": "CRKNBL7J",
+          "code": "CR8FBHQY",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 34,
-          "sourceId": 30,
-          "code": "CRWRV2WX",
+          "sourceId": 29,
+          "code": "CR44HKAD",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 35,
-          "sourceId": 27,
-          "code": "CRFVKEEW",
+          "sourceId": 30,
+          "code": "CRXUZZTH",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
           "id": 31,
-          "code": "EMABA8",
+          "code": "ETEYYM",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -5401,38 +5401,38 @@
         },
         {
           "id": 32,
-          "code": "CRBHQ67W",
+          "code": "CRUVVNRP",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 33,
-          "code": "CRKNBL7J",
+          "code": "CR8FBHQY",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 34,
-          "code": "CRWRV2WX",
+          "code": "CR44HKAD",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 35,
-          "code": "CRFVKEEW",
+          "code": "CRXUZZTH",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
@@ -5454,7 +5454,7 @@
       "exchangeCredits": [
         {
           "id": 36,
-          "code": "EAZTPF",
+          "code": "E7THQN",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -5471,7 +5471,7 @@
     },
     {
       "name": "ZERO-CODE-NO-EXCHANGE-METHOD",
-      "status": "PASS",
+      "status": "POLICY-GAP",
       "expectedOutcome": "complete",
       "sale": {
         "id": 13,
@@ -5639,7 +5639,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5649,7 +5649,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5659,7 +5659,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5669,7 +5669,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5679,7 +5679,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5689,7 +5689,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5699,7 +5699,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5709,7 +5709,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5719,7 +5719,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5729,7 +5729,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5739,7 +5739,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5749,7 +5749,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5759,7 +5759,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5769,7 +5769,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5779,7 +5779,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5789,7 +5789,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5799,7 +5799,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -5962,7 +5962,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5972,7 +5972,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5982,7 +5982,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -5992,7 +5992,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6002,7 +6002,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6012,7 +6012,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6022,7 +6022,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6032,7 +6032,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6042,7 +6042,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6052,7 +6052,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6062,7 +6062,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6072,7 +6072,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6082,7 +6082,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6092,7 +6092,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6102,7 +6102,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6112,7 +6112,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6122,7 +6122,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -6285,7 +6285,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6295,7 +6295,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6305,7 +6305,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6315,7 +6315,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6325,7 +6325,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6335,7 +6335,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6345,7 +6345,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6355,7 +6355,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6365,7 +6365,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6375,7 +6375,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6385,7 +6385,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6395,7 +6395,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6405,7 +6405,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6415,7 +6415,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6425,7 +6425,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6435,7 +6435,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6445,13 +6445,13 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
         },
         {
-          "label": "ZERO-CODE-NO-EXCHANGE-METHOD: exchange completed",
+          "label": "ZERO-CODE-NO-EXCHANGE-METHOD: exchange rejection/rollback",
           "expected": {
             "cash": 4700000,
             "card": 600000,
@@ -6589,15 +6589,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             }
           ],
           "credits": [
@@ -6608,7 +6608,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6618,7 +6618,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6628,7 +6628,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6638,7 +6638,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6648,7 +6648,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6658,7 +6658,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6668,7 +6668,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6678,7 +6678,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6688,7 +6688,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6698,7 +6698,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6708,7 +6708,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6718,7 +6718,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6728,7 +6728,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6738,7 +6738,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6748,7 +6748,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6758,7 +6758,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -6768,7 +6768,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -6797,31 +6797,71 @@
       "sourceSuccessorRaw": [],
       "partialReturnCredits": [],
       "exchange": {
-        "status": "PASS",
-        "returnId": 14,
-        "invoiceId": 14,
-        "diff": -50000,
-        "refundMode": "STORE_CREDIT",
-        "refundAmount": 0,
-        "cashRefunded": 0,
-        "cardRefunded": 0,
-        "sourceCreditRestoredAmount": 0,
-        "newStoreCreditAmount": 50000,
-        "barcodeCreditApplied": 0,
-        "cashReceived": 0,
-        "cardReceived": 0
+        "status": "BLOCKED",
+        "message": "در این تعویض ۵۰٬۰۰۰ ریال سهم وجه واقعی برای تسویه باقی مانده است، اما روش تسویه انتخاب نشده؛ هیچ تغییری ثبت نشد.",
+        "stack": "BusinessError: در این تعویض ۵۰٬۰۰۰ ریال سهم وجه واقعی برای تسویه باقی مانده است، اما روش تسویه انتخاب نشده؛ هیچ تغییری ثبت نشد.\n    at file:///home/user/MAHAK-KLAD/src/main/services/SalesService.ts:9963:19\n    at async client.$transaction (file:///home/user/MAHAK-KLAD/test/harness/prismaLite.mjs:921:22)\n    at async Object.createExchange (file:///home/user/MAHAK-KLAD/src/main/services/SalesService.ts:9168:14)\n    at async runBranch (file:///home/user/MAHAK-KLAD/tests/audit-fixes/deep-e2e-followup-scenario07-partial-return-then-exchange-matrix.mjs:196:18)\n    at async file:///home/user/MAHAK-KLAD/tests/audit-fixes/deep-e2e-followup-scenario07-partial-return-then-exchange-matrix.mjs:266:1",
+        "rollbackVerified": true,
+        "rollbackCounts": {
+          "before": {
+            "invoices": 13,
+            "returns": 13,
+            "payments": 30,
+            "stock": [
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              9,
+              10
+            ]
+          },
+          "after": {
+            "invoices": 13,
+            "returns": 13,
+            "payments": 30,
+            "stock": [
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              10,
+              9,
+              10,
+              9,
+              10
+            ]
+          }
+        },
+        "expectedBlock": true,
+        "policyMismatch": "طبق قاعدهٔ کاربر، وقتی روش واقعی پرداخت انتخاب نمی‌شود، ماندهٔ پشتوانه‌دار باید خودکار به اعتبار خریدِ بدون انقضا تبدیل شود؛ رد کردن تعویض با الزام انتخاب دستی با این سیاست سازگار نیست."
       },
-      "exchangeCredits": [
-        {
-          "id": 37,
-          "code": "EH4RRZ",
-          "amount": 50000,
-          "usedAmount": 0,
-          "status": "ACTIVE",
-          "expiresAt": null,
-          "source": "EXCHANGE"
-        }
-      ],
       "finalFinancials": {
         "cash": 4700000,
         "card": 600000,
@@ -6834,7 +6874,7 @@
       "status": "PASS",
       "expectedOutcome": "complete",
       "sale": {
-        "id": 15,
+        "id": 14,
         "total": 1000000,
         "cash": 600000,
         "card": 0,
@@ -6980,15 +7020,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -7017,7 +7057,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7027,7 +7067,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7037,7 +7077,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7047,7 +7087,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7057,7 +7097,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7067,7 +7107,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7077,7 +7117,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7087,7 +7127,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7097,7 +7137,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7107,7 +7147,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7117,7 +7157,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7127,7 +7167,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7137,7 +7177,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7147,7 +7187,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7157,7 +7197,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7167,7 +7207,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7177,47 +7217,47 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -7361,15 +7401,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -7398,7 +7438,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7408,7 +7448,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7418,7 +7458,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7428,7 +7468,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7438,7 +7478,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7448,7 +7488,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7458,7 +7498,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7468,7 +7508,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7478,7 +7518,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7488,7 +7528,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7498,7 +7538,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7508,7 +7548,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7518,7 +7558,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7528,7 +7568,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7538,7 +7578,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7548,7 +7588,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7558,47 +7598,47 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -7742,15 +7782,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -7779,7 +7819,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7789,7 +7829,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7799,7 +7839,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7809,7 +7849,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7819,7 +7859,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7829,7 +7869,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7839,7 +7879,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7849,7 +7889,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7859,7 +7899,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7869,7 +7909,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7879,7 +7919,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7889,7 +7929,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7899,7 +7939,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7909,7 +7949,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7919,7 +7959,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7929,7 +7969,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -7939,47 +7979,47 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -8123,15 +8163,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -8160,7 +8200,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8170,7 +8210,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8180,7 +8220,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8190,7 +8230,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8200,7 +8240,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8210,7 +8250,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8220,7 +8260,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8230,7 +8270,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8240,7 +8280,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8250,7 +8290,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8260,7 +8300,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8270,7 +8310,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8280,7 +8320,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8290,7 +8330,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8300,7 +8340,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8310,7 +8350,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8320,47 +8360,47 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -8373,7 +8413,7 @@
         "cardTender": 0
       },
       "partialReturn": {
-        "id": 15,
+        "id": 14,
         "total": 500000,
         "method": "NONE",
         "refundAmount": 0,
@@ -8384,6 +8424,11 @@
         "overpayCreditAmount": 100000,
         "overpayCreditExpiresAt": null,
         "sourceSuccessors": [
+          {
+            "id": 41,
+            "amount": 100000,
+            "expiresAt": null
+          },
           {
             "id": 42,
             "amount": 100000,
@@ -8398,39 +8443,34 @@
             "id": 44,
             "amount": 100000,
             "expiresAt": null
-          },
-          {
-            "id": 45,
-            "amount": 100000,
-            "expiresAt": null
           }
         ]
       },
       "originalBarcodePostReturn": [
         {
+          "id": 37,
+          "code": "CRXQAA4B",
+          "amount": 100000,
+          "usedAmount": 100000,
+          "status": "USED"
+        },
+        {
           "id": 38,
-          "code": "CRFBLXVY",
+          "code": "CRKG74A8",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 39,
-          "code": "CRRBWHAW",
+          "code": "CRCPXGC9",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 40,
-          "code": "CRKDPDJL",
-          "amount": 100000,
-          "usedAmount": 100000,
-          "status": "USED"
-        },
-        {
-          "id": 41,
-          "code": "CRJP4DFA",
+          "code": "CRY36NBC",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -8438,94 +8478,94 @@
       ],
       "sourceSuccessorRaw": [
         {
-          "id": 42,
-          "sourceId": 38,
-          "code": "CREVV6ZB",
+          "id": 41,
+          "sourceId": 37,
+          "code": "CR77XTZH",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
+        },
+        {
+          "id": 42,
+          "sourceId": 38,
+          "code": "CRVVZ838",
+          "amount": 100000,
+          "usedAmount": 0,
+          "status": "ACTIVE",
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
+          "source": "MANUAL",
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 43,
-          "sourceId": 41,
-          "code": "CRLUZUVD",
+          "sourceId": 39,
+          "code": "CRMPUUY3",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 44,
           "sourceId": 40,
-          "code": "CR6D9CMH",
+          "code": "CRCXJXKV",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
-        },
-        {
-          "id": 45,
-          "sourceId": 39,
-          "code": "CR6ER322",
-          "amount": 100000,
-          "usedAmount": 0,
-          "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
-          "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
-          "id": 42,
-          "code": "CREVV6ZB",
+          "id": 41,
+          "code": "CR77XTZH",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "source": "MANUAL"
+        },
+        {
+          "id": 42,
+          "code": "CRVVZ838",
+          "amount": 100000,
+          "usedAmount": 0,
+          "status": "ACTIVE",
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 43,
-          "code": "CRLUZUVD",
+          "code": "CRMPUUY3",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 44,
-          "code": "CR6D9CMH",
+          "code": "CRCXJXKV",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 45,
-          "code": "CR6ER322",
-          "amount": 100000,
-          "usedAmount": 0,
-          "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "source": "MANUAL"
-        },
-        {
-          "id": 46,
-          "code": "ETMYKN",
+          "code": "EGJQL3",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -8535,8 +8575,8 @@
       ],
       "exchange": {
         "status": "PASS",
-        "returnId": 16,
-        "invoiceId": 16,
+        "returnId": 15,
+        "invoiceId": 15,
         "diff": -50000,
         "refundMode": "STORE_CREDIT",
         "refundAmount": 0,
@@ -8550,8 +8590,8 @@
       },
       "exchangeCredits": [
         {
-          "id": 47,
-          "code": "EZ4RWJ",
+          "id": 46,
+          "code": "EXXA9V",
           "amount": 50000,
           "usedAmount": 0,
           "status": "ACTIVE",
@@ -8571,7 +8611,7 @@
       "status": "PASS",
       "expectedOutcome": "complete",
       "sale": {
-        "id": 17,
+        "id": 16,
         "total": 1000000,
         "cash": 600000,
         "card": 0,
@@ -8717,15 +8757,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -8772,7 +8812,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8782,7 +8822,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8792,7 +8832,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8802,7 +8842,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8812,7 +8852,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8822,7 +8862,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8832,7 +8872,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8842,7 +8882,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8852,7 +8892,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8862,7 +8902,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8872,7 +8912,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8882,7 +8922,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8892,7 +8932,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8902,7 +8942,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8912,7 +8952,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8922,7 +8962,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -8932,97 +8972,97 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 48,
+              "id": 47,
               "label": "positive-difference-code-1",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 49,
+              "id": 48,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-1",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 50,
+              "id": 49,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-2",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 51,
+              "id": 50,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-3",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 52,
+              "id": 51,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-4",
               "amount": 100000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -9166,15 +9206,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -9221,7 +9261,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9231,7 +9271,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9241,7 +9281,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9251,7 +9291,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9261,7 +9301,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9271,7 +9311,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9281,7 +9321,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9291,7 +9331,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9301,7 +9341,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9311,7 +9351,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9321,7 +9361,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9331,7 +9371,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9341,7 +9381,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9351,7 +9391,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9361,7 +9401,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9371,7 +9411,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9381,97 +9421,97 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 48,
+              "id": 47,
               "label": "positive-difference-code-1",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 49,
+              "id": 48,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 50,
+              "id": 49,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 51,
+              "id": 50,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 52,
+              "id": 51,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -9615,15 +9655,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -9670,7 +9710,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9680,7 +9720,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9690,7 +9730,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9700,7 +9740,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9710,7 +9750,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9720,7 +9760,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9730,7 +9770,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9740,7 +9780,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9750,7 +9790,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9760,7 +9800,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9770,7 +9810,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9780,7 +9820,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9790,7 +9830,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9800,7 +9840,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9810,7 +9850,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9820,7 +9860,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -9830,97 +9870,97 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 48,
+              "id": 47,
               "label": "positive-difference-code-1",
               "amount": 50000,
               "usedAmount": 0,
               "usedCount": 0,
               "status": "ACTIVE",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 49,
+              "id": 48,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 50,
+              "id": 49,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 51,
+              "id": 50,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 52,
+              "id": 51,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -10064,15 +10104,15 @@
             },
             {
               "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-B-500k",
-              "expected": 10,
-              "actual": 10,
-              "ledgerDelta": 0
-            },
-            {
-              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
               "expected": 9,
               "actual": 9,
               "ledgerDelta": -1
+            },
+            {
+              "variant": "ZERO-CODE-NO-EXCHANGE-METHOD-replacement-450000",
+              "expected": 10,
+              "actual": 10,
+              "ledgerDelta": 0
             },
             {
               "variant": "FOUR-CODE-NONE-RETURN-A-500k",
@@ -10119,7 +10159,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10129,7 +10169,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10139,7 +10179,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10149,7 +10189,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10159,7 +10199,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10169,7 +10209,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10179,7 +10219,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10189,7 +10229,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10199,7 +10239,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10209,7 +10249,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10219,7 +10259,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10229,7 +10269,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10239,7 +10279,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10249,7 +10289,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10259,7 +10299,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10269,7 +10309,7 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
@@ -10279,97 +10319,97 @@
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 38,
+              "id": 37,
               "label": "FOUR-CODE-NONE-RETURN-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 39,
+              "id": 38,
               "label": "FOUR-CODE-NONE-RETURN-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 40,
+              "id": 39,
               "label": "FOUR-CODE-NONE-RETURN-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 41,
+              "id": 40,
               "label": "FOUR-CODE-NONE-RETURN-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 48,
+              "id": 47,
               "label": "positive-difference-code-1",
               "amount": 50000,
               "usedAmount": 50000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 49,
+              "id": 48,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-1",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 50,
+              "id": 49,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-2",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 51,
+              "id": 50,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-3",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             },
             {
-              "id": 52,
+              "id": 51,
               "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-4",
               "amount": 100000,
               "usedAmount": 100000,
               "usedCount": 1,
               "status": "USED",
-              "expiresAt": 1795984199999,
+              "expiresAt": 1798748999999,
               "source": "MANUAL"
             }
           ]
@@ -10382,7 +10422,7 @@
         "cardTender": 0
       },
       "partialReturn": {
-        "id": 17,
+        "id": 16,
         "total": 500000,
         "method": "CASH",
         "refundAmount": 100000,
@@ -10393,6 +10433,11 @@
         "overpayCreditAmount": 0,
         "overpayCreditExpiresAt": null,
         "sourceSuccessors": [
+          {
+            "id": 52,
+            "amount": 100000,
+            "expiresAt": null
+          },
           {
             "id": 53,
             "amount": 100000,
@@ -10407,39 +10452,34 @@
             "id": 55,
             "amount": 100000,
             "expiresAt": null
-          },
-          {
-            "id": 56,
-            "amount": 100000,
-            "expiresAt": null
           }
         ]
       },
       "originalBarcodePostReturn": [
         {
+          "id": 48,
+          "code": "CRECVD3Z",
+          "amount": 100000,
+          "usedAmount": 100000,
+          "status": "USED"
+        },
+        {
           "id": 49,
-          "code": "CRBD7RXU",
+          "code": "CRTRDCQ8",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 50,
-          "code": "CRGD7DAF",
+          "code": "CR4RALNW",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
         },
         {
           "id": 51,
-          "code": "CRM3W8HC",
-          "amount": 100000,
-          "usedAmount": 100000,
-          "status": "USED"
-        },
-        {
-          "id": 52,
-          "code": "CR4CU222",
+          "code": "CRQCWQGR",
           "amount": 100000,
           "usedAmount": 100000,
           "status": "USED"
@@ -10447,96 +10487,96 @@
       ],
       "sourceSuccessorRaw": [
         {
-          "id": 53,
-          "sourceId": 52,
-          "code": "CRKGEPYP",
+          "id": 52,
+          "sourceId": 48,
+          "code": "CRF34QAA",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
+        },
+        {
+          "id": 53,
+          "sourceId": 49,
+          "code": "CRD9VPAT",
+          "amount": 100000,
+          "usedAmount": 0,
+          "status": "ACTIVE",
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
+          "source": "MANUAL",
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 54,
-          "sourceId": 49,
-          "code": "CRLLT4RZ",
+          "sourceId": 50,
+          "code": "CRUTJYKQ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         },
         {
           "id": 55,
-          "sourceId": 50,
-          "code": "CRW42DBL",
-          "amount": 100000,
-          "usedAmount": 0,
-          "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
-          "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
-        },
-        {
-          "id": 56,
           "sourceId": 51,
-          "code": "CRYUGJRN",
+          "code": "CRQ9HUHD",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "sourceExpiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "sourceExpiresAt": 1798748999999,
           "source": "MANUAL",
-          "apiExpiresAtJalali": "1405/09/08"
+          "apiExpiresAtJalali": "1405/10/10"
         }
       ],
       "partialReturnCredits": [
         {
-          "id": 53,
-          "code": "CRKGEPYP",
+          "id": 52,
+          "code": "CRF34QAA",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
+          "source": "MANUAL"
+        },
+        {
+          "id": 53,
+          "code": "CRD9VPAT",
+          "amount": 100000,
+          "usedAmount": 0,
+          "status": "ACTIVE",
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 54,
-          "code": "CRLLT4RZ",
+          "code": "CRUTJYKQ",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         },
         {
           "id": 55,
-          "code": "CRW42DBL",
+          "code": "CRQ9HUHD",
           "amount": 100000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795984199999,
-          "source": "MANUAL"
-        },
-        {
-          "id": 56,
-          "code": "CRYUGJRN",
-          "amount": 100000,
-          "usedAmount": 0,
-          "status": "ACTIVE",
-          "expiresAt": 1795984199999,
+          "expiresAt": 1798748999999,
           "source": "MANUAL"
         }
       ],
       "exchange": {
         "status": "PASS",
-        "returnId": 18,
-        "invoiceId": 18,
+        "returnId": 17,
+        "invoiceId": 17,
         "diff": 50000,
         "refundMode": null,
         "refundAmount": 0,
@@ -10565,7 +10605,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10575,7 +10615,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10585,7 +10625,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10595,7 +10635,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10605,7 +10645,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10615,7 +10655,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10625,7 +10665,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10635,7 +10675,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10645,7 +10685,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10655,7 +10695,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10665,7 +10705,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10675,7 +10715,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10685,7 +10725,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10695,7 +10735,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10705,7 +10745,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10715,7 +10755,7 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
@@ -10725,97 +10765,97 @@
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 38,
+      "id": 37,
       "label": "FOUR-CODE-NONE-RETURN-code-1",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 39,
+      "id": 38,
       "label": "FOUR-CODE-NONE-RETURN-code-2",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 40,
+      "id": 39,
       "label": "FOUR-CODE-NONE-RETURN-code-3",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 41,
+      "id": 40,
       "label": "FOUR-CODE-NONE-RETURN-code-4",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 48,
+      "id": 47,
       "label": "positive-difference-code-1",
       "amount": 50000,
       "usedAmount": 50000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 49,
+      "id": 48,
       "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-1",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 50,
+      "id": 49,
       "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-2",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 51,
+      "id": 50,
       "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-3",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     },
     {
-      "id": 52,
+      "id": 51,
       "label": "FOUR-CODE-POSITIVE-BARCODE-DIFFERENCE-code-4",
       "amount": 100000,
       "usedAmount": 100000,
       "usedCount": 1,
       "status": "USED",
-      "expiresAt": 1795984199999,
+      "expiresAt": 1798748999999,
       "source": "MANUAL"
     }
   ]

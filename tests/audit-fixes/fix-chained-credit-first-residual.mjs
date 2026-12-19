@@ -152,7 +152,11 @@ const prematureSale = await salesService.create({
 })
 assert.ok(prematureSale.id)
 console.log('✓ backend accepts a known, unprinted code; the test does not establish that ordinary users can see it before printing')
+// A rejected tender on an otherwise unpaid basket must never create anonymous
+// debt (s223/4-72), so the refusal path needs the debtor snapshot — same
+// pattern as fix-s338's saleWithCredit. Without it the sale is refused.
 const spentBarcodeRetry = await salesService.create({
+  debtor: { firstName: 'زنجیره', lastName: 'آزمون', phone: '09120000001' },
   userId, shiftId, lines: [line(variant(1_000_000), 1_000_000)], payments: [],
   storeCreditCode: childCSuccessor.code,
   storeCreditIdempotencyKey: 'chain-spent-successor-replay-0001'

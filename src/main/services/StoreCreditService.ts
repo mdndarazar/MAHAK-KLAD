@@ -22,6 +22,8 @@ import {
   noteCreditCodeFailure,
   noteCreditCodeSuccess
 } from './AuthService'
+import { gateAction, gateSession } from './locks/gate'
+import { currentTerminalNumber } from './locks/callContext'
 import {
   AuditAction,
   PaymentKind,
@@ -64,6 +66,7 @@ import {
   CREDIT_MARK_PRINTED_NONE,
   CREDIT_ORDER_BY,
   CREDIT_PRINT_SELECT,
+  creditBatchUsage,
   creditSearchPlan,
   creditSearchWhere,
   creditStatusWhere,
@@ -99,8 +102,10 @@ import {
   type CreditSearchMatches,
   type CreditSearchPlan,
   type CreditSettings,
-  type CreditStatusBucket
+  type CreditStatusBucket,
+  REWARD_CREDIT_PREFIX
 } from '@shared/credit'
+import { DEFAULT_REWARD_SETTINGS, parseRewardSettings, settledSlices, type RewardSettings } from '@shared/rewardCredit'
 import { toJalaliDate, toClock, faDigits, money, toLatinDigits, jalaliStartOfDay, jalaliEndOfDay, jalaliToday } from '@shared/jalali'
 import { notificationSender } from './NotificationSender'
 import type {
@@ -189,13 +194,26 @@ export function creditWithSharedLineageAllowance(credit: any, lineage: any): { c
   const issuedAmount = toNumberRial(lineage?.issuedAmount ?? credit?.amount ?? 0)
   const sharedUsedAmount = toNumberRial(lineage?.usedAmount ?? credit?.usedAmount ?? 0)
   const remaining = Math.min(localRemaining, Math.max(0, issuedAmount - sharedUsedAmount))
+  /**
+   * TL-D61 — جانشینِ برگشتی (`returnId != null`) کوپنِ تازهٔ خانواده است:
+   * شمارندهٔ «دفعات» خودش را دارد (و `statusAfterRedeem` پس از مصرفِ همان یک بار
+   * خودش میبنددش). سایه انداختنِ `lineage.usedCount` روی جانشین باعث میشد
+   * برگشتِ جزئیِ یک کوپنِ تک‌مصرف، ماندهٔ برگشتیِ سالم را غیرقابل خرج کند
+   * (پولِ مشتری گیر میکرد). بودجهٔ «مبلغ» همچنان کاملاً مشترک است:
+   * `remaining = min(ماندهٔ ردیف، issuedAmount − usedAmount خانواده)`.
+   * ردیفهای بدون `returnId` (ریشه و بارکدهای صادرشدهٔ مستقیم) مثل قبل از
+   * شمارندهٔ خانواده سایه میگیرند تا سقفِ مشترک `maxUses` پابرجا بماند.
+   */
+  const isReturnDescendant = credit?.returnId != null
   return {
     remaining,
     credit: {
       ...credit,
       amount: sharedUsedAmount + remaining,
       usedAmount: sharedUsedAmount,
-      usedCount: lineage?.usedCount ?? credit?.usedCount ?? 0,
+      usedCount: isReturnDescendant
+        ? Math.max(0, Math.round(Number(credit?.usedCount ?? 0)))
+        : (lineage?.usedCount ?? credit?.usedCount ?? 0),
       maxUses: lineage?.maxUses ?? credit?.maxUses ?? 1,
       multiUse: lineage?.multiUse ?? credit?.multiUse ?? false,
       carryRemainder: lineage?.carryRemainder ?? credit?.carryRemainder ?? true
@@ -222,9 +240,11 @@ export async function adjustStoreCreditLineageUsage(
   const nextCount = usedCount + useDelta
   if (!Number.isSafeInteger(nextAmount) || nextAmount < 0 || nextAmount > issuedAmount || !Number.isSafeInteger(nextCount) || nextCount < 0)
     throw new BusinessError(`سهم مشترک اعتبار #${lineageId} پس از تغییر از موجودی ریشه فراتر می‌رود؛ عملیات متوقف شد.`)
-  const usageLimitApplies = lineage.multiUse === true || lineage.carryRemainder === false
-  if (useDelta > 0 && usageLimitApplies && nextCount > Math.max(1, Number(lineage.maxUses ?? 1)))
-    throw new BusinessError(`دفعات مجاز lineage اعتبار #${lineageId} تمام شده است؛ هیچ مصرف/ابطالی ثبت نشد.`)
+  // TL-D61 — سقفِ «دفعات» دیگر اینجا شکسته نمیشود: برای ردیفهای ریشه/صادراتِ
+  // مستقیم، `decideRedeem` با همین شمارندهٔ خانواده پیش از اینجا میبنددش
+  // (بدون تغییر پیام «دفعات مجاز …»)؛ و برای جانشینهای برگشتی، +۱ِ اینجا
+  // باید پذیرفته شود تا ماندهٔ برگشتیِ سالم قابل خرج بماند. گاردهای
+  // «منفی نشود» و «از issuedAmount فراتر نرود» و CAS سر جای خودشاناند.
   const changed = await (client as any).storeCreditLineage.updateMany({
     where: { id: lineageId, usedAmount: lineage.usedAmount, usedCount: lineage.usedCount },
     data: { usedAmount: nextAmount, usedCount: nextCount }
@@ -342,6 +362,17 @@ export async function readCreditSettings(client: Client = prisma): Promise<Credi
   }
 }
 
+/** تنظیم بارکد پاداش (`credit.reward`). نبودن/خرابی ⇒ خاموش (بخش ۳). هیچ‌وقت throw نمی‌کند. */
+export async function readRewardSettings(client: Client = prisma): Promise<RewardSettings> {
+  try {
+    const row = await client.setting.findUnique({ where: { key: SETTING_KEYS.creditReward } })
+    return parseRewardSettings(row?.value ?? null)
+  } catch (e) {
+    console.error('[reward] settings read failed', e)
+    return { ...DEFAULT_REWARD_SETTINGS }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ۱) تولید کد: الفبا/طول/پیشوند از تنظیمات، یکتایی از دیتابیس (§۶)
 // ---------------------------------------------------------------------------
@@ -356,6 +387,8 @@ function randomFrom(alphabet: string, length: number): string {
 
 /** پیشوند پیش‌فرض هر نوع: تعویض = همان `E` تاریخی، مدیریتی = `CR`. */
 function prefixFor(settings: CreditSettings, source: string, explicit?: string | null): string {
+  // بارکد پاداش پیشوند ثابت دارد و از تنظیم یا ورودی صدور تبعیت نمی‌کند.
+  if (source === CreditSource.REWARD) return REWARD_CREDIT_PREFIX
   if (explicit != null) return normalizeCreditPrefix(explicit, '')
   return source === CreditSource.MANUAL
     ? normalizeCreditPrefix(settings.prefixManual, 'CR')
@@ -703,6 +736,21 @@ export async function linesForInvoice(client: Client, invoiceId: number): Promis
   })
 }
 
+/** دفتر آزمون ۴-۹۵ — ردیف‌های پیش‌نمایش با دستهٔ هر کالا و همهٔ نیاکانش از پایگاه داده، همان قاعدهٔ `linesForInvoice` در ثبت (نه از صفحه). */
+export async function cartLinesFromDb(client: Client, lines: CreditCartLine[]): Promise<CreditCartLine[]> {
+  if (!lines.length) return []
+  const catOf = new Map<number, number | null>()
+  for (const ids of chunkIds(lines.map((l) => Number(l.variantId))))
+    for (const v of await client.productVariant.findMany({ where: { id: { in: ids } }, select: { id: true, product: { select: { categoryId: true } } } }))
+      catOf.set(Number(v.id), (v as { product: { categoryId: number | null } | null }).product?.categoryId ?? null)
+  try {
+    const parentOf = categoryParentMap((await client.category.findMany({ select: { id: true, parentId: true } })) as Array<{ id: number; parentId: number | null }>)
+    return lines.map((l) => ({ ...l, categoryId: catOf.get(Number(l.variantId)) ?? null, categoryPath: categoryAncestryPath(catOf.get(Number(l.variantId)) ?? null, parentOf) }))
+  } catch (error) {
+    throw new BusinessError(String((error as Error)?.message ?? 'زنجیرهٔ دسته‌ها معتبر نیست؛ محدودهٔ اعتبار قابل بررسی نیست.'))
+  }
+}
+
 // ---------------------------------------------------------------------------
 // ۳) صدور اعتبار (§۲، §۳، §۱۲، §۱۸)
 // ---------------------------------------------------------------------------
@@ -726,6 +774,12 @@ export interface IssueCreditInput {
   lineageId?: number | null
   exchangeInvoiceId?: number | null
   sourceInvoiceId?: number | null
+  /**
+   * گارد صدور پاداش: اعتبار REWARD فقط از دو مسیر ساخته می‌شود — صدور پاداش فروش
+   * (SalesService، پس از planRewardIssue) و جانشین‌های همان زنجیره (برگشت/تعویض/باطل‌سازی
+   * یک بارکد پاداش موجود). هر مسیر دیگری (دستی، سرخط خرید، …) بدون این پرچم رد می‌شود.
+   */
+  rewardIssueAuthorized?: boolean
   customerId?: number | null
   customerName?: string | null
   /** مدت اعتبار به روز (null = بدون انقضا · undefined = پیش‌فرض همان نوع) */
@@ -871,10 +925,21 @@ function resolveRules(
  * یکتایی کد: تصادم UNIQUE INDEX ⇒ کد تازه و retry (§۶). هیچ‌وقت «اعتبار بدون
  * کد» یا «کد بدون اعتبار» باقی نمی‌ماند، چون ساخت رکورد و کد یک دستور است (§۲۴).
  */
+/** شمارهٔ صندوق فرعیِ صادرکنندهٔ این عملیات (یا null برای صدور از صندوق اصلی/سیستم). */
+function originTerminalNumber(): number | null {
+  const n = currentTerminalNumber()
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
 export async function issueStoreCredit(client: Client, input: IssueCreditInput): Promise<any> {
   // نشست ۱۴۳ — بدون گرد/clamp بی‌صدا؛ ورودی نامعتبر پیش از هر نوشتن رد می‌شود.
   validateIssueNumbers(input)
   const amount = input.amount
+  // بخش ۶ و ۱۰: پاداش بدون فاکتور منبع صادر نمی‌شود (گارد صدور؛ مسیر دستی هم MANUAL است).
+  if (normalizeCreditSource(input.source) === CreditSource.REWARD && input.sourceInvoiceId == null)
+    throw new BusinessError('اعتبار «پاداش خرید» بدون فاکتور منبع صادر نمی‌شود.')
+  if (normalizeCreditSource(input.source) === CreditSource.REWARD && input.rewardIssueAuthorized !== true)
+    throw new BusinessError('اعتبار «پاداش خرید» فقط از مسیر پاداش فروش یا جانشین زنجیرهٔ همان پاداش صادر می‌شود.')
 
   const settings = input.settings ?? (await readCreditSettings(client))
   const source = normalizeCreditSource(input.source)
@@ -900,7 +965,8 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
       }
     : rules
   const prefix = prefixFor(settings, source, input.prefix)
-  const requiresCustomerHandoff = input.returnId != null || input.exchangeInvoiceId != null
+  // بارکد پاداش هم گواهی جدا و سابقه‌ی تحویل دارد (تصمیم مالک؛ مثل بارکد عادی برگشت/تعویض)
+  const requiresCustomerHandoff = input.returnId != null || input.exchangeInvoiceId != null || source === CreditSource.REWARD
   const requestedStatus = String(input.status ?? StoreCreditStatus.ACTIVE)
   if (requiresCustomerHandoff && requestedStatus !== StoreCreditStatus.ACTIVE)
     throw new BusinessError('اعتبار ناشی از برگشت یا تعویض هنگام صدور باید فوراً فعال باشد؛ تحویل فقط سابقه است.')
@@ -954,7 +1020,9 @@ export async function issueStoreCredit(client: Client, input: IssueCreditInput):
     customerId: input.customerId ?? null,
     customerName: input.customerName ?? null,
     note: input.note ?? null,
-    userId: input.userId ?? null
+    userId: input.userId ?? null,
+    // طرح صندوق فرعی (معیار ۱۴): مبدأ صدور = صندوقی که عملیات از دروازه‌اش آمده؛ خارج از دروازه null.
+    issuedTerminalNumber: originTerminalNumber()
   }
 
   /**
@@ -1092,8 +1160,9 @@ export async function confirmStoreCreditDelivery(input: {
   return prisma.$transaction(async (tx) => {
     const credit = await tx.storeCredit.findUnique({ where: { id } })
     if (!credit) throw new BusinessError('اعتبار موردنظر پیدا نشد.')
-    if (credit.returnId == null && credit.exchangeInvoiceId == null)
-      throw new BusinessError('فقط اعتبار ناشی از برگشت یا تعویض از مسیر تحویل مشتری فعال می‌شود.')
+    const isReward = String(credit.source) === 'REWARD' && credit.sourceInvoiceId != null
+    if (credit.returnId == null && credit.exchangeInvoiceId == null && !isReward)
+      throw new BusinessError('فقط اعتبار ناشی از برگشت، تعویض یا پاداش خرید از مسیر تحویل مشتری فعال می‌شود.')
     if (credit.deletedAt != null || credit.voidedAt != null)
       throw new BusinessError('اعتبار بایگانی یا باطل‌شده تحویل‌پذیر نیست.')
 
@@ -1209,9 +1278,9 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
   if (!rows.length)
     rows = await client.storeCredit.findMany({ where: { legacyCode: code, deletedAt: null }, orderBy: CREDIT_ORDER_BY.codeLookup })
   if (!rows.length)
-    throw new BusinessError(
+    throw Object.assign(new BusinessError(
       `اعتباری با کد «${code}» پیدا نشد. کد را دوباره وارد کنید یا بارکد روی سند اعتبار را اسکن کنید.`
-    )
+    ), { creditCodeNotFound: true }) // ۴-۶۹: فقط همین «پیدا نشد» در قفل ورود کد شمرده می‌شود
 
   const now = Date.now()
   const usable = rows.find((r) => {
@@ -1234,14 +1303,26 @@ export async function findRedeemable(client: Client, rawCode: string): Promise<a
 }
 
 /**
+ * ۴-۶۹ — پیام‌های قفل همین مسیر «کد اعتبار» می‌گویند، نه «رمز» (فروشنده رمزی نزده است). متن و منطق قفل رمزها در
+ * `AuthService.ts` دست نمی‌خورد؛ این‌جا فقط همان پیام برای گیت کد اعتبار بازنویسی می‌شود.
+ */
+function creditCodeLockText(message: string): string {
+  return message
+    .replace(/رمز اشتباه بود و (.+?) بار پشت‌سرهم اشتباه وارد شده است\./, 'کد اعتبار $1 بار پشت‌سرهم اشتباه وارد شد.')
+    .replace(/به‌دلیل ورود رمز اشتباه، تا (.+?) دیگر امکان ورود رمز وجود ندارد\./, 'تا $1 دیگر ورود کد اعتبار بسته است؛ فروش با نقد و کارت ادامه دارد.')
+    .replace('حتی رمز درست هم', 'حتی کد درست هم')
+    .replace('بعد از آن ورود رمز برای', 'بعد از آن ورود کد اعتبار برای')
+}
+
+/**
  * ⚠️ نقطه‌ی اعمال «Rate Limit + قفل موقت» ورود کد اعتبار (§۸).
  *
  * **همیشه بیرون از تراکنش** صدا زده می‌شود (قاعده‌ی ثبت‌شده‌ی جلسه ۲۰: نوشتن با
  * کلاینت سراسری وسط تراکنشِ باز = بن‌بست SQLite). کارش:
  *   ۱) اگر گیت قفل است، همان‌جا با پیام فارسی و زمان باقی‌مانده متوقف می‌کند.
  *   ۲) کد را *فقط جست‌وجو* می‌کند (هیچ چیزی مصرف نمی‌شود).
- *   ۳) کد اشتباه/غیرقابل‌استفاده ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار،
- *      قفل موقت روی همان `AuthLockout`). کد درست ⇒ شمارنده صفر می‌شود.
+ *   ۳) کد ناموجود (حدس) ⇒ یک تلاش ناموفق ثبت می‌شود (و بعد از N بار، قفل موقت روی همان
+ *      `AuthLockout`)؛ بارکد واقعیِ غیرقابل‌استفاده فقط پیام خودش (۴-۶۹). کد درست ⇒ شمارنده صفر می‌شود.
  *
  * پس حدس‌زدن کد (brute-force) دقیقاً مثل حدس‌زدن رمز دوم پنل‌ها قفل می‌خورد،
  * بدون این‌که سیستم Rate Limit دومی ساخته شود.
@@ -1250,14 +1331,24 @@ export async function guardCreditCode(rawCode: string, userId?: number | null): 
   // RE-AUDIT-HIGH-01: check، lookup و افزایش شمارنده باید یک تلاش سری باشند؛
   // جدا بودن این سه await به درخواست‌های هم‌زمان اجازه می‌داد failCount را گم کنند.
   return withCreditCodeGateAttempt(async () => {
-    await assertCreditCodeGateOpen()
+    await assertCreditCodeGateOpen().catch((e) => { throw e instanceof BusinessError ? new BusinessError(creditCodeLockText(e.message)) : e })
     try {
       const row = await findRedeemable(prisma, rawCode)
       await noteCreditCodeSuccess()
       return row
     } catch (e) {
       const base = e instanceof BusinessError ? e.message : 'کد اعتبار پیدا نشد.'
-      const message = await noteCreditCodeFailure(base)
+      /**
+       * ۴-۶۹ — فقط کدی که اصلاً در برنامه نیست (حدس) یک تلاش ناموفق است؛ بارکد واقعیِ خرج‌شده، منقضی، باطل یا معلق فقط
+       * پیام خودش را می‌دهد و شمارنده را نه زیاد می‌کند نه صفر. ۴-۷۵ — کدِ ناموجودِ کوتاه‌تر از کوتاه‌ترین کد ممکن (کد
+       * نیمه‌کاره) «کد کامل نیست» است و شمرده نمی‌شود. سابقهٔ «تلاش ناموفق» برای همه مثل امروز ثبت می‌شود.
+       */
+      const guess = (e as { creditCodeNotFound?: boolean })?.creditCodeNotFound === true
+      const message = !guess
+        ? base
+        : normalizeCreditCode(rawCode).length < MIN_CREDIT_CODE_LENGTH
+          ? `کد کامل نیست: کد اعتبار دست‌کم ${faDigits(MIN_CREDIT_CODE_LENGTH)} نویسه دارد. کد را کامل بنویسید یا بارکد را اسکن کنید.`
+          : creditCodeLockText(await noteCreditCodeFailure(base))
       await audit(prisma, {
         action: AuditAction.CREDIT_REDEEM_BLOCKED,
         entity: 'StoreCredit',
@@ -1625,6 +1716,24 @@ export async function redeemStoreCredit(client: Client, input: RedeemCreditInput
  * هر دو مسیر این تابع را داخل تراکنش خودشان صدا می‌زنند، پس برگشت اعتبار و
  * تغییر/حذف فاکتور اتمیک‌اند. برگشت جزئی عمداً دفتر مصرف را دست نمی‌زند.
  */
+/**
+ * بخش ۱۰-۲ + تصمیم مالک (x تسویه‌شده): چقدر از یک مصرفِ بارکد پاداش باید برگردد.
+ * سهم x تسویه‌شده (`SaleRewardGrant.clawbackAmount`) از قدیمی‌ترین مصرف‌های همین بارکد
+ * پخش می‌شود و سهم تسویه‌شده هرگز برنمی‌گردد. خروجی = مبلغ برگشتی همین ردیف.
+ */
+async function rewardRestoreAmount(client: Client, credit: any, row: { id: number; amount: unknown }): Promise<number> {
+  const grant = await (client as any).saleRewardGrant.findUnique({ where: { storeCreditId: Number(credit.id) }, select: { clawbackAmount: true } })
+  const settled = grant ? toNumberRial(grant.clawbackAmount ?? 0) : 0
+  const uses = (await client.storeCreditRedemption.findMany({
+    where: { creditId: Number(credit.id) },
+    orderBy: { id: 'asc' },
+    select: { id: true, amount: true }
+  })) as Array<{ id: number; amount: unknown }>
+  const slices = settledSlices(uses.map((u) => ({ id: Number(u.id), amount: toNumberRial(u.amount as any) })), settled)
+  const amount = toNumberRial(row.amount as any)
+  return Math.max(0, amount - (slices.get(Number(row.id)) ?? 0))
+}
+
 export async function reverseInvoiceRedemptions(
   client: Client,
   input: {
@@ -1663,6 +1772,16 @@ export async function reverseInvoiceRedemptions(
       status: String(credit.status)
     }
     const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, now)
+    /**
+     * بارکد پاداش: قبل از هر نوشتن بررسی می‌شود. خروجی صفر یعنی همه‌ی این مصرف تسویه شده
+     * و چیزی برنمی‌گردد. خروجی مثبت یعنی باید برگردد، ولی جانشین برای REWARD هنوز تعریف
+     * نشده (صدور جانشین بدون فاکتور منبع رد می‌شود) ⇒ برگشت متوقف می‌شود، نه اینکه پول
+     * بی‌صدا گم شود.
+     */
+    const isReward = String(credit.source ?? '') === CreditSource.REWARD
+    const rewardRestore = isReward ? await rewardRestoreAmount(client, credit, r) : null
+    /** مبلغی که واقعاً برمی‌گردد: برای بارکد پاداش فقط بخش غیرتسویه‌شده (تصمیم مالک) */
+    const restoreAmt = rewardRestore ?? toNumberRial(r.amount)
 
     // Claim this ledger row once, inside the caller's transaction. A retry or
     // concurrent reversal cannot issue another successor for the same use.
@@ -1675,7 +1794,12 @@ export async function reverseInvoiceRedemptions(
     })
     if (claimed.count !== 1) continue
 
-    if (expired) {
+    /**
+     * بخش ۱۰-۲ — بارکد پاداش باطل‌شده (CANCELED) هرگز با برگشت مرجع زنده نمی‌شود:
+     * نه مصرفش برمی‌گردد و نه جانشین صادر می‌شود. ردیف مصرف فقط بسته (claim) می‌شود.
+     */
+    const rewardSettledAll = rewardRestore === 0
+    if (expired || rewardSettledAll) {
       // An expired barcode is never reactivated and its deadline is not extended.
       await audit(client, {
         action: AuditAction.CREDIT_REACTIVATE,
@@ -1683,8 +1807,10 @@ export async function reverseInvoiceRedemptions(
         entityId: credit.id,
         userId: input.userId ?? null,
         before: JSON.stringify(before),
-        after: JSON.stringify({ ...before, restoredAmount: 0, expired: true }),
-        note: `مصرف اعتبار #${credit.id} در برگشت مرجع ثبت شد، اما مهلت ریشه گذشته است؛ اعتبار منقضی احیا یا جایگزین نشد` +
+        after: JSON.stringify({ ...before, restoredAmount: 0, expired, rewardSettled: rewardSettledAll }),
+        note: rewardSettledAll
+          ? `مصرف بارکد پاداش #${credit.id} در برگشت مرجع بسته شد؛ بخش تسویه‌شده (x) برنمی‌گردد و این مصرف کاملاً تسویه شده است.`
+          : `مصرف اعتبار #${credit.id} در برگشت مرجع ثبت شد، اما مهلت ریشه گذشته است؛ اعتبار منقضی احیا یا جایگزین نشد` +
           (input.reason ? ` · دلیل: ${input.reason}` : '')
       })
       reversed++
@@ -1693,16 +1819,17 @@ export async function reverseInvoiceRedemptions(
 
     await adjustStoreCreditLineageUsage(client, {
       lineageId: Number(lineage.id),
-      amountDelta: -toNumberRial(r.amount),
+      amountDelta: -restoreAmt,
       useDelta: -1
     })
 
-    if (String(credit.status) === StoreCreditStatus.USED) {
+    if (String(credit.status) === StoreCreditStatus.USED || (isReward && String(credit.status) === StoreCreditStatus.CANCELED)) {
       // USED is terminal: restoration must not make the old barcode redeemable.
       // Issue a successor with the exact root deadline (including no-expiry).
       const successor = await issueStoreCredit(client, {
-        amount: toNumberRial(r.amount),
+        amount: restoreAmt,
         source: String(credit.source ?? CreditSource.EXCHANGE),
+        rewardIssueAuthorized: String(credit.source ?? '') === CreditSource.REWARD,
         lineageId: Number(credit.lineageId ?? credit.id),
         returnId: input.returnId ?? credit.returnId ?? null,
         exchangeInvoiceId: input.exchangeInvoiceId ?? credit.exchangeInvoiceId ?? null,
@@ -1743,8 +1870,8 @@ export async function reverseInvoiceRedemptions(
         entityId: credit.id,
         userId: input.userId ?? null,
         before: JSON.stringify(before),
-        after: JSON.stringify({ ...before, restoredAmount: toNumberRial(r.amount), successorCreditId: successor.id, successorExpiresAt: successor.expiresAt }),
-        note: `بارکد مصرف‌شده #${credit.id} برای همیشه USED ماند؛ ${money(toNumberRial(r.amount))} ریال با مهلت دقیق ریشه به بارکد جانشین #${successor.id} منتقل شد` +
+        after: JSON.stringify({ ...before, restoredAmount: restoreAmt, successorCreditId: successor.id, successorExpiresAt: successor.expiresAt }),
+        note: `بارکد مصرف‌شده #${credit.id} برای همیشه USED ماند؛ ${money(restoreAmt)} ریال با مهلت دقیق ریشه به بارکد جانشین #${successor.id} منتقل شد` +
           (input.reason ? ` · دلیل: ${input.reason}` : '')
       })
       reversed++
@@ -1762,7 +1889,7 @@ export async function reverseInvoiceRedemptions(
         status: String(credit.status),
         expiresAt: credit.expiresAt
       },
-      asNum(r.amount),
+      restoreAmt,
       now
     )
     const updated = await client.storeCredit.updateMany({
@@ -1834,6 +1961,16 @@ function assertCreditId(id: unknown): number {
   return id
 }
 
+/**
+ * بخش ۱۰-۱ — بارکد پاداش (REWARD) نه تعلیق می‌شود، نه مبلغ/مدت/دفعات/محدوده‌اش
+ * عوض می‌شود، نه حذف. قواعدش از فاکتور منبع و تنظیم ثابت آن صدور می‌آید.
+ * ابطال (void) جدا و بدون تغییر است؛ این گارد فقط عملیات فهرست‌شده را می‌بندد.
+ */
+function assertRewardBarcodeUnlocked(row: any, actionTitle: string): void {
+  if (String(row?.source ?? '') === CreditSource.REWARD)
+    throw new BusinessError(`«${actionTitle}» برای بارکد پاداش خرید مجاز نیست؛ مبلغ و قواعد آن از فاکتور منبع می‌آید.`)
+}
+
 async function loadCredit(client: Client, id: number): Promise<any> {
   const row = await client.storeCredit.findUnique({ where: { id: assertCreditId(id) } })
   if (!row) throw new BusinessError('این اعتبار پیدا نشد؛ ممکن است حذف شده باشد. فهرست را تازه کنید.')
@@ -1864,6 +2001,8 @@ async function managerChange(
     auditAction: string
     /** وضعیت مقصد، اگر این عملیات وضعیت را عوض می‌کند */
     toStatus?: string
+    /** بخش ۱۰-۱: این عملیات روی بارکد پاداش (REWARD) مسدود است */
+    rewardLocked?: boolean
     build: (row: any, reason: string) => { data: Record<string, unknown>; before: Record<string, unknown>; after: Record<string, unknown>; note: string }
   }
 ): Promise<StoreCreditSafeRow> {
@@ -1889,12 +2028,13 @@ async function managerChange(
    * می‌پذیرد. تعریف خودِ رمزها و تغییر قفل ماژول‌ها همچنان رمز مدیر می‌خواهد.
    */
   // نشست ۱۸۴ — پاک کردن بدهی فروشگاه؛ خاموش بودن قفل ماژول نباید دورش بزند.
-  await assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, input.actionTitle)
+  await gateAction('credit.void', () => assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, input.actionTitle))
   const reason = requireReason(input.reason, input.actionTitle)
 
   return prisma.$transaction(async (tx) => {
     const row = await loadCredit(tx, input.id)
     if (row.deletedAt) throw new BusinessError('این اعتبار آرشیو شده است و قابل تغییر نیست.')
+    if (input.rewardLocked) assertRewardBarcodeUnlocked(row, input.actionTitle)
     if (input.toStatus && !canCreditTransition(String(row.status), input.toStatus))
       throw new BusinessError(transitionError(String(row.status), input.toStatus))
 
@@ -1961,6 +2101,7 @@ export async function suspendCredit(input: {
 }): Promise<StoreCreditSafeRow> {
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تعلیق موقت اعتبار خرید',
     auditAction: AuditAction.CREDIT_SUSPEND,
     toStatus: StoreCreditStatus.SUSPENDED,
@@ -2032,6 +2173,7 @@ export async function changeCreditExpiry(input: {
   const target = String(input.expiresAtJalali ?? '').trim()
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر تاریخ انقضای اعتبار خرید',
     auditAction: AuditAction.CREDIT_EXPIRY_CHANGE,
     build: (row, reason) => {
@@ -2069,6 +2211,7 @@ export async function changeCreditAmount(input: {
   const amount = assertCreditInt(input.amount, 'مبلغ اعتبار', 1, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر مبلغ اعتبار خرید',
     auditAction: AuditAction.CREDIT_AMOUNT_CHANGE,
     build: (row, reason) => {
@@ -2107,6 +2250,7 @@ export async function changeCreditUses(input: {
       : assertCreditInt(input.maxPerTransaction, 'سقف هر تراکنش', 0, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر دفعات مصرف اعتبار خرید',
     auditAction: AuditAction.CREDIT_USES_CHANGE,
     build: (row, reason) => {
@@ -2232,6 +2376,7 @@ export async function changeCreditRestrictions(input: {
       : assertCreditInt(input.maxPerTransaction, 'سقف هر تراکنش', 0, CREDIT_INT_MAX, ' ریال')
   return managerChange({
     ...input,
+    rewardLocked: true,
     actionTitle: 'تغییر محدودیت اعتبار خرید',
     auditAction: AuditAction.CREDIT_RESTRICTION_CHANGE,
     build: (row, reason) => {
@@ -2287,11 +2432,12 @@ export async function deleteCredit(input: {
   userId?: number | null
 }): Promise<{ mode: 'DELETED' | 'ARCHIVED'; code: string }> {
   assertCreditId(input.id) // نشست ۱۶۰ · Y7 — پیش از رمز
-  await assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, 'حذف اعتبار خرید')
+  await gateAction('credit.delete', () => assertPanelPasswordStrict(PANEL_KEYS.creditVoid, input.managerPassword, 'حذف اعتبار خرید'))
   const reason = requireReason(input.reason, 'حذف اعتبار خرید')
 
   return prisma.$transaction(async (tx) => {
     const row = await loadCredit(tx, input.id)
+    assertRewardBarcodeUnlocked(row, 'حذف اعتبار خرید')
     if (row.deletedAt) throw new BusinessError('این اعتبار قبلاً حذف/آرشیو شده است؛ دوباره حذف نمی‌شود. فهرست را تازه کنید.')
     const redemptions = await tx.storeCreditRedemption.count({ where: { creditId: row.id } })
     const payments = await tx.payment.count({ where: { storeCreditId: row.id } })
@@ -2376,7 +2522,7 @@ async function insertCreditRows(
   }
 }
 
-export interface BulkIssueInput {
+export interface BulkIssueInput extends Pick<IssueCreditInput, 'holderNationalId' | 'holderAddress' | 'holderAgent' | 'holderNote' | 'overrideReason'> {
   /** نشست ۱۴۳ · بند ۴-۲۹ — رمز مدیر اجباری برای تولید گروهی. */
   managerPassword?: string | null
   count: number
@@ -2440,6 +2586,9 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     )
 
   const source = normalizeCreditSource(input.source ?? CreditSource.MANUAL)
+  // بخش ۱۰-۱ / ۶: بارکد پاداش فقط از فاکتور منبع (sourceInvoiceId) صادر می‌شود، نه از مسیر گروهی.
+  if (source === CreditSource.REWARD)
+    throw new BusinessError('اعتبار «پاداش خرید» را نمی‌توان گروهی صادر کرد؛ فقط از فاکتور خرید صادر می‌شود.')
   /**
    * نشست ۶۱ (S61-5) — اعتبار «اضافه‌دریافت» فقط از مسیر پرداخت فاکتور و با پشتوانه‌ی
    * پول واقعی صادر می‌شود. صدور گروهی/دستی با این نوع یعنی جا زدن اعتبار بی‌پشتوانه
@@ -2456,7 +2605,7 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
    * و پیش از ساخت Batch. بیرون از هر تراکنش صدا زده می‌شود (قفل رمز با کلاینت سراسری).
    */
   // نشست ۱۸۴ · بند ۴-۲۹ — تولید گروهی عملاً «پول چاپ کردن» است؛ هیچ‌وقت بی‌رمز نه.
-  await assertPanelPasswordStrict(PANEL_KEYS.creditBulkIssue, input.managerPassword, 'تولید گروهی اعتبار خرید')
+  await gateAction('credit.bulk-issue', () => assertPanelPasswordStrict(PANEL_KEYS.creditBulkIssue, input.managerPassword, 'تولید گروهی اعتبار خرید'))
   const prefix = prefixFor(settings, source, input.prefix)
   const space = await assertCodeSpace(prisma, {
     count,
@@ -2559,7 +2708,7 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     multiUse: rules.multiUse,
     carryRemainder: rules.carryRemainder,
     settingsOverride: rules.override,
-    overrideReason: null,
+    overrideReason: trimOrNull(input.overrideReason), // دفتر آزمون ۴-۹۷ — دلیل و چهار فیلد دارنده مثل صدور تکی
     issuedDays: rules.days ?? null,
     restrictScope: scope,
     restrictCategoryIdsJson: cats.length ? JSON.stringify(cats) : null,
@@ -2571,6 +2720,10 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
     customerName: trimOrNull(input.customerName),
     holderCompany: trimOrNull(input.holderCompany),
     holderPhone: trimOrNull(input.holderPhone),
+    holderNationalId: trimOrNull(input.holderNationalId),
+    holderAddress: trimOrNull(input.holderAddress),
+    holderAgent: trimOrNull(input.holderAgent),
+    holderNote: trimOrNull(input.holderNote),
     batchId: batchRow.id,
     prefix: prefix || null,
     note: trimOrNull(input.note),
@@ -2636,7 +2789,8 @@ export async function bulkIssueCredits(input: BulkIssueInput): Promise<CreditBul
       }),
       note:
         `تولید گروهی ${faDigits(n)} اعتبار ${money(amountEach)} ریالی (جمع ${money(n * amountEach)} ریال)` +
-        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '')
+        (space.grown ? ` · طول کد خودکار به ${faDigits(space.length)} افزایش یافت` : '') +
+        (rules.override ? ` · با استثنا${trimOrNull(input.overrideReason) ? `: ${trimOrNull(input.overrideReason)}` : ''}` : '')
     })
     return batchRow
   }, BULK_TX)
@@ -3006,7 +3160,7 @@ export const storeCreditService = {
     sourceId?: unknown
     sourceSubKind?: unknown
   } = {}): Promise<ManagerStoreCreditCodeReveal> {
-    assertManagerSession('نمایش کد اعتبار خرید')
+    await gateSession('credit.code-reveal', () => assertManagerSession('نمایش کد اعتبار خرید'))
 
     const sourceId = assertCreditId(input.sourceId)
     const sourceSubKind = String(input.sourceSubKind ?? '')
@@ -3080,7 +3234,7 @@ export const storeCreditService = {
     const decision = decideRedeem(shared.credit, {
       applicable: Math.min(shared.remaining, Math.max(0, Math.round(Number(input.applicable ?? shared.remaining) || 0))),
       invoiceTotal: input.invoiceTotal == null ? undefined : Math.max(0, Math.round(Number(input.invoiceTotal) || 0)),
-      lines: input.lines ?? [],
+      lines: await cartLinesFromDb(prisma, input.lines ?? []),
       customerId: input.customerId ?? null,
       requested: input.requested ?? null
     })
@@ -3403,6 +3557,8 @@ export const storeCreditService = {
       take: page.take,
       skip: page.skip
     })
+    // دفتر آزمون ۴-۱۰۰ (TL-D24) — مصرف کارت‌های همین دسته‌ها، فقط خواندنی
+    const usageOf = creditBatchUsage(rows.length ? await prisma.storeCredit.findMany({ where: { batchId: { in: rows.map((b) => b.id) } }, select: { batchId: true, amount: true, usedAmount: true, usedCount: true, status: true, expiresAt: true, deletedAt: true } }) : [])
     const shaped = rows.map((b) => ({
       id: b.id,
       title: b.title,
@@ -3413,7 +3569,8 @@ export const storeCreditService = {
       createdAtTime: b.createdAtTime,
       lengthGrown: b.lengthGrown === true,
       source: b.source,
-      note: b.note ?? null
+      note: b.note ?? null,
+      ...usageOf(b.id)
     }))
     return attachPagedRows(shaped, page, 'دسته')
   },
@@ -3546,7 +3703,7 @@ export const storeCreditService = {
      * `assertPanelPassword` اگر قفل ماژول خاموش بود بدون هیچ رمزی رد می‌کرد،
      * یعنی فروشنده می‌توانست برای خودش اعتبار میلیونی صادر کند.
      */
-    await assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input.managerPassword, 'صدور دستی اعتبار خرید')
+    await gateAction('credit.issue-manual', () => assertPanelPasswordStrict(PANEL_KEYS.creditManagement, input.managerPassword, 'صدور دستی اعتبار خرید'))
     const settings = await readCreditSettings(prisma)
     /**
      * AUDIT-S143-01 (AUDIT-D76) — فیلدهای «فقط سرور» از payload رندرر حذف می‌شوند: issuedAt (تاریخ صدور گذشته

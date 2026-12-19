@@ -19,7 +19,7 @@ assert.equal(positiveExchange.exchangeDiffReceived, 2_000_000)
 
 const cashExchange = calculateReturnTotals([{
   kind: 'EXCHANGE', total: 3_000_000, exchangeTotal: 1_000_000, exchangeDiff: -2_000_000,
-  exchangeSettlement: 'CASH'
+  exchangeSettlement: 'CASH_REFUND', refundMethod: 'CASH', refundAmount: 2_000_000
 }])
 assert.equal(cashExchange.exchangeCashRefunds, 2_000_000)
 assert.equal(cashExchange.exchangeStoreCreditIssued, 0)

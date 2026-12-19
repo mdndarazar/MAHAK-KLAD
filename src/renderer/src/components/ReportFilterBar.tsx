@@ -32,6 +32,12 @@ export interface ReportFilters {
    * قاعده‌ای که `orderTypesForChannels` سمت shared و main رعایت می‌کند.
    */
   channels: SaleChannel[]
+  /**
+   * ۴-۱۴۹ — «گزارش صندوق‌ها» (بخش ۷-۶): عدد = همان صندوق؛ `'MAIN'` = صندوق
+   * اصلی؛ غایب ⇒ «همه کنار هم» (بدون تغییرِ رفتار). فقط گزارشهای فروشِ صفحهٔ
+   * گزارش می‌خوانندش؛ صفحه‌های دیگر این فیلد را ندارند.
+   */
+  terminalScope?: number | 'MAIN' | null
 }
 
 /** هر دو کانال = رفتار مو‌به‌موی نسخه‌های قبل (هیچ فیلتری اعمال نمی‌شود). */
@@ -81,7 +87,10 @@ export function toServiceFilter(f: ReportFilters) {
      * `orderTypesForChannels` (shared) انجام می‌گیرد: هر دو ⇒ بدون فیلتر،
      * خالی ⇒ گزارش خالی. پس هیچ منطق دومی اینجا نیست که با سرور واگرا شود.
      */
-    channels: f.channels ?? [...ALL_CHANNELS]
+    channels: f.channels ?? [...ALL_CHANNELS],
+    // ۴-۱۴۹ — فقط وقتی انتخاب شده باشد می‌رود تا کلیدهای payload صفحاتِ
+    // دیگر (نقدی و…) بی‌جهت عوض نشود.
+    ...(f.terminalScope !== undefined ? { terminalScope: f.terminalScope } : {})
   }
 }
 

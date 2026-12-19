@@ -115,7 +115,7 @@ export function returnListPriceOf(unitPrice: number, tax: number, soldQty: numbe
  * دو ردیف qty=۱ روی قلمی که فقط ۱ عدد فروخته شده جدا جدا از سقف رد می‌شدند و
  * ۲ عدد برگشت می‌خورد.
  */
-export function mergeReturnTargets<T extends { saleItemId: number; qty: number }>(targets: T[]): { saleItemId: number; qty: number }[] {
+export function mergeReturnTargets<T extends { saleItemId?: number; qty?: number }>(targets: T[]): { saleItemId: number; qty: number }[] {
   const m = new Map<number, number>()
   for (const t of targets) {
     const id = Number(t.saleItemId)

@@ -86,7 +86,8 @@ function scenarioCases(id) {
   throw new Error(`No cases for ${id}`)
 }
 const cases=scenarioCases(scenario)
-const spec=cases.find(x=>x.key===caseKey)
+// بدون envِ ماتریس، اجرای پیش‌فرض روی اولین سناریو/کیسِ همان جدول می‌ایستد.
+const spec=cases.find(x=>x.key===caseKey) ?? (process.env.MAHK_D80_CASE ? undefined : cases[0])
 assert.ok(spec, `case ${caseKey} not present in ${scenario}`)
 assert.ok(spec.rejectSale ? mode==='OVER_CAP_CONTROL' : modes.includes(mode), `bad mode for ${scenario}/${caseKey}`)
 const dir=mkdtempSync(join(tmpdir(),`mahak-d80-${scenario.toLowerCase()}-`))

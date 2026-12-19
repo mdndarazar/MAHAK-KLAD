@@ -440,7 +440,7 @@ await run(20, 'ابطال exchange؛ پنجرهٔ تخفیف مصرف‌شده �
   assert.equal(after.discountTransfer, undefined, 'VOID evidence must not restore consumed discount history')
   const second = await salesService.createExchange({
     userId, shiftId, invoiceId: s.id, lines: afterLines, replacements: afterReplacements,
-    expectedSettlementDiff: n(after.effectiveDiff), requestIdempotencyKey: 'dp20r4-20-after-void-0001'
+    methodId: cashId, expectedSettlementDiff: n(after.effectiveDiff), requestIdempotencyKey: 'dp20r4-20-after-void-0001'
   })
   assert.equal(n(second.discountTransferAmount), 0)
   assert.equal(n(second.diff), n(after.effectiveDiff))

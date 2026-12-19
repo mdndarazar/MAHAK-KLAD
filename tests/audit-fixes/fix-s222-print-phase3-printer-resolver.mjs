@@ -292,12 +292,12 @@ console.log('\n— ۵) ساختاری: سیم‌کشی main و renderer')
 
   const svc = readSrc('src/main/services/PrintService.ts')
   /**
-   * اعتبار خرید عمداً به چاپگر رسید گره نمی‌خورد: اگر renderer نامی نفرستد،
+   * اعتبار خرید (جز کاغذ «مثل فاکتور»، ۴-۹۳) عمداً به چاپگر رسید گره نمی‌خورد: اگر renderer نامی نفرستد،
    * `resolvePrintTargetName({ savedName: '' })` چاپگر پیش‌فرض واقعی ویندوز را
    * استفاده می‌کند؛ پس `receiptTargetDevice` فقط برای مسیرهای رسید/سند بدهی است:
-   * ۱ تعریف + ۴ استفاده: فاکتور، تعویض، برگشت، بدهی.
+   * ۱ تعریف + ۶ استفاده: فاکتور، تعویض، برگشت، بدهی، صورت‌حساب بدهکار (۴-۸۷) و سند اعتبار «مثل فاکتور» (۴-۹۳).
    */
-  check('چهار مسیر رسید/سند بدهی از receiptTargetDevice استفاده می‌کنند', (svc.match(/receiptTargetDevice\(/g) || []).length, 5)
+  check('چهار مسیر رسید/سند بدهی و سند اعتبار «مثل فاکتور» (۴-۹۳) از receiptTargetDevice استفاده می‌کنند', (svc.match(/receiptTargetDevice\(/g) || []).length, 8)
   check(
     'دیگر هیچ مسیری نام چاپگر را خام از renderer نمی‌گیرد (فاز ۶ جایگزینی را کامل کرد)',
     (svc.match(/deviceName: input\.deviceName \|\| tpl\.printerName \|\| undefined/g) || []).length,

@@ -138,7 +138,9 @@ await safe('extendDays ۳۰ معتبر', () => storeCreditService.reactivate({ i
 cr = credit(idB)
 eq('B فعال شد', String(cr?.status), 'ACTIVE')
 const days = (Number(cr?.expiresAt) - Date.now()) / 86_400_000
-truthy(`انقضا حدود ۳۰ روز بعد (${days.toFixed(2)})`, days > 29.9 && days <= 30.01)
+// قاعدهٔ مصوب: انقضا «پایان روزِ تهرانِ ۳۰ روز بعد» است (tehranEndOfDayAfter)
+// ⇒ تا یک شبانه‌روز بیشتر از «الان + ۳۰ روز» فاصله دارد؛ کران بالا ۳۱ روز.
+truthy(`انقضا حدود ۳۰ روز بعد (${days.toFixed(2)})`, days > 29.9 && days <= 31.01)
 
 console.log('\n۷) سیم‌کشی UI (ساختاری)')
 const settings = readFileSync(resolve('src/renderer/src/pages/Settings.tsx'), 'utf8')
