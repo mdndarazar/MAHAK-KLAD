@@ -1190,6 +1190,8 @@ export function registerIpcHandlers(): void {
   })
   handle(IPC.creditSettingsGet, () => settingsService.creditSettings())
   handle(IPC.creditSettingsSet, async (p) => settingsService.saveCreditSettings(await withOptionalSessionActor(p ?? {})))
+  handle(IPC.creditRewardSettingsGet, () => settingsService.creditRewardSettings())
+  handle(IPC.creditRewardSettingsSet, async (p) => settingsService.saveCreditRewardSettings(await withOptionalSessionActor(p ?? {})))
   /** سند/PDF/پیش‌نمایش خودِ credential را دارد؛ فقط نشست واقعی مدیر مجاز است. */
   handle(IPC.printCredit, async (p) => {
     await gateSession(creditPrintGateIds(p?.reprint), () => assertManagerSession('چاپ اعتبار خرید'))

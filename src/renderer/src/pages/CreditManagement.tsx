@@ -8,6 +8,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import JalaliDateInput from '../components/JalaliDateInput'
 import type { Party } from '../components/PartyPicker'
 import { IssueForm, OpForm, SettingsForm } from '../components/CreditForms'
+import RewardProgramSettingsForm from '../components/RewardProgramSettingsForm'
 import CreditDetailView from '../components/CreditDetailView'
 import ReturnCreditHandoffActions from '../components/returns/ReturnCreditHandoffActions'
 import { exportTable } from '../lib/exportCsv'
@@ -70,6 +71,7 @@ import {
   parseCreditSettings,
   type CreditSettings
 } from '@shared/credit'
+import { DEFAULT_REWARD_SETTINGS, type RewardSettings } from '@shared/rewardCredit'
 import type {
   CreditBatchRow,
   CreditDashboard,
@@ -150,6 +152,7 @@ export default function CreditManagement() {
   const [listSkipState, setListSkipState] = useState<{ signature: string; skip: number }>({ signature: '', skip: 0 })
   const [listPage, setListPage] = useState<SaleReportPage | null>(null)
   const [settings, setSettings] = useState<CreditSettings>(emptySettings)
+  const [rewardSettings, setRewardSettings] = useState<RewardSettings>({ ...DEFAULT_REWARD_SETTINGS })
   /** طرح ۱۴۰۵ · مورد ۱۲ — تب «چاپ دوباره» (چاپ‌های دوباره‌ی فروشنده) و شمارنده‌ی «تازه» */
   const [reprints, setReprints] = useState<{ rows: any[]; newCount: number; seenAt: string | null }>({ rows: [], newCount: 0, seenAt: null })
   const [search, setSearch] = useState('')
@@ -247,7 +250,11 @@ export default function CreditManagement() {
         setBatchPage((data as any)?.page ?? null)
         setBatchWarnings((data as any)?.warnings ?? [])
       }
-      else if (view === 'settings') setSettings((data as CreditSettings) ?? emptySettings)
+      else if (view === 'settings') {
+        setSettings((data as CreditSettings) ?? emptySettings)
+        const reward = await call<RewardSettings>(CH.creditRewardSettingsGet)
+        if (seq === loadReq.current) setRewardSettings(reward ?? { ...DEFAULT_REWARD_SETTINGS })
+      }
       else if (view === 'reprints') setReprints({ rows: (data as any)?.rows ?? [], newCount: Number((data as any)?.newCount ?? 0), seenAt: (data as any)?.seenAt ?? null })
       setErr(null)
     } catch (e: any) {
@@ -402,6 +409,24 @@ export default function CreditManagement() {
       setErr(e.message)
     } finally {
       setCreditSettingsPw('') // بند ۴-۴۰ — رمز هر عملیات حساس دوباره پرسیده شود
+    }
+  }
+
+  const saveRewardSettings = async () => {
+    try {
+      const saved = await call<RewardSettings>(CH.creditRewardSettingsSet, {
+        settings: rewardSettings,
+        panelPassword: creditSettingsPw
+      })
+      setRewardSettings(saved)
+      flash(saved.enabled && (saved.thresholdX ?? 0) > 0 && (saved.rewardY ?? 0) > 0
+        ? 'تنظیمات پاداش ذخیره و صدور برای فاکتورهای واجد شرایط فعال شد.'
+        : 'تنظیمات ذخیره شد؛ صدور پاداش تا زمان فعال‌بودن و ثبت X و Y مثبت انجام نمی‌شود.')
+      setErr(null)
+    } catch (e: any) {
+      setErr(e.message)
+    } finally {
+      setCreditSettingsPw('')
     }
   }
 
@@ -1161,14 +1186,23 @@ export default function CreditManagement() {
 
         {view === 'settings' && (
           <Gate panel={PANEL_KEYS.creditSettings} title="تنظیمات اعتبار خرید">
-            <SettingsForm
-              settings={settings}
-              setSettings={setSettings}
-              onSave={saveSettings}
-              busy={busy}
-              password={needCreditSettingsPw ? creditSettingsPw : undefined}
-              setPassword={setCreditSettingsPw}
-            />
+            <div className="space-y-3">
+              <SettingsForm
+                settings={settings}
+                setSettings={setSettings}
+                onSave={saveSettings}
+                busy={busy}
+                password={needCreditSettingsPw ? creditSettingsPw : undefined}
+                setPassword={setCreditSettingsPw}
+              />
+              <RewardProgramSettingsForm
+                settings={rewardSettings}
+                setSettings={setRewardSettings}
+                onSave={() => void saveRewardSettings()}
+                busy={busy}
+                passwordRequired={needCreditSettingsPw}
+              />
+            </div>
           </Gate>
         )}
 

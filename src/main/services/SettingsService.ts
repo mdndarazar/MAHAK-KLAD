@@ -43,6 +43,12 @@ import {
   parseCreditSettings,
   type CreditSettings
 } from '@shared/credit'
+import {
+  DEFAULT_REWARD_SETTINGS,
+  parseRewardSettings,
+  validateRewardSettingsInput,
+  type RewardSettings
+} from '@shared/rewardCredit'
 // بند ۷ (جلسه ۳۱) — تصمیم *نمایشی* ارث‌بری لوگو (بخش ۱۰)، نه قاعده‌ی مالی
 import { receiptLogoForSave, receiptLogoInherit } from '@shared/creditUi'
 import {
@@ -448,6 +454,34 @@ export const settingsService = {
       note: 'تنظیمات اعتبار خرید ⇒ ' + describeCreditSettings(next)
     })
     return next
+  },
+
+  /** تنظیمات برنامهٔ پاداش خرید؛ همان گیت و رمزِ تنظیمات اعتبار، با اعتبارسنجی و ردپای حسابرسی سمت سرور. */
+  async creditRewardSettings(): Promise<RewardSettings> {
+    return parseRewardSettings(await readKey(SETTING_KEYS.creditReward))
+  },
+
+  async saveCreditRewardSettings(
+    input: { settings?: unknown; userId?: number | null; panelPassword?: string | null } = {}
+  ): Promise<RewardSettings> {
+    await gateAction('credit.settings-save', () => assertPanelPasswordStrict(
+      PANEL_KEYS.creditSettings,
+      input?.panelPassword ?? null,
+      'ذخیرهٔ تنظیمات پاداش خرید'
+    ))
+    const checked = validateRewardSettingsInput(input?.settings ?? DEFAULT_REWARD_SETTINGS)
+    if (!checked.ok) throw new BusinessError(checked.message)
+    const before = await this.creditRewardSettings()
+    await writeKey(SETTING_KEYS.creditReward, checked.value)
+    await audit(prisma, {
+      action: AuditAction.CREDIT_SETTINGS_UPDATE,
+      entity: 'Setting',
+      userId: input?.userId ?? null,
+      before: JSON.stringify(before),
+      after: JSON.stringify(checked.value),
+      note: `تنظیم پاداش خرید: ${checked.value.enabled ? 'روشن' : 'خاموش'} · X=${checked.value.thresholdX ?? 'خالی'} · Y=${checked.value.rewardY ?? 'خالی'}`
+    })
+    return checked.value
   },
 
   /** تنظیمات چاپ لیبل (مستقل از قالب فاکتور — مورد ۵ و ۸). */

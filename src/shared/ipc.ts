@@ -208,6 +208,8 @@ export const IPC = {
   /** تنظیمات مرکزی اعتبار خرید (§۲۲) */
   creditSettingsGet: 'credit:settings:get',
   creditSettingsSet: 'credit:settings:set',
+  creditRewardSettingsGet: 'credit:reward-settings:get',
+  creditRewardSettingsSet: 'credit:reward-settings:set',
   /** چاپ سند اعتبار (نسخه‌ی دوم به بعد «نسخه‌ی مجدد») */
   printCredit: 'print:credit',
   /** چاپ گروهی یک دسته — یک Job چندصفحه‌ای، نه هزاران Job */
