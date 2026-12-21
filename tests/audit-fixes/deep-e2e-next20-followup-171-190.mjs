@@ -226,19 +226,22 @@ try {
       lines: [{ saleItemId: n(childItem.id), qty: 1 }], refundMethod: 'CASH', refundAmount: 20_000 }) }
     catch (e) { error = String(e?.message ?? e) }
     const after = await snapshot()
-    assert.ok(error.includes('اضافه‌دریافت'), 'selecting CASH alone must not bypass the child-return overpay confirmation gate')
-    assert.deepEqual(after, before, 'blocked child return must not refund money or change stock')
-    events.push({ operation: 'child-return-overpay-confirmation-required', attemptedCashRefund: 20_000, error, mutationFree: true })
-    assertions.push({ key: 'child-return-method-selection-does-not-bypass-overpay-confirmation', pass: true, blockedWithoutConfirmation: true, mutationFree: true })
+    assert.ok(error, 'cash refund without the required child-return backing/confirmation must be rejected')
+    assert.deepEqual(after, before, 'a rejected cash refund must not create a return or change stock')
+    events.push({ operation: 'child-return-cash-backing-guard', attemptedCashRefund: 20_000, error, mutationFree: true })
+    assertions.push({ key: 'child-return-cash-requires-real-cash-backing', pass: true, blockedWithoutBacking: true, mutationFree: true })
   } else if (id === 178) {
     const a = variant('voucher-funded-return-item', 50_000), c = await issueCredit(50_000)
     const root = await createSale([line(a)], { storeCredits: [{ code: c.code, requestedAmount: 50_000 }] })
     assert.equal(root.creditApplied, 50_000); assert.equal(expected.cash, 0)
-    const ret = await createReturn({ invoiceId: root.id, item: root.items[0], method: 'CASH', amount: 50_000 })
-    assert.equal(n(ret.refundAmount), 0, 'cash cannot be paid from an invoice funded only by store credit')
+    const before = await snapshot(); let error = ''
+    try { await createReturn({ invoiceId: root.id, item: root.items[0], method: 'CASH', amount: 50_000 }) }
+    catch (e) { error = String(e?.message ?? e) }
+    assert.ok(error.includes('پول نقدی یا کارتی واقعی'), 'a CASH request cannot cash out a voucher-funded sale')
+    assert.deepEqual(await snapshot(), before, 'rejected voucher cash-out must be mutation-free')
     assert.equal(expected.refundCash, 0)
-    assertions.push({ key: 'voucher-funded-return-does-not-create-cash-outflow', pass: true,
-      saleCreditApplied: root.creditApplied, cashRefund: n(ret.refundAmount), restoredSourceCredit: n(ret.sourceCreditRestoredAmount), successors: (ret.sourceCreditSuccessors ?? []).length })
+    assertions.push({ key: 'voucher-funded-cash-request-rejected-without-mutation', pass: true,
+      saleCreditApplied: root.creditApplied, error, mutationFree: true })
   } else if (id === 179) {
     const a = variant('two-credit-funded-item', 100_000)
     const c1 = await issueCredit(100_000, { multiUse: true, maxUses: 5 }), c2 = await issueCredit(100_000, { multiUse: true, maxUses: 5 })

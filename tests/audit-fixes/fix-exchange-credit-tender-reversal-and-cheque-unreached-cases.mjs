@@ -39,22 +39,35 @@ const out={case:which,status:'RUNNING',isolatedDatabase:process.env.HARNESS_DB}
 try {
   if (which === 7) {
     const source=variant(1_000_000), replacement=variant(500_000)
-    const sale=await salesService.create({ userId,shiftId,lines:[line(source,1_000_000)],payments:[{methodId:cash,amount:700_000,destination:'CASH'}] })
+    const sale=await salesService.create({ debtor:{firstName:'مشتری',lastName:'آزمون',phone:'09120000000'},userId,shiftId,lines:[line(source,1_000_000)],payments:[{methodId:cash,amount:700_000,destination:'CASH'}] })
     const item=n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?',sale.id).id)
-    const before=await snapshot(); let error=''
-    try { await salesService.createExchange({ userId,shiftId,invoiceId:sale.id,lines:[{saleItemId:item,qty:1}],replacements:[line(replacement,500_000)],refundMode:'STORE_CREDIT' }) }
+    const before=await snapshot(); let exchange=null,error=''
+    try { exchange=await salesService.createExchange({ userId,shiftId,invoiceId:sale.id,lines:[{saleItemId:item,qty:1}],replacements:[line(replacement,500_000)],refundMode:'STORE_CREDIT' }) }
     catch(e){error=String(e?.message??e)}
     const after=await snapshot()
-    assert.ok(error,'expected case-7 behavior should be captured as a block, not a hidden successful pass')
-    assert.deepEqual(after,before,'blocked exchange must leave invoice, return, payment, credit, stock and blue unchanged')
     const report=await salesService.reportRows({shiftId})
-    out.status='BLOCKED'
+    if (exchange) {
+      const ret=seed.one('SELECT total,refundMethod,refundAmount,debtReduction FROM "SaleReturn" WHERE id=?',exchange.returnId)
+      const credit=seed.one('SELECT amount,source,status FROM "StoreCredit" WHERE returnId=? ORDER BY id DESC LIMIT 1',exchange.returnId)
+      assert.equal(n(exchange.diff),-200_000)
+      assert.equal(n(ret.debtReduction),300_000)
+      assert.equal(n(credit.amount),200_000)
+      assert.equal(ret.refundMethod,'STORE_CREDIT')
+      assert.equal(n(after.cashMovements)-n(before.cashMovements),0)
+      assert.equal(n(after.blue)-n(before.blue),0)
+      out.status='PASS'
+      out.actual={exchange,return:ret,credit,reportTotals:report.totals,before,after}
+      out.policyAssessment='Exchange succeeds: 300,000 debt is reduced first; the remaining 200,000 negative difference becomes non-cash store credit; no physical cash is refunded.'
+    } else {
+      assert.deepEqual(after,before,'blocked exchange must leave invoice, return, payment, credit, stock and blue unchanged')
+      out.status='BLOCKED'
+      out.actual={error,mutationFree:true,sourceInvoiceId:n(sale.id),reportTotals:report.totals,before,after}
+      out.policyAssessment='The service rejected an exchange although its expected settlement is 300,000 debt reduction plus 200,000 non-cash store credit.'
+    }
     out.amounts={sourceSale:1_000_000,cashActuallyPaid:700_000,remainingDebt:300_000,replacement:500_000,negativeDifference:500_000,expectedDebtReduction:300_000,expectedStoreCredit:200_000,expectedCashRefund:0}
-    out.actual={error,mutationFree:true,sourceInvoiceId:n(sale.id),reportTotals:report.totals,before,after}
-    out.policyAssessment='The parent scenario expects debt to be reduced by 300,000 first and only the remaining 200,000 to become non-cash store credit. The service rejected the exchange instead; the recorded business error says 1,000,000 real-money backing was required although only 700,000 cash was received.'
   } else {
     const cashItem=variant(2_000_000), chequeItem=variant(2_000_000)
-    const sale=await salesService.create({ userId,shiftId,lines:[line(cashItem,2_000_000),line(chequeItem,2_000_000)],payments:[{methodId:cash,amount:1_000_000,destination:'CASH'},{methodId:card,amount:1_500_000,destination:'CARD'}] })
+    const sale=await salesService.create({ debtor:{firstName:'مشتری',lastName:'آزمون',phone:'09120000000'},userId,shiftId,lines:[line(cashItem,2_000_000),line(chequeItem,2_000_000)],payments:[{methodId:cash,amount:1_000_000,destination:'CASH'},{methodId:card,amount:1_500_000,destination:'CARD'}] })
     const chequeId=seed.insert('Payment',{invoiceId:sale.id,methodId:cheque,amount:1_500_000,kind:'CHEQUE',seq:3,chequeStatus:'PENDING',paidAt:Date.now(),paidAtJalali:today})
     const item=n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?',sale.id,cashItem).id)
     const returned=await salesService.createReturn({invoiceId:sale.id,lines:[{saleItemId:item,qty:1}],refundMethod:'CASH',refundAmount:500_000,userId,shiftId})

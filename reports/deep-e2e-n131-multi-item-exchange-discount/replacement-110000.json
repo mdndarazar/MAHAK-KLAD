@@ -1,6 +1,6 @@
 {
   "scenario": "two-line discounted source; exchange A for 110000; replacement receives no explicit discount",
-  "isolatedDatabase": "/tmp/mahak-n131-multi-110000-aRUaQd/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-n131-multi-110000-BRf89s/isolated.db",
   "status": "PASS",
   "sourceSale": {
     "items": [

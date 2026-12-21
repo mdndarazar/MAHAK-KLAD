@@ -271,9 +271,12 @@ try {
     const a = variant('voucher-only-source', 40_000), credit = await issueCredit(40_000)
     const root = await createSale([line(a)], { storeCredits: [{ code: credit.code, requestedAmount: 40_000 }] })
     assert.equal(root.creditApplied, 40_000); mode('voucher fully funds sale with no physical cash', { credit: root.creditApplied, cash: expected.cash })
-    const ret = await createReturn({ invoiceId: root.id, item: root.items[0], method: 'CASH', amount: 40_000 })
-    assert.equal(n(ret.refundAmount), 0); mode('cash method yields zero payout without money received', { cashRefund: n(ret.refundAmount) })
-    mode('source-credit restoration/ successor is recorded separately from cash', { restored: n(ret.sourceCreditRestoredAmount), successors: (ret.sourceCreditSuccessors ?? []).length })
+    const before = await snapshot(); let error = ''
+    try { await createReturn({ invoiceId: root.id, item: root.items[0], method: 'CASH', amount: 40_000 }) }
+    catch (e) { error = String(e?.message ?? e) }
+    assert.ok(error.includes('پول نقدی یا کارتی واقعی'))
+    assert.deepEqual(await snapshot(), before, 'voucher-only CASH request must be rejected without mutation')
+    mode('cash request rejected without real tender backing', { error, mutationFree: true })
   } else if (id === 203) {
     const a = variant('C2C-double-payment-protection', 90_000), root = await createSale([line(a)], { card: 90_000 })
     const ret = await salesService.createReturn({ userId, shiftId, invoiceId: root.id, full: false, lines: [{ saleItemId: root.items[0].id, qty: 1 }], refundMethod: 'CARD_TO_CARD', refundAmount: 90_000 })

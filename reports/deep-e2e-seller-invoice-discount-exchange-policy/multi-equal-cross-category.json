@@ -1,6 +1,6 @@
 {
   "scenario": "MULTI-EQUAL-CROSS-CATEGORY",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-equal-cross-category-74plAe/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-multi-equal-cross-category-9zwKCW/isolated.db",
   "status": "PASS",
   "setup": {
     "lineCount": 4,

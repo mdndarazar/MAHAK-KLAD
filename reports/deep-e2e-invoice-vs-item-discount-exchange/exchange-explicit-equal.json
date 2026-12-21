@@ -1,6 +1,6 @@
 {
   "case": "EXCHANGE-EXPLICIT-EQUAL",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-explicit-equal-lVG429/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-explicit-equal-OSI8UT/isolated.db",
   "status": "PASS",
   "observation": {
     "exchangeApiMode": "explicitly supplied replacement invoiceDiscount (not sent by SalesReturn UI)",

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:37.015Z",
+  "generatedAt": "2026-12-20T18:33:12.335Z",
   "scenarioId": 5,
   "scenario": "تعویض افزایشی با دریافت نقد",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-05-store_credit-7inrMP/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-05-store_credit-wRTx8N/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

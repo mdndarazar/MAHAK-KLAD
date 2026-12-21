@@ -45,7 +45,7 @@ try{
  const lines=[{saleItemId:n(sourceItem.id),qty:1}],replacements=[{variantId:target,qty:1,unitPrice:targetPrice,discount:0,tax:0}]
  const preview=await salesService.previewExchangeFunding({invoiceId:n(sale.id),lines,replacements})
  assert.equal(preview.ok,true)
- const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`cheaper-${caseName}`}
+ const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,discountTransferOption:'NO',expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`cheaper-${caseName}`}
  if(diff>0)input.methodId=cash
  else if(diff<0)input.refundMode=refundMode
  if(refundMode==='CARD_TO_CARD'&&diff<0)input.managerPassword=DEFAULT_MANAGER_PASSWORD

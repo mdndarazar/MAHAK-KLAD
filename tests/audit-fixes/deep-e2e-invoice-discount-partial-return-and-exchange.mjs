@@ -45,7 +45,7 @@ try{
    preview=await salesService.previewExchangeFunding({invoiceId:n(sale.id),lines,replacements,invoiceDiscount:replacementDiscount})
    assert.equal(preview.ok,true,preview.error??'preview')
    const expectedDiff=replacementBase-replacementDiscount-sourceReturn
-   const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`ide-${key}`}
+   const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,discountTransferOption:'NO',expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`ide-${key}`}
    if(explicit)input.invoiceDiscount=replacementDiscount
    if(expectedDiff>0)input.methodId=cash
    if(expectedDiff<0)input.refundMode='CASH'

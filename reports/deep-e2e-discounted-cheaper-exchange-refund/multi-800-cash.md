@@ -1,7 +1,7 @@
 # تعویض با کالای ارزان‌تر/هم‌قیمت — MULTI-800-CASH
 
 **نتیجهٔ تست و تطبیق:** PASS
-**SQLite موقت:** /tmp/mahak-cheaper-exchange-multi-800-cash-5WDNzs/isolated.db
+**SQLite موقت:** /tmp/mahak-cheaper-exchange-multi-800-cash-2nBejK/isolated.db
 
 ## فاکتور و تعویض
 - نوع فاکتور: چندقلمی؛ خطوط 4؛ ناخالص ۴٬۰۰۰٬۰۰۰ تومان؛ تخفیف کل ۸۰۰٬۰۰۰ تومان؛ خالص پرداخت ۳٬۲۰۰٬۰۰۰ تومان.

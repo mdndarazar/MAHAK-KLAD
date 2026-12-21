@@ -7,7 +7,7 @@
  *   ۲  ادغام بکاپ فیلدهای مالی را می‌نویسد و بکاپِ اعتبار را رد می‌کند
  *   ۶  کارت‌به‌کارت لغوشده از بلوک برگشت کم می‌شود
  *   ۵  نشست فقط‌وصول جمع صفر ندارد
- *  ۱۲  ensureCurrent با نشست جامانده AUTO تازه نمی‌سازد
+ *  ۱۲  ensureCurrent نشست خالی جامانده را پیش از ساخت AUTO امن resolve می‌کند
  *
  * مورد ۴ (رمز دوم صدور اعتبار) و ۱۳ (بند ۴-۲۴) طبق دستور مالک دست نخورده‌اند.
  *
@@ -104,17 +104,25 @@ console.log('\n۱) تعویض اعتبار را نقد نمی‌کند')
   const saleB = issuedB ? await safe('فروش ب فقط با بارکد', () => saleOf(fixtureCreditCode(issuedB.id))) : null
   if (saleA) {
     eq('فاکتور الف باقی‌مانده ندارد (اعتبار مصرف شد)', Number(saleA.remaining ?? 0), 0)
+    const cashRefundReplacement = variant(600_000)
+    const beforeRejectedCashExchange = {
+      returns: seed.count('SaleReturn'), invoices: seed.count('SaleInvoice'),
+      stock: Number(seed.one('SELECT stock FROM "ProductVariant" WHERE id=?', cashRefundReplacement)?.stock)
+    }
     await throwsWith(
-      'تعویض با بازپرداخت نقدی روی فاکتورِ اعتباری رد می‌شود',
+      'تعویض با بازپرداخت نقدیِ بدون وجه واقعی رد می‌شود',
       () => salesService.createExchange({
         invoiceId: saleA.id,
         lines: [{ saleItemId: itemsOf(saleA.id)[0].id, qty: 1 }],
-        replacements: [{ variantId: variant(600_000), qty: 1 }],
+        replacements: [{ variantId: cashRefundReplacement, qty: 1 }],
         refundMode: 'CASH',
         userId, shiftId
       }),
-      'نقد نیستند'
+      'پول نقدی یا کارتی واقعی برای بازپرداخت باقی نمانده'
     )
+    eq('رد تعویض نقدی فاکتور اعتباری بدون سند/حرکت انبار',
+      `${seed.count('SaleReturn')}/${seed.count('SaleInvoice')}/${Number(seed.one('SELECT stock FROM "ProductVariant" WHERE id=?', cashRefundReplacement)?.stock)}`,
+      `${beforeRejectedCashExchange.returns}/${beforeRejectedCashExchange.invoices}/${beforeRejectedCashExchange.stock}`)
   }
   if (saleB) {
     const okEx = await safe('تعویض فاکتور ب با بارکد اعتبار مجاز است', () => salesService.createExchange({
@@ -193,6 +201,7 @@ console.log('\n۵) نشست فقط‌وصول جمع صفر ندارد')
   const shiftY = seed.insert('Shift', { name: 'دیروز', number: 1, dayJalali: yday, openedAt: Date.now() - 86400_000, closedAt: Date.now() - 80000_000, userId })
   const oldSale = await safe('نسیه ۷۰۰k (بعد به دیروز منتقل می‌شود)', () => salesService.create({
     userId, shiftId,
+    debtor: { firstName: 'مشتری', lastName: 'تستی', phone: '09120000000' },
     lines: [{ variantId: variant(700_000), qty: 1, unitPrice: 700_000, discount: 0, tax: 0 }],
     payments: []
   }))
@@ -213,18 +222,18 @@ console.log('\n۵) نشست فقط‌وصول جمع صفر ندارد')
   }
 }
 
-console.log('\n۱۲) نشست جامانده AUTO تازه نمی‌سازد')
+console.log('\n۱۲) نشست جاماندهٔ خالی امن resolve می‌شود و سپس نشست امروز ساخته می‌شود')
 {
   const yday = jalaliAddDays(today, -1)
-  seed.insert('Shift', {
+  const staleUserId = seed.user('کارمند نشست جامانده')
+  const staleShiftId = seed.insert('Shift', {
     name: 'شب جامانده', number: 9, dayJalali: yday,
-    openedAt: Date.now() - 20 * 3600_000, userId, closedAt: null
+    openedAt: Date.now() - 20 * 3600_000, userId: staleUserId, closedAt: null
   })
-  await throwsWith(
-    'ensureCurrent با نشست دیشب باز، AUTO نمی‌سازد',
-    () => shiftService.ensureCurrent(db, { userId }),
-    'هنوز باز است'
-  )
+  const current = await shiftService.ensureCurrent(db, { userId: staleUserId })
+  const stale = seed.one('SELECT closedAt, dayJalali FROM "Shift" WHERE id=?', staleShiftId)
+  eq('ensureCurrent نشست روز جاری می‌سازد', current?.dayJalali, today)
+  truthy('نشست خالی دیروز بسته شد؛ نشست امروز شناسهٔ جداگانه دارد', !!stale?.closedAt && Number(current?.id) !== Number(staleShiftId))
 }
 
 console.log(`\nنتیجه: ${ok} موفق · ${bad} ناموفق`)

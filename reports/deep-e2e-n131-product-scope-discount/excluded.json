@@ -1,10 +1,10 @@
 {
   "scenario": "variant-scoped 10% product discount; replacement excluded in scope",
-  "isolatedDatabase": "/tmp/mahak-n131-product-scope-excluded-Y2sQra/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-n131-product-scope-excluded-xMbDfE/isolated.db",
   "status": "PASS",
   "priceAdjustment": {
     "batchId": 1,
-    "title": "10٪ تخفیف روی قیمت فروش · ۲ کالای انتخاب‌شده",
+    "title": "۱۰٪ تخفیف روی قیمت فروش · ۲ کالای انتخاب‌شده",
     "kind": "DISCOUNT",
     "mode": "PERCENT",
     "percent": 10,

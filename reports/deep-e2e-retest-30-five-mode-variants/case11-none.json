@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:26.931Z",
+  "generatedAt": "2026-12-20T18:34:07.409Z",
   "scenarioId": 11,
   "scenario": "چهار اعتبار و نقد؛ برگشت/تأیید اضافه‌دریافت",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-11-none-1IL2gg/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-11-none-Qsk9GL/isolated.db",
   "sourceShape": {
     "itemCount": 4,
     "unitPrice": 100000,

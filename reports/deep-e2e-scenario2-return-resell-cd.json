@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-10-27T12:57:35.674Z",
-  "isolatedDatabase": "/tmp/mahak-e100-018-resell-cd-AWbCWE/isolated.db",
-  "title": "After E100-018 direct C+D exchange problem, use full C+D return to store credit, then resell C1+D1 for 580,000 using actual issued codes.",
+  "generatedAt": "2026-12-19T17:20:32.069Z",
+  "isolatedDatabase": "/tmp/mahak-e100-018-resell-cd-vK9aFh/isolated.db",
+  "title": "E100-018: full C+D return to store credit, then resell C1+D1 using actual issued codes.",
   "rootSale": {
     "invoiceId": 1,
     "total": 1000000,
@@ -11,37 +11,37 @@
     "originalCredits": [
       {
         "id": 1,
-        "code": "CR9GKZG3",
+        "code": "CRHWRBK2",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 2,
-        "code": "CR9LY4V9",
+        "code": "CRD8EBLK",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 3,
-        "code": "CRGNP7CJ",
+        "code": "CRB6RTBY",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 4,
-        "code": "CRBNQJXJ",
+        "code": "CRKKLAXM",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 5,
-        "code": "CRP24FEM",
+        "code": "CRUCWR2B",
         "amount": 100000,
         "scope": "ALL"
       },
       {
         "id": 6,
-        "code": "CRAPDKBY",
+        "code": "CR7H7WK3",
         "amount": 100000,
         "scope": "ALL"
       }
@@ -63,6 +63,30 @@
         "sourceCreditId": 2,
         "redemptionId": 2,
         "amount": 100000
+      },
+      {
+        "id": 3,
+        "sourceCreditId": 3,
+        "redemptionId": 3,
+        "amount": 0
+      },
+      {
+        "id": 4,
+        "sourceCreditId": 4,
+        "redemptionId": 4,
+        "amount": 0
+      },
+      {
+        "id": 5,
+        "sourceCreditId": 5,
+        "redemptionId": 5,
+        "amount": 0
+      },
+      {
+        "id": 6,
+        "sourceCreditId": 6,
+        "redemptionId": 6,
+        "amount": 0
       }
     ]
   },
@@ -72,22 +96,19 @@
     "diff": 20000,
     "cardReceived": 20000,
     "cashReceived": 0,
-    "allocationRows": 0
+    "allocationRows": 2
   },
   "cdReturn": {
-    "precededByRejectedDirectExchange": {
-      "error": "برگشت قبلی #2 تخصیص منشأ اعتبار ندارد؛ هیچ تعویضی ثبت نشد تا منبع مالی با حدس جابه‌جا نشود.",
-      "mutationFree": true
-    },
+    "directExchangePolicy": "not probed here; proven-zero scoped allocation is covered by fix-s223-item5-proven-zero-scope.mjs",
     "id": 3,
     "total": 600000,
-    "sourceCreditRestoredAmount": 400000,
+    "sourceCreditRestoredAmount": 200000,
     "refundMethod": "STORE_CREDIT",
     "issuedCodes": [
       {
         "id": 9,
-        "code": "EBFMJM",
-        "amount": 200000,
+        "code": "E6TNFV",
+        "amount": 400000,
         "usedAmount": 0,
         "usedCount": 0,
         "status": "ACTIVE",
@@ -100,13 +121,13 @@
       },
       {
         "id": 10,
-        "code": "CRYNEX2X",
+        "code": "CRF2C7GM",
         "amount": 100000,
         "usedAmount": 0,
         "usedCount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
+        "expiresAt": 1800304199999,
+        "expiresAtJalali": "1405/10/28",
         "source": "MANUAL",
         "restrictScope": "ALL",
         "restrictCategoryIdsJson": null,
@@ -114,41 +135,13 @@
       },
       {
         "id": 11,
-        "code": "CRPUARVU",
+        "code": "CR664FTW",
         "amount": 100000,
         "usedAmount": 0,
         "usedCount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
-        "source": "MANUAL",
-        "restrictScope": "ALL",
-        "restrictCategoryIdsJson": null,
-        "returnId": 3
-      },
-      {
-        "id": 12,
-        "code": "CRTG22RV",
-        "amount": 100000,
-        "usedAmount": 0,
-        "usedCount": 0,
-        "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
-        "source": "MANUAL",
-        "restrictScope": "ALL",
-        "restrictCategoryIdsJson": null,
-        "returnId": 3
-      },
-      {
-        "id": 13,
-        "code": "CRR3GKN9",
-        "amount": 100000,
-        "usedAmount": 0,
-        "usedCount": 0,
-        "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
+        "expiresAt": 1800304199999,
+        "expiresAtJalali": "1405/10/28",
         "source": "MANUAL",
         "restrictScope": "ALL",
         "restrictCategoryIdsJson": null,
@@ -190,62 +183,62 @@
       "credits": [
         {
           "id": 1,
-          "code": "CR9GKZG3",
+          "code": "CRHWRBK2",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 2,
-          "code": "CR9LY4V9",
+          "code": "CRD8EBLK",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 3,
-          "code": "CRGNP7CJ",
+          "code": "CRB6RTBY",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 4,
-          "code": "CRBNQJXJ",
+          "code": "CRKKLAXM",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 5,
-          "code": "CRP24FEM",
+          "code": "CRUCWR2B",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 6,
-          "code": "CRAPDKBY",
+          "code": "CR7H7WK3",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         }
       ],
@@ -292,7 +285,7 @@
           "kind": "RETURN",
           "total": 600000,
           "method": "STORE_CREDIT",
-          "refundAmount": 200000,
+          "refundAmount": 400000,
           "diff": 0,
           "exchangeInvoiceId": null
         }
@@ -305,72 +298,69 @@
     "creditApplied": 580000,
     "paidTotal": 580000,
     "cashReceived": 0,
+    "preflight": [
+      {
+        "code": "CRF2C7GM",
+        "requested": 100000,
+        "ok": true,
+        "applied": 100000,
+        "error": null
+      },
+      {
+        "code": "CR664FTW",
+        "requested": 100000,
+        "ok": true,
+        "applied": 100000,
+        "error": null
+      },
+      {
+        "code": "E6TNFV",
+        "requested": 380000,
+        "ok": true,
+        "applied": 380000,
+        "error": null
+      }
+    ],
     "redemptions": [
-      {
-        "creditId": 11,
-        "amount": 100000,
-        "remainderAfter": 0
-      },
-      {
-        "creditId": 13,
-        "amount": 100000,
-        "remainderAfter": 0
-      },
-      {
-        "creditId": 12,
-        "amount": 100000,
-        "remainderAfter": 0
-      },
       {
         "creditId": 10,
         "amount": 100000,
         "remainderAfter": 0
       },
       {
+        "creditId": 11,
+        "amount": 100000,
+        "remainderAfter": 0
+      },
+      {
         "creditId": 9,
-        "amount": 180000,
+        "amount": 380000,
         "remainderAfter": 20000
       }
     ],
     "sourceSuccessorsAfter": [
       {
         "id": 10,
-        "code": "CRYNEX2X",
+        "code": "CRF2C7GM",
         "amount": 100000,
         "usedAmount": 100000,
         "status": "USED",
-        "expiresAt": 1795724999999
+        "expiresAt": 1800304199999
       },
       {
         "id": 11,
-        "code": "CRPUARVU",
+        "code": "CR664FTW",
         "amount": 100000,
         "usedAmount": 100000,
         "status": "USED",
-        "expiresAt": 1795724999999
-      },
-      {
-        "id": 12,
-        "code": "CRTG22RV",
-        "amount": 100000,
-        "usedAmount": 100000,
-        "status": "USED",
-        "expiresAt": 1795724999999
-      },
-      {
-        "id": 13,
-        "code": "CRR3GKN9",
-        "amount": 100000,
-        "usedAmount": 100000,
-        "status": "USED",
-        "expiresAt": 1795724999999
+        "expiresAt": 1800304199999
       }
     ],
     "moneyBackedCodeAfter": {
       "id": 9,
-      "code": "EBFMJM",
-      "amount": 200000,
-      "usedAmount": 180000,
+      "code": "E6TNFV",
+      "amount": 400000,
+      "usedAmount": 380000,
       "status": "PARTIALLY_USED",
       "expiresAt": null
     },
@@ -409,69 +399,69 @@
       "credits": [
         {
           "id": 1,
-          "code": "CR9GKZG3",
+          "code": "CRHWRBK2",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 2,
-          "code": "CR9LY4V9",
+          "code": "CRD8EBLK",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 3,
-          "code": "CRGNP7CJ",
+          "code": "CRB6RTBY",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 4,
-          "code": "CRBNQJXJ",
+          "code": "CRKKLAXM",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 5,
-          "code": "CRP24FEM",
+          "code": "CRUCWR2B",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 6,
-          "code": "CRAPDKBY",
+          "code": "CR7H7WK3",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 9,
-          "code": "EBFMJM",
-          "amount": 200000,
-          "usedAmount": 180000,
+          "code": "E6TNFV",
+          "amount": 400000,
+          "usedAmount": 380000,
           "usedCount": 1,
           "status": "PARTIALLY_USED",
           "expiresAt": null,
@@ -479,42 +469,22 @@
         },
         {
           "id": 10,
-          "code": "CRYNEX2X",
+          "code": "CRF2C7GM",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         },
         {
           "id": 11,
-          "code": "CRPUARVU",
+          "code": "CR664FTW",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
-          "scope": "ALL"
-        },
-        {
-          "id": 12,
-          "code": "CRTG22RV",
-          "amount": 100000,
-          "usedAmount": 100000,
-          "usedCount": 1,
-          "status": "USED",
-          "expiresAt": 1795724999999,
-          "scope": "ALL"
-        },
-        {
-          "id": 13,
-          "code": "CRR3GKN9",
-          "amount": 100000,
-          "usedAmount": 100000,
-          "usedCount": 1,
-          "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "ALL"
         }
       ],
@@ -568,7 +538,7 @@
           "kind": "RETURN",
           "total": 600000,
           "method": "STORE_CREDIT",
-          "refundAmount": 200000,
+          "refundAmount": 400000,
           "diff": 0,
           "exchangeInvoiceId": null
         }
@@ -576,8 +546,6 @@
     }
   },
   "checks": {
-    "directCDRejected": true,
-    "directExchangeMutationFree": true,
     "returnTotal": true,
     "returnedCreditTotal": true,
     "sourceSuccessorTotal": true,

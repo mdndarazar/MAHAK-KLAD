@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:33:52.940Z",
+  "generatedAt": "2026-12-19T13:28:57.188Z",
   "id": 189,
   "scenario": "N189",
-  "isolatedDatabase": "/tmp/mahak-next20-189-RaFvzu/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next20-189-aquMxx/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -136,7 +136,7 @@
     },
     {
       "operation": "exchange-of-fully-returned-source-rejected",
-      "error": "تعداد برگشتی «N189-1-already-returned-exchange-source سایز NF20-1» (۱) از تعداد قابل برگشت (۰) بیشتر است.\nبرگشت بیشتر از باقی‌ماندهٔ قابل‌برگشت در هیچ حالتی مجاز نیست (حتی با تایید مدیر). اگر تعداد فاکتور اصلی اشتباه ثبت شده، اول خودِ فاکتور را اصلاح کنید.",
+      "error": "تعداد برگشتی برای پیش‌نمایش از باقی‌ماندهٔ مجاز بیشتر است.",
       "mutationFree": true
     },
     {

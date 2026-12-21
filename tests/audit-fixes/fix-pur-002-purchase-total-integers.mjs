@@ -75,18 +75,18 @@ check('create: تخفیف خارج از safe-integer رد شد', /تخفیف.*ع
 const invoice = await purchaseService.create(base({ discountTotal: 100_000, paidTotal: 900_000 }))
 const invoiceId = Number(invoice.id)
 let stored = await db.purchaseInvoice.findUnique({ where: { id: invoiceId } })
-check('create: مبلغ‌های صحیح ثبت شدند', stored?.goodsTotal === 2_000_000 && stored?.discountTotal === 100_000 && stored?.grandTotal === 1_900_000 && stored?.paidTotal === 900_000)
+check('create: مبلغ‌های صحیح ثبت شدند', Number(stored?.goodsTotal) === 2_000_000 && Number(stored?.discountTotal) === 100_000 && Number(stored?.grandTotal) === 1_900_000 && Number(stored?.paidTotal) === 900_000)
 check('create: موجودی فقط در مسیر صحیح افزایش یافت', stock() === 2)
 
 error = await rejects(() => purchaseService.update({ ...base({ id: invoiceId, discountTotal: 10.25, paidTotal: 1_000_000 }) }))
 check('update: تخفیف اعشاری رد شد', /تخفیف.*عدد صحیح/.test(error ?? ''))
 stored = await db.purchaseInvoice.findUnique({ where: { id: invoiceId } })
-check('update: رد تخفیف اعشاری سند و موجودی را دست‌نخورده گذاشت', stored?.discountTotal === 100_000 && stored?.paidTotal === 900_000 && stock() === 2)
+check('update: رد تخفیف اعشاری سند و موجودی را دست‌نخورده گذاشت', Number(stored?.discountTotal) === 100_000 && Number(stored?.paidTotal) === 900_000 && stock() === 2)
 
 error = await rejects(() => purchaseService.update({ ...base({ id: invoiceId, discountTotal: 0, paidTotal: 1.5 }) }))
 check('update: مبلغ پرداختی اعشاری رد شد', /مبلغ پرداخت.*عدد صحیح/.test(error ?? ''))
 stored = await db.purchaseInvoice.findUnique({ where: { id: invoiceId } })
-check('update: رد مبلغ اعشاری نیز سند را دست‌نخورده گذاشت', stored?.discountTotal === 100_000 && stored?.paidTotal === 900_000 && stock() === 2)
+check('update: رد مبلغ اعشاری نیز سند را دست‌نخورده گذاشت', Number(stored?.discountTotal) === 100_000 && Number(stored?.paidTotal) === 900_000 && stock() === 2)
 
 console.log(`\nنتیجه PUR-002: ${ok} موفق · ${bad} ناموفق`)
 process.exit(bad ? 1 : 0)

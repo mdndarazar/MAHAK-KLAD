@@ -2,7 +2,7 @@
 
 - جریان مرجع: 22 — یک redemption محدودشده بین دو قلم
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-22-card-FCHIcc/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-22-card-iQBgyD/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 10000 تخفیف، 190000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":190000,"refundCash":0,"refundCard":90000,"blue":100000} (expected); {"cash":0,"card":190000,"refundCash":0,"refundCard":90000} (actual); blue=100000.

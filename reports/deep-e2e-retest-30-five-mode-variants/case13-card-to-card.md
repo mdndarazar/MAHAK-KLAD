@@ -2,7 +2,7 @@
 
 - جریان مرجع: 13 — تعویض با فاکتور دوم مشتری
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-13-card_to_card-pOeB2o/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-13-card_to_card-Y6BpnH/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 10000 تخفیف، 90000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":90000,"refundCash":0,"refundCard":0,"blue":90000} (expected); {"cash":0,"card":90000,"refundCash":0,"refundCard":0} (actual); blue=90000.

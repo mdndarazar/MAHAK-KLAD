@@ -1,7 +1,7 @@
 # تخفیف ۱۰٪ کل فاکتور؛ برگشت/تعویض یک قلم — DIRECT-RETURN
 
 **نتیجه:** PASS
-**SQLite موقت:** /tmp/mahak-invoice-discount-return-exchange-direct-return-AgpBOq/isolated.db
+**SQLite موقت:** /tmp/mahak-invoice-discount-return-exchange-direct-return-iTERvs/isolated.db
 
 ## فاکتور مبدأ
 - دو قلم: ۱۰٬۰۰۰٬۰۰۰ و ۲۰٬۰۰۰٬۰۰۰ ریال؛ ناخالص ۳۰٬۰۰۰٬۰۰۰ ریال.

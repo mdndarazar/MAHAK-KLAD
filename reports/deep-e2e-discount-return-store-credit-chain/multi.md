@@ -1,7 +1,7 @@
 # زنجیرهٔ تخفیف و بارکد اعتبار — چندقلمی
 
 **نتیجهٔ اجرا و تطبیق:** PASS
-**SQLite موقت:** /tmp/mahak-discount-credit-chain-multi-ZwyitR/isolated.db
+**SQLite موقت:** /tmp/mahak-discount-credit-chain-multi-YqYVcM/isolated.db
 
 ## زنجیره‌ای که اجرا شد
 ۱. فروش فاکتور با تخفیف کلی فروشنده.

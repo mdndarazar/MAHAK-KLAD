@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:20.740Z",
+  "generatedAt": "2026-12-20T18:34:00.457Z",
   "scenarioId": 11,
   "scenario": "چهار اعتبار و نقد؛ برگشت/تأیید اضافه‌دریافت",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-11-cash-QwiM80/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-11-cash-o280HS/isolated.db",
   "sourceShape": {
     "itemCount": 4,
     "unitPrice": 100000,

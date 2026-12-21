@@ -55,8 +55,8 @@ assert.ok(/async function deleteCredit[\s\S]{0,1200}assertRewardBarcodeUnlocked\
 }
 // تابع سهم برگشتی باید سهم x را از مصرف کم کند (نه کل مصرف را)
 {
-  const helper = bodyOf(store, /async function rewardRestoreAmount\(/, 1200)
-  assert.ok(helper.includes('settledSlices(') && helper.includes('clawbackAmount'), 'سهم x در rewardRestoreAmount نیست')
+  const helper = bodyOf(store, /async function rewardRestoreAmount\(/, 2600)
+  assert.ok(helper.includes('settledSlices(') && helper.includes('clawbackAmount') && helper.includes('lineageId') && helper.includes('creditReturnAllocation'), 'سهم x در کل lineage و پس از سهم‌های برگشتی تخصیص داده نشد')
 }
 
 console.log('reward-guards.unit: PASS')

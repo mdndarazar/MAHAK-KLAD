@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:30:57.719Z",
+  "generatedAt": "2026-12-20T18:36:47.313Z",
   "scenarioId": 30,
   "scenario": "رد برگشت تکراری بدون تغییر",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-30-cash-mryvGb/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-30-cash-H159E2/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

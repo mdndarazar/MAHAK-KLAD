@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:14.024Z",
+  "generatedAt": "2026-12-20T18:32:47.045Z",
   "scenarioId": 2,
   "scenario": "نقد و POS و برگشت جزئی",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-02-none-8K9RgF/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-02-none-voVNob/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

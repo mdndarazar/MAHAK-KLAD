@@ -2,7 +2,7 @@
 
 - جریان مرجع: 25 — زنجیرهٔ چندقلمی A، B، C+D و B2
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-25-card_to_card-4L5mbU/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-25-card_to_card-TdhWuL/isolated.db)
 - فاکتور نمونه: 400000 ناخالص، 40000 تخفیف، 360000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":360000,"refundCash":0,"refundCard":0,"blue":360000} (expected); {"cash":0,"card":360000,"refundCash":0,"refundCard":0} (actual); blue=360000.

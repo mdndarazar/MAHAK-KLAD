@@ -1,6 +1,6 @@
 {
   "scenario": "N131 source 100000 with invoice discount 10000 -> undiscounted replacement 110000",
-  "isolatedDatabase": "/tmp/mahak-n131-exchange-110000-MpIzuA/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-n131-exchange-110000-QQCUma/isolated.db",
   "status": "PASS",
   "sale": {
     "gross": 100000,

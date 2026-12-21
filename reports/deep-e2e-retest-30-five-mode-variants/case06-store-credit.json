@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:45.477Z",
+  "generatedAt": "2026-12-20T18:33:21.801Z",
   "scenarioId": 6,
   "scenario": "تعویض کاهشی با بازپرداخت POS",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-06-store_credit-TnaDJf/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-06-store_credit-POGovS/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

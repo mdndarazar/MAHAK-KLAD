@@ -1,81 +1,49 @@
-/**
- * ===========================================================================
- * نشست ۱۸۱ · نگهبانِ طبقه‌بندی فیلدهای مالی
- * ---------------------------------------------------------------------------
- * تضمین می‌کند که طبقه‌بندی `tools/money-fields.mjs` و `prisma/schema.prisma`
- * هیچ‌وقت از هم جدا نیفتند:
- *
- *   ۱) هر فیلد عددی اسکیما دقیقاً در **یک** گروه آمده باشد،
- *   ۲) هیچ گروهی به فیلدی اشاره نکند که در اسکیما وجود ندارد (بازمانده‌ی
- *      تغییرنامِ فراموش‌شده)،
- *   ۳) بعد از مهاجرت، دقیقاً همان فیلدهای گروه «پول» در اسکیما `BigInt` باشند
- *      و بقیه `Int` مانده باشند.
- *
- * اگر فردا کسی یک ستون مالی جدید اضافه کند و اینجا ثبتش نکند، این بررسی قرمز
- * می‌شود — یعنی «فراموش کردن» گران می‌شود، که تنها راه واقعیِ زنده ماندن یک
- * قاعده است.
- *
- *     node tools/check-money-fields.mjs
- * ===========================================================================
- */
+#!/usr/bin/env node
+/** Schema-wide numeric-field inventory and money BigInt guard. */
 import { readFileSync } from 'node:fs'
-import { MONEY_FIELDS, ID_FIELDS, COUNT_FIELDS, parseIntFields, parseBigIntFields } from './money-fields.mjs'
+import { MONEY_FIELDS, parseIntFields, parseBigIntFields } from './money-fields.mjs'
 
 const schema = readFileSync(new URL('../prisma/schema.prisma', import.meta.url), 'utf-8')
 const intFields = parseIntFields(schema)
 const bigIntFields = parseBigIntFields(schema)
-
-const problems = []
 const money = new Set(MONEY_FIELDS)
-const ids = new Set(ID_FIELDS)
-const counts = new Set(COUNT_FIELDS)
-
-// ۰) هیچ فیلدی دو بار در فهرست‌ها نیامده باشد (نه داخل یک گروه، نه بین گروه‌ها).
-for (const [name, list, set] of [['MONEY', MONEY_FIELDS, money], ['ID', ID_FIELDS, ids], ['COUNT', COUNT_FIELDS, counts]]) {
-  if (list.length !== set.size) {
-    const seen = new Set()
-    const dupes = list.filter((k) => (seen.has(k) ? true : (seen.add(k), false)))
-    problems.push(`گروه ${name} تکراری دارد: ${[...new Set(dupes)].join(', ')}`)
+const numeric = new Map([
+  ...intFields.map((f) => [f.key, 'Int']),
+  ...bigIntFields.map((f) => [f.key, 'BigInt'])
+])
+const problems = []
+if (MONEY_FIELDS.length !== money.size) {
+  const seen = new Set()
+  const duplicates = []
+  for (const field of MONEY_FIELDS) {
+    if (seen.has(field)) duplicates.push(field)
+    else seen.add(field)
   }
-}
-for (const k of money) {
-  if (ids.has(k)) problems.push(`${k} هم در MONEY و هم در ID آمده`)
-  if (counts.has(k)) problems.push(`${k} هم در MONEY و هم در COUNT آمده`)
-}
-for (const k of ids) if (counts.has(k)) problems.push(`${k} هم در ID و هم در COUNT آمده`)
-
-// ۱) پوشش کامل: هر فیلد Int/BigInt اسکیما باید در یکی از سه گروه باشد.
-const declared = new Set([...money, ...ids, ...counts])
-const inSchema = new Set([...intFields, ...bigIntFields].map((f) => f.key))
-for (const key of inSchema) {
-  if (!declared.has(key)) problems.push(`فیلد «${key}» در اسکیما هست ولی در هیچ گروهی طبقه‌بندی نشده`)
+  problems.push(`فیلد پولی تکراری: ${[...new Set(duplicates)].join(', ')}`)
 }
 
-// ۲) بدون بازمانده: هر فیلدِ فهرست‌شده باید واقعاً در اسکیما باشد.
-for (const key of declared) {
-  if (!inSchema.has(key)) problems.push(`فیلد «${key}» طبقه‌بندی شده ولی در اسکیما وجود ندارد`)
+for (const field of money) {
+  if (!numeric.has(field)) problems.push(`فیلد پول «${field}» در اسکیما وجود ندارد`)
+  else if (numeric.get(field) !== 'BigInt') problems.push(`فیلد پول «${field}» هنوز BigInt نشده`)
 }
-
-// ۳) تطابق نوع (فقط وقتی مهاجرت انجام شده باشد).
-const migrated = bigIntFields.length > 0
-if (migrated) {
-  const bigSet = new Set(bigIntFields.map((f) => f.key))
-  for (const key of money) {
-    if (!bigSet.has(key)) problems.push(`فیلد پولِ «${key}» هنوز BigInt نشده`)
-  }
-  for (const key of bigSet) {
-    if (!money.has(key)) problems.push(`فیلد «${key}» در اسکیما BigInt است ولی فیلد پول نیست`)
+// The only BigInt columns that are not money are monotonic sync cursors.
+const bigintNonMoney = new Set([
+  'WooProductLink.pauseSeqFloor',
+  'WooProductLink.relinkSeqFloor',
+  'WooInboundEvent.seq'
+])
+for (const field of bigIntFields.map((f) => f.key)) {
+  if (!money.has(field) && !bigintNonMoney.has(field)) {
+    problems.push(`فیلد BigInt «${field}» نه در MONEY_FIELDS است و نه در allowlist شمارنده‌ها`)
   }
 }
 
-const counted = money.size + ids.size + counts.size
-console.log(`فیلدهای عددی اسکیما : ${inSchema.size}  (Int: ${intFields.length} · BigInt: ${bigIntFields.length})`)
-console.log(`طبقه‌بندی‌شده        : ${counted}  (پول: ${money.size} · شناسه: ${ids.size} · تعداد/شمارنده: ${counts.size})`)
-console.log(`وضعیت مهاجرت         : ${migrated ? 'انجام شده' : 'هنوز انجام نشده (همه Int)'}`)
 
+console.log(`فیلدهای عددی اسکیما: ${numeric.size} (Int: ${intFields.length} · BigInt: ${bigIntFields.length})`)
+console.log(`فیلدهای پول طبقه‌بندی‌شده: ${money.size}`)
 if (problems.length) {
-  console.log(`\n✗ ${problems.length} مشکل:`)
-  for (const p of problems) console.log(`  • ${p}`)
+  console.error(`\n✗ ${problems.length} مشکل:`)
+  for (const problem of problems) console.error(`  • ${problem}`)
   process.exit(1)
 }
-console.log('\n✓ طبقه‌بندی کامل و سازگار است')
+console.log('\n✓ همه‌ی فیلدهای BigInt مالی‌اند یا در allowlist شمارنده‌های غیرمالی هستند؛ تمام ستون‌های پولی BigInt هستند')

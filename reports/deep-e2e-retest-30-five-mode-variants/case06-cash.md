@@ -2,7 +2,7 @@
 
 - جریان مرجع: 06 — تعویض کاهشی با بازپرداخت POS
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-06-cash-WeEuyn/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-06-cash-vy6EA4/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 10000 تخفیف، 90000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":90000,"card":0,"refundCash":90000,"refundCard":0,"blue":0} (expected); {"cash":90000,"card":0,"refundCash":90000,"refundCard":0} (actual); blue=0.

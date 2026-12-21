@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-16T16:28:42.141Z",
-  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-cAmqVb/isolated.db",
-  "verdict": "FAIL_FINANCIAL_RECONCILIATION",
+  "generatedAt": "2026-12-21T10:48:45.340Z",
+  "isolatedDatabase": "/tmp/mahak-discounted-invoice-mixed-credit-chain-rSu0xO/isolated.db",
+  "verdict": "PASS",
   "checks": {
     "gross20mDiscount2mNet18m": true,
     "originalBarcodeFullyUsedAndStaysUsed": true,
@@ -11,8 +11,8 @@
     "secondReturnAtDiscountedNet9m": true,
     "secondReplacement9_5mCollects500kCash": true,
     "firstReplacementReturnSucceededAt8500k": true,
-    "secondReplacementReturnBlockedWithTraceabilityError": true,
-    "rejectedB1ReturnCreatedNoDocument": true,
+    "secondReplacementReturnSucceededAt9500k": true,
+    "successfulB1ReturnHasDocument": true,
     "allOriginalItemsReturnAtNet18m": true,
     "oldBarcodeStillUsedAfterChain": true,
     "noCashRefundExceedsMoneyPaidAfterTender": true,
@@ -28,14 +28,14 @@
   "legacyOracleFailures": [],
   "financialReconciliation": {
     "returnedOriginalNetEqualsSaleNet": true,
-    "bothReplacementInvoicesFullyReturned": false,
-    "netPhysicalCashOutEqualsOriginalCashIn": false,
+    "bothReplacementInvoicesFullyReturned": true,
+    "netPhysicalCashOutEqualsOriginalCashIn": true,
     "activeSuccessorCreditEqualsOriginalCreditFunding": true,
     "everyVariantStockMatchesLedger": true,
-    "everyVariantStockRestoredToOpening": false,
-    "blueReturnsToZeroAfterAllGoodsReturned": false,
-    "fullyReturnedB1CannotBeExchanged": false,
-    "fullyReturnedB1CannotBeReturnedAgain": false
+    "everyVariantStockRestoredToOpening": true,
+    "blueReturnsToZeroAfterAllGoodsReturned": true,
+    "fullyReturnedB1CannotBeExchanged": true,
+    "fullyReturnedB1CannotBeReturnedAgain": true
   },
   "stockAudit": [
     {
@@ -65,19 +65,19 @@
     {
       "variant": "replacement-B1-9.5m",
       "opening": 10,
-      "actual": 9,
-      "ledgerDelta": -1,
+      "actual": 10,
+      "ledgerDelta": 0,
       "ledgerMatches": true,
-      "restoredToOpening": false
+      "restoredToOpening": true
     }
   ],
   "reportedMoney": {
     "cash": 16500000,
     "card": 0,
-    "refundCash": 7000000,
+    "refundCash": 16500000,
     "refundCard": 0
   },
-  "blueActual": 9500000,
+  "blueActual": 0,
   "originalSale": {
     "invoiceId": 1,
     "grossGoods": 20000000,
@@ -102,7 +102,7 @@
           "amount": 500000,
           "usedAmount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1800044999999,
+          "expiresAt": 1800476999999,
           "source": "MANUAL",
           "returnId": 1
         }
@@ -197,16 +197,298 @@
       "refundMethod": "CASH",
       "cashRefunded": 7000000,
       "returnedSourceCreditAmount": 1500000
+    },
+    {
+      "label": "B1",
+      "exchangeInvoiceId": 3,
+      "itemId": 4,
+      "replacementInvoiceTotal": 9500000,
+      "returnId": 4,
+      "returnTotal": 9500000,
+      "refundMethod": "CASH",
+      "cashRefunded": 9500000,
+      "returnedSourceCreditAmount": 0
     }
   ],
-  "childReturnBlocked": {
-    "label": "B1",
-    "exchangeInvoiceId": 3,
-    "attemptedReturnTotal": 9500000,
-    "message": "برگشت قبلی #1 به مصرف اعتبار #1 اشاره دارد که در زنجیرهٔ مالی فعلی پیدا نشد؛ هیچ تغییری ثبت نشد."
+  "childReturnBlocked": null,
+  "fullReturnReuseProbe": {
+    "accepted": false,
+    "error": "تعداد برگشتی برای پیش‌نمایش از باقی‌ماندهٔ مجاز بیشتر است.",
+    "mutationFree": true,
+    "before": {
+      "invoices": 3,
+      "returns": 4,
+      "payments": 5,
+      "cashMovements": 2,
+      "transfers": 0,
+      "redemptions": 1,
+      "stocks": [
+        [
+          1,
+          10
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          4,
+          10
+        ]
+      ],
+      "stockMovements": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "credits": [
+        [
+          1,
+          2000000,
+          2000000,
+          1,
+          "USED"
+        ],
+        [
+          2,
+          500000,
+          0,
+          0,
+          "ACTIVE"
+        ],
+        [
+          3,
+          1500000,
+          0,
+          0,
+          "ACTIVE"
+        ]
+      ]
+    },
+    "after": {
+      "invoices": 3,
+      "returns": 4,
+      "payments": 5,
+      "cashMovements": 2,
+      "transfers": 0,
+      "redemptions": 1,
+      "stocks": [
+        [
+          1,
+          10
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          4,
+          10
+        ]
+      ],
+      "stockMovements": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "credits": [
+        [
+          1,
+          2000000,
+          2000000,
+          1,
+          "USED"
+        ],
+        [
+          2,
+          500000,
+          0,
+          0,
+          "ACTIVE"
+        ],
+        [
+          3,
+          1500000,
+          0,
+          0,
+          "ACTIVE"
+        ]
+      ]
+    }
   },
-  "fullReturnReuseProbe": null,
-  "fullReturnDuplicateReturnProbe": null,
+  "fullReturnDuplicateReturnProbe": {
+    "accepted": false,
+    "error": "همه‌ی اقلام این فاکتور قبلاً برگشت خورده‌اند؛ چیزی برای برگشت نمانده است.",
+    "mutationFree": true,
+    "before": {
+      "invoices": 3,
+      "returns": 4,
+      "payments": 5,
+      "cashMovements": 2,
+      "transfers": 0,
+      "redemptions": 1,
+      "stocks": [
+        [
+          1,
+          10
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          4,
+          10
+        ]
+      ],
+      "stockMovements": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "credits": [
+        [
+          1,
+          2000000,
+          2000000,
+          1,
+          "USED"
+        ],
+        [
+          2,
+          500000,
+          0,
+          0,
+          "ACTIVE"
+        ],
+        [
+          3,
+          1500000,
+          0,
+          0,
+          "ACTIVE"
+        ]
+      ]
+    },
+    "after": {
+      "invoices": 3,
+      "returns": 4,
+      "payments": 5,
+      "cashMovements": 2,
+      "transfers": 0,
+      "redemptions": 1,
+      "stocks": [
+        [
+          1,
+          10
+        ],
+        [
+          2,
+          10
+        ],
+        [
+          3,
+          10
+        ],
+        [
+          4,
+          10
+        ]
+      ],
+      "stockMovements": [
+        [
+          1,
+          0
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          3,
+          0
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "credits": [
+        [
+          1,
+          2000000,
+          2000000,
+          1,
+          "USED"
+        ],
+        [
+          2,
+          500000,
+          0,
+          0,
+          "ACTIVE"
+        ],
+        [
+          3,
+          1500000,
+          0,
+          0,
+          "ACTIVE"
+        ]
+      ]
+    }
+  },
   "rootReturns": [
     {
       "id": 1,
@@ -228,7 +510,7 @@
   "sourceBarcodeBefore": {
     "amount": 2000000,
     "scope": "ALL",
-    "expiresAt": "1405/10/25"
+    "expiresAt": "1405/10/30"
   },
   "sourceBarcodeAfter": {
     "amount": 2000000,
@@ -241,7 +523,7 @@
       "amount": 2000000,
       "usedAmount": 2000000,
       "status": "USED",
-      "expiresAtJalali": "1405/10/25",
+      "expiresAtJalali": "1405/10/30",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": null
@@ -251,7 +533,7 @@
       "amount": 500000,
       "usedAmount": 0,
       "status": "ACTIVE",
-      "expiresAtJalali": "1405/10/25",
+      "expiresAtJalali": "1405/10/30",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": 1
@@ -261,7 +543,7 @@
       "amount": 1500000,
       "usedAmount": 0,
       "status": "ACTIVE",
-      "expiresAtJalali": "1405/10/25",
+      "expiresAtJalali": "1405/10/30",
       "source": "MANUAL",
       "scope": "ALL",
       "returnId": 3
@@ -269,10 +551,10 @@
   ],
   "final": {
     "originalGoodsReturnTotal": 18000000,
-    "replacementReturnTotal": 8500000,
-    "cashRefunded": 7000000,
+    "replacementReturnTotal": 18000000,
+    "cashRefunded": 16500000,
     "additionalCashReceived": 500000,
-    "netCashRefunded": 6500000,
+    "netCashRefunded": 16000000,
     "activeSuccessorCredit": 2000000
   },
   "safety": {

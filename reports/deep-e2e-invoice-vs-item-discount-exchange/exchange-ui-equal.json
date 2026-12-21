@@ -1,9 +1,20 @@
 {
   "case": "EXCHANGE-UI-EQUAL",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-ui-equal-EZ696L/isolated.db",
-  "status": "FAIL",
-  "failure": {
-    "message": "Expected values to be strictly equal:\n\n0 !== 1000000\n",
-    "stack": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== 1000000\n\n    at file:///home/user/MAHAK-KLAD/tests/audit-fixes/deep-e2e-invoice-vs-item-discount-exchange.mjs:96:11"
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-ui-equal-bmYWOS/isolated.db",
+  "status": "PASS",
+  "observation": {
+    "exchangeApiMode": "current SalesReturn-style payload; no replacement invoiceDiscount",
+    "sourceSaleGross": 10000000,
+    "sourceInvoiceDiscount": 1000000,
+    "sourcePaidAndReturnValue": 9000000,
+    "replacementGross": 10000000,
+    "replacementInvoiceDiscount": 0,
+    "replacementNet": 10000000,
+    "diff": 1000000,
+    "direction": "collect",
+    "cashReceived": 1000000,
+    "cashRefunded": 0,
+    "currentExchangeUiHasManagerAutoDiscount": false,
+    "transferYesNoImplemented": false
   }
 }

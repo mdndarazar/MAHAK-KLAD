@@ -2,7 +2,7 @@
 
 - جریان مرجع: 14 — چندبارکدی با روش‌های تسویه
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-14-card-hF1XaF/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-14-card-NYDdkv/isolated.db)
 - فاکتور نمونه: 300000 ناخالص، 30000 تخفیف، 270000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":135000,"card":135000,"refundCash":0,"refundCard":90000,"blue":180000} (expected); {"cash":135000,"card":135000,"refundCash":0,"refundCard":90000} (actual); blue=180000.

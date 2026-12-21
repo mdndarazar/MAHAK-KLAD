@@ -1,7 +1,7 @@
 # تخفیف ۱۰٪ کل فاکتور؛ برگشت/تعویض یک قلم — AUTO-LOW
 
 **نتیجه:** PASS
-**SQLite موقت:** /tmp/mahak-invoice-discount-return-exchange-auto-low-7ssYyb/isolated.db
+**SQLite موقت:** /tmp/mahak-invoice-discount-return-exchange-auto-low-plXLTX/isolated.db
 
 ## فاکتور مبدأ
 - دو قلم: ۱۰٬۰۰۰٬۰۰۰ و ۲۰٬۰۰۰٬۰۰۰ ریال؛ ناخالص ۳۰٬۰۰۰٬۰۰۰ ریال.

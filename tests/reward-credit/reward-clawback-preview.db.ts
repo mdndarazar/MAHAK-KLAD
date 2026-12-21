@@ -1,6 +1,6 @@
 // دفتر آزمون پیش‌نمایش تسویه‌ی پاداش (بخش ۹-۱): فقط‌خواندنی و هم‌عدد با ثبت.
-// F = ۱۰۰ میلیون نقد (A = ۳۰، B = ۷۰)، پاداش ۵۰۰ هزار، G خرج کامل. پیش‌نمایش برگشت A باید x = ۵۰۰ هزار بدهد
-// و هیچ ردیفی نباید بنویسد. بعد از ثبت برگشت، پیش‌نمایش دیگر بارکد زنده ندارد (x = ۰).
+// F = ۱۰۰ میلیون نقد (A = ۳۰، B = ۷۰)، پاداش ۵۰۰ هزار، G از آن ۳۰۰ هزار خرج می‌کند.
+// پیش‌نمایش برگشت A باید x=۳۰۰ هزار و ماندهٔ جانشین=۲۰۰ هزار بدهد؛ پیش‌نمایش نباید چیزی بنویسد.
 //
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-clawback-preview.db.ts
 import assert from 'node:assert/strict'
@@ -47,8 +47,8 @@ const C = mk('pv-C', 5_000_000)
 await salesService.create({
   userId, shiftId,
   lines: [{ variantId: C, qty: 1, unitPrice: 5_000_000, discount: 0, tax: 0 }],
-  storeCredits: [{ code: (sql.prepare('SELECT code FROM "StoreCredit" WHERE id=?').get(Number(grant.storeCreditId)) as any).code, requestedAmount: 500_000 }],
-  payments: [{ methodId: cash, amount: 4_500_000, destination: 'CASH' }]
+  storeCredits: [{ code: (sql.prepare('SELECT code FROM "StoreCredit" WHERE id=?').get(Number(grant.storeCreditId)) as any).code, requestedAmount: 300_000 }],
+  payments: [{ methodId: cash, amount: 4_700_000, destination: 'CASH' }]
 } as any)
 const lineA = Number((sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?').get(F.id, A) as any).id)
 const lineB = Number((sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?').get(F.id, B) as any).id)
@@ -64,7 +64,8 @@ const snapshot = () => ({
 const before = snapshot()
 const p1 = await salesService.previewRewardReturnClawback({ invoiceId: F.id, lines: [{ saleItemId: lineA, qty: 1 }] })
 assert.equal(p1.ok, true, 'پیش‌نمایش معتبر')
-assert.equal(p1.clawback, 500_000, 'x = ۵۰۰ هزار')
+assert.equal(p1.clawback, 300_000, 'x برابر مصرف واقعیِ ۳۰۰ هزار است')
+assert.equal(p1.successorAmount, 200_000, 'ماندهٔ خرج‌نشدهٔ ۲۰۰ هزار به جانشین می‌رود')
 assert.equal(p1.grantCount, 1, 'یک پاداش زنده')
 assert.deepEqual(snapshot(), before, 'پیش‌نمایش هیچ ردیفی ننوشت')
 
@@ -74,10 +75,14 @@ assert.equal(bad.ok, false)
 assert.equal(bad.clawback, 0)
 
 // ثبت برگشت با پرداخت کامل x از بازپرداخت (۳۰ میلیون ⇒ ۲۹٫۵ خالص)؛ پیش‌نمایش بعدی دیگر x ندارد
-await salesService.createReturn({
+const ret: any = await salesService.createReturn({
   userId, shiftId, invoiceId: F.id, full: false,
   lines: [{ saleItemId: lineA, qty: 1 }], refundMethod: 'CASH', refundAmount: 30_000_000
 } as any)
+assert.equal(Number(ret.refundAmount), 29_700_000, 'بازپرداخت خالص = ۳۰ میلیون − x سیصد هزار')
+const successor = sql.prepare('SELECT amount, source FROM "StoreCredit" WHERE returnId=? AND source=?').get(Number(ret.id), 'REWARD') as any
+assert.ok(successor, 'جانشین REWARD صادر شده باشد')
+assert.equal(Number(successor.amount), 200_000, 'ماندهٔ پاداش ۲۰۰ هزار محفوظ بماند')
 const p2 = await salesService.previewRewardReturnClawback({ invoiceId: F.id, lines: [{ saleItemId: lineB, qty: 1 }] })
 assert.equal(p2.ok, true)
 assert.equal(p2.clawback, 0, 'بعد از VOID، پیش‌نمایش x ندارد')

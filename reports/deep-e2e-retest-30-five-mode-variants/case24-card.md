@@ -2,7 +2,7 @@
 
 - جریان مرجع: 24 — برگشت child فقط redemption مربوط
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-24-card-XEKATp/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-24-card-SjLD4C/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 10000 تخفیف، 190000 خالص.
 - قلم/اقلام برگشتی خالص: 190000.
 - نتیجهٔ مالی نهایی: {"cash":190000,"card":0,"refundCash":0,"refundCard":190000,"blue":0} (expected); {"cash":190000,"card":0,"refundCash":0,"refundCard":190000} (actual); blue=0.

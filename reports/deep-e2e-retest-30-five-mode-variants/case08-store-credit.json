@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:01.651Z",
+  "generatedAt": "2026-12-20T18:33:39.200Z",
   "scenarioId": 8,
   "scenario": "برگشت یک قلم و تعویض باقی‌مانده",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-08-store_credit-DvPg3K/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-08-store_credit-UBV7QX/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

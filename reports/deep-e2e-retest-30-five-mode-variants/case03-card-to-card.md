@@ -2,7 +2,7 @@
 
 - جریان مرجع: 03 — فروش POS و برگشت POS
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-03-card_to_card-Xo8sKe/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-03-card_to_card-Tdpxyr/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 0 تخفیف، 100000 خالص.
 - قلم/اقلام برگشتی خالص: 100000.
 - نتیجهٔ مالی نهایی: {"cash":100000,"card":0,"refundCash":0,"refundCard":0,"blue":100000} (expected); {"cash":100000,"card":0,"refundCash":0,"refundCard":0} (actual); blue=100000.

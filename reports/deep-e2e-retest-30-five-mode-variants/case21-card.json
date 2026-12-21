@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:44.583Z",
+  "generatedAt": "2026-12-20T18:35:30.143Z",
   "scenarioId": 21,
   "scenario": "برگشت pooled چندمنبعی بدون انتساب حدسی",
   "mode": "CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-21-card-MxO9kk/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-21-card-FzROpI/isolated.db",
   "sourceShape": {
     "itemCount": 4,
     "unitPrice": 100000,

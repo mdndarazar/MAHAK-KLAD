@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:56.402Z",
+  "generatedAt": "2026-12-20T18:34:38.230Z",
   "scenarioId": 15,
   "scenario": "صفر/یک/چهار کد و زنجیرهٔ نسل دوم",
   "mode": "CARD_TO_CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-15-card_to_card-X98Nnz/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-15-card_to_card-nUtovD/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

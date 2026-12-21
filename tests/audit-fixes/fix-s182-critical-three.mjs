@@ -43,8 +43,12 @@ ok('saleCreate دیگر withOptionalSessionActor نیست',
   !/IPC\.saleCreate[^\n]*withOptionalSessionActor/.test(IPC))
 ok('saleUpdate هم همین‌طور',
   !/IPC\.saleUpdate[^\n]*withOptionalSessionActor/.test(IPC))
-ok('saleCreate از withSessionActor استفاده می‌کند',
-  /IPC\.saleCreate[^\n]*withSessionActor\(p \?\? \{\}, 'ثبت فاکتور فروش'\)/.test(IPC))
+// فروش اکنون از withVerifiedSaleOperator عبور می‌کند؛ در حالت custody این wrapper
+// خودش با withSessionActor یک actor سروری می‌گیرد. لازم نیست جزئیات داخلی روی خط IPC باشد.
+const saleCreateHandler = IPC.slice(IPC.indexOf('handle(IPC.saleCreate,'), IPC.indexOf('handle(IPC.saleUpdate,'))
+ok('saleCreate از wrapper احراز اپراتور عبور می‌کند',
+  /withVerifiedSaleOperator\(p \?\? \{\}\)/.test(saleCreateHandler) &&
+  /const financial = await withSessionActor\(raw, 'ثبت فاکتور فروش'\)/.test(IPC))
 ok('saleUpdate از withSessionActor استفاده می‌کند',
   /IPC\.saleUpdate[^\n]*withSessionActor\(p \?\? \{\}, 'ویرایش فاکتور فروش'\)/.test(IPC))
 {
@@ -55,7 +59,8 @@ ok('saleUpdate از withSessionActor استفاده می‌کند',
 }
 {
   // برگشت و تعویض نباید عقب‌گرد کرده باشند
-  ok('ثبت برگشت هنوز گیت نشست دارد', /IPC\.saleReturn,[^\n]*withSessionActor/.test(IPC))
+  const saleReturnHandler = IPC.slice(IPC.indexOf('handle(IPC.saleReturn,'), IPC.indexOf('handle(IPC.saleReturnUpdate,'))
+  ok('ثبت برگشت هنوز گیت نشست دارد', /withSessionActor\(p \?\? \{\}, 'ثبت برگشت از فروش'\)/.test(saleReturnHandler))
   ok('ویرایش برگشت هم گیت نشست دارد', /IPC\.saleReturnUpdate,[^\n]*withSessionActor/.test(IPC))
 }
 
@@ -92,7 +97,8 @@ console.log('\n— ۲) بند ۴-۱۵/۴-۲۲: ویرایش برگشتِ تسو�
 
 // ---------------------------------------------------------------------------
 console.log('\n— ۳) بند ۴-۲۸ الف: هیچ BigInt ای به رابط کاربری نمی‌رسد —')
-ok('گلوگاه IPC تبدیل می‌کند', /return \{ ok: true, data: stripBigInts\(await fn\(payload\), channel\) \}/.test(IPC))
+ok('گلوگاه IPC خروجی handler را پیش از پاسخ strip می‌کند',
+  /stripBigInts\(await fn\(blankGateMarkers\(payload\)\), channel\)/.test(IPC))
 ok('و فقط یک گلوگاه وجود دارد', (IPC.match(/ipcMain\.handle\(/g) || []).length === 1)
 
 {

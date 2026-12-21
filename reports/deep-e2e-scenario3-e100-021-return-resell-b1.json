@@ -1,6 +1,6 @@
 {
-  "title": "E100-021: workaround check after restricted-credit B exchange rejection",
-  "isolatedDatabase": "/tmp/mahak-e100-021-return-resell-XNAae4/isolated.db",
+  "title": "E100-021: full B return and B1 POS resale with scoped-credit lineage",
+  "isolatedDatabase": "/tmp/mahak-e100-021-return-resell-GQNvX4/isolated.db",
   "scope": "VARIANTS_BCD",
   "originalSale": {
     "invoiceId": 1,
@@ -88,7 +88,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -99,7 +99,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -141,10 +141,7 @@
       "cashMovements": 0
     }
   },
-  "rejectedDirectExchange": {
-    "message": "برگشت قبلی #1 تخصیص منشأ اعتبار ندارد؛ هیچ تعویضی ثبت نشد تا منبع مالی با حدس جابه‌جا نشود.",
-    "mutationFree": true
-  },
+  "directExchangePolicy": "not probed here; proven-zero scoped allocation behavior is covered by fix-s223-item5-proven-zero-scope.mjs",
   "fallbackBReturn": {
     "id": 2,
     "total": 200000,
@@ -152,7 +149,7 @@
     "issuedCredits": [
       {
         "id": 4,
-        "code": "E76JNF",
+        "code": "E36WXR",
         "amount": 150000,
         "usedAmount": 0,
         "status": "ACTIVE",
@@ -165,12 +162,12 @@
       },
       {
         "id": 5,
-        "code": "CR3WBDJC",
+        "code": "CRKD6UTX",
         "amount": 25000,
         "usedAmount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
+        "expiresAt": 1800304199999,
+        "expiresAtJalali": "1405/10/28",
         "source": "MANUAL",
         "scope": "VARIANTS",
         "variants": "[2,3,4,5,6,7,8,9]",
@@ -178,12 +175,12 @@
       },
       {
         "id": 6,
-        "code": "CR38XRBA",
+        "code": "CRDVJEN2",
         "amount": 25000,
         "usedAmount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1795724999999,
-        "expiresAtJalali": "1405/09/05",
+        "expiresAt": 1800304199999,
+        "expiresAtJalali": "1405/10/28",
         "source": "MANUAL",
         "scope": "VARIANTS",
         "variants": "[2,3,4,5,6,7,8,9]",
@@ -197,7 +194,7 @@
         "usedAmount": 50000,
         "usedCount": 2,
         "status": "USED",
-        "expiresAt": 1795724999999
+        "expiresAt": 1800304199999
       },
       {
         "id": 2,
@@ -205,7 +202,7 @@
         "usedAmount": 50000,
         "usedCount": 2,
         "status": "USED",
-        "expiresAt": 1795724999999
+        "expiresAt": 1800304199999
       }
     ],
     "snapshot": {
@@ -288,7 +285,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -299,7 +296,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -332,7 +329,7 @@
           "used": 0,
           "usedCount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": 2
@@ -343,7 +340,7 @@
           "used": 0,
           "usedCount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": 2
@@ -516,7 +513,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -527,7 +524,7 @@
           "used": 50000,
           "usedCount": 2,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": null
@@ -560,7 +557,7 @@
           "used": 25000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": 2
@@ -571,7 +568,7 @@
           "used": 25000,
           "usedCount": 1,
           "status": "USED",
-          "expiresAt": 1795724999999,
+          "expiresAt": 1800304199999,
           "scope": "VARIANTS",
           "variants": "[2,3,4,5,6,7,8,9]",
           "returnId": 2
@@ -615,8 +612,6 @@
     }
   },
   "checks": {
-    "directExchangeBlockedForExpectedGate": true,
-    "rejectedDirectExchangeMutationFree": true,
     "fullBReturnIssued200k": true,
     "posResaleB1PaidByPreviewedCodes": true,
     "physicalTenderMatchesUncoveredBalance": true,

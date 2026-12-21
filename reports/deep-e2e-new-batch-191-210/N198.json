@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:41:55.587Z",
+  "generatedAt": "2026-12-19T13:29:14.649Z",
   "id": 198,
   "scenario": "N198",
-  "isolatedDatabase": "/tmp/mahak-next20-198-UTroCD/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next20-198-ILak9Q/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -93,7 +93,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRM6FC3Q",
+          "code": "CR9YQDV3",
           "amount": 50000,
           "usedAmount": 0,
           "usedCount": 0,
@@ -117,12 +117,55 @@
       "preview": {
         "ok": true,
         "returnTotal": 100000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 0
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 100000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 130000,
+        "baseExchangeTotal": 130000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          0
+        ],
+        "replacementUnitPrices": [
+          130000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": 30000,
         "effectiveDiff": 30000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 100000,
+        "rewardClawback": 0,
         "realMoneySurplus": 0,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 0,
+        "settlementSplit": {
+          "moneySurplus": 0,
+          "requestedPayout": null,
+          "payoutAmount": 0,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        }
       }
     },
     {
@@ -196,7 +239,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRM6FC3Q",
+          "code": "CR9YQDV3",
           "amount": 50000,
           "usedAmount": 30000,
           "usedCount": 1,
@@ -300,7 +343,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRM6FC3Q",
+          "code": "CR9YQDV3",
           "amount": 50000,
           "usedAmount": 30000,
           "usedCount": 1,
@@ -324,12 +367,55 @@
       "preview": {
         "ok": true,
         "returnTotal": 100000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 0
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 100000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 120000,
+        "baseExchangeTotal": 120000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          0
+        ],
+        "replacementUnitPrices": [
+          120000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": 20000,
         "effectiveDiff": 20000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 100000,
+        "rewardClawback": 0,
         "realMoneySurplus": 0,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 0,
+        "settlementSplit": {
+          "moneySurplus": 0,
+          "requestedPayout": null,
+          "payoutAmount": 0,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        }
       }
     },
     {
@@ -419,7 +505,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRM6FC3Q",
+          "code": "CR9YQDV3",
           "amount": 50000,
           "usedAmount": 30000,
           "usedCount": 1,
@@ -514,7 +600,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRM6FC3Q",
+          "code": "CR9YQDV3",
           "amount": 50000,
           "usedAmount": 30000,
           "usedCount": 1,

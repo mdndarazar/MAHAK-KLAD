@@ -19,7 +19,7 @@ const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mj
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
 const { salesService } = await import('../../src/main/services/SalesService.ts')
 const { toJalaliDate } = await import('../../src/shared/jalali.ts')
-const { invoiceRemaining } = await import('../../src/main/services/invoiceDebt.ts')
+const { invoiceRemaining, debtAdjustmentsByInvoice, adjustmentsOrEmpty } = await import('../../src/main/services/invoiceDebt.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -73,10 +73,30 @@ const cashMoves = (returnId: number) =>
 // ---------- S2: بازپرداخت ۳۰ میلیون، x = ۵۰۰ هزار ⇒ خالص ۲۹٫۵ میلیون ----------
 {
   const { F, lineA, grant, rewardCode } = await chain('s2', 500_000)
-  const ret: any = await salesService.createReturn({
+  const beforeReturnAt = new Date(Date.now() - 1_000)
+  const historicalBefore = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(db as any, [F.id], beforeReturnAt), F.id)
+  assert.equal(historicalBefore.rewardDebt ?? 0, 0, 'S41: دورهٔ پیش از برگشت، x آینده را نبیند')
+  const returnRequest = {
     userId, shiftId, invoiceId: F.id, full: false,
-    lines: [{ saleItemId: Number(lineA.id), qty: 1 }], refundMethod: 'CASH', refundAmount: 30_000_000
-  } as any)
+    lines: [{ saleItemId: Number(lineA.id), qty: 1 }], refundMethod: 'CASH', refundAmount: 30_000_000,
+    requestIdempotencyKey: 's22-reward-return-idem-001'
+  } as any
+  const parallelReturns = await Promise.allSettled([
+    salesService.createReturn(returnRequest),
+    salesService.createReturn(returnRequest)
+  ])
+  assert.ok(parallelReturns.every((r) => r.status === 'fulfilled'), `S22: درخواست‌های هم‌زمان برگشت باید به یک نتیجه برسند؛ ${parallelReturns.map((r) => r.status === 'rejected' ? String(r.reason?.message ?? r.reason) : 'PASS').join(' | ')}`)
+  const ret: any = (parallelReturns[0] as PromiseFulfilledResult<any>).value
+  const replay: any = (parallelReturns[1] as PromiseFulfilledResult<any>).value
+  assert.equal(Number(replay.id), Number(ret.id), 'S22: درخواست هم‌زمان باید همان سند برگشت را بازپخش کند')
+  assert.equal(replay.idempotentReplay, true, 'S22: پاسخ درخواست دوم از مسیر replay بیاید')
+  await assert.rejects(
+    () => salesService.createReturn({ ...returnRequest, refundAmount: 29_000_000 }),
+    /شناسهٔ درخواست قبلاً برای برگشت دیگری استفاده شده است/,
+    'S22: استفادهٔ دوباره از همان کلید با payload متفاوت رد شود'
+  )
+  assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleReturn" WHERE invoiceId=?').get(F.id).n), 1, 'S22: فقط یک برگشت ساخته شود')
+  assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "RewardClawbackPayment" WHERE grantId=?').get(Number(grant.id)).n), 1, 'S22: x فقط یک‌بار تسویه شود')
   const g = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)) as any
   assert.equal(g.status, 'VOIDED', 'S2: N = 70 < 100 ⇒ باطل')
   assert.equal(Number(g.clawbackAmount), 500_000, 'S2: x = 500 هزار')
@@ -95,6 +115,9 @@ const cashMoves = (returnId: number) =>
   assert.equal(debt.overpaid, 0, 'S2: اضافه‌دریافت کاذب نداشته باشد')
   assert.equal(debt.payable, 70_500_000, 'S2: payableEff = 70 + 0٫5')
   assert.equal(debt.rewardDebt, 500_000)
+  const historicalAfter = adjustmentsOrEmpty(await debtAdjustmentsByInvoice(db as any, [F.id], new Date()), F.id)
+  assert.equal(historicalAfter.rewardDebt ?? 0, 500_000, 'S41: دورهٔ پس از برگشت x را دقیقاً یک‌بار ببیند')
+  assert.equal(historicalAfter.rewardCustomerPaid ?? 0, 0, 'S41: پرداخت مشتری در این سناریو صفر بماند')
   void rewardCode
 }
 
@@ -142,6 +165,32 @@ const cashMoves = (returnId: number) =>
   assert.equal(debt.remaining, 0, 'S3: بدهی صفر')
   assert.equal(debt.overpaid, 0, 'S3: اضافه‌دریافت کاذب نباشد')
   assert.equal(debt.rewardCustomerPaid, 200_000, 'S3: پول مستقیم مشتری در received است')
+}
+
+// ---------- S40 (به‌روزرسانی بر اساس تصمیم سراسری منع اضافه‌پرداخت، نشست ۲۲۴) ----------
+// سناریوی قدیمی می‌ساخت Payment=۱۰۱M روی فاکتور ۱۰۰M؛ این دیگر مسیر مجاز محصول نیست.
+// آزمون رفتار جاری: رد پیش از ثبت، حتی وقتی فاکتور مستحق صدور پاداش باشد.
+{
+  const before = Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleInvoice"').get().n)
+  const grantsBefore = Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleRewardGrant"').get().n)
+  const A = mk('s40-small', 300_000)
+  const B = mk('s40-big', 99_700_000)
+  await assert.rejects(
+    salesService.create({
+      userId, shiftId,
+      lines: [
+        { variantId: B, qty: 1, unitPrice: 99_700_000, discount: 0, tax: 0 },
+        { variantId: A, qty: 1, unitPrice: 300_000, discount: 0, tax: 0 }
+      ],
+      payments: [{ methodId: cashMethodId, amount: 101_000_000, destination: 'CASH' }]
+    } as any),
+    /اضافه‌پرداخت در هیچ حالتی مجاز نیست/,
+    'S40: اضافه‌پرداخت ۱ میلیونی طبق تصمیم جاری باید رد شود'
+  )
+  assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleInvoice"').get().n), before,
+    'S40: فاکتور/پاداش/پرداختی روی رد اضافه‌پرداخت ثبت نشود')
+  assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "SaleRewardGrant"').get().n), grantsBefore,
+    'S40: grant پاداشی روی فاکتور ردشده ساخته نشود')
 }
 
 // ---------- S4: بازپرداخت ۶۰۰ هزار، فروشگاه ۱۰۰ هزار خالص می‌دهد ----------

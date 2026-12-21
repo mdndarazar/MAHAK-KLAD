@@ -131,6 +131,25 @@ async function runChild(MODE) {
   await salesService.createReturn({ invoiceId: s4.id, full: true, lines: [{ saleItemId: itemsOf(s4.id)[0].id, qty: 1 }], refundMethod: 'STORE_CREDIT', userId })
   const s5 = await sale([L(vA, 1_000_000)], pay(cash, 1_000_000, 'CASH'))
   await salesService.createExchange({ invoiceId: s5.id, userId, shiftId, lines: [{ saleItemId: itemsOf(s5.id)[0].id, qty: 1 }], replacements: [{ variantId: vB, qty: 1, unitPrice: 700_000 }], refundMode: 'CASH' }).catch(() => null)
+  // دادهٔ واقعی پاداش برای هر دو حالت ریست: صدور، خرج و تسویهٔ x باید پاک شود و در بکاپ بماند.
+  seed.setting('credit.reward', { enabled: true, thresholdX: 1_000_000, rewardY: 100_000 })
+  const rewardRoot = await sale([L(vA, 1_000_000)], pay(cash, 1_000_000, 'CASH'))
+  const rewardGrant = seed.one('SELECT * FROM "SaleRewardGrant" WHERE invoiceId = ?', rewardRoot.id)
+  const rewardCode = seed.one('SELECT code FROM "StoreCredit" WHERE id = ?', rewardGrant.storeCreditId).code
+  const rewardSpend = await salesService.create({
+    debtor, userId, shiftId,
+    lines: [L(vB, 1_000_000)],
+    storeCredits: [{ code: rewardCode, requestedAmount: 100_000 }],
+    payments: pay(cash, 900_000, 'CASH')
+  })
+  await salesService.createReturn({
+    invoiceId: rewardRoot.id, full: true,
+    lines: [{ saleItemId: itemsOf(rewardRoot.id)[0].id, qty: 1 }],
+    refundMethod: 'CASH', refundAmount: 1_000_000, userId
+  })
+  check('دفتر واقعی پاداش: grant باطل، مصرف ثبت‌شده، و x تسویه‌شده موجود است',
+    rewardGrant && seed.count('RewardClawbackPayment') === 1 && Number(seed.one('SELECT clawbackAmount FROM "RewardClawbackPayment"').clawbackAmount) === 100_000 &&
+    seed.count('StoreCreditRedemption') >= 1 && rewardSpend.id > 0)
   await storeCreditService.issueManual({ amount: 600_000, multiUse: true, maxUses: 3, carryRemainder: true, days: 30, userId, managerPassword: PW })
   await purchaseService.create({ settlementType: 'CASH', lines: [{ variantId: vC, qty: 5, unitPrice: 150_000 }], userId, panelPassword: PW })
   await secondaryStockService.upsert({ name: 'شلوار مرکزی', code: 'W-1405', qty: 12, minQty: 2, userId })
@@ -172,7 +191,7 @@ async function runChild(MODE) {
   seed.setting('staff.active', String(userId))
   const maxReceipt = Number(seed.one('SELECT MAX(receiptNo) m FROM "SaleInvoice"').m)
   seed.setting('sale.receiptSeq', String(maxReceipt + 5))
-  const counts0 = Object.fromEntries(['SaleInvoice', 'SaleReturn', 'Payment', 'StoreCredit', 'PurchaseInvoice', 'StockMovement', 'CashSession', 'AuditLog', 'CreditReturnAllocation', 'SecondaryStockItem', 'PriceChangeBatch'].map((t) => [t, seed.count(t)]))
+  const counts0 = Object.fromEntries(['SaleInvoice', 'SaleReturn', 'Payment', 'StoreCredit', 'SaleRewardGrant', 'RewardClawbackPayment', 'StoreCreditRedemption', 'PurchaseInvoice', 'StockMovement', 'CashSession', 'AuditLog', 'CreditReturnAllocation', 'SecondaryStockItem', 'PriceChangeBatch'].map((t) => [t, seed.count(t)]))
   check('دادهٔ واقع‌نما ساخته شد (فروش، برگشت به اعتبار، چک، خرید، انبار مرکزی، صندوق، گزارش کار)',
     counts0.SaleInvoice >= 5 && counts0.SaleReturn >= 1 && counts0.StoreCredit >= 2 && counts0.PurchaseInvoice >= 1 && counts0.StockMovement > 0 && counts0.AuditLog > 0 && counts0.SecondaryStockItem >= 1, JSON.stringify(counts0))
   const expectedNextTx = Math.max(maxReceipt, maxReceipt + 5) + 1
@@ -313,6 +332,9 @@ async function runChild(MODE) {
   const BACKUP = join(DIR, 'backups', 'imported', receipt.backup.id)
   const prev = fingerprint(PREV)
   const bk = fingerprint(BACKUP)
+  check('پایگاه قدیمی/بکاپ دادهٔ واقعی چرخهٔ پاداش را حفظ می‌کند', prev.SaleRewardGrant?.n >= 1 && prev.RewardClawbackPayment?.n === 1 && prev.StoreCreditRedemption?.n >= 1 &&
+    JSON.stringify(prev.SaleRewardGrant) === JSON.stringify(bk.SaleRewardGrant) && JSON.stringify(prev.RewardClawbackPayment) === JSON.stringify(bk.RewardClawbackPayment),
+    JSON.stringify({ grant: prev.SaleRewardGrant, clawback: prev.RewardClawbackPayment, redemption: prev.StoreCreditRedemption, backupGrant: bk.SaleRewardGrant, backupClawback: bk.RewardClawbackPayment }))
   const nw = fingerprint(DB, { CustodyState: dropTimes, ...(MODE === 'full' ? { SecondaryWarehouse: dropTimes } : {}) })
   const nwRaw = openDb(DB)
   const prevDb = openDb(PREV)
@@ -340,6 +362,9 @@ async function runChild(MODE) {
     if (JSON.stringify(nw[t]) !== JSON.stringify(want)) wrong.push(`${t}:${fate}(${nw[t]?.n}/${want?.n})`)
   }
   check(`هر جدول «می‌ماند» همان قبلی و هر جدول «پاک می‌شود» همان نصب تازه است (${Object.keys(nw).length} جدول)`, wrong.length === 0, wrong.join(' '))
+  check('هر دو دفتر واقعی پاداش در حالت ریست انتخاب‌شده پاک شدند؛ بکاپ بالادست آن‌ها را نگه داشته است',
+    nw.SaleRewardGrant?.n === 0 && nw.RewardClawbackPayment?.n === 0 && prev.SaleRewardGrant?.n >= 1 && prev.RewardClawbackPayment?.n === 1 &&
+    JSON.stringify(prev.SaleRewardGrant) === JSON.stringify(bk.SaleRewardGrant) && JSON.stringify(prev.RewardClawbackPayment) === JSON.stringify(bk.RewardClawbackPayment))
   check('پایگاه تازه همهٔ جدول‌های نصب تازه را دارد', JSON.stringify(Object.keys(nw).sort()) === JSON.stringify(Object.keys(fresh).sort()))
   const audits = nwRaw.prepare('SELECT action, entity, userId, after, note FROM "AuditLog"').all()
   const after = audits[0] ? JSON.parse(audits[0].after) : {}

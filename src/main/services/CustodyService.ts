@@ -2033,10 +2033,17 @@ export const custodyService = {
       shiftSchedulingOf(prisma),
       configOf(prisma)
     ])
-    // تک‌شیفت یک مرز مالی در ۲۴:۰۰ دارد، اما شیفت/نشست حضانت در همان لحظه
-    // بسته نمی‌شود. مرز شمارش روز کاری با ثبت صریحِ شمارش آغاز روز انجام می‌شود؛
-    // جاافتادنش نباید فروش را به‌خاطر نبود مسئول فعال قفل کند.
-    if (effectiveCustodyMode(cfg, scheduling) === 'SINGLE_SHIFT') return null
+    // تک‌شیفت در همان روز به‌خاطر پایان برنامه بسته نمی‌شود؛ شمارش آغاز روز
+    // مسیر عادی چرخش است. اما اگر یک نشست از روز مالی قبلی پس از restart هنوز
+    // ACTIVE مانده باشد، باید مثل هر نشست چندشیفتِ منقضی‌شده به پروندهٔ
+    // «بستن جاافتاده» تبدیل شود تا مسئول مجاز روز جدید بتواند PIN بزند و باز کند.
+    // فقط عبور از روز تهران این بازیابی را فعال می‌کند؛ پایان برنامه در همان روز
+    // به‌تنهایی مسئولیت صندوق را خودکار از فروشنده نمی‌گیرد.
+    if (effectiveCustodyMode(cfg, scheduling) === 'SINGLE_SHIFT') {
+      const segmentDay = String(meta?.operationalDay ?? '')
+      const currentDay = toJalaliDate(now)
+      if (!meta || !segmentDay || segmentDay >= currentDay) return null
+    }
     if (!meta || expiryAt(meta, scheduling) > now) return null
     const result = await prisma.$transaction(async (tx: Client) => {
       const live = await ensureState(tx)

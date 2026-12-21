@@ -32,7 +32,7 @@ try{
  const sourceItem=seed.one('SELECT id,variantId,qty,unitPrice,lineTotal FROM "SaleInvoiceItem" WHERE invoiceId=?',sale.id)
  const preview=await salesService.previewExchangeFunding({invoiceId:sale.id,lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[{variantId:replacement,qty:1,unitPrice:replacementPrice,discount:0,tax:0}]})
  assert.equal(preview.ok,true)
- const operation=await salesService.createExchange({userId,shiftId,invoiceId:sale.id,lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[{variantId:replacement,qty:1,unitPrice:replacementPrice,discount:0,tax:0}],methodId:cash,refundMode:n(preview.effectiveDiff)<0?'CASH':undefined,expectedSettlementDiff:n(preview.effectiveDiff),managerPassword:DEFAULT_MANAGER_PASSWORD,idempotencyKey:`n131-price-${replacementPrice}`})
+ const operation=await salesService.createExchange({userId,shiftId,invoiceId:sale.id,discountTransferOption:'NO',lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[{variantId:replacement,qty:1,unitPrice:replacementPrice,discount:0,tax:0}],methodId:cash,refundMode:n(preview.effectiveDiff)<0?'CASH':undefined,expectedSettlementDiff:n(preview.effectiveDiff),managerPassword:DEFAULT_MANAGER_PASSWORD,idempotencyKey:`n131-price-${replacementPrice}`})
  const root=seed.one('SELECT grandTotal,paidTotal,discountTotal,status,settledAt FROM "SaleInvoice" WHERE id=?',sale.id)
  const child=seed.one('SELECT id,grandTotal,paidTotal,discountTotal,status,settledAt,sourceInvoiceId FROM "SaleInvoice" WHERE id=?',operation.exchangeInvoiceId)
  const returnRow=seed.one('SELECT total,exchangeDiff,refundMethod,refundAmount,refundStoreCreditAmount FROM "SaleReturn" WHERE id=?',operation.returnId)

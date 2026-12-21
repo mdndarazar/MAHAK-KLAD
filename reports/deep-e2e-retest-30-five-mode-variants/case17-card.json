@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:11.045Z",
+  "generatedAt": "2026-12-20T18:34:54.131Z",
   "scenarioId": 17,
   "scenario": "برگشت جزئی و سپس تعویض",
   "mode": "CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-17-card-0P1dDD/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-17-card-sfpR2F/isolated.db",
   "sourceShape": {
     "itemCount": 3,
     "unitPrice": 100000,

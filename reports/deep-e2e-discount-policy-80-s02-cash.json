@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-01T17:14:08.573Z",
+  "generatedAt": "2026-12-19T16:19:00.272Z",
   "plan": "طرح ۱۳ موردی / ممیزی تخفیف ۸۰ سناریویی",
   "scenario": "D80-S02",
   "tender": "CASH",
   "mode": "CASH",
-  "isolatedDatabase": "/tmp/mahak-discount80-s02-bd1PgB/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-discount80-s02-W3SU3R/isolated.db",
   "status": "PASS",
   "policyExpected": {
     "gross": 100000,

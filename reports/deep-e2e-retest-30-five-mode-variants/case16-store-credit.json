@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:05.985Z",
+  "generatedAt": "2026-12-20T18:34:48.829Z",
   "scenarioId": 16,
   "scenario": "برگشت از فاکتور دوم با چهار روش",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-16-store_credit-0pI5w3/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-16-store_credit-120DYl/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

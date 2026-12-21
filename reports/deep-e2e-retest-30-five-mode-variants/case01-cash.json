@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:26:59.046Z",
+  "generatedAt": "2026-12-20T18:32:30.724Z",
   "scenarioId": 1,
   "scenario": "فروش نقدی دو قلم",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-01-cash-uMVHgZ/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-01-cash-lVNGWm/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

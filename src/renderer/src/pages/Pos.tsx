@@ -2037,7 +2037,7 @@ export default function Pos() {
             {last.rewardCredit && (
               <span
                 className="px-2 py-1 rounded bg-emerald-50 border-2 border-emerald-500 font-bold"
-                title="بارکد پاداش خرید (روی رسید هم چاپ شده است)"
+                title="بارکد پاداش خرید؛ گواهی جداگانه و خارج از رسید فروش"
               >
                 بارکد پاداش: <span dir="ltr">{last.rewardCredit.code}</span> · {money(last.rewardCredit.amount)} ریال
               </span>

@@ -36,7 +36,7 @@ try{
  assert.ok(sourceItem);assert.equal(items.length,2)
  const preview=await salesService.previewExchangeFunding({invoiceId:sale.id,lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[line(replacement,replacementPrice)]})
  assert.equal(preview.ok,true)
- const exchange=await salesService.createExchange({userId,shiftId,invoiceId:sale.id,lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[line(replacement,replacementPrice)],methodId:cash,managerPassword:DEFAULT_MANAGER_PASSWORD,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`n131-multi-${replacementPrice}`})
+ const exchange=await salesService.createExchange({userId,shiftId,invoiceId:sale.id,discountTransferOption:'NO',lines:[{saleItemId:n(sourceItem.id),qty:1}],replacements:[line(replacement,replacementPrice)],methodId:cash,managerPassword:DEFAULT_MANAGER_PASSWORD,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`n131-multi-${replacementPrice}`})
  const ret=seed.one('SELECT id,total,exchangeDiff,refundMethod,refundAmount FROM "SaleReturn" WHERE id=?',exchange.returnId)
  const child=seed.one('SELECT id,grandTotal,paidTotal,discountTotal,status,settledAt,sourceInvoiceId FROM "SaleInvoice" WHERE id=?',exchange.exchangeInvoiceId)
  const childPayments=seed.rows('SELECT p.amount,p.kind,m.kind methodKind,m.key FROM "Payment" p JOIN "PaymentMethod" m ON m.id=p.methodId WHERE p.invoiceId=? ORDER BY p.id',child.id)

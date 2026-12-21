@@ -2,7 +2,7 @@
 
 - جریان مرجع: 17 — برگشت جزئی و سپس تعویض
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-17-cash-r1a0OI/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-17-cash-tpaICf/isolated.db)
 - فاکتور نمونه: 300000 ناخالص، 30000 تخفیف، 270000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":135000,"card":135000,"refundCash":90000,"refundCard":0,"blue":180000} (expected); {"cash":135000,"card":135000,"refundCash":90000,"refundCard":0} (actual); blue=180000.

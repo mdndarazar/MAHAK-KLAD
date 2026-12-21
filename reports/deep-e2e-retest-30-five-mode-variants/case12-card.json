@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:29.974Z",
+  "generatedAt": "2026-12-20T18:34:10.785Z",
   "scenarioId": 12,
   "scenario": "برگشت خرید چهاراعتباری",
   "mode": "CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-12-card-GTiiHO/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-12-card-71xJ9l/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

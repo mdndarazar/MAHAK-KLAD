@@ -81,7 +81,7 @@ const results = []
     })
   } catch (e) { error = String(e?.message ?? e) }
   const after = snapshot([source.variant.id])
-  if (!error.includes('روش بازپرداخت انتخاب نشده')) throw new Error(`Unselected return did not show the expected guidance: ${error}`)
+  if (!error.includes('روش بازپرداخت را صریح انتخاب کند')) throw new Error(`Unselected return did not show the expected guidance: ${error}`)
   if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('Unselected return mutated the isolated database')
   results.push({ case: 'unselected-return-positive-right', blocked: true, mutationFree: true, error })
 }

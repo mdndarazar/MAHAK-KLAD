@@ -2,7 +2,7 @@
 
 - جریان مرجع: 10 — فروش مختلط و زنجیرهٔ برگشت/تعویض
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-10-card-KGOi4R/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-10-card-dxVH53/isolated.db)
 - فاکتور نمونه: 400000 ناخالص، 10000 تخفیف، 390000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":390000,"refundCash":0,"refundCard":90000,"blue":300000} (expected); {"cash":0,"card":390000,"refundCash":0,"refundCard":90000} (actual); blue=300000.

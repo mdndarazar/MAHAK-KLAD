@@ -1028,6 +1028,7 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     overpay: number[]
     remainder: number[]
     other: number[]
+    reward: number[]
   }
   lifecycle: {
     return: number
@@ -1036,6 +1037,7 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     overpay: number
     remainder: number
     other: number
+    reward: number
   }
 }> {
   /**
@@ -1049,10 +1051,11 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     amount: any
     returnId: number | null
     exchangeInvoiceId: number | null
+    sourceInvoiceId: number | null
     source: string
   }>(
     'storeCredit', { ...issuedWhere }, issuedIds,
-    { amount: true, returnId: true, exchangeInvoiceId: true, source: true },
+    { amount: true, returnId: true, exchangeInvoiceId: true, sourceInvoiceId: true, source: true },
     (a, b) => Number(b.id) - Number(a.id)
   )
   const remainderIds = new Set<number>()
@@ -1064,14 +1067,35 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
     })
     for (const p of parents) if (p.remainderCreditId != null) remainderIds.add(Number(p.remainderCreditId))
   }
+  /**
+   * جانشین پاداشی که خودِ برگشت فاکتورِ منشأ ساخته است «اعتبار برگشتی» برای
+   * فروشِ جاری نیست؛ ماندهٔ دست‌نخوردهٔ همان جایزه است که طبق تصمیم حفظ lineage
+   * می‌شود. اگر آن را در backed کم کنیم، صدور جانشین با x دوباره‌شماری می‌شود
+   * و پل زنجیرهٔ S32 دقیقاً به‌اندازهٔ ماندهٔ این جانشین باز می‌ماند.
+   * REWARDهای برگشتی روی فاکتور مقصد (مثل R2 در برگشت G) همچنان backed می‌مانند.
+   */
+  const rewardVoidRestorationIds = new Set<number>()
+  const rewardReturnRows = rows.filter((r) => r.source === 'REWARD' && r.returnId != null && r.sourceInvoiceId != null)
+  for (let i = 0; i < rewardReturnRows.length; i += 500) {
+    const part = rewardReturnRows.slice(i, i + 500)
+    const returns: Array<{ id: number; invoiceId: number }> = await prisma.saleReturn.findMany({
+      where: { id: { in: part.map((r) => Number(r.returnId)) } },
+      select: { id: true, invoiceId: true }
+    })
+    const invoiceByReturn = new Map(returns.map((r) => [Number(r.id), Number(r.invoiceId)]))
+    for (const credit of part) {
+      if (invoiceByReturn.get(Number(credit.returnId)) === Number(credit.sourceInvoiceId))
+        rewardVoidRestorationIds.add(Number(credit.id))
+    }
+  }
   const out = {
     backedIds: [] as number[], backed: 0, unbacked: 0, unbackedCount: 0, remainder: 0, remainderCount: 0,
     overpayRemainder: 0, overpayRemainderCount: 0,
     lifecycleIds: {
       return: [] as number[], exchange: [] as number[], manual: [] as number[],
-      overpay: [] as number[], remainder: [] as number[], other: [] as number[]
+      overpay: [] as number[], remainder: [] as number[], other: [] as number[], reward: [] as number[]
     },
-    lifecycle: { return: 0, exchange: 0, manual: 0, overpay: 0, remainder: 0, other: 0 }
+    lifecycle: { return: 0, exchange: 0, manual: 0, overpay: 0, remainder: 0, other: 0, reward: 0 }
   }
   for (const r of rows) {
     const amount = n(r.amount)
@@ -1090,9 +1114,11 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
           ? 'exchange'
           : r.returnId != null
             ? 'return'
-            : r.source === CreditSource.MANUAL
-              ? 'manual'
-              : 'other'
+            : r.source === 'REWARD'
+              ? 'reward'
+              : r.source === CreditSource.MANUAL
+                ? 'manual'
+                : 'other'
     out.lifecycleIds[lifecycleKey].push(r.id)
     out.lifecycle[lifecycleKey] += amount
 
@@ -1101,6 +1127,10 @@ async function storeCreditBridgeSplit(issuedWhere: any, issuedIds: number[] | nu
       if (remainderIds.has(r.id)) { out.overpayRemainder += amount; out.overpayRemainderCount++ }
       continue
     }
+    // صدور اصلی پاداش تعهد پل نیست؛ جانشین ساخته‌شده روی برگشتِ خودِ فاکتور
+    // منشأ نیز فقط انتقال ماندهٔ همان جایزه است و با x دوباره‌شماری می‌شود.
+    // جانشین REWARD روی برگشت فاکتور مقصد همچنان وارد backed می‌شود.
+    if (r.source === 'REWARD' && (r.returnId == null || rewardVoidRestorationIds.has(r.id))) continue
     if (remainderIds.has(r.id)) { out.remainder += amount; out.remainderCount++ }
     else if (r.returnId != null) { out.backed += amount; out.backedIds.push(r.id) }
     else { out.unbacked += amount; out.unbackedCount++ }
@@ -1165,25 +1195,45 @@ async function storeCreditUsageStories(
  */
 async function pairedReplacementCreditIds(
   reversedRedemptionIds: number[],
-  issuedIds: number[] | null
+  issuedIds: number[] | null,
+  issuedWhere: Prisma.StoreCreditWhereInput
 ): Promise<Set<number>> {
   const out = new Set<number>()
-  if (!reversedRedemptionIds.length || !issuedIds?.length) return out
+  if (!reversedRedemptionIds.length || issuedIds?.length === 0) return out
   for (let r = 0; r < reversedRedemptionIds.length; r += CREDIT_IN_CHUNK) {
     const redPart = reversedRedemptionIds.slice(r, r + CREDIT_IN_CHUNK)
-    for (let i = 0; i < issuedIds.length; i += CREDIT_IN_CHUNK) {
-      const part = issuedIds.slice(i, i + CREDIT_IN_CHUNK)
-      const allocs = await prisma.creditReturnAllocation.findMany({
-        where: {
-          creditRestored: true,
-          redemptionId: { in: redPart },
-          restoredCreditId: { in: part }
-        },
-        select: { restoredCreditId: true }
-      })
-      for (const a of allocs) {
-        if (a.restoredCreditId != null) out.add(Number(a.restoredCreditId))
+    if (issuedIds) {
+      for (let i = 0; i < issuedIds.length; i += CREDIT_IN_CHUNK) {
+        const part = issuedIds.slice(i, i + CREDIT_IN_CHUNK)
+        const allocs = await prisma.creditReturnAllocation.findMany({
+          where: {
+            creditRestored: true,
+            redemptionId: { in: redPart },
+            restoredCreditId: { in: part }
+          },
+          select: { restoredCreditId: true }
+        })
+        for (const a of allocs) {
+          if (a.restoredCreditId != null) out.add(Number(a.restoredCreditId))
+        }
       }
+      continue
+    }
+
+    // گزارش بدون فیلتر فاکتور، issuedIds=null می‌گیرد. در همین مسیر K-1 رخ می‌داد:
+    // مصرف برگشت‌خورده از usage حذف شده بود، اما اعتبار جانشینِ همان برگشت در issuedBacked
+    // می‌ماند. شناسهٔ جانشین را از دفتر تخصیص پیدا و با همان بازهٔ صدور محدود می‌کنیم.
+    const allocs = await prisma.creditReturnAllocation.findMany({
+      where: { creditRestored: true, redemptionId: { in: redPart }, restoredCreditId: { not: null } },
+      select: { restoredCreditId: true }
+    })
+    const candidates = [...new Set(allocs.map((row) => Number(row.restoredCreditId)).filter(Number.isSafeInteger))]
+    for (let i = 0; i < candidates.length; i += CREDIT_IN_CHUNK) {
+      const rows = await prisma.storeCredit.findMany({
+        where: { ...issuedWhere, id: { in: candidates.slice(i, i + CREDIT_IN_CHUNK) } },
+        select: { id: true }
+      })
+      for (const row of rows) out.add(Number(row.id))
     }
   }
   return out
@@ -1209,6 +1259,63 @@ async function storeCreditStatement(
     issuedIds,
     ['amount']
   )
+
+  /**
+   * گزارش مستقل چرخهٔ پاداش. این جمع‌ها صرفاً دسته‌های مشاهده‌ای‌اند و به هیچ‌یک
+   * از ورودی‌های calculateReconciliationBridge اضافه نمی‌شوند. صدور/ابطال/تسویه
+   * بر تاریخ رویداد است؛ ماندهٔ فعال، snapshot تا انتهای بازه (یا اکنون) است.
+   */
+  const rewardAsOf = (range && scope.to) || new Date()
+  const rewardGrantFilter = range ? { issuedAt: range } : {}
+  const rewardIssuedAgg = await prisma.saleRewardGrant.aggregate({
+    where: rewardGrantFilter,
+    _sum: { rewardAmount: true }
+  })
+  const rewardVoidAgg = await prisma.saleRewardGrant.aggregate({
+    where: { status: 'VOIDED', ...(range ? { voidedAt: range } : {}) },
+    _sum: { voidedUnusedAmount: true }
+  })
+  const rewardClawbackAgg = await prisma.rewardClawbackPayment.aggregate({
+    where: range ? { createdAt: range } : {},
+    _sum: { clawbackAmount: true }
+  })
+  const rewardOutstandingAgg = await prisma.storeCredit.aggregate({
+    where: {
+      source: 'REWARD',
+      status: { in: [StoreCreditStatus.ACTIVE, StoreCreditStatus.PARTIALLY_USED, StoreCreditStatus.SUSPENDED] },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: rewardAsOf } }],
+      ...(range && scope.to ? { issuedAt: { lte: scope.to } } : {})
+    },
+    _sum: { amount: true, usedAmount: true }
+  })
+  let rewardConsumed = 0
+  for (let skip = 0; ; skip += UNSETTLED_SCAN_PAGE_SIZE) {
+    const redemptions: Array<{ id: number; creditId: number; amount: any }> = await prisma.storeCreditRedemption.findMany({
+      where: redemptionWhere,
+      orderBy: { id: 'asc' },
+      skip,
+      take: UNSETTLED_SCAN_PAGE_SIZE,
+      select: { id: true, creditId: true, amount: true }
+    })
+    if (!redemptions.length) break
+    for (let i = 0; i < redemptions.length; i += CREDIT_IN_CHUNK) {
+      const part = redemptions.slice(i, i + CREDIT_IN_CHUNK)
+      const rewardCreditRows: Array<{ id: number }> = await prisma.storeCredit.findMany({
+        where: { id: { in: part.map((r) => Number(r.creditId)) }, source: 'REWARD' },
+        select: { id: true }
+      })
+      const rewardCreditIds = new Set(rewardCreditRows.map((r) => Number(r.id)))
+      for (const redemption of part) if (rewardCreditIds.has(Number(redemption.creditId))) rewardConsumed += n(redemption.amount)
+    }
+    if (redemptions.length < UNSETTLED_SCAN_PAGE_SIZE) break
+  }
+  const rewardTotals = {
+    rewardIssued: n(rewardIssuedAgg._sum.rewardAmount),
+    rewardConsumed,
+    rewardVoided: n(rewardVoidAgg._sum.voidedUnusedAmount),
+    rewardOutstanding: Math.max(0, n(rewardOutstandingAgg._sum.amount) - n(rewardOutstandingAgg._sum.usedAmount)),
+    rewardClawback: n(rewardClawbackAgg._sum.clawbackAmount)
+  }
 
   /**
    * =========================================================================
@@ -1333,7 +1440,7 @@ async function storeCreditStatement(
    * عددِ خامِ `issuedBacked` برای گزارشِ اعتبار (بند ۴-۴۸) دست نمیخورد؛ فقط ورودیِ پل از آن
    * کم میشود (پایین، `storeCreditIssued`) و drill ردیفِ پل همین شناسه‌ها را کنار میگذارد.
    */
-  const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, issuedIds)
+  const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, issuedIds, issuedWhere)
   const backedPairedIds = pairedIds.size
     ? split.backedIds.filter((id) => pairedIds.has(id))
     : []
@@ -1354,6 +1461,7 @@ async function storeCreditStatement(
   }
 
   return {
+    ...rewardTotals,
     issued: issued.sum.amount,
     issuedFromOverpay: issuedOverpay.sum.amount,
     issuedBacked: split.backed,
@@ -1366,13 +1474,15 @@ async function storeCreditStatement(
     /** نشست ۱۷۱ · S170-D3 — باقی‌مانده‌ی اعتبار اضافه‌دریافت (داخل issuedFromOverpay) */
     issuedOverpayRemainder: split.overpayRemainder,
     issuedOverpayRemainderCount: split.overpayRemainderCount,
-    /** سبدهای مانعةالجمع کارت گردش اعتبار؛ جمع شش‌تایی = issued. */
+    /** سبدهای مانعةالجمع گردش اعتبار؛ جمع هفت‌تایی = issued. */
     issuedLifecycleReturn: split.lifecycle.return,
     issuedLifecycleExchange: split.lifecycle.exchange,
     issuedLifecycleManual: split.lifecycle.manual,
     issuedLifecycleOverpay: split.lifecycle.overpay,
     issuedLifecycleRemainder: split.lifecycle.remainder,
     issuedLifecycleOther: split.lifecycle.other,
+    /** صدور اصلی پاداش؛ خارج از backed/unbacked و بدون اثر روی پل. */
+    issuedLifecycleReward: split.lifecycle.reward,
     issuedCount: issued.count,
     used: used.sum.amount,
     usageCount: used.count,
@@ -1790,7 +1900,8 @@ async function bridgeSources(
       storeCreditIssuedManual: 'manual',
       storeCreditIssuedOverpay: 'overpay',
       storeCreditIssuedRemainder: 'remainder',
-      storeCreditIssuedOther: 'other'
+      storeCreditIssuedOther: 'other',
+      storeCreditIssuedReward: 'reward'
     } as const
     const lifecycleBucket = lifecycleIssueKeys[key as keyof typeof lifecycleIssueKeys]
     if (lifecycleBucket) {
@@ -1804,7 +1915,8 @@ async function bridgeSources(
         manual: 'صدور دستی اعتبار',
         overpay: 'صدور اعتبار بابت اضافه‌دریافت',
         remainder: 'اعتبار باقی‌ماندهٔ مصرف جزئی',
-        other: 'صدور اعتبار با خاستگاه ثبت‌نشده'
+        other: 'صدور اعتبار با خاستگاه ثبت‌نشده',
+        reward: 'صدور بارکد اعتباری پاداش'
       }
       for (const r of rows) {
         out.push({
@@ -1904,7 +2016,7 @@ async function bridgeSources(
        * مالی۳ — همان کنار رفتنِ ورودیِ ردیفِ پل: اعتبارِ جایگزینِ بازگشتِ سهمِ برگشتخورده در
        * drill هم نیست تا جمعِ صفحات عیناً برابر مبلغِ ردیف بماند (A108).
        */
-      const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, matchedBackedIds)
+      const pairedIds = await pairedReplacementCreditIds(reversedRedemptionIds, matchedBackedIds, issuedWhere)
       // شمارش و برش روی همان «مجموعهٔ منطبقِ نهایی» مینشیند (قراردادِ A108 /
       // S172-D5 پابرجاست: count از طول کاملِ مجموعه، نه طولِ صفحه).
       const backedIds = pairedIds.size
@@ -2569,6 +2681,12 @@ export async function buildStatements(
       issuedLifecycleOverpay: sc.issuedLifecycleOverpay,
       issuedLifecycleRemainder: sc.issuedLifecycleRemainder,
       issuedLifecycleOther: sc.issuedLifecycleOther,
+      issuedLifecycleReward: sc.issuedLifecycleReward,
+      rewardIssued: sc.rewardIssued,
+      rewardConsumed: sc.rewardConsumed,
+      rewardVoided: sc.rewardVoided,
+      rewardOutstanding: sc.rewardOutstanding,
+      rewardClawback: sc.rewardClawback,
       expired: sc.expired,
       expiredInRange: sc.expiredInRange,
       canceled: sc.canceled,

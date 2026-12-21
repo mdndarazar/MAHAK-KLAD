@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-27T14:55:33.642Z",
-  "isolatedDatabase": "/tmp/mahak-e100-030-discount-hbAjDP/isolated.db",
+  "generatedAt": "2026-12-19T16:26:13.497Z",
+  "isolatedDatabase": "/tmp/mahak-e100-030-discount-8a1g1p/isolated.db",
   "verdict": "C+D_ACCEPTED",
   "checks": {
     "invoiceNet900kAfter100kDiscount": true,
@@ -80,30 +80,44 @@
       "allocations": [
         {
           "redemptionId": 1,
-          "sourceCreditId": 3,
-          "amount": 50000,
-          "creditRestored": true,
-          "saleItemId": null
-        },
-        {
-          "redemptionId": 2,
           "sourceCreditId": 1,
           "amount": 50000,
           "creditRestored": true,
           "saleItemId": null
         },
         {
+          "redemptionId": 2,
+          "sourceCreditId": 2,
+          "amount": 50000,
+          "creditRestored": true,
+          "saleItemId": null
+        },
+        {
           "redemptionId": 3,
-          "sourceCreditId": 4,
+          "sourceCreditId": 3,
           "amount": 50000,
           "creditRestored": true,
           "saleItemId": null
         },
         {
           "redemptionId": 4,
-          "sourceCreditId": 2,
+          "sourceCreditId": 4,
           "amount": 30000,
           "creditRestored": true,
+          "saleItemId": null
+        },
+        {
+          "redemptionId": 5,
+          "sourceCreditId": 5,
+          "amount": 0,
+          "creditRestored": false,
+          "saleItemId": null
+        },
+        {
+          "redemptionId": 6,
+          "sourceCreditId": 6,
+          "amount": 0,
+          "creditRestored": false,
           "saleItemId": null
         }
       ]
@@ -126,7 +140,29 @@
         "kind": "EXCHANGE",
         "settlement": "CASH"
       },
-      "creditAllocations": []
+      "creditAllocations": [
+        {
+          "redemptionId": 4,
+          "sourceCreditId": 4,
+          "amount": 20000,
+          "creditRestored": false,
+          "saleItemId": null
+        },
+        {
+          "redemptionId": 5,
+          "sourceCreditId": 5,
+          "amount": 50000,
+          "creditRestored": false,
+          "saleItemId": null
+        },
+        {
+          "redemptionId": 6,
+          "sourceCreditId": 6,
+          "amount": 50000,
+          "creditRestored": false,
+          "saleItemId": null
+        }
+      ]
     },
     "exchangeCD": {
       "returnId": 3,
@@ -225,7 +261,7 @@
       "invoiceCount": 2,
       "returnCount": 2,
       "paymentCount": 9,
-      "allocationCount": 4,
+      "allocationCount": 9,
       "cashMovementCount": 0,
       "stocks": [
         [
@@ -265,8 +301,8 @@
         ],
         [
           2,
-          20000,
-          "PARTIALLY_USED"
+          0,
+          "ACTIVE"
         ],
         [
           3,
@@ -275,8 +311,8 @@
         ],
         [
           4,
-          0,
-          "ACTIVE"
+          20000,
+          "PARTIALLY_USED"
         ],
         [
           5,
@@ -294,7 +330,7 @@
       "invoiceCount": 3,
       "returnCount": 3,
       "paymentCount": 11,
-      "allocationCount": 4,
+      "allocationCount": 9,
       "cashMovementCount": 0,
       "stocks": [
         [
@@ -334,8 +370,8 @@
         ],
         [
           2,
-          20000,
-          "PARTIALLY_USED"
+          0,
+          "ACTIVE"
         ],
         [
           3,
@@ -344,8 +380,8 @@
         ],
         [
           4,
-          0,
-          "ACTIVE"
+          20000,
+          "PARTIALLY_USED"
         ],
         [
           5,
@@ -366,15 +402,15 @@
         "usedAmount": 0,
         "status": "ACTIVE",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       },
       {
         "id": 2,
         "amount": 100000,
-        "usedAmount": 20000,
-        "status": "PARTIALLY_USED",
+        "usedAmount": 0,
+        "status": "ACTIVE",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       },
       {
         "id": 3,
@@ -382,15 +418,15 @@
         "usedAmount": 0,
         "status": "ACTIVE",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       },
       {
         "id": 4,
         "amount": 100000,
-        "usedAmount": 0,
-        "status": "ACTIVE",
+        "usedAmount": 20000,
+        "status": "PARTIALLY_USED",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       },
       {
         "id": 5,
@@ -398,7 +434,7 @@
         "usedAmount": 50000,
         "status": "PARTIALLY_USED",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       },
       {
         "id": 6,
@@ -406,7 +442,7 @@
         "usedAmount": 50000,
         "status": "PARTIALLY_USED",
         "scope": "ALL",
-        "expiresAtJalali": "1405/09/05"
+        "expiresAtJalali": "1405/10/28"
       }
     ]
   },

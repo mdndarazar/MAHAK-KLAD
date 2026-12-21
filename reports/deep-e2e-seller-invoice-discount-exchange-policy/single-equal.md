@@ -1,7 +1,7 @@
 # Seller invoice-discount exchange — SINGLE-EQUAL
 
 **Technical and ledger reconciliation:** PASS
-**Isolated SQLite:** /tmp/mahak-seller-discount-single-equal-PHyWgA/isolated.db
+**Isolated SQLite:** /tmp/mahak-seller-discount-single-equal-Bx64of/isolated.db
 
 ## Fixture
 - Original receipt: 1 item(s), gross 20000000, invoice-level discount 2000000, net paid 18000000.

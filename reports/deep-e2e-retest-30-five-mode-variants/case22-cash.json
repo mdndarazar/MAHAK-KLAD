@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:51.340Z",
+  "generatedAt": "2026-12-20T18:35:37.119Z",
   "scenarioId": 22,
   "scenario": "یک redemption محدودشده بین دو قلم",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-22-cash-xavnra/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-22-cash-YUcKME/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

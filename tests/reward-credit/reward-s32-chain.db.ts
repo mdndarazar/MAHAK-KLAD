@@ -17,8 +17,10 @@ process.env.HARNESS_DIR = dir
 process.env.HARNESS_DB = join(dir, 'shop.db')
 const { harnessClient } = await import('../../test/harness/stubs/prismaClient.mjs')
 const { makeSeeder } = await import('../../test/harness/seed.mjs')
-const { salesService } = await import('../../src/main/services/SalesService.ts')
-const { toJalaliDate } = await import('../../src/shared/jalali.ts')
+const { salesService, saleWhere } = await import('../../src/main/services/SalesService.ts')
+const { cashboxService } = await import('../../src/main/services/CashboxService.ts')
+const { buildStatements, readBridgeSources } = await import('../../src/main/services/accountingReport.ts')
+const { toJalaliDate, jalaliStartOfDay, jalaliEndOfDay } = await import('../../src/shared/jalali.ts')
 
 const db = harnessClient()
 const seed = makeSeeder(db)
@@ -80,12 +82,13 @@ assert.equal(Number(lineage.usedAmount), 300_000, 'پس از برگشت C1، م�
 
 // خرج ۵۰ هزار از جانشین روی H
 const H1 = mk('s32-H', 50_000)
-await salesService.create({
+const H: any = await salesService.create({
   userId, shiftId,
   lines: [{ variantId: H1, qty: 1, unitPrice: 50_000, discount: 0, tax: 0 }],
   storeCredits: [{ code: r2.code, requestedAmount: 50_000 }],
   payments: []
 } as any)
+const hLineId = lineOf(H.id, H1)
 lineage = sql.prepare('SELECT * FROM "StoreCreditLineage" WHERE id=?').get(Number(r2.lineageId)) as any
 assert.equal(Number(lineage.usedAmount), 350_000, 'پس از خرج H، مصرف خالص ۳۵۰ هزار')
 
@@ -102,6 +105,9 @@ const sr = sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(r
 assert.equal(Number(sr.refundAmount), 29_650_000, 'S32: بازپرداخت خالص = ۳۰ − ۰٫۳۵')
 const cm = sql.prepare("SELECT amount FROM \"CashMovement\" WHERE type='RETURN_REFUND' AND refId=?").get(rid) as any
 assert.equal(Number(cm.amount), 29_650_000, 'از کشو فقط بازپرداخت خالص خارج شود')
+const originalPayments = sql.prepare('SELECT overpayAmount FROM "Payment" WHERE invoiceId=? AND voidedAt IS NULL').all(F.id) as any[]
+assert.equal(originalPayments.reduce((sum, row) => sum + Number(row.overpayAmount ?? 0), 0), 0,
+  'S39/S43: زنجیرهٔ S32 بدون اضافه‌دریافت و هشدار overpay کاذب ثبت شود')
 
 // مانده‌ی ۱۵۰ هزار: جانشین با sourceInvoiceId = F؛ R2 قبلی باطل
 const r2Now = sql.prepare('SELECT status, voidedAt FROM "StoreCredit" WHERE id=?').get(Number(r2.id)) as any
@@ -124,4 +130,53 @@ await assert.rejects(
   } as any),
   'S34: خرج از R2 باطل‌شده رد شود'
 )
-console.log('S32/S34 OK')
+
+// S39: پیش از برگشت H، همان زنجیره از گزارش واقعی پل/اعتبار عبور کند؛ صدور جانشین
+// و Redemption با دوباره‌شماری وارد مغایرت پل نشوند.
+const today = toJalaliDate(new Date())
+const filter = { fromJalali: today, toJalali: today }
+const scope = {
+  where: saleWhere(filter),
+  from: jalaliStartOfDay(today),
+  to: jalaliEndOfDay(today),
+  period: { fromJalali: today, toJalali: today, source: 'explicit' },
+  filter
+} as any
+const { statements } = await buildStatements(scope, { withDrillDown: false })
+const report: any = statements
+assert.equal(Number(report.bridge.unexplained), 0, 'S39: پل زنجیرهٔ S32 صفر-تراز باشد')
+assert.equal(Number(report.storeCredits.rewardClawback), 350_000, 'S39: گزارش x را دقیقاً یک‌بار بشمارد')
+assert.equal(Number(report.storeCredits.rewardOutstanding), 150_000, 'S39: جانشین ماندهٔ خرج‌نشدهٔ پاداش را نشان دهد')
+assert.equal(Number(report.bridge.rows.find((row: any) => row.key === 'storeCreditIssued')?.amount), 200_000,
+  'S39: R2 برگشت مقصد وارد پل باشد اما R3 ماندهٔ جانشین برگشت ریشه دوباره‌شماری نشود')
+const issuedDrill: any = await readBridgeSources(scope, 'storeCreditIssued')
+const issuedIds = new Set((issuedDrill.sources ?? []).map((row: any) => Number(row.id)))
+assert.equal(issuedIds.has(Number(r2.id)), true, 'S39: R2 مقصد در ریزمنبع پل باقی بماند')
+assert.equal(issuedIds.has(Number(successor.id)), false, 'S39: جانشین ماندهٔ برگشت ریشه در ریزمنبع پل دوباره‌شماری نشود')
+assert.equal((issuedDrill.sources ?? []).reduce((sum: number, row: any) => sum + Number(row.amount), 0), 200_000,
+  'S39: جمع ریزمنابع با ردیف پل برابر باشد')
+
+// S42: پس از CANCELED شدن R2، برگشت H که ۵۰ هزارش از همان lineage تأمین شده
+// نه جانشین تازه صادر می‌کند و نه آن بخش تسویه‌شده را نقداً به مشتری می‌دهد.
+const hReturn: any = await salesService.createReturn({
+  userId, shiftId, invoiceId: H.id, full: true,
+  lines: [{ saleItemId: hLineId, qty: 1 }], refundMethod: 'NONE', refundDecision: 'DECLINED', refundNote: 'S42: سهم خرید از اعتبار پاداش قبلاً تسویه شده است'
+} as any)
+const hReturnId = Number(hReturn.id ?? hReturn.returnId)
+assert.equal(Number(sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(hReturnId).refundAmount), 0,
+  'S42: مبلغی که با سهم تسویه‌شدهٔ پاداش پرداخت شده به مشتری بازپرداخت نشود')
+assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=?").get(hReturnId).n), 0,
+  'S42: برای سهم پاداشِ CANCELED جانشین صادر نشود')
+assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"CashMovement\" WHERE type='RETURN_REFUND' AND refType='SaleReturn' AND refId=?").get(hReturnId).n), 0,
+  'S42: هیچ خروج نقدی بابت سهم تسویه‌شده ثبت نشود')
+const cashPreview = await cashboxService.expectedPhysicalTotal({ shiftId })
+assert.equal(Number(cashPreview.total), 74_850_000,
+  'S39: پیش‌نمایش رسمی صندوق زنجیره با ۱۰۰ + ۴٫۵ − ۲۹٫۶۵ هم‌خوان باشد')
+const cashClose = await cashboxService.close({
+  shiftId, explicitShift: true, userId, openingFloat: 0, countedCash: 74_850_000, closeShift: false
+} as any)
+assert.equal(Number(cashClose.cashClose?.expectedCash ?? cashClose.expectedCash), 74_850_000,
+  'S39: بستن صندوقِ زنجیره مقدار نقد خالص ۱۰۰ + ۴٫۵ − ۲۹٫۶۵ را نشان دهد')
+assert.equal(Number(cashClose.cashClose?.cashDifference ?? cashClose.cashDifference ?? cashClose.difference), 0,
+  'S39: شمارش دقیق صندوق در زنجیره مغایرت نسازد')
+console.log('S32/S34/S39/S42 OK')

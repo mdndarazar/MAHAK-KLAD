@@ -2,7 +2,7 @@
 
 - جریان مرجع: 05 — تعویض افزایشی با دریافت نقد
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-05-card-AG8csJ/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-05-card-vboJUN/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 10000 تخفیف، 90000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":45000,"card":45000,"refundCash":0,"refundCard":90000,"blue":0} (expected); {"cash":45000,"card":45000,"refundCash":0,"refundCard":90000} (actual); blue=0.

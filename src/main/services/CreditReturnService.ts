@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { isExpiredAt, parseIdList } from '@shared/credit'
 import { BusinessError } from '../errors'
 import { toNumberRial } from '@shared/money'
+import { settledSlices } from '@shared/rewardCredit'
 import { audit } from './AuditService'
 import { adjustStoreCreditLineageUsage, ensureStoreCreditLineage, issueStoreCredit } from './StoreCreditService'
 import { categoryAncestryPath, categoryParentMap } from '@shared/categoryAncestry'
@@ -160,6 +161,35 @@ export async function restoreCreditReturnSources(
   let restoredAmount = 0
   let closedExpiredAmount = 0
   let restoredSources = 0
+  const effectiveAmountByShare = new Map<(typeof shares)[number], number>()
+  const settledRemainingByRedemption = new Map<number, number>()
+  const settledLoadedLineages = new Set<number>()
+  for (const share of shares) {
+    const credit = input.planned.creditsById.get(share.creditId)
+    if (!credit || String(credit.source ?? '') !== 'REWARD') {
+      effectiveAmountByShare.set(share, share.amount)
+      continue
+    }
+    const lineageId = Number(credit.lineageId ?? credit.id)
+    if (!settledLoadedLineages.has(lineageId)) {
+      settledLoadedLineages.add(lineageId)
+      const grant = await (tx as any).saleRewardGrant.findFirst({ where: { lineageId }, select: { clawbackAmount: true } })
+      const settled = grant ? toNumberRial(grant.clawbackAmount ?? 0) : 0
+      const lineageUses: Array<{ id: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+        where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, amount: true }
+      })
+      const outstandingUses = lineageUses.map((use) => ({
+        id: Number(use.id),
+        amount: Math.max(0, toNumberRial(use.amount as any) - (input.planned.priorByRedemption.get(Number(use.id)) ?? 0))
+      }))
+      const slices = settledSlices(outstandingUses, settled)
+      for (const use of outstandingUses) settledRemainingByRedemption.set(use.id, slices.get(use.id) ?? 0)
+    }
+    const settledForRedemption = settledRemainingByRedemption.get(share.redemptionId) ?? 0
+    const settledHere = Math.min(share.amount, settledForRedemption)
+    settledRemainingByRedemption.set(share.redemptionId, settledForRedemption - settledHere)
+    effectiveAmountByShare.set(share, Math.max(0, share.amount - settledHere))
+  }
   const sharesByCredit = new Map<number, typeof shares>()
   const sharesByRedemption = new Map<number, typeof shares>()
   for (const share of shares) {
@@ -183,7 +213,7 @@ export async function restoreCreditReturnSources(
     const status = String(credit.status)
     if (expired || status === StoreCreditStatus.USED || ['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status)) continue
 
-    const restoreAmount = creditShares.reduce((sum, share) => sum + share.amount, 0)
+    const restoreAmount = creditShares.reduce((sum, share) => sum + (effectiveAmountByShare.get(share) ?? share.amount), 0)
     const previousUsed = toNumberRial(credit.usedAmount)
     if (previousUsed < restoreAmount) fail()
     const fullyRestoredRedemptions = [...new Set(creditShares.map((share) => share.redemptionId))]
@@ -191,7 +221,7 @@ export async function restoreCreditReturnSources(
         const redemption = input.planned.redemptionsById.get(redemptionId)
         if (!redemption) fail()
         const returnedInThisOperation = (sharesByRedemption.get(redemptionId) ?? [])
-          .reduce((sum, share) => sum + share.amount, 0)
+          .reduce((sum, share) => sum + (effectiveAmountByShare.get(share) ?? share.amount), 0)
         const priorForRedemption = input.planned.priorByRedemption.get(redemptionId) ?? 0
         return priorForRedemption + returnedInThisOperation >= toNumberRial(redemption.amount)
       }).length
@@ -219,12 +249,13 @@ export async function restoreCreditReturnSources(
     if (!redemption || !credit) fail()
     const scope = String(credit.restrictScope ?? 'ALL').toUpperCase()
     const expired = String(credit.status) === StoreCreditStatus.EXPIRED || isExpiredAt(credit, input.at)
-    let outcome = expired ? 'EXPIRED_SHARE_CLOSED' : 'SOURCE_RESTORED'
+    const effectiveShareAmount = effectiveAmountByShare.get(share) ?? share.amount
+    let outcome = expired ? 'EXPIRED_SHARE_CLOSED' : effectiveShareAmount === 0 ? 'REWARD_SETTLED_PRESERVED' : 'SOURCE_RESTORED'
 
-    if (!expired && String(credit.status) === StoreCreditStatus.USED) {
+    if (!expired && effectiveShareAmount > 0 && String(credit.status) === StoreCreditStatus.USED) {
       // Keep one successor per source share, as agreed; never reactivate a USED code.
       const successor = await issueStoreCredit(tx, {
-        amount: share.amount,
+        amount: effectiveShareAmount,
         source: String(credit.source ?? 'EXCHANGE'),
         rewardIssueAuthorized: String(credit.source ?? '') === 'REWARD',
         lineageId: Number(credit.lineageId ?? credit.id),
@@ -260,8 +291,8 @@ export async function restoreCreditReturnSources(
       outcome = 'SOURCE_STATUS_PRESERVED'
     }
 
-    const creditRestored = outcome !== 'EXPIRED_SHARE_CLOSED' && outcome !== 'SOURCE_STATUS_PRESERVED'
-    if (creditRestored) restoredAmount += share.amount
+    const creditRestored = effectiveShareAmount > 0 && outcome !== 'EXPIRED_SHARE_CLOSED' && outcome !== 'SOURCE_STATUS_PRESERVED'
+    if (creditRestored) restoredAmount += effectiveShareAmount
     if (expired) closedExpiredAmount += share.amount
     const eventKey = `return-credit:v${input.planned.plan.policyVersion}:r${input.returnId}:d${share.redemptionId}:i${share.saleItemId ?? 'POOL'}`
     await tx.creditReturnAllocation.create({ data: {
@@ -273,7 +304,7 @@ export async function restoreCreditReturnSources(
       restoredCreditId: creditRestored
         ? Number(successorByShare.get(share)?.id ?? credit.id)
         : null,
-      amount: share.amount,
+      amount: effectiveShareAmount,
       creditRestored,
       settlementAdjusted: true,
       restrictScope: scope,
@@ -301,7 +332,7 @@ export async function restoreCreditReturnSources(
     if (creditRestored) {
       const lineageId = Number(credit.lineageId ?? credit.id)
       const priorLineageUse = lineageUsageById.get(lineageId) ?? { amount: 0, uses: 0 }
-      priorLineageUse.amount += share.amount
+      priorLineageUse.amount += effectiveShareAmount
       if (reversedNow) priorLineageUse.uses += 1
       lineageUsageById.set(lineageId, priorLineageUse)
     }
@@ -324,9 +355,11 @@ export async function restoreCreditReturnSources(
       }),
       note: expired
         ? `سهم ${share.amount} ریالی اعتبار منقضی #${share.creditId} در برگشت #${input.returnId} ثبت شد؛ نه احیا شد و نه به پول تبدیل شد.`
-        : outcome === 'SOURCE_STATUS_PRESERVED'
-          ? `سهم برگشتی #${share.creditId} ثبت شد اما وضعیت ${credit.status} طبق قاعده حفظ شد؛ سهم به پول تبدیل نشد.`
-          : `سهم ${share.amount} ریالی اعتبار #${share.creditId} طبق قانون بازگشت اعتبار در برگشت #${input.returnId} به منشأ خود بازگشت.`
+        : outcome === 'REWARD_SETTLED_PRESERVED'
+          ? `سهم ${share.amount} ریالی بارکد پاداش #${share.creditId} قبلاً در تسویهٔ x دریافت شده است؛ در برگشت #${input.returnId} به مشتری برنگشت.`
+          : outcome === 'SOURCE_STATUS_PRESERVED'
+            ? `سهم برگشتی #${share.creditId} ثبت شد اما وضعیت ${credit.status} طبق قاعده حفظ شد؛ سهم به پول تبدیل نشد.`
+            : `سهم ${effectiveShareAmount} ریالی اعتبار #${share.creditId} طبق قانون بازگشت اعتبار در برگشت #${input.returnId} به منشأ خود بازگشت.`
     })
   }
 

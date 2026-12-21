@@ -1,6 +1,6 @@
 {
   "case": "FIXED-PER-LINE-REJECT",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-fixed-per-line-reject-Q7lDjR/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-fixed-per-line-reject-IXzMUL/isolated.db",
   "status": "PASS",
   "observation": {
     "managerFixedInvoicePolicyAcceptsLineDiscount": false,

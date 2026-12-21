@@ -3,7 +3,7 @@
   "single": false,
   "refundMode": "CASH",
   "targetToman": 900000,
-  "isolatedDatabase": "/tmp/mahak-cheaper-exchange-multi-900-cash-f5YDte/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-cheaper-exchange-multi-900-cash-sdXfjV/isolated.db",
   "status": "PASS",
   "sale": {
     "lineCount": 4,

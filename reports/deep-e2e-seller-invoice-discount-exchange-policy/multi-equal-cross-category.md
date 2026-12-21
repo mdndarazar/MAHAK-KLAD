@@ -1,7 +1,7 @@
 # Seller invoice-discount exchange — MULTI-EQUAL-CROSS-CATEGORY
 
 **Technical and ledger reconciliation:** PASS
-**Isolated SQLite:** /tmp/mahak-seller-discount-multi-equal-cross-category-74plAe/isolated.db
+**Isolated SQLite:** /tmp/mahak-seller-discount-multi-equal-cross-category-9zwKCW/isolated.db
 
 ## Fixture
 - Original receipt: 4 item(s), gross 40000000, invoice-level discount 10000000, net paid 30000000.

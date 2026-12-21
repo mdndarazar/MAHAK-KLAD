@@ -1,9 +1,9 @@
 # تخفیف کل فاکتور در برابر تخفیف هر قلم — EXCHANGE-UI-EQUAL
 
-**نتیجهٔ آزمون:** FAIL
-**SQLite موقت:** /tmp/mahak-invoice-item-discount-exchange-ui-equal-EZ696L/isolated.db
+**نتیجهٔ آزمون:** PASS
+**SQLite موقت:** /tmp/mahak-invoice-item-discount-exchange-ui-equal-bmYWOS/isolated.db
 
 ## نتیجهٔ قابل‌خواندن
-- {"message":"Expected values to be strictly equal:\n\n0 !== 1000000\n","stack":"AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== 1000000\n\n    at file:///home/user/MAHAK-KLAD/tests/audit-fixes/deep-e2e-invoice-vs-item-discount-exchange.mjs:96:11"}
+- {"exchangeApiMode":"current SalesReturn-style payload; no replacement invoiceDiscount","sourceSaleGross":10000000,"sourceInvoiceDiscount":1000000,"sourcePaidAndReturnValue":9000000,"replacementGross":10000000,"replacementInvoiceDiscount":0,"replacementNet":10000000,"diff":1000000,"direction":"collect","cashReceived":1000000,"cashRefunded":0,"currentExchangeUiHasManagerAutoDiscount":false,"transferYesNoImplemented":false}
 
 فقط SQLite موقت/ایزوله؛ بدون DB واقعی/staging و وجه واقعی. هیچ منطق production تغییر نکرد.

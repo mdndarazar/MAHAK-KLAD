@@ -1,7 +1,7 @@
 {
   "mode": "MULTI",
   "scenario": "discounted invoice -> STORE_CREDIT return -> barcode-funded new sale -> STORE_CREDIT return of that sale",
-  "isolatedDatabase": "/tmp/mahak-discount-credit-chain-multi-ZwyitR/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-discount-credit-chain-multi-YqYVcM/isolated.db",
   "status": "PASS",
   "fixture": {
     "originalCount": 4,

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:53.572Z",
+  "generatedAt": "2026-12-20T18:33:30.585Z",
   "scenarioId": 7,
   "scenario": "فروش فقط با اعتبار و ماندهٔ کد",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-07-store_credit-hFmelc/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-07-store_credit-qPzv0E/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

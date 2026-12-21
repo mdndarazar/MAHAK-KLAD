@@ -2,7 +2,7 @@
 
 - جریان مرجع: 16 — برگشت از فاکتور دوم با چهار روش
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-16-cash-KnQPjH/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-16-cash-lmZa3H/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 20000 تخفیف، 180000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":180000,"refundCash":90000,"refundCard":0,"blue":90000} (expected); {"cash":0,"card":180000,"refundCash":90000,"refundCard":0} (actual); blue=90000.

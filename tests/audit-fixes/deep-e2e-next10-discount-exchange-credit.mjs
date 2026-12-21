@@ -137,7 +137,7 @@ function signature() {
 }
 async function exchange({ invoiceId, sourceItems, replacements, mode = 'CASH', creditCode = null, label }) {
   const lines = sourceItems.map(i => ({ saleItemId: n(i.id), qty: n(i.qty ?? 1) }))
-  const input = { userId, shiftId, invoiceId, lines, replacements,
+  const input = { userId, shiftId, invoiceId, lines, replacements, discountTransferOption: 'NO',
     ...(mode === 'CASH' ? { methodId: cashMethod } : {}),
     ...(mode === 'CARD' ? { methodId: cardMethod } : {}),
     ...(mode === 'STORE_CREDIT' ? { refundMode: 'STORE_CREDIT' } : {}),

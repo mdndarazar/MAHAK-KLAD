@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:33.713Z",
+  "generatedAt": "2026-12-20T18:33:08.673Z",
   "scenarioId": 5,
   "scenario": "تعویض افزایشی با دریافت نقد",
   "mode": "CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-05-card-AG8csJ/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-05-card-vboJUN/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

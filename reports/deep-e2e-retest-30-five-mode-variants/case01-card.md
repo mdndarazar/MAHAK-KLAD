@@ -2,7 +2,7 @@
 
 - جریان مرجع: 01 — فروش نقدی دو قلم
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-01-card-A0jxzR/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-01-card-yUmChv/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 20000 تخفیف، 180000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":180000,"refundCash":0,"refundCard":90000,"blue":90000} (expected); {"cash":0,"card":180000,"refundCash":0,"refundCard":90000} (actual); blue=90000.

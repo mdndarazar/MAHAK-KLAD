@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:59.703Z",
+  "generatedAt": "2026-12-20T18:35:45.532Z",
   "scenarioId": 23,
   "scenario": "بدون روش؛ گیت‌های مستقل مدیر",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-23-cash-M6DlQ5/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-23-cash-DkSJW0/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

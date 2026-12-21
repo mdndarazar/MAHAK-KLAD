@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:10.852Z",
+  "generatedAt": "2026-12-20T18:32:43.372Z",
   "scenarioId": 2,
   "scenario": "نقد و POS و برگشت جزئی",
   "mode": "CARD_TO_CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-02-card_to_card-POIvY7/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-02-card_to_card-KgJKrw/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

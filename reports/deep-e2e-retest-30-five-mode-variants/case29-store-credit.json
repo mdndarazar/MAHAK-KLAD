@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:30:54.585Z",
+  "generatedAt": "2026-12-20T18:36:43.759Z",
   "scenarioId": 29,
   "scenario": "دو منبع USED و دو successor",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-29-store_credit-IAGNVg/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-29-store_credit-K5wpix/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

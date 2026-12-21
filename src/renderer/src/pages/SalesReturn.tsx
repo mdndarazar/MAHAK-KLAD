@@ -27,6 +27,7 @@ import { faDigits, money, jalaliToday, isValidJalaliDate, parseGroupedInteger } 
 import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/customerCard'
 import { normalizeCustomerFullName, normalizeCustomerPhone, normalizeCustomerAccountNo } from '@shared/customerContact'
 import CustomerCardTransferDialog, { type CustomerCardDraft } from '../components/returns/CustomerCardTransferDialog'
+import RewardExchangeDisclosure from '../components/returns/RewardExchangeDisclosure'
 import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
@@ -244,7 +245,7 @@ export default function SalesReturn() {
   // دفتر آزمون ۴-۷۸ — آخرین پیش‌نمایش فقط‌خوانندهٔ خلاصهٔ برگشت (برای نمایش پس از ثبت هم نگه داشته می‌شود)
   const [returnPreview, setReturnPreview] = useState<FundingPreview | null>(null)
   /** بخش ۹-۱: x بارکد پاداش خرج‌شده‌ای که این برگشت تسویه می‌کند (فقط‌خواندنی) و پرداخت تفاوت مشتری */
-  const [rewardPreview, setRewardPreview] = useState<{ ok: boolean; error?: string; clawback: number } | null>(null)
+  const [rewardPreview, setRewardPreview] = useState<{ ok: boolean; error?: string; clawback: number; successorAmount?: number } | null>(null)
   const [rewardCashPay, setRewardCashPay] = useState('')
   const [rewardCardPay, setRewardCardPay] = useState('')
   const [stageClosed, setStageClosed] = useState(false)
@@ -263,6 +264,8 @@ export default function SalesReturn() {
   const [exRefundMode, setExRefundMode] = useState<'CASH' | 'CARD' | 'STORE_CREDIT' | 'CARD_TO_CARD' | null>(null)
   /** خالی یعنی کل سهم وجه واقعی نقدی؛ مبلغ کمتر، مانده را به اعتبار عادی تبدیل می‌کند. */
   const [exRefundPayoutAmount, setExRefundPayoutAmount] = useState('')
+  const [exRewardCashPay, setExRewardCashPay] = useState('')
+  const [exRewardCardPay, setExRewardCardPay] = useState('')
   /**
    * بند ۱۸ — قفل قیمت دستیِ کالای جایگزین. تا این قفل با رمز مدیر باز نشود،
    * کادرهای قیمت غیرفعال‌اند و همیشه همان `variant.salePrice` را نشان می‌دهند.
@@ -717,6 +720,8 @@ export default function SalesReturn() {
     }
     let alive = true
     setExFundingPreview(null)
+    setExRewardCashPay('')
+    setExRewardCardPay('')
     setExFundingPreviewBusy(true)
     setExFundingPreviewError(null)
     const timer = window.setTimeout(() => {
@@ -972,10 +977,10 @@ export default function SalesReturn() {
       setConfirmForce(null)
       setOverpayReq(req)
       if (!selected.length) return setErr('تعداد برگشتی حداقل یک قلم را بزرگ‌تر از صفر بگذارید.')
+      if (refundMethod == null) return setErr('برای ثبت برگشت، فروشنده باید روش بازپرداخت را صریح انتخاب کند؛ تا آن زمان ثبت متوقف است.')
       if (refundMethod === 'NONE' && refundNote.trim().length < 3)
         return setErr('برای انتخاب صریح «بدون بازپرداخت»، دلیل مشتری حداقل ۳ نویسه باشد.')
-      // انتخاب‌نشده با «بدون بازپرداخت» فرق دارد: سرور فقط در صورت داشتن حق
-      // قابل‌پرداخت درخواست را متوقف می‌کند؛ هیچ پول/اعتبار/موجودی خودکار ثبت نمی‌شود.
+      // انتخاب‌نشده با «بدون بازپرداخت» فرق دارد؛ ثبت بدون انتخاب همیشه متوقف است.
       // انصراف صریح باید با NONE و دلیل ثبت شود.
       if (managerFullRefund && !fullRefundPw.trim())
         return setErr('برای بازپرداخت مبلغ کاملِ بدون کسر تخفیف، رمز مدیر را وارد کنید.')
@@ -1143,6 +1148,15 @@ export default function SalesReturn() {
         if (exSplitCashAmount <= 0 || exSplitCardAmount <= 0 || exSplitTotal !== exCashDuePreview)
           return setErr(`جمع سهم نقد و کارت پس از اعتبار باید دقیقاً ${money(exCashDuePreview)} ریال باشد و هر دو سهم مثبت باشند.`)
       }
+      const exchangeRewardX = Math.max(0, Math.round(Number(exFundingPreview?.rewardClawback ?? 0)))
+      const exchangeRewardGross = exSettlementDiff < 0 ? Math.max(0, Math.round(Number(exFundingPreview?.realMoneySurplus ?? 0))) : 0
+      const exchangeRewardOwed = Math.max(0, exchangeRewardX - exchangeRewardGross)
+      const exchangeRewardCash = exRewardCashPay ? Number(exRewardCashPay) : 0
+      const exchangeRewardCard = exRewardCardPay ? Number(exRewardCardPay) : 0
+      if (!Number.isSafeInteger(exchangeRewardCash) || !Number.isSafeInteger(exchangeRewardCard) || exchangeRewardCash < 0 || exchangeRewardCard < 0)
+        return setErr('پرداخت مستقیم بابت پاداش باید عدد صحیح ریالیِ نامنفی باشد.')
+      if (exchangeRewardCash + exchangeRewardCard !== exchangeRewardOwed)
+        return setErr(`برای تسویهٔ پاداش خرج‌شده باید دقیقاً ${money(exchangeRewardOwed)} ریال نقد/کارت ثبت کنید؛ هیچ تغییری اعمال نشد.`)
       if (priceOverrideOn && !managerPw.trim())
         return setErr(
           'قیمت دستیِ کالای جایگزین باز است و رمز مدیر وارد نشده.\n' +
@@ -1192,6 +1206,9 @@ export default function SalesReturn() {
           refundMode: exSettlementDiff < 0 ? exRefundMode : undefined,
           exchangeSettlementDecision: exSettlementDiff < 0 ? (exRefundMode ? 'METHOD' : 'UNSELECTED') : undefined,
           refundAmount: exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') ? requestedPayout : undefined,
+          expectedRewardClawback: Number(exFundingPreview?.rewardClawback ?? 0),
+          rewardClawbackCash: exRewardCashPay ? Number(exRewardCashPay) : undefined,
+          rewardClawbackCard: exRewardCardPay ? Number(exRewardCardPay) : undefined,
           customerCardNumber: exRefundMode === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
           cardPosOverride: exRefundMode === 'CARD' ? cardPosOverride : undefined
         })
@@ -1238,6 +1255,9 @@ export default function SalesReturn() {
             exchangeSettlementDecision: exSettlementDiff < 0 ? (exRefundMode ? 'METHOD' : 'UNSELECTED') : undefined,
             refundAmount:
               exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') ? requestedPayout : undefined,
+            expectedRewardClawback: Number(exFundingPreview?.rewardClawback ?? 0),
+            rewardClawbackCash: exRewardCashPay ? Number(exRewardCashPay) : undefined,
+            rewardClawbackCard: exRewardCardPay ? Number(exRewardCardPay) : undefined,
             customerCardNumber: exRefundMode === 'CARD_TO_CARD' && customerCardDigits ? customerCardDigits : undefined,
             customerFullName: exRefundMode === 'CARD_TO_CARD' ? normalizeCustomerFullName(customerFullName) ?? undefined : undefined,
             customerPhone: exRefundMode === 'CARD_TO_CARD' && customerPhoneDigits ? customerPhoneDigits : undefined,
@@ -1252,6 +1272,8 @@ export default function SalesReturn() {
           }
         )
         setExResult(res)
+        setExRewardCashPay('')
+        setExRewardCardPay('')
         exchangeRequestKeyRef.current = null
         exchangeRequestSignatureRef.current = null
         setDiscountTransferOption('YES')
@@ -1321,7 +1343,7 @@ export default function SalesReturn() {
     [
       lookup, selected, qty, reps, note, allowRemoved, exSettlementDiff, methodId, exSplitPayment, exSplitCashAmount,
       exSplitCardAmount, exSplitTotal, exSplitCashMethodId, exSplitCardMethodId, repAutoCentral, exCharges, exScope,
-      removedSelected.length, exRefundMode, exRefundPayoutAmount, exCreditCode, exCreditVerifiedCode, exCreditPreview, exCreditPreviewBusy,
+      removedSelected.length, exRefundMode, exRefundPayoutAmount, exRewardCashPay, exRewardCardPay, exCreditCode, exCreditVerifiedCode, exCreditPreview, exCreditPreviewBusy,
       exCreditError, exCashDuePreview, exFundingPreview, exFundingPreviewBusy, exFundingPreviewError, discountTransferOption, priceOverrideOn,
       managerPw, lockPw, lockReason, creditLimitNeeded, creditLimitPw, loadHistory, lookupCode,
       customerFullName, customerPhoneDigits, customerCardDigits, customerCardInvalid, customerAccountNo
@@ -1700,6 +1722,14 @@ export default function SalesReturn() {
             {REFUND_CHOICES.find((c) => c.value === retResult.refundMethod)?.title ?? 'بدون بازپرداخت'}
             {retResult.refundAmount ? ` · ${money(retResult.refundAmount)} ریال` : ' · بدون خروج پول'}
           </span>
+          {retResult.rewardClawback?.amount > 0 && (
+            <span className="px-2 py-1 rounded bg-amber-50 border border-amber-400 font-bold" data-testid="return-reward-clawback-result">
+              دلیل کسر بازپرداخت: x پاداش {money(retResult.rewardClawback.amount)} ریال؛
+              {' '}بازپرداخت ناخالص {money(retResult.rewardClawback.gross)} − x = خالص {money(retResult.rewardClawback.netRefund)} ریال
+              {(retResult.rewardClawback.customerPaidCash ?? 0) + (retResult.rewardClawback.customerPaidCard ?? 0) > 0 &&
+                ` · دریافت مستقیم از مشتری ${money((retResult.rewardClawback.customerPaidCash ?? 0) + (retResult.rewardClawback.customerPaidCard ?? 0))} ریال`}
+            </span>
+          )}
           <span className="kbd">
             {retResult.restocked
               ? `${faDigits(retResult.restockedQty)} عدد به موجودی انبار برگشت`
@@ -1771,6 +1801,14 @@ export default function SalesReturn() {
                 : 'مابه‌التفاوت صفر'}
           </span>
           <span className="kbd">{exResult.settlementLabel}</span>
+          {(exResult.rewardClawback ?? 0) > 0 && (
+            <span className="px-2 py-1 rounded bg-amber-50 border border-amber-400 font-bold" data-testid="exchange-reward-clawback-result">
+              x پاداش: {money(exResult.rewardClawback)} ریال
+              {(exResult.rewardClawbackCustomerPaidCash ?? 0) + (exResult.rewardClawbackCustomerPaidCard ?? 0) > 0
+                ? ` · دریافتی مستقیم نقد/کارت ${money((exResult.rewardClawbackCustomerPaidCash ?? 0) + (exResult.rewardClawbackCustomerPaidCard ?? 0))} ریال`
+                : ' · از بازپرداخت/اعتبار کسر شد'}
+            </span>
+          )}
           {(exResult.sourceCreditRestoredAmount ?? 0) > 0 && (
             <span className="px-2 py-1 rounded bg-white border border-indigo-300 font-bold"
               title="سهم اعتبار بارکدی به همان منشأ یا جانشین غیرنقدی برگشت؛ این مبلغ نقد نیست و عدد آبی را تغییر نمی‌دهد">
@@ -2331,6 +2369,35 @@ export default function SalesReturn() {
                     </div>
                   </div>
                 )}
+                {Number(exFundingPreview?.rewardClawback ?? 0) > 0 && (
+                  <div className="col-span-2 md:col-span-4 rounded border-2 border-amber-400 bg-amber-50 p-3 space-y-2" data-testid="exchange-reward-clawback-box">
+                    <b>تسویهٔ پاداش خرج‌شده: {money(Number(exFundingPreview.rewardClawback))} ریال</b>
+                    <div className="kbd">این x از وجه واقعیِ قابل‌بازپرداخت تعویض کم می‌شود. اگر x از آن بیشتر باشد، تفاوت باید جداگانه نقد یا کارت دریافت شود؛ این مبلغ جزو دریافتی فاکتور تعویض نیست.</div>
+                    {(() => {
+                      const gross = exSettlementDiff < 0 ? Math.max(0, Number(exFundingPreview.realMoneySurplus ?? 0)) : 0
+                      const owed = Math.max(0, Number(exFundingPreview.rewardClawback) - gross)
+                      return owed > 0 ? (
+                        <div className="flex flex-wrap gap-2 items-end">
+                          <div className="w-full font-bold">مشتری باید {money(owed)} ریال بابت x پرداخت کند.</div>
+                          <label><div className="kbd">نقد دریافتی</div><input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(exRewardCashPay)} onChange={(e) => setExRewardCashPay(digitsOnly(e.target.value))} /></label>
+                          <label><div className="kbd">کارت دریافتی</div><input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(exRewardCardPay)} onChange={(e) => setExRewardCardPay(digitsOnly(e.target.value))} /></label>
+                        </div>
+                      ) : <div className="kbd">مبلغ x به‌طور کامل از وجه واقعیِ تعویض کسر می‌شود؛ پرداخت جداگانه لازم نیست.</div>
+                    })()}
+                  </div>
+                )}
+                {exFundingPreview?.rewardDisclosure && (
+                  <RewardExchangeDisclosure
+                    basisN={Number(exFundingPreview.rewardDisclosure.basisN ?? 0)}
+                    grants={exFundingPreview.rewardDisclosure.grants ?? []}
+                    returnTotal={Number(exFundingPreview.returnTotal ?? 0)}
+                    exchangeTotal={Number(exFundingPreview.exchangeTotal ?? 0)}
+                    grossRealMoney={Number(exFundingPreview.rewardSettlement?.grossRealMoney ?? exFundingPreview.realMoneySurplus ?? 0)}
+                    clawback={Number(exFundingPreview.rewardSettlement?.clawback ?? exFundingPreview.rewardClawback ?? 0)}
+                    netRefund={Number(exFundingPreview.rewardSettlement?.netRefund ?? 0)}
+                    customerOwes={Number(exFundingPreview.rewardSettlement?.customerOwes ?? 0)}
+                  />
+                )}
                 {/* روش تسویه فقط برای سهم پولیِ واقعیِ باقی‌مانده پس از کسر بدهی و اعتبار منشأدار لازم است؛ انتخاب خودکار نداریم. */}
                 {!discountTransferNeedsChoice && exSettlementDiff < 0 && (
                   <div
@@ -2643,7 +2710,7 @@ export default function SalesReturn() {
             </div>
           )}
 
-          {/* ---------------- روش بازپرداخت (پیش‌فرض امن: بدون خروج وجه) ---------------- */}
+          {/* ---------------- روش بازپرداخت (الزامی؛ هیچ پیش‌فرضی انتخاب نمی‌شود) ---------------- */}
           {!exchangeMode && (
             <div
               className={`rounded shadow p-3 space-y-2 border-2 ${
@@ -2652,7 +2719,7 @@ export default function SalesReturn() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <b>روش بازپرداخت این برگشت</b>
-                {!refundMethod && <span className="text-sky-800 font-bold">روش هنوز انتخاب نشده است؛ اگر حق بازپرداخت وجود داشته باشد ثبت نهایی متوقف می‌شود. تا انتخاب صریح روش، هیچ پول، اعتبار یا حرکت موجودی ثبت نمی‌شود.</span>}
+                {!refundMethod && <span className="text-sky-800 font-bold">روش هنوز انتخاب نشده است؛ ثبت نهایی همیشه متوقف است. تا انتخاب صریح روش، هیچ برگشت، پول، اعتبار یا حرکت موجودی ثبت نمی‌شود.</span>}
                 <span className="kbd ms-auto">
                   مشتری تا الان {money(lookup.paidTotal)} ریال بابت این فاکتور پرداخت کرده است؛ بازپرداخت نقدی/کارتی از این
                   مبلغ بیشتر نمی‌شود.
@@ -2677,10 +2744,25 @@ export default function SalesReturn() {
               {rewardPreview?.ok && rewardPreview.clawback > 0 && (
                 <div className="bg-amber-50 border-2 border-amber-400 rounded p-3 space-y-2" data-testid="reward-clawback-box">
                   <b className="text-amber-900">تسویه‌ی بارکد پاداش خرج‌شده: {money(rewardPreview.clawback)} ریال</b>
-                  <div className="kbd leading-6">
-                    این مبلغ از بازپرداخت کسر می‌شود. اگر بازپرداخت کمتر باشد، مشتری تفاوت را نقد یا کارتی می‌دهد؛
-                    بارکد اعتباری و کارت‌به‌کارت مدیر برای این تفاوت پذیرفته نیست.
-                  </div>
+                  {(() => {
+                    const typedGross = refundAmount.trim() ? Number(refundAmount.replace(/[^0-9]/g, '')) : null
+                    const estimatedGross = typedGross != null && Number.isSafeInteger(typedGross)
+                      ? Math.max(0, typedGross)
+                      : Math.max(0, Number(returnPreview?.fourLines?.money ?? totals.amount))
+                    const netRefund = Math.max(0, estimatedGross - Number(rewardPreview.clawback))
+                    const customerOwes = Math.max(0, Number(rewardPreview.clawback) - estimatedGross)
+                    return (
+                      <div className="rounded border border-amber-300 bg-white p-2 space-y-1 kbd leading-6">
+                        <div>مبلغ ناخالصِ وجه واقعیِ برآوردشده: <b>{money(estimatedGross)}</b> ریال</div>
+                        <div>کسرِ مبلغ پاداشی که قبلاً خرج شده (x): <b>− {money(rewardPreview.clawback)}</b> ریال</div>
+                        <div className="text-emerald-800 font-extrabold">بازپرداخت خالص برآوردی از طرف فروشگاه: {money(netRefund)} ریال</div>
+                        {customerOwes > 0 && <div className="text-rose-800 font-bold">چون x از بازپرداخت بیشتر است، مشتری باید {money(customerOwes)} ریال نقد یا کارت بپردازد.</div>}
+                        {(rewardPreview.successorAmount ?? 0) > 0 && <div>ماندهٔ خرج‌نشدهٔ پاداش ({money(rewardPreview.successorAmount ?? 0)} ریال): بارکد قبلی باطل می‌شود و این مانده به‌صورت بارکد جانشین صادر می‌شود؛ این مبلغ نقد نیست.</div>}
+                        <div className="text-slate-600">این برآورد از پیش‌نمایش برگشت/مبلغ واردشده ساخته شده؛ سرور سقف پشتوانهٔ وجه و مبلغ نهایی را دوباره محاسبه می‌کند و اگر با آن ناسازگار باشد ثبت را رد می‌کند.</div>
+                        <div>تفاوت x با بارکد اعتباری یا کارت‌به‌کارت مدیر تسویه نمی‌شود.</div>
+                      </div>
+                    )
+                  })()}
                   <div className="flex flex-wrap gap-2 items-end">
                     <label>
                       <div className="kbd">نقد دریافتی از مشتری برای تفاوت</div>
@@ -2866,8 +2948,8 @@ export default function SalesReturn() {
               <button
                 className="btn btn-primary"
                 onClick={() => void doSubmit(false)}
-                disabled={busy || lookupLocked || !totals.count}
-                title={refundMethod ? undefined : 'روش انتخاب‌نشده با «بدون بازپرداخت» فرق دارد؛ در صورت وجود حق مثبت، ثبت نهایی متوقف و بدون تغییر می‌ماند.'}
+                disabled={busy || lookupLocked || !totals.count || refundMethod == null}
+                title={refundMethod ? undefined : 'برای ثبت برگشت، روش بازپرداخت را صریح انتخاب کنید؛ «بدون بازپرداخت» نیز انتخاب جداگانه و دلیل می‌خواهد.'}
               >
                 {busy ? 'در حال ثبت…' : 'ثبت برگشت از فروش'}
               </button>

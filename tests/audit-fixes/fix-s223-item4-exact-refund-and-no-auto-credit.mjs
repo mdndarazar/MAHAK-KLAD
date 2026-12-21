@@ -130,9 +130,9 @@ console.log('\n۴) فراخوانِ قدیمی بدون تصمیم: هیچ اع�
   } catch (error) {
     legacyError = String(error?.message ?? error)
   }
-  check('برگشت بدون تصمیم/روش، بی‌صدا اضافه‌دریافت نمی‌سازد و ثبت نمی‌شود', () => {
+  check('برگشت بدون تصمیم/روش، پیش از هر بررسی اضافه‌دریافت رد می‌شود و منتظر انتخاب فروشنده می‌ماند', () => {
     assert.ok(legacyError, 'باید رد شود و منتظر تصمیم صریح فروشنده بماند')
-    assert.match(legacyError, /اضافه‌دریافت/)
+    assert.match(legacyError, /روش بازپرداخت را صریح انتخاب کند/)
   })
   check('هیچ اعتبار خودکاری ساخته نشد', () =>
     assert.equal(n(seed.count('StoreCredit')), creditsBefore))

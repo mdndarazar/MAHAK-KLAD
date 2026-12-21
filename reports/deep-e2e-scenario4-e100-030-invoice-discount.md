@@ -1,7 +1,7 @@
 # مورد چهارم از ۱۳ توقف: E100-030 با تخفیف فاکتور
 
 **نتیجه:** C+D_ACCEPTED؛ 13/13 checkpoint درست.
-**DB:** SQLite موقت ایزوله (/tmp/mahak-e100-030-discount-hbAjDP/isolated.db).
+**DB:** SQLite موقت ایزوله (/tmp/mahak-e100-030-discount-8a1g1p/isolated.db).
 **شناسایی مورد:** مورد چهارم در ترتیب توقف‌های JSON، `E100-030` (index=30) است؛ نه E100-041.
 
 ## سناریوی اصلی بدون تخفیف

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T17:55:54.870Z",
+  "generatedAt": "2026-12-19T13:29:59.961Z",
   "id": 134,
   "scenario": "N134",
-  "isolatedDatabase": "/tmp/mahak-next10-134-Sc1rSv/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next10-134-8CYDkY/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -91,12 +91,104 @@
       "preview": {
         "ok": true,
         "returnTotal": 90000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 20000
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 90000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 70000,
+        "baseExchangeTotal": 70000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          10000
+        ],
+        "replacementUnitPrices": [
+          80000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": -20000,
         "effectiveDiff": -20000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 70000,
+        "rewardClawback": 0,
         "realMoneySurplus": 20000,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 20000,
+        "settlementSplit": {
+          "moneySurplus": 20000,
+          "requestedPayout": null,
+          "payoutAmount": 20000,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        },
+        "discountTransfer": {
+          "historicalDiscount": 10000,
+          "capacity": 70000,
+          "policyDelta": -20000,
+          "selectedOption": null,
+          "selectedAmount": null,
+          "preventExtraRefund": true,
+          "options": [
+            {
+              "option": "NO",
+              "transferAmount": 0,
+              "enabled": true,
+              "disabledReason": null,
+              "refundValue": 20000,
+              "effectiveDiff": -20000,
+              "realMoneyRefund": 20000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": true
+            },
+            {
+              "option": "YES",
+              "transferAmount": 10000,
+              "enabled": false,
+              "disabledReason": "با انتقال کامل، ارزش نهایی برگشتی از گزینهٔ «خیر» بیشتر می‌شود.",
+              "refundValue": 30000,
+              "effectiveDiff": -30000,
+              "realMoneyRefund": 30000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": false
+            },
+            {
+              "option": "YES_ZERO",
+              "transferAmount": 0,
+              "enabled": true,
+              "disabledReason": null,
+              "refundValue": 20000,
+              "effectiveDiff": -20000,
+              "realMoneyRefund": 20000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": true
+            }
+          ]
+        }
       }
     },
     {
@@ -232,12 +324,104 @@
       "preview": {
         "ok": true,
         "returnTotal": 90000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 20000
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 90000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 70000,
+        "baseExchangeTotal": 70000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          10000
+        ],
+        "replacementUnitPrices": [
+          80000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": -20000,
         "effectiveDiff": -20000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 70000,
+        "rewardClawback": 0,
         "realMoneySurplus": 20000,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 20000,
+        "settlementSplit": {
+          "moneySurplus": 20000,
+          "requestedPayout": null,
+          "payoutAmount": 20000,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        },
+        "discountTransfer": {
+          "historicalDiscount": 10000,
+          "capacity": 70000,
+          "policyDelta": -20000,
+          "selectedOption": null,
+          "selectedAmount": null,
+          "preventExtraRefund": true,
+          "options": [
+            {
+              "option": "NO",
+              "transferAmount": 0,
+              "enabled": true,
+              "disabledReason": null,
+              "refundValue": 20000,
+              "effectiveDiff": -20000,
+              "realMoneyRefund": 20000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": true
+            },
+            {
+              "option": "YES",
+              "transferAmount": 10000,
+              "enabled": false,
+              "disabledReason": "با انتقال کامل، ارزش نهایی برگشتی از گزینهٔ «خیر» بیشتر می‌شود.",
+              "refundValue": 30000,
+              "effectiveDiff": -30000,
+              "realMoneyRefund": 30000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": false
+            },
+            {
+              "option": "YES_ZERO",
+              "transferAmount": 0,
+              "enabled": true,
+              "disabledReason": null,
+              "refundValue": 20000,
+              "effectiveDiff": -20000,
+              "realMoneyRefund": 20000,
+              "debtReduction": 0,
+              "sourceCreditRestoration": 0,
+              "sourceCreditClosedExpired": 0,
+              "recommended": true
+            }
+          ]
+        }
       },
       "actualDiff": -20000
     }

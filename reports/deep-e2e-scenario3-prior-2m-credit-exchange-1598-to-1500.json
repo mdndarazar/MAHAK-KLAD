@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-01T17:19:50.396Z",
-  "isolatedDatabase": "/tmp/mahak-e100-prior-2m-credit-exchange-MUXCJV/isolated.db",
+  "generatedAt": "2026-12-19T16:26:09.424Z",
+  "isolatedDatabase": "/tmp/mahak-e100-prior-2m-credit-exchange-8et6tC/isolated.db",
   "assumptions": {
     "invoiceMeaning": "50,000,000 gross sale; prior 2,000,000 store-credit barcode is a tender; customer pays the remaining 48,000,000 cash. Thus the POS invoice grandTotal remains 50,000,000 and is fully paid.",
     "sourceBarcode": {
       "id": 1,
-      "code": "CRCM9RQW",
+      "code": "CRJJHRVJ",
       "amount": 2000000,
       "statusAfterUse": "USED",
       "scope": "ALL",
-      "expiry": "1405/10/10"
+      "expiry": "1405/10/28"
     },
     "sourceScope": "ALL invoice-wide pool; no item-level attribution is assigned."
   },
@@ -91,13 +91,13 @@
     "successorRows": [
       {
         "id": 2,
-        "code": "CRNKWCTB",
+        "code": "CR6GURFE",
         "amount": 980000,
         "usedAmount": 0,
         "usedCount": 0,
         "status": "ACTIVE",
-        "expiresAt": 1798748999999,
-        "expiresAtJalali": "1405/10/10",
+        "expiresAt": 1800304199999,
+        "expiresAtJalali": "1405/10/28",
         "source": "MANUAL",
         "scope": "ALL",
         "variants": null,
@@ -109,7 +109,7 @@
       "amount": 2000000,
       "usedAmount": 2000000,
       "status": "USED",
-      "expiresAt": "1405/10/10"
+      "expiresAt": "1405/10/28"
     },
     "childInvoice": {
       "id": 2,

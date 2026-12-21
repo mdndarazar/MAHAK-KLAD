@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:17.849Z",
+  "generatedAt": "2026-12-20T18:35:01.225Z",
   "scenarioId": 18,
   "scenario": "بازگشت سهم به کد زندهٔ نیمه‌مصرف",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-18-cash-cpvBbQ/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-18-cash-dZHTdk/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

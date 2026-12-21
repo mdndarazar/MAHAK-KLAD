@@ -1,6 +1,6 @@
 {
   "case": "UI-HIGH",
-  "isolatedDatabase": "/tmp/mahak-invoice-discount-return-exchange-ui-high-AedWBx/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-discount-return-exchange-ui-high-cuWo9l/isolated.db",
   "status": "PASS",
   "fixture": {
     "gross": 30000000,

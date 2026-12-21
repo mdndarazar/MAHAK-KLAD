@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:50.040Z",
+  "generatedAt": "2026-12-20T18:34:31.354Z",
   "scenarioId": 14,
   "scenario": "چندبارکدی با روش‌های تسویه",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-14-store_credit-p7dQVI/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-14-store_credit-CJX4Pp/isolated.db",
   "sourceShape": {
     "itemCount": 3,
     "unitPrice": 100000,

@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:33:24.657Z",
+  "generatedAt": "2026-12-19T13:28:25.976Z",
   "id": 173,
   "scenario": "N173",
-  "isolatedDatabase": "/tmp/mahak-next20-173-5UXKs8/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next20-173-cc25Xy/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -92,12 +92,55 @@
       "preview": {
         "ok": true,
         "returnTotal": 180000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 0
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 180000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 180000,
+        "baseExchangeTotal": 180000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          0
+        ],
+        "replacementUnitPrices": [
+          60000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": 0,
         "effectiveDiff": 0,
+        "debtReduction": 0,
         "exchangeCreditApplied": 180000,
+        "rewardClawback": 0,
         "realMoneySurplus": 0,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 0,
+        "settlementSplit": {
+          "moneySurplus": 0,
+          "requestedPayout": null,
+          "payoutAmount": 0,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        }
       }
     },
     {

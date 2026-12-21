@@ -1427,6 +1427,14 @@ export interface SaleStoreCreditBlock {
   issuedLifecycleOverpay?: number
   issuedLifecycleRemainder?: number
   issuedLifecycleOther?: number
+  /** صدور اصلی پاداش؛ جدا از صدور برگشت/تعویض و خارج از backed/unbacked پل. */
+  issuedLifecycleReward?: number
+  /** دسته‌های گزارش چرخهٔ پاداش؛ مستقل از جمع‌های پل/اعتبار عمومی. */
+  rewardIssued?: number
+  rewardConsumed?: number
+  rewardVoided?: number
+  rewardOutstanding?: number
+  rewardClawback?: number
   used: number
   active: number
   /** ماندهٔ منقضی تا پایان بازه (snapshot/حسابداری). */
@@ -1534,6 +1542,7 @@ export const FINANCIAL_SOURCE_KEYS = [
   'storeCreditIssuedOverpay',
   'storeCreditIssuedRemainder',
   'storeCreditIssuedOther',
+  'storeCreditIssuedReward',
   'storeCreditExpired',
   /** ماندهٔ اعتبارهایی که تاریخ انقضایشان داخل بازهٔ انتخاب‌شده است. */
   'storeCreditExpiredInRange',
@@ -2300,6 +2309,11 @@ export interface ExchangeSaleInput {
    * خالی یعنی کل سهم وجه واقعی نقدی؛ مقدار کمتر از سقف، مانده را به اعتبار عادی تبدیل می‌کند.
    */
   refundAmount?: number | null
+  /** Read-only preview value of reward clawback; checked again in the transaction. */
+  expectedRewardClawback?: number | null
+  /** Direct cash/card received for reward clawback not covered by an exchange refund. */
+  rewardClawbackCash?: number
+  rewardClawbackCard?: number
   /**
    * تایید مدیر برای «قیمت دستیِ کالای جایگزین» (بند ۱۸) یا قفل دوره؛
    * این مجوز به‌تنهایی سقف صدور اعتبار را باز نمی‌کند.
@@ -2588,6 +2602,10 @@ export interface ExchangeSaleResult {
   finalRefundValue?: number
   /** اختلاف تسویهٔ واقعی پس از کنارگذاشتن اعتبار مبدأی خارج از محدوده: مثبت = مشتری می‌پردازد. */
   diff: number
+  /** Reward x settled by refund offset and/or direct customer payment in this exchange. */
+  rewardClawback?: number
+  rewardClawbackCustomerPaidCash?: number
+  rewardClawbackCustomerPaidCard?: number
   /** اختلاف خام قیمت کالاهای جایگزین و برگشتی، پیش از تفکیک اعتبار محدود از پول واقعی. */
   nominalDiff?: number
   /** مبلغی که از بارکد اعتبار موجود روی مابه‌التفاوت مثبت مصرف شد. */

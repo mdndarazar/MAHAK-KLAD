@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:53.294Z",
+  "generatedAt": "2026-12-20T18:34:34.694Z",
   "scenarioId": 15,
   "scenario": "صفر/یک/چهار کد و زنجیرهٔ نسل دوم",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-15-cash-0aEuTx/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-15-cash-yfWjqU/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

@@ -2,7 +2,7 @@
 
 - جریان مرجع: 15 — صفر/یک/چهار کد و زنجیرهٔ نسل دوم
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-15-cash-0aEuTx/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-15-cash-yfWjqU/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 0 تخفیف، 200000 خالص.
 - قلم/اقلام برگشتی خالص: 200000.
 - نتیجهٔ مالی نهایی: {"cash":200000,"card":0,"refundCash":200000,"refundCard":0,"blue":0} (expected); {"cash":200000,"card":0,"refundCash":200000,"refundCard":0} (actual); blue=0.

@@ -1,6 +1,6 @@
 {
   "case": "INVOICE-PERCENT-100-LINES",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-invoice-percent-100-lines-JPUCJk/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-invoice-percent-100-lines-ZNCt8s/isolated.db",
   "status": "PASS",
   "observation": {
     "mechanism": "DiscountPolicy FIXED/PERCENT is an invoice-level discount; separate from line discounts",

@@ -84,7 +84,8 @@ if (MODE === 'seed' || MODE === 'work' || MODE === 'resume') {
   if (!metaRow) { console.log('FATAL CRASH_META missing'); process.exit(2) }
   const meta = JSON.parse(metaRow.value)
   const variants = sql.prepare('SELECT id, salePrice FROM "ProductVariant" ORDER BY id').all()
-  const line = (v, qty) => ({ variantId: v.id, qty, unitPrice: Number(v.salePrice), discount: 0, tax: 0 })
+  // SQLite returns primary keys as BigInt in the BigInt harness mode; service input IDs are safe JS integers.
+  const line = (v, qty) => ({ variantId: Number(v.id), qty, unitPrice: Number(v.salePrice), discount: 0, tax: 0 })
   const sellOne = async (big) => {
     const ls = big
       ? Array.from({ length: 30 }, (_, k) => line(variants[k % variants.length], 1))

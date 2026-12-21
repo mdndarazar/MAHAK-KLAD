@@ -2,7 +2,7 @@
 
 - جریان مرجع: 07 — فروش فقط با اعتبار و ماندهٔ کد
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-07-store_credit-hFmelc/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-07-store_credit-qPzv0E/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 0 تخفیف، 100000 خالص.
 - قلم/اقلام برگشتی خالص: 100000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":100000,"refundCash":0,"refundCard":0,"blue":100000} (expected); {"cash":0,"card":100000,"refundCash":0,"refundCard":0} (actual); blue=100000.

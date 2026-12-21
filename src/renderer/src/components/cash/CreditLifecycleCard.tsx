@@ -75,6 +75,13 @@ export default function CreditLifecycleCard({ credit, onInspect }: CreditLifecyc
       hint: 'دادهٔ تاریخی که خاستگاهش در یکی از سبدهای دیگر ثبت نشده است.',
       value: credit.issuedLifecycleOther,
       tone: 'slate'
+    },
+    {
+      key: 'storeCreditIssuedReward',
+      label: 'پاداش خرید',
+      hint: 'صدور اصلی بارکد پاداش؛ جدا از جانشین‌های صادرشده بابت برگشت یا تعویض.',
+      value: credit.issuedLifecycleReward,
+      tone: 'amber'
     }
   ]
 
@@ -143,6 +150,25 @@ export default function CreditLifecycleCard({ credit, onInspect }: CreditLifecyc
       <div className="border-t border-violet-200 p-2">
         <h4 className="mb-1 text-xs font-bold text-slate-700">وضعیت و تسویه</h4>
         <div className="grid gap-2 sm:grid-cols-3">{stateRows.map(row)}</div>
+      </div>
+      <div className="border-t border-violet-200 bg-amber-50/60 p-2">
+        <h4 className="mb-1 text-xs font-bold text-slate-700">چرخهٔ بارکد پاداش (گزارش مستقل؛ خارج از پل تطبیق)</h4>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+          {([
+            ['صادرشده', credit.rewardIssued],
+            ['مصرف‌شده', credit.rewardConsumed],
+            ['باطل‌شدهٔ استفاده‌نشده', credit.rewardVoided],
+            ['ماندهٔ فعال', credit.rewardOutstanding],
+            ['x تسویه‌شده', credit.rewardClawback]
+          ] as const).map(([label, value]) => (
+            <div key={label} className="rounded border border-amber-200 bg-white p-2">
+              <span className="block text-xs font-bold text-slate-800">{label}</span>
+              <b className="mt-1 block text-base text-slate-950" dir="ltr">
+                {money(value ?? 0)} <span className="text-[11px] font-normal">ریال</span>
+              </b>
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   )

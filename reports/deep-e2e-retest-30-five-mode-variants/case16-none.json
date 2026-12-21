@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:07.600Z",
+  "generatedAt": "2026-12-20T18:34:50.613Z",
   "scenarioId": 16,
   "scenario": "برگشت از فاکتور دوم با چهار روش",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-16-none-ggB38J/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-16-none-xxw9W1/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

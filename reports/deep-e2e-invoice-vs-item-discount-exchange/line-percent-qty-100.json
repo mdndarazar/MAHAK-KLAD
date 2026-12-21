@@ -1,6 +1,6 @@
 {
   "case": "LINE-PERCENT-QTY-100",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-line-percent-qty-100-XwT108/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-line-percent-qty-100-OLQBZm/isolated.db",
   "status": "PASS",
   "observation": {
     "mechanism": "one row with quantity 100; 10% applies once to extended row gross (unitPrice × qty)",

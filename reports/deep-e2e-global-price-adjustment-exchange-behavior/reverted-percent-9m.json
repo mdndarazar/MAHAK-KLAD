@@ -4,7 +4,7 @@
   "promo": "percent",
   "targetBase": 9000000,
   "targetType": "lower-retail",
-  "isolatedDatabase": "/tmp/mahak-global-exchange-reverted-percent-9m-jMcgu0/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-global-exchange-reverted-percent-9m-FpU0TZ/isolated.db",
   "status": "PASS",
   "priceAdjustment": {
     "batchId": 1,

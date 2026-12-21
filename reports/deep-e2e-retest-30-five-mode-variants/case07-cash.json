@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:48.732Z",
+  "generatedAt": "2026-12-20T18:33:25.411Z",
   "scenarioId": 7,
   "scenario": "فروش فقط با اعتبار و ماندهٔ کد",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-07-cash-Zoi0X4/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-07-cash-1z3aK7/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

@@ -1,7 +1,7 @@
 {
   "mode": "SINGLE",
   "scenario": "discounted invoice -> STORE_CREDIT return -> barcode-funded new sale -> STORE_CREDIT return of that sale",
-  "isolatedDatabase": "/tmp/mahak-discount-credit-chain-single-2qwhSS/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-discount-credit-chain-single-clAqNo/isolated.db",
   "status": "PASS",
   "fixture": {
     "originalCount": 1,

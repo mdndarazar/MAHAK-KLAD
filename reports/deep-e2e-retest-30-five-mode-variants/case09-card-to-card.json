@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:07.982Z",
+  "generatedAt": "2026-12-20T18:33:46.319Z",
   "scenarioId": 9,
   "scenario": "چهار اعتبار و برگشت چندمنبعی",
   "mode": "CARD_TO_CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-09-card_to_card-xFtjWQ/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-09-card_to_card-fS1koF/isolated.db",
   "sourceShape": {
     "itemCount": 4,
     "unitPrice": 100000,

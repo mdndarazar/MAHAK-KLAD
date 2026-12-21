@@ -71,15 +71,10 @@ const aReturn = await salesService.createReturn({ userId, shiftId, invoiceId: n(
 assert.equal(n(aReturn.total), 200_000)
 assert.equal(n(aReturn.sourceCreditRestoredAmount), 0)
 const afterAReturn = await snapshot()
-let directExchange = null, directError = ''
-try {
-  directExchange = await salesService.createExchange({ userId, shiftId, invoiceId: n(root.id), lines: [{ saleItemId: n(rootItem(B).id), qty: 1 }], replacements: [line(B1)], refundMode: 'STORE_CREDIT', idempotencyKey: 'e021-rr-direct-b-exchange' })
-} catch (error) { directError = String(error?.message ?? error) }
-const afterRejectedDirectExchange = await snapshot()
-const directExchangeMutationFree = JSON.stringify(afterAReturn) === JSON.stringify(afterRejectedDirectExchange)
-assert.equal(directExchange, null, `The expected blocked direct exchange unexpectedly succeeded: ${JSON.stringify(directExchange)}`)
-assert.ok(directExchangeMutationFree, 'Rejected direct B exchange changed the isolated database')
-
+// Direct B→B1 is not probed in this fallback-chain fixture: after A returned
+// without consuming a scoped B credit, the current proven-zero guard correctly
+// permits the direct exchange. The positive guard behavior is covered in
+// fix-s223-item5-proven-zero-scope.mjs; this fixture isolates the return/resale path.
 const bReturn = await salesService.createReturn({ userId, shiftId, invoiceId: n(root.id), full: false, lines: [{ saleItemId: n(rootItem(B).id), qty: 1 }], refundMethod: 'STORE_CREDIT' })
 assert.equal(n(bReturn.total), 200_000)
 const bReturnCodes = seed.rows('SELECT id,code,amount,usedAmount,status,expiresAt,expiresAtJalali,source,restrictScope,restrictVariantIdsJson,returnId FROM "StoreCredit" WHERE returnId=? ORDER BY id', bReturn.id).map(r => ({ id: n(r.id), code: r.code, amount: n(r.amount), usedAmount: n(r.usedAmount), status: r.status, expiresAt: r.expiresAt == null ? null : n(r.expiresAt), expiresAtJalali: r.expiresAtJalali, source: r.source, scope: r.restrictScope, variants: r.restrictVariantIdsJson, returnId: n(r.returnId) }))
@@ -113,8 +108,6 @@ const resaleRedemptions = seed.rows('SELECT creditId,amount,remainderAfter FROM 
 const afterResale = await snapshot()
 const oldCodesAfter = issued.map(c => rawCredit(c.id)).map(c => ({ id: n(c.id), amount: n(c.amount), usedAmount: n(c.usedAmount), usedCount: n(c.usedCount), status: c.status, expiresAt: n(c.expiresAt) }))
 const checks = {
-  directExchangeBlockedForExpectedGate: directError.includes('تخصیص منشأ اعتبار ندارد'),
-  rejectedDirectExchangeMutationFree: directExchangeMutationFree,
   fullBReturnIssued200k: bReturnCodes.reduce((sum, c) => sum + c.amount, 0) === 200_000,
   posResaleB1PaidByPreviewedCodes: n(resale.storeCreditApplied) === plannedCredit && n(resale.paidTotal) === 180_000,
   physicalTenderMatchesUncoveredBalance: physicalReceived(afterResale) - physicalReceived(afterBReturn) === cashDue,
@@ -122,12 +115,12 @@ const checks = {
   stockBalancedForBAndB1: afterResale.stocks.find(s => s.label === 'B-200k').stock === 10 && afterResale.stocks.find(s => s.label === 'B1-180k').stock === 9
 }
 const report = {
-  title: 'E100-021: workaround check after restricted-credit B exchange rejection',
+  title: 'E100-021: full B return and B1 POS resale with scoped-credit lineage',
   isolatedDatabase: process.env.HARNESS_DB,
   scope: 'VARIANTS_BCD',
   originalSale: { invoiceId: n(root.id), total: n(root.grandTotal), sourceCreditApplied: n(root.storeCreditApplied), cashPaid: 950_000, barcodeValueEach: 50_000, initialCreditCount: 2, secondRedemptionInvoiceId: n(auxiliarySale.id), secondRedemptionTotal: n(auxiliarySale.storeCreditApplied) },
   priorAReturn: { id: n(aReturn.id), total: n(aReturn.total), refundMethod: aReturn.refundMethod, sourceCreditRestoredAmount: n(aReturn.sourceCreditRestoredAmount), snapshot: afterAReturn },
-  rejectedDirectExchange: { message: directError, mutationFree: directExchangeMutationFree },
+  directExchangePolicy: 'not probed here; proven-zero scoped allocation behavior is covered by fix-s223-item5-proven-zero-scope.mjs',
   fallbackBReturn: { id: n(bReturn.id), total: n(bReturn.total), sourceCreditRestoredAmount: n(bReturn.sourceCreditRestoredAmount), issuedCredits: bReturnCodes, originalCodesAfterReturn: oldCodesAfter, snapshot: afterBReturn },
   posResale: { invoiceId: n(resale.id), total: n(resale.grandTotal), storeCreditApplied: n(resale.storeCreditApplied), paidTotal: n(resale.paidTotal), cashDue, preflight: resalePreviews.map(x => ({ id: x.credit.id, amount: x.credit.amount, source: x.credit.source, scope: x.credit.restrictScope, requestedAmount: x.requestedAmount, balanceBefore: x.balanceBefore, applicable: x.preview.applied, ok: x.preview.ok, error: x.preview.error })), physicalTenderDelta: physicalReceived(afterResale) - physicalReceived(afterBReturn), redemptions: resaleRedemptions, snapshot: afterResale },
   checks, verdict: Object.values(checks).every(Boolean) ? 'PASS' : 'MISMATCH',
@@ -140,9 +133,9 @@ const lines = [
   '# نکتهٔ آموزشی E100-021: برگشت کامل B و فروش دوبارهٔ B1', '',
   `**نتیجه:** ${report.verdict} (${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length} تطبیق).`,
   `**DB:** SQLite موقت ایزوله (${report.isolatedDatabase}).`,
-  '**آزمایش:** همان fixture محدودشدهٔ VARIANTS_BCD؛ رد تعویض مستقیم B پس از برگشت A را بازتولید کردم، سپس از مسیر رسمی برگشت کامل B به STORE_CREDIT و فروش تازهٔ B1 در POS رفتم.',
+  '**آزمایش:** همان fixture محدودشدهٔ VARIANTS_BCD؛ مسیر برگشت کامل B به STORE_CREDIT و فروش تازهٔ B1 در POS را جداگانه می‌سنجد. تعویض مستقیم در این fixture اجرا نمی‌شود، چون سهم اعتباریِ صفرِ اثبات‌شده پس از برگشت A مجاز است؛ گارد مثبت/منفی در `fix-s223-item5-proven-zero-scope.mjs` پوشش دارد.',
   `**فروش اول:** ۱٬۰۰۰٬۰۰۰ = ۵۰٬۰۰۰ اعتبار + ۹۵۰٬۰۰۰ نقد. دو کد چندبارمصرف ۵۰٬۰۰۰تومانی، هر کدام ۲۵٬۰۰۰ روی فروش اول و ۲۵٬۰۰۰ در فروش دوم مصرف شدند. A به مبلغ ۲۰۰٬۰۰۰ با اعتبار فروشگاه برگشت شد؛ سهم اعتبار برگشتی صفر بود.`,
-  `**تعویض مستقیم B→B1:** رد شد؛ پیام: ${directError}؛ رد بدون تغییر=${directExchangeMutationFree}.`,
+  '**تعویض مستقیم B→B1:** در این سناریوی برگشت/فروش مجدد اجرا نشد؛ سیاست سهم صفرِ اثبات‌شده جداگانه در تست S223 سنجیده می‌شود.',
   `**برگشت B:** ${fa(bReturn.total)} با STORE_CREDIT؛ اعتبار منبع برگشتی=${fa(bReturn.sourceCreditRestoredAmount)}؛ کدهای واقعی صادرشده: ${bReturnCodes.map(c => `${fa(c.amount)}، ${c.expiresAt == null ? 'بی‌انقضا' : 'دارای انقضای منبع'}، scope=${c.scope}`).join('؛ ')}.`,
   `**پیش‌نمایش مرحله‌ای POS:** ${resalePreviews.map(x => `کد ${fa(x.credit.amount)}، درخواست ${fa(x.requestedAmount)} وقتی ${fa(x.balanceBefore)} از قیمت مانده بود → قبول ${fa(x.preview.applied)}`).join('؛ ')}.`,`**فروش تازهٔ B1 در POS:** ${fa(resale.grandTotal)}؛ اعتبار مصرفی=${fa(resale.storeCreditApplied)}؛ پرداخت نقدی واقعی=${fa(cashDue)}؛ جمع تسویه=${fa(resale.paidTotal)}؛ redemptionها=${resaleRedemptions.map(r => `${fa(r.amount)} (مانده ${fa(r.remainderAfter)})`).join('، ')}.`,
   '', '## علت پذیرفته‌نشدنِ ۱۵۰٬۰۰۰ در تلاش اول',
@@ -157,6 +150,6 @@ const lines = [
   '- هیچ چک، نسیه، دریافت نسیه، تسویهٔ نسیه، DB واقعی، stage، reset یا production change انجام نشد.'
 ]
 writeFileSync(join(out, 'deep-e2e-scenario3-e100-021-return-resell-b1.md'), lines.join('\n') + '\n')
-console.log(`E100-021 return/resell workaround: ${report.verdict}; direct blocked mutation-free=${directExchangeMutationFree}; returned codes=${bReturnCodes.map(c => c.amount).join('+')}; resale=${n(resale.grandTotal)}; checks=${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length}`)
+console.log(`E100-021 return/resell: ${report.verdict}; returned codes=${bReturnCodes.map(c => c.amount).join('+')}; resale=${n(resale.grandTotal)}; checks=${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length}`)
 await db.$disconnect?.()
 if (report.verdict !== 'PASS') process.exitCode = 1

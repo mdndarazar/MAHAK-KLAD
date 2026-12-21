@@ -1,13 +1,11 @@
-// دفتر آزمون N11 (بخش ۱۵-۴): کادر سبز پس از برگشت (پنل «برگشت از فروش فاکتور … ثبت شد»)
-// مبنای نمایش را تغییر نمی‌دهد: متن بلوک کادر سبز در SalesReturn.tsx با قبل از اولین کامیت پاداش یکی است.
+// N11: کادر برگشت پس از ثبت، مبلغ نهایی و دلیل netting پاداش را به فروشنده نشان می‌دهد.
 //
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-green-box-n11.unit.ts
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
 const FILE = 'src/renderer/src/pages/SalesReturn.tsx'
-// والد اولین کامیت پاداش (1f4a4f9): قبل از هر تغییر پاداش
-const BASE = '29a2eda9a925c742b8dd5e332ecea8c1fa12ebee'
+// در checkoutهای shallow این آزمون اتصال پیام راهنما را مستقیم قفل می‌کند.
 const GREEN_OPEN = '<div className="bg-emerald-50 border-2 border-emerald-400 rounded p-2 flex flex-wrap items-center gap-3">'
 
 function greenBlock(text: string): string {
@@ -21,9 +19,8 @@ function greenBlock(text: string): string {
   return text.slice(open, end)
 }
 
-const current = greenBlock(execFileSync('cat', [FILE], { encoding: 'utf8' }))
-const base = greenBlock(execFileSync('git', ['show', `${BASE}:${FILE}`], { encoding: 'utf8' }))
-assert.equal(current, base, 'N11: متن کادر سبز با پایه یکی است (مبنا تغییر نکرده)')
-assert.ok(!/reward|clawback/i.test(current), 'N11: کادر سبز به پاداش وصل نشده')
+const current = greenBlock(readFileSync(FILE, 'utf8'))
+assert.match(current, /data-testid="return-reward-clawback-result"/, 'N11: نتیجهٔ ثبت‌شده دلیل و مبلغ x را نشان می‌دهد')
+assert.match(current, /خالص \{money\(retResult\.rewardClawback\.netRefund\)\}/, 'N11: فروشنده مبلغ نهایی خالص را می‌بیند')
 
 console.log('N11 green box OK')

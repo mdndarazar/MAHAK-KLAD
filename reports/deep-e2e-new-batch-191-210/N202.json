@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:42:03.730Z",
+  "generatedAt": "2026-12-19T13:30:40.641Z",
   "id": 202,
   "scenario": "N202",
-  "isolatedDatabase": "/tmp/mahak-next20-202-u7tQ2m/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next20-202-aT2CEl/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -75,71 +75,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRATE372",
-          "amount": 40000,
-          "usedAmount": 40000,
-          "usedCount": 1,
-          "status": "USED"
-        }
-      ]
-    },
-    {
-      "operation": "return",
-      "id": 1,
-      "invoiceId": 1,
-      "itemId": 1,
-      "qty": 1,
-      "total": 40000,
-      "method": "NONE",
-      "refundAmount": 0,
-      "returnCreditAmount": 40000
-    },
-    {
-      "label": "return 1",
-      "expected": {
-        "cash": 0,
-        "card": 0,
-        "refundCash": 0,
-        "refundCard": 0,
-        "blue": 0
-      },
-      "actual": {
-        "cash": 0,
-        "card": 0,
-        "refundCash": 0,
-        "refundCard": 0
-      },
-      "raw": {
-        "cash": 0,
-        "card": 0,
-        "refundCash": 0,
-        "refundCard": 0
-      },
-      "blue": 0,
-      "stock": [
-        {
-          "name": "voucher-only-source",
-          "expected": 10,
-          "actual": 10,
-          "ledger": 0
-        }
-      ],
-      "invoices": [
-        {
-          "id": 1,
-          "total": 40000,
-          "paid": 40000,
-          "status": "RETURNED",
-          "settled": true,
-          "parent": null
-        }
-      ],
-      "returnCount": 1,
-      "checks": 0,
-      "creditStates": [
-        {
-          "id": 1,
-          "code": "CRATE372",
+          "code": "CR487W42",
           "amount": 40000,
           "usedAmount": 40000,
           "usedCount": 1,
@@ -172,9 +108,9 @@
       "stock": [
         {
           "name": "voucher-only-source",
-          "expected": 10,
-          "actual": 10,
-          "ledger": 0
+          "expected": 9,
+          "actual": 9,
+          "ledger": -1
         }
       ],
       "invoices": [
@@ -182,17 +118,17 @@
           "id": 1,
           "total": 40000,
           "paid": 40000,
-          "status": "RETURNED",
+          "status": "SETTLED",
           "settled": true,
           "parent": null
         }
       ],
-      "returnCount": 1,
+      "returnCount": 0,
       "checks": 0,
       "creditStates": [
         {
           "id": 1,
-          "code": "CRATE372",
+          "code": "CR487W42",
           "amount": 40000,
           "usedAmount": 40000,
           "usedCount": 1,
@@ -208,16 +144,12 @@
       "cash": 0
     },
     {
-      "key": "cash method yields zero payout without money received",
-      "cashRefund": 0
-    },
-    {
-      "key": "source-credit restoration/ successor is recorded separately from cash",
-      "restored": 40000,
-      "successors": 1
+      "key": "cash request rejected without real tender backing",
+      "error": "برای این فاکتور پول نقدی یا کارتی واقعی برای بازپرداخت باقی نمانده؛ فقط «بارکد اعتباری» یا «بدون بازپرداخت» (با دلیل) ممکن است. هیچ تغییری ثبت نشد.",
+      "mutationFree": true
     }
   ],
-  "modeCount": 3,
+  "modeCount": 2,
   "final": {
     "expected": {
       "cash": 0,
@@ -236,14 +168,14 @@
     "stock": [
       {
         "name": "voucher-only-source",
-        "expected": 10,
-        "actual": 10,
-        "ledger": 0
+        "expected": 9,
+        "actual": 9,
+        "ledger": -1
       }
     ],
     "invoices": 1,
-    "returns": 1,
-    "credits": 2,
+    "returns": 0,
+    "credits": 1,
     "checks": 0
   }
 }

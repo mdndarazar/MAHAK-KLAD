@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:41.645Z",
+  "generatedAt": "2026-12-20T18:34:22.769Z",
   "scenarioId": 13,
   "scenario": "تعویض با فاکتور دوم مشتری",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-13-store_credit-RipboA/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-13-store_credit-NZE04n/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

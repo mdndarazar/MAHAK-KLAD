@@ -1,7 +1,7 @@
 # تخفیف گروهی مدیر در تعویض — reverted-percent-11m
 
 **نتیجه:** PASS
-**SQLite موقت:** /tmp/mahak-global-exchange-reverted-percent-11m-9vhV6B/isolated.db
+**SQLite موقت:** /tmp/mahak-global-exchange-reverted-percent-11m-0OCPv9/isolated.db
 
 ## ورودی و رفتار مشاهده‌شده
 - تخفیف واقعی PriceAdjust با scope=ALL و نوع ۱۰٪ روی همهٔ واریانت‌های fixture اعمال شد.

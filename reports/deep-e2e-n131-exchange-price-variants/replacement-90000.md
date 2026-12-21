@@ -1,7 +1,7 @@
 # N131: تعویض با جایگزین ۹۰٬۰۰۰ ریالی
 
 **نتیجه:** PASS
-**SQLite ایزوله:** /tmp/mahak-n131-exchange-90000-ysnNt9/isolated.db
+**SQLite ایزوله:** /tmp/mahak-n131-exchange-90000-PRSZGN/isolated.db
 
 ## ورودی
 - کالای مبدأ: قیمت ۱۰۰٬۰۰۰؛ تخفیف فاکتور ۱۰٬۰۰۰؛ مبلغ خالص پرداخت‌شده ۹۰٬۰۰۰.

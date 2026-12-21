@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:30:39.944Z",
+  "generatedAt": "2026-12-20T18:36:27.597Z",
   "scenarioId": 27,
   "scenario": "بازگشت به اعتبار زنده بدون successor",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-27-none-unUpop/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-27-none-mzmgWU/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

@@ -2,7 +2,7 @@
 
 - جریان مرجع: 28 — اعتبار USED و successor مستقل
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-28-card-lUSA9i/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-28-card-tQ004D/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 10000 تخفیف، 90000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":0,"card":90000,"refundCash":0,"refundCard":90000,"blue":0} (expected); {"cash":0,"card":90000,"refundCash":0,"refundCard":90000} (actual); blue=0.

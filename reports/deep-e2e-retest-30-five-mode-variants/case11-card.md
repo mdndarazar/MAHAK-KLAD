@@ -2,7 +2,7 @@
 
 - جریان مرجع: 11 — چهار اعتبار و نقد؛ برگشت/تأیید اضافه‌دریافت
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-11-card-3fESRC/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-11-card-apkkrJ/isolated.db)
 - فاکتور نمونه: 400000 ناخالص، 40000 تخفیف، 360000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":180000,"card":180000,"refundCash":0,"refundCard":90000,"blue":270000} (expected); {"cash":180000,"card":180000,"refundCash":0,"refundCard":90000} (actual); blue=270000.

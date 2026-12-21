@@ -2,7 +2,7 @@
 
 - جریان مرجع: 30 — رد برگشت تکراری بدون تغییر
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-30-cash-mryvGb/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-30-cash-H159E2/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 0 تخفیف، 100000 خالص.
 - قلم/اقلام برگشتی خالص: 100000.
 - نتیجهٔ مالی نهایی: {"cash":100000,"card":0,"refundCash":100000,"refundCard":0,"blue":0} (expected); {"cash":100000,"card":0,"refundCash":100000,"refundCard":0} (actual); blue=0.

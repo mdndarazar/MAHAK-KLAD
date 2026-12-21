@@ -167,12 +167,17 @@ async function voidPlansFor(tx: any, root: number, basisN: number): Promise<Rewa
  */
 export async function previewRewardClawback(
   tx: any,
-  input: { invoiceId: number; returnItems: Array<{ saleItemId: number; qty: number }> }
+  input: {
+    invoiceId: number
+    returnItems: Array<{ saleItemId: number; qty: number }>
+    /** Merchandise net on a not-yet-created replacement invoice in an exchange preview. */
+    additionalMerchandiseNet?: number
+  }
 ): Promise<{ basisN: number; plans: RewardVoidPlan[]; clawback: number }> {
   const root = await rootInvoiceIdOf(tx, input.invoiceId)
   const hasGrant = await tx.saleRewardGrant.count({ where: { rootInvoiceId: root, status: 'ISSUED' } })
   if (!hasGrant) return { basisN: 0, plans: [], clawback: 0 }
-  const basisN = await netValueAfter(tx, root, input.returnItems)
+  const basisN = Math.max(0, await netValueAfter(tx, root, input.returnItems) + Math.max(0, Math.trunc(Number(input.additionalMerchandiseNet ?? 0))))
   const plans = await voidPlansFor(tx, root, basisN)
   const clawback = plans.reduce((sum, plan) => sum + plan.x, 0)
   return { basisN, plans, clawback }
@@ -214,7 +219,7 @@ export interface RewardChainVerdictResult {
  * - VOID با x > ۰ (بارکد خرج‌شده): همان `CANCELED`؛ x از بازپرداخت کم می‌شود و در
  *   `RewardClawbackPayment` ثبت می‌شود؛ مانده‌ی تسویه‌نشده (مانده‌ی خالص زنجیره) با **جانشین**
  *   بارکد پاداش (`sourceInvoiceId` = فاکتور اصلی) صادر می‌شود و `voidedUnusedAmount` صفر است.
- * - `allowClawback = false` (تعویض): x > ۰ همچنان رد می‌شود، چون تسویه‌ی آن در تعویض هنوز نیست.
+ * - `allowClawback = false`: x > ۰ fail-closed رد می‌شود؛ caller باید تسویه‌ی کامل و تطبیق‌داده‌شده ارائه کند.
  */
 export async function applyRewardChainVerdicts(
   tx: any,
@@ -226,7 +231,7 @@ export async function applyRewardChainVerdicts(
     now: Date
     /** x پیش‌بینی‌شده؛ اگر داده شود باید با x ثبت‌شده برابر باشد. */
     expectedClawback?: number
-    /** فقط برگشت ساده true است. */
+    /** Only true when caller supplies a transaction-verified settlement. */
     allowClawback?: boolean
     /** تسویه‌ی بازپرداخت (لازم وقتی x > ۰). */
     settlement?: RewardClawbackSettlement | null
@@ -256,7 +261,7 @@ export async function applyRewardChainVerdicts(
     throw new BusinessError('محاسبه‌ی بارکد پاداش بین پیش‌نمایش و ثبت تغییر کرد؛ برگشت ثبت نشد. دوباره تلاش کنید.')
   if (totalX > 0 && input.allowClawback !== true)
     throw new BusinessError(
-      'بارکد پاداش این فاکتور خرج شده و با این تعویض باطل می‌شود؛ تسویه‌ی آن در تعویض هنوز فعال نیست و سند ثبت نشد.'
+      'بارکد پاداش خرج شده و با این عملیات باطل می‌شود؛ تسویه‌ی x معتبر/تطبیق‌داده‌شده ارائه نشده است و هیچ سندی ثبت نشد.'
     )
   if (totalX > 0 && !input.settlement)
     throw new BusinessError('تسویه‌ی بارکد پاداش خرج‌شده ثبت نشد؛ برگشت انجام نشد.')

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:34.952Z",
+  "generatedAt": "2026-12-20T18:34:15.947Z",
   "scenarioId": 12,
   "scenario": "برگشت خرید چهاراعتباری",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-12-none-nFcVl9/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-12-none-JrMJeW/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

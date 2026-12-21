@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:30:14.457Z",
+  "generatedAt": "2026-12-20T18:36:01.170Z",
   "scenarioId": 24,
   "scenario": "برگشت child فقط redemption مربوط",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-24-none-ttQHKf/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-24-none-SEkY14/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

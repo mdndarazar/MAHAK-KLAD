@@ -1,7 +1,7 @@
 {
   "case": 8,
   "status": "PASS",
-  "isolatedDatabase": "/tmp/mahak-exch-credit-case8-WlYfPk/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-exch-credit-case8-w3nSHy/isolated.db",
   "amounts": {
     "grossSale": 4000000,
     "cashPaid": 1000000,

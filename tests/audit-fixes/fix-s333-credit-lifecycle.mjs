@@ -23,7 +23,8 @@ for (const field of [
   'issuedLifecycleManual',
   'issuedLifecycleOverpay',
   'issuedLifecycleRemainder',
-  'issuedLifecycleOther'
+  'issuedLifecycleOther',
+  'issuedLifecycleReward'
 ]) {
   assert.match(types, new RegExp(`${field}\\?: number`), `${field} باید در قرارداد گزارش باشد`)
   assert.match(accounting, new RegExp(`${field}: split\\.lifecycle\\.`), `${field} باید از صورت رسمی main پر شود`)
@@ -32,8 +33,8 @@ assert.match(accounting, /const lifecycleKey = remainderIds\.has\(r\.id\)/,
   'باقی‌مانده باید پیش از خاستگاه‌های دیگر دسته‌بندی شود')
 assert.match(accounting, /r\.source === CreditSource\.OVERPAY[\s\S]{0,180}?r\.exchangeInvoiceId != null[\s\S]{0,180}?r\.returnId != null/,
   'ترتیب اضافه‌دریافت، تعویض و برگشت باید قطعی و مانعةالجمع باشد')
-assert.match(accounting, /sum شش‌تایی = issued|جمع شش‌تایی = issued/,
-  'رابطهٔ reconcile دسته‌ها با کل صادرشده باید مستند باشد')
+assert.match(accounting, /sum هفت‌تایی = issued|جمع هفت‌تایی = issued/,
+  'رابطهٔ reconcile هفت دسته با کل صادرشده باید مستند باشد')
 console.log('  ✓ صدور از یک مجموعهٔ server-side و با اولویت صریح دسته‌بندی می‌شود')
 
 console.log('--- ۲. تاریخچه و مبلغ رسمی ریزبین ---')

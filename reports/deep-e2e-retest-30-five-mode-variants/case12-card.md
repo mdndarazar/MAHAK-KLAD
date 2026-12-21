@@ -2,7 +2,7 @@
 
 - جریان مرجع: 12 — برگشت خرید چهاراعتباری
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-12-card-GTiiHO/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-12-card-71xJ9l/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 10000 تخفیف، 190000 خالص.
 - قلم/اقلام برگشتی خالص: 190000.
 - نتیجهٔ مالی نهایی: {"cash":190000,"card":0,"refundCash":0,"refundCard":190000,"blue":0} (expected); {"cash":190000,"card":0,"refundCash":0,"refundCard":190000} (actual); blue=0.

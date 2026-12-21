@@ -177,18 +177,14 @@ const I3 = await salesService.create({
 })
 const I3items = itemsOf(I3.id)
 const cashBefore = seed.one(`SELECT COALESCE(SUM(amount),0) s FROM "CashMovement" WHERE type IN ('RETURN_REFUND','EXCHANGE_REFUND')`).s
-const ret3 = await salesService.createReturn({
+await assert.rejects(() => salesService.createReturn({
   userId, shiftId, invoiceId: I3.id, full: true,
   lines: I3items.map((i) => ({ saleItemId: i.id, qty: 1 })),
   refundMethod: 'CASH', refundAmount: 0
-})
+}), /پول نقدی یا کارتی واقعی/,
+'فاکتوری که فقط با بارکد پرداخت شده نباید با درخواست CASH برگشت نقدی بسازد')
 const cashAfter = seed.one(`SELECT COALESCE(SUM(amount),0) s FROM "CashMovement" WHERE type IN ('RETURN_REFUND','EXCHANGE_REFUND')`).s
-show('نتیجه برگشت با «نقد»', {
-  returnId: n(ret3.id), requestedMethod: 'CASH', storedRefundMethod: ret3.refundMethod,
-  refundAmount: n(ret3.refundAmount ?? 0), sourceCreditRestoredAmount: n(ret3.sourceCreditRestoredAmount ?? 0),
-  cashMovementAdded: n(cashAfter) - n(cashBefore)
-})
-const made3 = creditsWithReturn(ret3.id)
-show('بارکدهای ساخته‌شده با برگشت ۵', made3.map((c) => ({ id: n(c.id), amount: n(c.amount) })))
+assert.equal(n(cashAfter), n(cashBefore), 'رد درخواست نقدی باید بدون CashMovement باشد')
+console.log('  ✓ برگشت CASH روی فاکتور کاملاً اعتباری رد شد و حرکت وجه نساخت')
 
 console.log('\ndone')

@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:29:41.340Z",
+  "generatedAt": "2026-12-20T18:35:26.698Z",
   "scenarioId": 20,
   "scenario": "تعویض مثبت و برگشت child invoice",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-20-none-TohlSW/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-20-none-wpaSu1/isolated.db",
   "sourceShape": {
     "itemCount": 3,
     "unitPrice": 100000,

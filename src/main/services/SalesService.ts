@@ -749,6 +749,23 @@ function returnRequestFingerprint(input: ReturnSaleInput): string {
   return createHash('sha256').update(JSON.stringify(stableExchangeValue(businessInput))).digest('hex')
 }
 
+const returnRequestLockTails = new Map<string, Promise<void>>()
+
+/** Serialize duplicate idempotency keys in one app process before financial preflight.
+ * The database unique key remains the cross-process safety net. */
+async function acquireReturnRequestLock(key: string): Promise<() => void> {
+  const prior = returnRequestLockTails.get(key) ?? Promise.resolve()
+  let release!: () => void
+  const own = new Promise<void>((resolve) => { release = resolve })
+  const tail = prior.then(() => own)
+  returnRequestLockTails.set(key, tail)
+  await prior
+  return () => {
+    release()
+    if (returnRequestLockTails.get(key) === tail) returnRequestLockTails.delete(key)
+  }
+}
+
 async function replayReturnRequest(key: string, fingerprint: string): Promise<any | null> {
   const prior: any = await (prisma.saleReturn as any).findUnique({
     where: { returnRequestKey: key },
@@ -2645,23 +2662,23 @@ async function exchangeReturnFundingBuckets(
   const previous = await tx.saleReturn.findMany({
     where: { invoiceId, ...(returnId == null ? {} : { id: { lt: returnId } }), voidedAt: null },
     orderBy: { id: 'asc' },
-    select: { id: true, total: true, debtReduction: true, exchangeCreditReversed: true, items: { select: { saleItemId: true, variantId: true, lineTotal: true } } }
+    select: { id: true, total: true, debtReduction: true, exchangeCreditReversed: true, exchangeInvoiceId: true, items: { select: { saleItemId: true, variantId: true, lineTotal: true } } }
   })
   let remaining = available
   const priorIds = previous.map((prior: any) => Number(prior.id))
   const priorCreditAllocations = priorIds.length
     ? await tx.creditReturnAllocation.findMany({
         where: { invoiceId, returnId: { in: priorIds } },
-        select: { returnId: true, redemptionId: true, amount: true }
+        select: { returnId: true, redemptionId: true, amount: true, creditRestored: true }
       })
     : []
-  const allocationsByReturn = new Map<number, Array<{ redemptionId: number; amount: number }>>()
+  const allocationsByReturn = new Map<number, Array<{ redemptionId: number; amount: number; creditRestored: boolean }>>()
   let unbucketedPriorDebtFunding = 0
   for (const row of priorCreditAllocations as any[]) {
     const id = Number(row.returnId)
     allocationsByReturn.set(id, [
       ...(allocationsByReturn.get(id) ?? []),
-      { redemptionId: Number(row.redemptionId), amount: Math.max(0, toNumberRial(row.amount)) }
+      { redemptionId: Number(row.redemptionId), amount: Math.max(0, toNumberRial(row.amount)), creditRestored: row.creditRestored === true }
     ])
   }
   for (const prior of previous) {
@@ -2676,12 +2693,19 @@ async function exchangeReturnFundingBuckets(
     const nonFundingReduction = priorDebtReduction + priorExchangeCreditReversed
     const fundedReturn = Math.max(0, priorTotal - nonFundingReduction)
     const creditAllocations = allocationsByReturn.get(priorId) ?? []
-    const creditByRedemption = new Map<number, number>()
+    const creditByRedemption = new Map<number, { amount: number; consumedIntoExchange: number }>()
     for (const allocation of creditAllocations) {
       const id = Number(allocation.redemptionId)
-      creditByRedemption.set(id, (creditByRedemption.get(id) ?? 0) + allocation.amount)
+      const priorAllocation = creditByRedemption.get(id) ?? { amount: 0, consumedIntoExchange: 0 }
+      priorAllocation.amount += allocation.amount
+      // A non-restored share was consumed by the replacement side of the
+      // earlier exchange. It is absent from the parent's current source bucket
+      // by design; only a restored share must still be subtracted here.
+      if (!allocation.creditRestored && prior.exchangeInvoiceId != null)
+        priorAllocation.consumedIntoExchange += allocation.amount
+      creditByRedemption.set(id, priorAllocation)
     }
-    const creditRemoved = [...creditByRedemption.values()].reduce((sum, amount) => sum + amount, 0)
+    const creditRemoved = [...creditByRedemption.values()].reduce((sum, allocation) => sum + allocation.amount, 0)
     if (creditRemoved > fundedReturn)
       throw new BusinessError(`تخصیص اعتبار برگشت قبلی #${priorId} از مبلغ برگشت بیشتر است؛ منشأ مالی تعویض امن نیست.`)
     // New return documents carry immutable per-redemption allocations. Never
@@ -2715,15 +2739,11 @@ async function exchangeReturnFundingBuckets(
     }
 
     const removeBySource = new Map<string, number>()
-    for (const [redemptionId, amount] of creditByRedemption)
-      removeBySource.set(`redemption:${redemptionId}`, amount)
+    for (const [redemptionId, allocation] of creditByRedemption)
+      removeBySource.set(`redemption:${redemptionId}`, allocation.amount)
     for (const [sourceKey, amount] of removeBySource) {
       const redemptionId = Number(sourceKey.slice('redemption:'.length))
-      // If this source is not part of the reconstructed funding, its redemption
-      // was reversed by a path that did not restore credit to the customer
-      // (void/cancel). There is nothing to subtract; the allocation stays
-      // documented but never creates a synthetic bucket.
-      if (!remaining.some((bucket) => bucket.kind === 'CREDIT' && bucket.sourceKey === sourceKey)) continue
+      const allocation = creditByRedemption.get(redemptionId)!
       let left = amount
       remaining = remaining.flatMap((bucket) => {
         if (bucket.kind !== 'CREDIT' || bucket.sourceKey !== sourceKey || left <= 0)
@@ -2733,7 +2753,10 @@ async function exchangeReturnFundingBuckets(
         const keep = bucket.amount - remove
         return keep > 0 ? [{ ...bucket, amount: keep } as ExchangeFundingBucket] : []
       })
-      if (left > 0)
+      // Missing non-restored value is accounted for as consumed by the earlier
+      // exchange replacement. Any missing restored value remains unexplained
+      // and must fail closed.
+      if (left > allocation.consumedIntoExchange)
         throw new BusinessError(`برگشت قبلی #${priorId} به مصرف اعتبار #${sourceKey.slice('redemption:'.length)} اشاره دارد که در زنجیرهٔ مالی فعلی پیدا نشد؛ هیچ تغییری ثبت نشد.`)
     }
 
@@ -2893,9 +2916,26 @@ async function restoreExchangeCreditSource(
 
   if (String(credit.status) === CreditStatus.USED) {
     // The spent barcode is terminal; only its successor receives returned value.
+    // Reward issuance is intentionally gated centrally. Authorize only when the
+    // persisted reward grant is still live and owns this exact lineage; do not
+    // let a generic exchange successor request resurrect a voided reward.
+    const rewardSource = String(credit.source ?? '') === CreditSource.REWARD
+    if (rewardSource) {
+      const grant = await tx.saleRewardGrant.findUnique({
+        where: { storeCreditId: Number(credit.id) },
+        select: { id: true, status: true, storeCreditId: true, lineageId: true }
+      })
+      if (!grant || Number(grant.storeCreditId) !== Number(credit.id) ||
+          Number(grant.lineageId) !== Number(lineageInfo.lineage.id))
+        throw new BusinessError(`اعتبار پاداش #${credit.id} به رکورد پاداش و lineage معتبر متصل نیست؛ جانشین صادر نشد.`)
+      if (String(grant.status) === 'VOIDED') return null
+      if (String(grant.status) !== 'ISSUED')
+        throw new BusinessError(`وضعیت پاداش #${grant.id} برای صدور جانشین معتبر نیست؛ هیچ تغییری ثبت نشد.`)
+    }
     return issueStoreCredit(tx, {
       amount: restore,
       source: String(credit.source ?? 'EXCHANGE'),
+      ...(rewardSource ? { rewardIssueAuthorized: true } : {}),
       lineageId: Number(lineageInfo.lineage.id),
       returnId: input.returnId,
       exchangeInvoiceId: input.exchangeInvoiceId,
@@ -5045,9 +5085,10 @@ function resolveRefund(input: {
   maxKeepSettled?: number
   receiptNo: number | string
 }): { method: string; amount: number; safeAmount: number; note: string } {
-  // A missing choice means no physical payout. Any eligible, backed overpay
-  // created by that return is converted to a no-expiry store credit after the
-  // cashier confirms the overpay; it is never silently treated as cash.
+  // The caller must pass an explicit method (checked before the transaction).
+  // Explicit NONE means no physical payout. Any eligible, backed overpay created
+  // by that return is handled only after the cashier confirms it; it is never
+  // silently treated as cash.
   const method = String(input.method ?? RefundMethod.NONE).toUpperCase()
   /**
    * جلسه ۱۷ · بند ۱ — `CARD_TO_CARD` به فهرست اضافه شد و **هیچ کدام از سه روش
@@ -5531,10 +5572,10 @@ async function runReturn(
     /**
      * نشست ۲۲۳ · یافتهٔ ۱ — نبودِ تصمیم یعنی «انتخاب نشده»، نه اعتبار خودکار.
      *
-     * قرارداد جدید UI همیشه `refundDecision` را صریح می‌فرستد. فراخوان‌های قدیمیِ
-     * بدون تصمیم اجازه دارند بدون بازپرداخت ثبت شوند (رفتار NONE)، ولی هیچ‌گاه
-     * اعتبار خودکار نمی‌گیرند؛ اعتبار فقط با انتخاب صریح `overpayAsCredit`
-     * ساخته می‌شود. برای گیت مبلغ دقیق، «روش صریح غیر NONE» همان METHOD است.
+     * روش بازپرداخت برگشت باید صریح باشد. `UNSELECTED` با «بدون بازپرداخت» یکی
+     * نیست و درخواست آن باید پیش از mutation رد شود؛ اعتبار یا NONE هیچ‌گاه
+     * به‌عنوان پیش‌فرض انتخاب نمی‌شود. اعتبار فقط با انتخاب صریح
+     * `overpayAsCredit` ساخته می‌شود. برای گیت مبلغ دقیق، «روش صریح غیر NONE» همان METHOD است.
      */
     const refundDecisionEffective: 'UNSELECTED' | 'METHOD' | 'DECLINED' | null =
       input.refundDecision === 'METHOD' || input.refundDecision === 'DECLINED' || input.refundDecision === 'UNSELECTED'
@@ -5556,9 +5597,10 @@ async function runReturn(
     const thisReturnQtyByItem = new Map(items.map((item) => [item.saleItemId, item.qty]))
 
     /**
-     * روش بازپرداختِ واقعی اختیاری است؛ تهی/NONE یعنی بدون خروج وجه. سقف پرداخت
-     * نقدی/کارتی = پولی که واقعاً بابت این فاکتور دریافت شده منهای بازپرداخت‌های
-     * قبلیِ همین فاکتور. اضافه‌دریافت پشتوانه‌دارِ تأییدشده جداگانه به اعتبار می‌رود.
+     * پس از انتخاب صریح روش، NONE یعنی بدون خروج وجه. روش null در مسیر جدید
+     * پیش‌تر رد شده است. سقف پرداخت نقدی/کارتی = پولی که واقعاً بابت این فاکتور
+     * دریافت شده منهای بازپرداخت‌های قبلیِ همین فاکتور. اضافه‌دریافتِ پشتوانه‌دارِ
+     * تأییدشده جداگانه به اعتبار می‌رود.
      */
     let refund: { method: string; amount: number; safeAmount: number; note: string } | null = null
     if (opts.applyRefund) {
@@ -8868,10 +8910,17 @@ export const salesService = {
    */
   async createReturn(input: ReturnSaleInput) {
     validateReturnMutation(input)
+    // Enforce the seller's choice before idempotent replay or any other request work.
+    if (input.refundDecision === 'UNSELECTED' && input.refundMethod != null)
+      throw new BusinessError('درخواست می‌گوید روش انتخاب نشده، اما هم‌زمان یک روش بازپرداخت هم فرستاده شده است؛ هیچ تغییری ثبت نشد.')
+    if (input.refundDecision === 'UNSELECTED' || (input.refundDecision == null && input.refundMethod == null))
+      throw new BusinessError('برای ثبت برگشت باید فروشنده یک روش بازپرداخت را صریح انتخاب کند؛ بدون انتخاب هیچ تغییری ثبت نشد.')
     const requestKey = String(input.requestIdempotencyKey ?? '').trim() || null
     if (requestKey && (requestKey.length < 8 || requestKey.length > 160))
       throw new BusinessError('شناسهٔ درخواست برگشت معتبر نیست؛ عملیات هیچ تغییری نکرد.')
     const requestFingerprint = requestKey ? returnRequestFingerprint(input) : null
+    const releaseReturnRequestLock = requestKey ? await acquireReturnRequestLock(requestKey) : null
+    try {
     if (requestKey && requestFingerprint) {
       const replay = await replayReturnRequest(requestKey, requestFingerprint)
       if (replay) return replay
@@ -8895,8 +8944,6 @@ export const salesService = {
     const refundDecision = input.refundDecision
     if (refundDecision != null && !['UNSELECTED', 'METHOD', 'DECLINED'].includes(refundDecision))
       throw new BusinessError('تصمیم بازپرداخت نامعتبر است؛ روش را دوباره انتخاب کنید.')
-    if (refundDecision === 'UNSELECTED' && input.refundMethod != null)
-      throw new BusinessError('درخواست می‌گوید روش انتخاب نشده، اما هم‌زمان یک روش بازپرداخت هم فرستاده شده است؛ هیچ تغییری ثبت نشد.')
     if (refundDecision === 'METHOD' && (!input.refundMethod || input.refundMethod === RefundMethod.NONE))
       throw new BusinessError('برای ثبت روش بازپرداخت، یک روش واقعی انتخاب کنید؛ برای «بدون بازپرداخت» گزینهٔ جداگانه را انتخاب کنید.')
     if (refundDecision === 'DECLINED' && input.refundMethod !== RefundMethod.NONE)
@@ -9037,6 +9084,14 @@ export const salesService = {
         storeCredit: rawStoreCredit ? shapeStoreCreditSafe(rawStoreCredit) : null,
         storeCreditReference: rawStoreCredit ? `اعتبار #${rawStoreCredit.id}` : null,
         overpayCredit: shapeOverpayCreditSafe(rawOverpayCredit),
+        rewardClawback: full.rewardClawback ? {
+          amount: full.rewardClawback.expected,
+          gross: full.rewardClawback.gross,
+          refundOffset: Math.min(full.rewardClawback.gross, full.rewardClawback.expected),
+          customerPaidCash: full.rewardClawback.paidCash,
+          customerPaidCard: full.rewardClawback.paidCard,
+          netRefund: full.rewardClawback.net
+        } : null,
         cardTransfer
       }
       if (requestKey && requestFingerprint && (_rec as any)?.id) {
@@ -9058,6 +9113,9 @@ export const salesService = {
     // اعلام «درخواست کارت‌به‌کارت تازه» — بعد از commit (قلاب پیام‌رسان؛ بدون سینک بی‌صدا)
     notifyCardTransferCreated((result as any)?.cardTransfer)
     return result
+    } finally {
+      releaseReturnRequestLock?.()
+    }
   },
 
   // =========================================================================
@@ -9110,7 +9168,7 @@ export const salesService = {
   async previewRewardReturnClawback(input: {
     invoiceId?: number
     lines?: Array<{ saleItemId?: number; qty?: number }>
-  }): Promise<{ ok: boolean; error?: string; clawback: number; basisN: number; grantCount: number }> {
+  }): Promise<{ ok: boolean; error?: string; clawback: number; basisN: number; grantCount: number; successorAmount: number }> {
     try {
       if (!Number.isSafeInteger(Number(input?.invoiceId)) || Number(input.invoiceId) <= 0)
         throw new BusinessError('فاکتور اصلی برای پیش‌نمایش تسویه‌ی پاداش معتبر نیست.')
@@ -9120,9 +9178,15 @@ export const salesService = {
       const preview = await prisma.$transaction((tx) =>
         previewRewardClawback(tx, { invoiceId: Number(input.invoiceId), returnItems })
       )
-      return { ok: true, clawback: preview.clawback, basisN: preview.basisN, grantCount: preview.plans.length }
+      return {
+        ok: true,
+        clawback: preview.clawback,
+        basisN: preview.basisN,
+        grantCount: preview.plans.length,
+        successorAmount: preview.plans.filter((plan) => plan.x > 0).reduce((sum, plan) => sum + plan.liveTotal, 0)
+      }
     } catch (error) {
-      return { ok: false, error: String((error as Error)?.message ?? error), clawback: 0, basisN: 0, grantCount: 0 }
+      return { ok: false, error: String((error as Error)?.message ?? error), clawback: 0, basisN: 0, grantCount: 0, successorAmount: 0 }
     }
   },
 
@@ -9251,8 +9315,25 @@ export const salesService = {
             if ((source.priorAmount ?? 0) > source.amount) throw new BusinessError('سابقهٔ بازگشت اعتبار از خودِ اعتبار بیشتر است؛ سهم بارکد قابل محاسبه نیست.')
           return plan.credit
         }
-        const barcode = await previewCreditShare()
-        const money = Math.max(0, returnTotal - debtReduction - barcode)
+        const isExchangeChild = invoice.orderType === OrderType.EXCHANGE && invoice.sourceInvoiceId != null
+        const exchangeChildFunding = isExchangeChild
+          ? await exchangeReturnFundingBuckets(
+              tx,
+              Number(invoice.id),
+              null,
+              returnTotal,
+              new Set<number>(),
+              returnedLines.map((line) => ({ saleItemId: line.saleItemId, variantId: line.variantId, value: line.value })),
+              debtReduction,
+              true
+            )
+          : null
+        const barcode = exchangeChildFunding
+          ? exchangeChildFunding.filter((bucket) => bucket.kind === 'CREDIT').reduce((sum, bucket) => sum + bucket.amount, 0)
+          : await previewCreditShare()
+        const money = exchangeChildFunding
+          ? exchangeChildFunding.filter((bucket) => bucket.kind === 'MONEY').reduce((sum, bucket) => sum + bucket.amount, 0)
+          : Math.max(0, returnTotal - debtReduction - barcode)
         const chequeRows = paymentRows.filter((p) => p.kind === PaymentEntryKind.CHEQUE)
         const backing = chequeRows
           .filter((p) => p.chequeStatus === ChequeStatus.PENDING || p.chequeStatus === ChequeStatus.BOUNCED)
@@ -9325,6 +9406,7 @@ export const salesService = {
       realMoneySurplus?: number
       sourceCreditRestoration?: number
       sourceCreditClosedExpired?: number
+      rewardClawback?: number
       finalRefundValue?: number
       /**
        * مورد ۳ — تفکیک read-only «چه مقدار وجه واقعی پرداخت می‌شود و چه مقدار به
@@ -9466,6 +9548,11 @@ export const salesService = {
             now,
             useInvoiceDebtOnly: invoice.orderType !== OrderType.EXCHANGE
           })
+          const rewardPreview = await previewRewardClawback(tx, {
+            invoiceId: Number(invoice.id),
+            returnItems: targets.map((target) => ({ saleItemId: Number(target.saleItemId), qty: Number(target.qty) })),
+            additionalMerchandiseNet: replacementMerchandiseNet(adjustedLines, invoiceDiscount)
+          })
           return {
             allocations,
             exchangeTotal: adjustedTotal,
@@ -9480,7 +9567,20 @@ export const salesService = {
             fundingTotal: funding.fundingTotal,
             refund: funding.refund,
             effectiveDiff: funding.effectiveDiff,
-            exchangeCreditApplied: funding.exchangeCreditApplied
+            exchangeCreditApplied: funding.exchangeCreditApplied,
+            rewardClawback: rewardPreview.clawback,
+            rewardDisclosure: {
+              basisN: rewardPreview.basisN,
+              grants: rewardPreview.plans.map((plan: any) => ({
+                grantId: Number(plan.grant.id),
+                basisAtIssue: Number(plan.grant.basisAtIssue ?? 0),
+                threshold: Number(plan.grant.thresholdSnapshot ?? 0),
+                rewardAmount: Number(plan.grant.rewardAmount ?? 0),
+                clawback: Number(plan.x ?? 0),
+                unusedAmount: Number(plan.liveTotal ?? 0),
+                reasonCode: 'BASIS_BELOW_THRESHOLD' as const
+              }))
+            }
           }
         }
 
@@ -9592,6 +9692,17 @@ export const salesService = {
           effectiveDiff: selected.effectiveDiff,
           debtReduction: selected.refund.debtReduction,
           exchangeCreditApplied: selected.exchangeCreditApplied,
+          rewardClawback: Number(selected.rewardClawback ?? 0),
+          // Read-only disclosure only: expose the already-computed reward void plan and
+          // the same x-net preview arithmetic used by createExchange. No settlement
+          // input, transfer formula, or mutation is changed by these fields.
+          rewardDisclosure: selected.rewardDisclosure,
+          rewardSettlement: {
+            grossRealMoney: Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0))),
+            clawback: Math.max(0, Math.round(Number(selected.rewardClawback ?? 0))),
+            netRefund: Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0)) - Math.round(Number(selected.rewardClawback ?? 0))),
+            customerOwes: Math.max(0, Math.round(Number(selected.rewardClawback ?? 0)) - Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0))))
+          },
           realMoneySurplus: selected.refund.realMoneySurplus,
           sourceCreditRestoration: selected.refund.sourceCreditRestoration,
           sourceCreditClosedExpired: selected.refund.sourceCreditClosedExpired,
@@ -9997,7 +10108,7 @@ export const salesService = {
       const exchangeCreditApplied = fundingPlan.exchangeCreditApplied
       const diff = fundingPlan.effectiveDiff
       const debtCut = fundingPlan.debtReduction
-      const realMoneySurplusBeforeDebt = fundingPlan.realMoneySurplus
+      let realMoneySurplusBeforeDebt = fundingPlan.realMoneySurplus
       const discountWindows = await historicalDiscountWindows(tx, source, back.returnRecord)
       const historicalDiscount = discountWindows.reduce((sum, window) => sum + window.historicalDiscount, 0)
       const baseReplacementInput = { ...input, replacements: rawReplacements }
@@ -10128,6 +10239,36 @@ export const salesService = {
         },
         include: { items: true, customer: true, shift: true }
       })
+
+      // Preview again after both the return and replacement invoice are staged in this transaction.
+      // This gives the same N/x that applyRewardChainVerdicts will see at commit time.
+      const exchangeRewardPreview = await previewRewardClawback(tx, {
+        invoiceId: Number(source.id),
+        returnItems: back.returnedLines.map((line: any) => ({ saleItemId: Number(line.saleItemId), qty: Number(line.qty) }))
+      })
+      const expectedRewardX = Number(input.expectedRewardClawback ?? 0)
+      if (!Number.isSafeInteger(expectedRewardX) || expectedRewardX !== Number(exchangeRewardPreview.clawback))
+        throw new BusinessError('مبلغ تسویهٔ پاداش از زمان پیش‌نمایش تغییر کرده است؛ هیچ تغییری ثبت نشد. پیش‌نمایش تعویض را تازه کنید.')
+      const rewardX = Number(exchangeRewardPreview.clawback)
+      const rewardGross = diff < 0 ? Math.max(0, Number(fundingPlan.realMoneySurplus ?? 0)) : 0
+      const rewardOwed = Math.max(0, rewardX - rewardGross)
+      const rewardPaidCash = Number(input.rewardClawbackCash ?? 0)
+      const rewardPaidCard = Number(input.rewardClawbackCard ?? 0)
+      if (!Number.isSafeInteger(rewardPaidCash) || !Number.isSafeInteger(rewardPaidCard) || rewardPaidCash < 0 || rewardPaidCard < 0)
+        throw new BusinessError('پرداخت مستقیم بابت پاداش باید عدد صحیح ریالیِ نامنفی باشد؛ تعویض ثبت نشد.')
+      if (rewardPaidCash + rewardPaidCard !== rewardOwed)
+        throw new BusinessError(`برای تسویهٔ پاداش خرج‌شده باید دقیقاً ${money(rewardOwed)} ریال نقد/کارت ثبت شود؛ تعویض ثبت نشد.`)
+      const rewardClawbackSettlement: RewardClawbackSettlement | null = rewardX > 0 ? {
+        expected: rewardX,
+        gross: rewardGross,
+        net: Math.max(0, rewardGross - rewardX),
+        owed: rewardOwed,
+        paidCash: rewardPaidCash,
+        paidCard: rewardPaidCard,
+        method: rewardPaidCash > 0 ? 'CASH' : rewardPaidCard > 0 ? 'CARD' : rewardGross > 0 ? 'REFUND_OFFSET' : 'NONE'
+      } : null
+      if (rewardX > 0 && diff < 0)
+        realMoneySurplusBeforeDebt = Math.max(0, realMoneySurplusBeforeDebt - rewardX)
 
       const discountEventRequestKey = requestKey ?? `exchange-return-${back.id}`
       for (const allocation of discountEventPlan) {
@@ -10737,13 +10878,29 @@ export const salesService = {
       }
 
       /** بخش ۸ گام ۴–۵: N زنجیره‌ی جدید (با سند تعویض) را بسنج و بارکد پاداش زیر آستانه را باطل کن. */
-      await applyRewardChainVerdicts(tx, {
+      const rewardVerdicts = await applyRewardChainVerdicts(tx, {
         invoiceId: source.id,
         returnId: back.id,
         userId: input.userId ?? null,
         reason: 'N زنجیره زیر آستانه‌ی پاداش شد (تعویض کالا)',
-        now: new Date()
+        now: new Date(),
+        expectedClawback: rewardClawbackSettlement?.expected ?? 0,
+        allowClawback: true,
+        settlement: rewardClawbackSettlement,
+        shiftId
       })
+      if (rewardVerdicts.customerCash > 0) {
+        await recordCashMovement(tx, {
+          amount: rewardVerdicts.customerCash,
+          type: CashMovementType.CASH_IN,
+          shiftId,
+          userId: input.userId ?? null,
+          description: `دریافت نقدی تفاوت بارکد پاداش خرج‌شده · تعویض ${back.id}`,
+          refType: 'RewardClawbackPayment',
+          refId: Number(back.id),
+          occurredAt: now
+        })
+      }
       const settle = await recalcSettlement(tx, exchangeInvoice.id)
 
       // ---------- ۶) گره‌زدن سند برگشت به سند تعویض ----------
@@ -10988,6 +11145,9 @@ export const salesService = {
         discountTransferAmount,
         finalRefundValue,
         diff,
+        rewardClawback: rewardClawbackSettlement?.expected ?? 0,
+        rewardClawbackCustomerPaidCash: rewardClawbackSettlement?.paidCash ?? 0,
+        rewardClawbackCustomerPaidCard: rewardClawbackSettlement?.paidCard ?? 0,
         nominalDiff,
         settlement,
         settlementLabel: EXCHANGE_SETTLEMENT_LABELS[settlement] ?? settlement,

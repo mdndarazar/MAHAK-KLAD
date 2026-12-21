@@ -84,7 +84,7 @@ async function issue(amount, label) {
 }
 const out = (label, obj) => console.log(`  ${label}: ${JSON.stringify(obj)}`)
 
-async function scenario(name, { codes, price, prePrint = [], markPrintedLabels = [], method = 'CASH' }) {
+async function scenario(name, { codes, price, prePrint = [], markPrintedLabels = [], method = 'STORE_CREDIT' }) {
   console.log(`\n=== ${name} ===`)
   const v = variant(price)
   const creditRows = []

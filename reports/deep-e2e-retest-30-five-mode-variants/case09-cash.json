@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:04.868Z",
+  "generatedAt": "2026-12-20T18:33:42.815Z",
   "scenarioId": 9,
   "scenario": "چهار اعتبار و برگشت چندمنبعی",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-09-cash-uvgxom/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-09-cash-JZPMRq/isolated.db",
   "sourceShape": {
     "itemCount": 4,
     "unitPrice": 100000,

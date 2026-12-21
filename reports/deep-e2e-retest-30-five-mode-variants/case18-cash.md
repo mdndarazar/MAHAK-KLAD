@@ -2,7 +2,7 @@
 
 - جریان مرجع: 18 — بازگشت سهم به کد زندهٔ نیمه‌مصرف
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-18-cash-cpvBbQ/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-18-cash-dZHTdk/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 10000 تخفیف، 190000 خالص.
 - قلم/اقلام برگشتی خالص: 190000.
 - نتیجهٔ مالی نهایی: {"cash":190000,"card":0,"refundCash":190000,"refundCard":0,"blue":0} (expected); {"cash":190000,"card":0,"refundCash":190000,"refundCard":0} (actual); blue=0.

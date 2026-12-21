@@ -1,7 +1,7 @@
 # تعویض با کالای ارزان‌تر/هم‌قیمت — SINGLE-700-STORE
 
 **نتیجهٔ تست و تطبیق:** PASS
-**SQLite موقت:** /tmp/mahak-cheaper-exchange-single-700-store-oKKxxE/isolated.db
+**SQLite موقت:** /tmp/mahak-cheaper-exchange-single-700-store-k1ClyT/isolated.db
 
 ## فاکتور و تعویض
 - نوع فاکتور: تک‌قلمی؛ خطوط 1؛ ناخالص ۱٬۰۰۰٬۰۰۰ تومان؛ تخفیف کل ۲۰۰٬۰۰۰ تومان؛ خالص پرداخت ۸۰۰٬۰۰۰ تومان.

@@ -2,7 +2,7 @@
 
 - جریان مرجع: 08 — برگشت یک قلم و تعویض باقی‌مانده
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-08-none-yBCyDD/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-08-none-eFI58Y/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 20000 تخفیف، 180000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":90000,"card":90000,"refundCash":0,"refundCard":0,"blue":180000} (expected); {"cash":90000,"card":90000,"refundCash":0,"refundCard":0} (actual); blue=180000.

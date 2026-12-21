@@ -1,6 +1,6 @@
 {
   "case": "EXCHANGE-UI-HIGH",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-ui-high-vKHsp4/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-exchange-ui-high-GCCUKj/isolated.db",
   "status": "PASS",
   "observation": {
     "exchangeApiMode": "current SalesReturn-style payload; no replacement invoiceDiscount",

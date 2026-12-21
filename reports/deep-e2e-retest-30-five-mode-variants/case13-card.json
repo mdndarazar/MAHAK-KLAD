@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:38.248Z",
+  "generatedAt": "2026-12-20T18:34:19.328Z",
   "scenarioId": 13,
   "scenario": "تعویض با فاکتور دوم مشتری",
   "mode": "CARD",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-13-card-9X2hVW/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-13-card-Mj9PF2/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

@@ -3,7 +3,7 @@
   "single": false,
   "refundMode": "STORE_CREDIT",
   "targetToman": 700000,
-  "isolatedDatabase": "/tmp/mahak-cheaper-exchange-multi-700-store-jtZVPa/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-cheaper-exchange-multi-700-store-2fWitc/isolated.db",
   "status": "PASS",
   "sale": {
     "lineCount": 4,

@@ -1,7 +1,7 @@
 # تخفیف گروهی مدیر در تعویض — reverted-fixed-8m
 
 **نتیجه:** PASS
-**SQLite موقت:** /tmp/mahak-global-exchange-reverted-fixed-8m-Up312x/isolated.db
+**SQLite موقت:** /tmp/mahak-global-exchange-reverted-fixed-8m-kd8Uo4/isolated.db
 
 ## ورودی و رفتار مشاهده‌شده
 - تخفیف واقعی PriceAdjust با scope=ALL و نوع مبلغ ثابت ۱٬۰۰۰٬۰۰۰ ریال روی همهٔ واریانت‌های fixture اعمال شد.

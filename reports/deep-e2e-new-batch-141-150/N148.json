@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:12:13.142Z",
+  "generatedAt": "2026-12-19T13:27:38.221Z",
   "id": 148,
   "scenario": "N148",
-  "isolatedDatabase": "/tmp/mahak-followup-148-HRsGAQ/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-followup-148-L2t9r2/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -87,19 +87,19 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRYQGDE6",
+          "code": "CRRZQVXV",
           "amount": 50000,
           "usedAmount": 0,
           "usedCount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795811399999
+          "expiresAt": 1800304199999
         }
       ],
       "checks": 0
     },
     {
       "operation": "wrong-scope-credit-exchange-tender-rejected",
-      "code": "CRYQGDE6",
+      "code": "CRRZQVXV",
       "eligibleVariant": 1,
       "attemptedSourceVariant": 2,
       "error": "هیچ‌کدام از اقلام این فاکتور با محدودیت این اعتبار (کالا/دسته‌بندی) نمی‌خواند، پس این اعتبار روی این فاکتور قابل استفاده نیست.",
@@ -121,12 +121,55 @@
       "preview": {
         "ok": true,
         "returnTotal": 100000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 0
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 100000,
+            "barcode": false
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 120000,
+        "baseExchangeTotal": 120000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          0
+        ],
+        "replacementUnitPrices": [
+          120000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": 20000,
         "effectiveDiff": 20000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 100000,
+        "rewardClawback": 0,
         "realMoneySurplus": 0,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 0,
+        "settlementSplit": {
+          "moneySurplus": 0,
+          "requestedPayout": null,
+          "payoutAmount": 0,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        }
       }
     },
     {
@@ -193,12 +236,12 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRYQGDE6",
+          "code": "CRRZQVXV",
           "amount": 50000,
           "usedAmount": 0,
           "usedCount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795811399999
+          "expiresAt": 1800304199999
         }
       ],
       "checks": 0
@@ -267,12 +310,12 @@
       "credits": [
         {
           "id": 1,
-          "code": "CRYQGDE6",
+          "code": "CRRZQVXV",
           "amount": 50000,
           "usedAmount": 0,
           "usedCount": 0,
           "status": "ACTIVE",
-          "expiresAt": 1795811399999
+          "expiresAt": 1800304199999
         }
       ],
       "checks": 0

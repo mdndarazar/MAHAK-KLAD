@@ -82,7 +82,7 @@ try{
    const lines=[{saleItemId:n(sourceItem.id),qty:1}],replacements=[{variantId:replacement,qty:1,unitPrice:targetPrice,discount:0,tax:0}]
    const preview=await salesService.previewExchangeFunding({invoiceId:n(sale.id),lines,replacements,invoiceDiscount:exchangeInvoiceDiscount})
    assert.equal(preview.ok,true,preview.error??'exchange preview')
-   const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`iid-${key}`}
+   const input={userId,shiftId,invoiceId:n(sale.id),lines,replacements,discountTransferOption:'NO',expectedSettlementDiff:n(preview.effectiveDiff),idempotencyKey:`iid-${key}`}
    if(explicit)input.invoiceDiscount=exchangeInvoiceDiscount
    if(expectedDiff>0)input.methodId=cash
    if(expectedDiff<0)input.refundMode='CASH'

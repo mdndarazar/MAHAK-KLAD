@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:30:48.046Z",
+  "generatedAt": "2026-12-20T18:36:36.751Z",
   "scenarioId": 28,
   "scenario": "اعتبار USED و successor مستقل",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-28-none-xJaFgb/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-28-none-KFltAb/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

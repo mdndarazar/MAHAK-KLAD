@@ -2,7 +2,7 @@
 
 - جریان مرجع: 23 — بدون روش؛ گیت‌های مستقل مدیر
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-23-cash-M6DlQ5/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-23-cash-DkSJW0/isolated.db)
 - فاکتور نمونه: 100000 ناخالص، 10000 تخفیف، 90000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":45000,"card":45000,"refundCash":90000,"refundCard":0,"blue":0} (expected); {"cash":45000,"card":45000,"refundCash":90000,"refundCard":0} (actual); blue=0.

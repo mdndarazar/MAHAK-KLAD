@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:44.869Z",
+  "generatedAt": "2026-12-20T18:34:26.197Z",
   "scenarioId": 14,
   "scenario": "چندبارکدی با روش‌های تسویه",
   "mode": "CASH",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-14-cash-iD3KQk/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-14-cash-v82Ldl/isolated.db",
   "sourceShape": {
     "itemCount": 3,
     "unitPrice": 100000,

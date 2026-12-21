@@ -1722,14 +1722,30 @@ export async function redeemStoreCredit(client: Client, input: RedeemCreditInput
  * پخش می‌شود و سهم تسویه‌شده هرگز برنمی‌گردد. خروجی = مبلغ برگشتی همین ردیف.
  */
 async function rewardRestoreAmount(client: Client, credit: any, row: { id: number; amount: unknown }): Promise<number> {
-  const grant = await (client as any).saleRewardGrant.findUnique({ where: { storeCreditId: Number(credit.id) }, select: { clawbackAmount: true } })
+  const lineageId = Number(credit.lineageId ?? credit.id)
+  const grant = await (client as any).saleRewardGrant.findFirst({ where: { lineageId }, select: { clawbackAmount: true } })
   const settled = grant ? toNumberRial(grant.clawbackAmount ?? 0) : 0
+  // Settlement x belongs to the whole reward lineage, not just the root barcode.
+  // Partial spends create successor barcodes; allocate x over all lineage uses in
+  // chronological id order so returning any successor cannot refund settled value.
   const uses = (await client.storeCreditRedemption.findMany({
-    where: { creditId: Number(credit.id) },
+    where: { lineageId, reversedAt: null },
     orderBy: { id: 'asc' },
     select: { id: true, amount: true }
   })) as Array<{ id: number; amount: unknown }>
-  const slices = settledSlices(uses.map((u) => ({ id: Number(u.id), amount: toNumberRial(u.amount as any) })), settled)
+  const restoredShares = uses.length ? await client.creditReturnAllocation.findMany({
+    where: { redemptionId: { in: uses.map((u) => Number(u.id)) }, creditRestored: true },
+    select: { redemptionId: true, amount: true }
+  }) : []
+  const restoredByRedemption = new Map<number, number>()
+  for (const allocation of restoredShares) {
+    const id = Number(allocation.redemptionId)
+    restoredByRedemption.set(id, (restoredByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount as any))
+  }
+  const slices = settledSlices(uses.map((u) => ({
+    id: Number(u.id),
+    amount: Math.max(0, toNumberRial(u.amount as any) - (restoredByRedemption.get(Number(u.id)) ?? 0))
+  })), settled)
   const amount = toNumberRial(row.amount as any)
   return Math.max(0, amount - (slices.get(Number(row.id)) ?? 0))
 }

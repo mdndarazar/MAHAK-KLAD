@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:27:28.844Z",
+  "generatedAt": "2026-12-20T18:33:03.009Z",
   "scenarioId": 4,
   "scenario": "تعویض کاهشی با اعتبار",
   "mode": "STORE_CREDIT",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-04-store_credit-2vTKTr/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-04-store_credit-aQVdBz/isolated.db",
   "sourceShape": {
     "itemCount": 1,
     "unitPrice": 100000,

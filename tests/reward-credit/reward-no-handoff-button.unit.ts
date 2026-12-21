@@ -4,11 +4,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const panel = readFileSync('src/renderer/src/components/returns/ReturnCreditHandoffActions.tsx', 'utf8')
+const pos = readFileSync('src/renderer/src/pages/Pos.tsx', 'utf8')
 const mgmt = readFileSync('src/renderer/src/pages/CreditManagement.tsx', 'utf8')
 const ipc = readFileSync('src/main/ipc/index.ts', 'utf8')
 const seller = readFileSync('src/main/services/storeCreditSellerReprint.ts', 'utf8')
 
 assert.ok(/credit\.source === 'REWARD'\)/.test(panel), 'پنل: بارکد پاداش در فهرست تحویل باشد')
+assert.ok(/last\.rewardCredit && \(/.test(pos) && /<ReturnCreditHandoffActions credits=\{\[\{ \.\.\.last\.rewardCredit \}\]\} \/>/.test(pos),
+  'POS: پس از ثبت فروش، گواهی/تحویل پاداش در پنل قابل دسترسی باشد')
+assert.ok(/گواهی جداگانه و خارج از رسید فروش/.test(pos), 'POS: به‌اشتباه ادعا نکند پاداش روی رسید فروش چاپ شده است')
 assert.equal(/credit\.source !== 'REWARD'/.test(panel), false, 'پنل: فیلتر REWARD حذف شده باشد')
 assert.ok(/credit\.source === 'REWARD' && \(credit\.status === 'ACTIVE'/.test(mgmt), 'مدیریت اعتبار: بارکد پاداش در فهرست باشد')
 assert.equal(/credit\.source !== 'REWARD'/.test(mgmt), false)

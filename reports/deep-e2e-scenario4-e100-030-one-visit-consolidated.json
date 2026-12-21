@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-27T15:11:32.373Z",
-  "isolatedDatabase": "/tmp/mahak-e100-030-one-visit-5IIqgl/isolated.db",
+  "generatedAt": "2026-12-19T16:26:23.554Z",
+  "isolatedDatabase": "/tmp/mahak-e100-030-one-visit-fLnedb/isolated.db",
   "verdict": "ONE_CONSOLIDATED_EXCHANGE_ACCEPTED",
   "checks": {
     "originalInvoiceNoDiscount1m": true,
@@ -87,29 +87,43 @@
   ],
   "creditAllocations": [
     {
-      "redemptionId": 3,
-      "sourceCreditId": 4,
+      "redemptionId": 1,
+      "sourceCreditId": 1,
       "amount": 50000,
-      "creditRestored": true,
+      "creditRestored": false,
       "settlementAdjusted": false
     },
     {
-      "redemptionId": 4,
+      "redemptionId": 2,
       "sourceCreditId": 2,
       "amount": 50000,
-      "creditRestored": true,
+      "creditRestored": false,
       "settlementAdjusted": false
     },
     {
-      "redemptionId": 5,
+      "redemptionId": 3,
       "sourceCreditId": 3,
       "amount": 50000,
       "creditRestored": true,
       "settlementAdjusted": false
     },
     {
-      "redemptionId": 6,
+      "redemptionId": 4,
+      "sourceCreditId": 4,
+      "amount": 50000,
+      "creditRestored": true,
+      "settlementAdjusted": false
+    },
+    {
+      "redemptionId": 5,
       "sourceCreditId": 5,
+      "amount": 50000,
+      "creditRestored": true,
+      "settlementAdjusted": false
+    },
+    {
+      "redemptionId": 6,
+      "sourceCreditId": 6,
       "amount": 50000,
       "creditRestored": true,
       "settlementAdjusted": false
@@ -141,8 +155,8 @@
     {
       "id": 2,
       "amount": 100000,
-      "usedAmount": 0,
-      "status": "ACTIVE"
+      "usedAmount": 50000,
+      "status": "PARTIALLY_USED"
     },
     {
       "id": 3,
@@ -165,8 +179,8 @@
     {
       "id": 6,
       "amount": 100000,
-      "usedAmount": 50000,
-      "status": "PARTIALLY_USED"
+      "usedAmount": 0,
+      "status": "ACTIVE"
     }
   ],
   "stocks": {

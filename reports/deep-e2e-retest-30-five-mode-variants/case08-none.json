@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-10-28T17:28:03.251Z",
+  "generatedAt": "2026-12-20T18:33:41.037Z",
   "scenarioId": 8,
   "scenario": "برگشت یک قلم و تعویض باقی‌مانده",
   "mode": "NONE",
   "matrixRole": "one of five return-settlement variants; baseline is recorded in deep-e2e-retest-30-summary",
-  "isolatedDatabase": "/tmp/mahak-retest30-08-none-yBCyDD/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-retest30-08-none-eFI58Y/isolated.db",
   "sourceShape": {
     "itemCount": 2,
     "unitPrice": 100000,

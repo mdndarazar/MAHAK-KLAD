@@ -107,7 +107,7 @@ const retNone = (invoiceId, saleItemId, qty = 1) => salesService.createReturn({
 const exchange = (invoiceId, srcItems, repl) => salesService.createExchange({
   invoiceId,
   lines: srcItems.map((s) => ({ saleItemId: s.id ?? s.saleItemId, qty: s.qty ?? 1 })),
-  replacements: repl, userId, shiftId, refundMode: 'CASH'
+  replacements: repl, userId, shiftId, refundMode: 'STORE_CREDIT'
 })
 const itemsOf = (invoiceId) => seed.rows('SELECT id, variantId, unitPrice FROM "SaleInvoiceItem" WHERE invoiceId = ? ORDER BY id', invoiceId)
 const liveReturnsOf = (invoiceId) => seed.count('SaleReturn', 'invoiceId = ? AND voidedAt IS NULL', invoiceId)

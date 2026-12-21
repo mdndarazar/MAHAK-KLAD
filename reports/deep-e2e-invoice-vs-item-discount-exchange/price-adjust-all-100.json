@@ -1,6 +1,6 @@
 {
   "case": "PRICE-ADJUST-ALL-100",
-  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-price-adjust-all-100-9YNLqY/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-invoice-item-discount-price-adjust-all-100-ng3M7Y/isolated.db",
   "status": "PASS",
   "observation": {
     "mechanism": "PriceAdjust scope ALL mutates each SKU salePrice; it is not an invoice discount field",

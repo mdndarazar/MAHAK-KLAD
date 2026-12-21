@@ -143,7 +143,12 @@ console.log('\n— ۲-۱) بند ۴-۱۴/۴-۵۳: نشستِ فقط-وصول ر�
 ok('گروه‌بندی پارامتر نشست‌های فعال گرفت', /activeSessions: \{[\s\S]*?shiftId: number[\s\S]*?dayJalali: string[\s\S]*?shiftName: string/.test(SHAPE))
 ok('و گزارش آن را پاس می‌دهد', /groupByDayShift\(rows, shiftMeta, activeSessions\)/.test(SALES))
 ok('مبنا createdShiftId است (نشستِ ثبت پرداخت)', /createdShiftId: \{ not: null \}/.test(SALES))
-ok('نشستی که فروش دارد دوباره ساخته نمی‌شود', /const missing = ids\.filter\(\(id\) => !rows\.some\(\(r\) => r\.shiftId === id\)\)/.test(SALES))
+// گروه‌بندی فعلی از یک کلید نشست مشترک برای ردیف فروش و نشست‌های فقط‌وصول
+// استفاده می‌کند؛ اگر کلید از قبل هست، نشست دوباره ساخته نمی‌شود.
+const groupByBody = SHAPE.slice(SHAPE.indexOf('export function groupByDayShift('))
+ok('نشستی که فروش دارد دوباره ساخته نمی‌شود',
+  /const sKey = `\$\{key\}#\$\{r\.shiftId \?\? 0\}`/.test(groupByBody) &&
+  /const sKey = `\$\{key\}#\$\{a\.shiftId\}`[\s\S]{0,100}if \(!bucket\.has\(sKey\)\)/.test(groupByBody))
 ok('خطای این بخش کل گزارش را نمی‌خواباند', /گروه‌بندی یک «کمک» است/.test(SALES))
 {
   const { groupByDayShift } = await import('../../src/main/services/reportShape.ts')

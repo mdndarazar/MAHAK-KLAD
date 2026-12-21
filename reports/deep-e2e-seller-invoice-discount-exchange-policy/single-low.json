@@ -1,6 +1,6 @@
 {
   "scenario": "SINGLE-LOW",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-single-low-xuKiz7/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-single-low-9ZeE8z/isolated.db",
   "status": "PASS",
   "setup": {
     "lineCount": 1,

@@ -84,8 +84,11 @@ console.log('\n— ۴) بند ۴-۴۹: مابه‌التفاوت تعویض با
   ok('روش پرداخت با نوعش خوانده می‌شود', /select: \{ id: true, kind: true \}/.test(block))
   ok('مقصد از همان helper مشترک می‌آید', /destinationFromMethodKind\(methodRow\?\.kind/.test(block))
   ok('و روی خودِ پرداخت ذخیره می‌شود', /\n\s+destination,\n/.test(block))
-  ok('کارت در ستون کارت می‌نشیند، نه کشو', /if \(destination === PaymentDestination\.CARD\) cardReceived = diff/.test(block))
-  ok('و نقد در ستون نقد', /else cashReceived = diff/.test(block))
+  // در نسخه‌ی فعلی، مسیر پرداخت عادی مقصد را اعتبارسنجی می‌کند و مبلغِ باقی‌مانده
+  // پس از اعتبار (cashDue) را به سبد متناظر می‌فرستد؛ مقدار دیگر `diff` نیست.
+  ok('کارتِ مابه‌التفاوت در خروجی کارتی ثبت می‌شود',
+    /if \(destination === PaymentDestination\.CARD\) cardReceived = cashDue/.test(block))
+  ok('نقدِ مابه‌التفاوت در خروجی نقدی ثبت می‌شود', /else cashReceived = cashDue/.test(block))
   ok('مقدار کارتی در خروجی تعویض هم برمی‌گردد', /\n\s+cardReceived,\n/.test(SALES))
 
   /**

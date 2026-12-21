@@ -109,9 +109,22 @@ console.log('\n— ۱۱) گیت‌هایی که فقط در UI بودند —')
 ok('storeCredit:list حالا گیت دارد (خروجی‌اش کدِ اعتبار است)',
   /handle\(IPC\.storeCreditList,[\s\S]{0,220}assertPanelUnlocked\(CREDIT_READ_PANEL/.test(IPC))
 ok('تجمیع گیت دارد', /handle\(IPC\.consolidationFinalize,[\s\S]{0,220}assertPanelUnlocked\(PANEL_KEYS\.consolidation/.test(IPC))
-ok('و actor تجمیع از نشست main می‌آید', /cashboxService\.finalize\(await withSessionActor/.test(IPC))
-ok('تجمیع چندروزه هم', /finalizeDays\(await withSessionActor/.test(IPC))
-ok('actor بکاپ هم از نشست main', /backupService\.apply\(await withOptionalSessionActor/.test(IPC))
+const finalizeHandler = IPC.slice(IPC.indexOf('handle(IPC.consolidationFinalize,'), IPC.indexOf('handle(IPC.consolidationDays,'))
+const finalizeDaysHandler = IPC.slice(IPC.indexOf('handle(IPC.consolidationFinalizeDays,'), IPC.indexOf('handle(IPC.consolidationList,'))
+const backupApplyHandler = IPC.slice(IPC.indexOf('handle(IPC.backupApply,'), IPC.indexOf('handle(IPC.backupForget,'))
+const optionalActor = IPC.slice(IPC.indexOf('async function withOptionalSessionActor'), IPC.indexOf('async function withCustodyFenceOrOptionalActor'))
+const custodyOrOptionalStart = IPC.indexOf('async function withCustodyFenceOrOptionalActor')
+const custodyOrOptionalActor = IPC.slice(custodyOrOptionalStart, IPC.indexOf("/**\n * `settings:set`", custodyOrOptionalStart))
+ok('actor تجمیع از helper سروری حضانت/نشست می‌آید',
+  /withCustodyFenceOrOptionalActor\(p \?\? \{\}, 'نهایی کردن تجمیع'\)/.test(finalizeHandler) &&
+  /const fence = await custodyService\.actorForFinancialOperation\(\)/.test(custodyOrOptionalActor) &&
+  /userId: fence\.expectedActorUserId/.test(custodyOrOptionalActor) &&
+  /return withOptionalSessionActor\(safe\)/.test(custodyOrOptionalActor))
+ok('تجمیع چندروزه هم actor را از همان helper می‌گیرد', /withCustodyFenceOrOptionalActor\(p \?\? \{ days: \[\] \}, 'نهایی کردن تجمیع چند روز'\)/.test(finalizeDaysHandler))
+ok('actor بکاپ از نشست main گرفته و userId ارسالی جایگزین می‌شود',
+  /withOptionalSessionActor\(p \?\? \{\}\)/.test(backupApplyHandler) &&
+  /const actorId = await shiftService\.currentStaffId\(\)/.test(optionalActor) &&
+  /userId: actorId/.test(optionalActor))
 
 // ---------------------------------------------------------------------------
 console.log('\n— ۹) خوشه E: نشست فراموش‌شده‌ی دیشب —')

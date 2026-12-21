@@ -294,7 +294,7 @@ export interface StoreCreditTotals {
   issuedOverpayRemainderCount?: number
   /**
    * گردش اعتبار ـ خاستگاه‌های متقابلاً مجزای صدور. برخلاف فیلدهای قدیمیِ
-   * سازگاری، هر اعتبار صادرشده دقیقاً در یکی از این شش سبد قرار می‌گیرد.
+   * سازگاری، هر اعتبار صادرشده دقیقاً در یکی از این هفت سبد قرار می‌گیرد.
    */
   issuedLifecycleReturn?: Rial
   issuedLifecycleExchange?: Rial
@@ -302,6 +302,14 @@ export interface StoreCreditTotals {
   issuedLifecycleOverpay?: Rial
   issuedLifecycleRemainder?: Rial
   issuedLifecycleOther?: Rial
+  /** صدور اصلی پاداش؛ سبد گزارش جدا و بیرون از backed/unbacked پل. */
+  issuedLifecycleReward?: Rial
+  /** خلاصهٔ مستقل چرخهٔ پاداش؛ برای گزارش، نه برای فرمول پل. */
+  rewardIssued?: Rial
+  rewardConsumed?: Rial
+  rewardVoided?: Rial
+  rewardOutstanding?: Rial
+  rewardClawback?: Rial
 }
 
 export interface AccrualInput {

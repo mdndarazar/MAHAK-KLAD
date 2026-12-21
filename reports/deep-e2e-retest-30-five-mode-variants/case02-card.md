@@ -2,7 +2,7 @@
 
 - جریان مرجع: 02 — نقد و POS و برگشت جزئی
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-02-card-6Anc3W/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-02-card-hcaHPy/isolated.db)
 - فاکتور نمونه: 200000 ناخالص، 10000 تخفیف، 190000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":95000,"card":95000,"refundCash":0,"refundCard":90000,"blue":100000} (expected); {"cash":95000,"card":95000,"refundCash":0,"refundCard":90000} (actual); blue=100000.

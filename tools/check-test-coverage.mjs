@@ -32,7 +32,12 @@ for (const root of ['test', 'tests']) if (existsSync(root)) walk(root)
  * پوشه‌هایی که عمداً «تست اجرایی» نیستند و نباید در رگرسیون باشند:
  * زیرساخت هارنس و ماک‌های مشترک. هر پوشه‌ی دیگری باید اجرا شود.
  */
-const INFRA = [join('test', 'harness'), join('tests', 'audit-fixes', 'support')]
+const INFRA = [
+  join('test', 'harness'),
+  join('tests', 'audit-fixes', 'support'),
+  join('tests', 'audit-fixes', 'fixtures'),
+  join('tests', 'support')
+]
 const isInfrastructure = (dir) => INFRA.some((i) => dir === i || dir.startsWith(i + '/'))
 
 const problems = []

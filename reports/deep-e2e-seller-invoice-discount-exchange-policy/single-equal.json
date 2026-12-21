@@ -1,6 +1,6 @@
 {
   "scenario": "SINGLE-EQUAL",
-  "isolatedDatabase": "/tmp/mahak-seller-discount-single-equal-PHyWgA/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-seller-discount-single-equal-Bx64of/isolated.db",
   "status": "PASS",
   "setup": {
     "lineCount": 1,

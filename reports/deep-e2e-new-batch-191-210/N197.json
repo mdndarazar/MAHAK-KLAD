@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-10-28T18:41:53.525Z",
+  "generatedAt": "2026-12-19T13:29:12.730Z",
   "id": 197,
   "scenario": "N197",
-  "isolatedDatabase": "/tmp/mahak-next20-197-xedqsy/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-next20-197-4oU9A9/isolated.db",
   "codeTarget": "current local working tree at execution time",
   "status": "PASS",
   "events": [
@@ -87,7 +87,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRV8ZFEF",
+          "code": "CR33LNGT",
           "amount": 100000,
           "usedAmount": 50000,
           "usedCount": 1,
@@ -111,12 +111,61 @@
       "preview": {
         "ok": true,
         "returnTotal": 100000,
+        "fourLines": {
+          "creditDebt": 0,
+          "barcode": 0,
+          "cheque": 0,
+          "money": 0
+        },
+        "payments": [
+          {
+            "kind": "CASH",
+            "label": "isolated cash",
+            "amount": 50000,
+            "barcode": false
+          },
+          {
+            "kind": "CASH",
+            "label": "بارکد",
+            "amount": 50000,
+            "barcode": true
+          }
+        ],
+        "creditGap": 0,
+        "cheques": [],
         "exchangeTotal": 125000,
+        "baseExchangeTotal": 125000,
+        "replacementTaxes": [
+          0
+        ],
+        "replacementDiscounts": [
+          0
+        ],
+        "replacementUnitPrices": [
+          125000
+        ],
+        "replacementTransferShares": [
+          0
+        ],
+        "invoiceTax": 0,
+        "serviceCharge": 0,
         "nominalDiff": 25000,
         "effectiveDiff": 25000,
+        "debtReduction": 0,
         "exchangeCreditApplied": 100000,
+        "rewardClawback": 0,
         "realMoneySurplus": 0,
-        "sourceCreditRestoration": 0
+        "sourceCreditRestoration": 0,
+        "sourceCreditClosedExpired": 0,
+        "finalRefundValue": 0,
+        "settlementSplit": {
+          "moneySurplus": 0,
+          "requestedPayout": null,
+          "payoutAmount": 0,
+          "remainderAsCredit": 0,
+          "overRequested": false,
+          "invalidReason": null
+        }
       }
     },
     {
@@ -184,7 +233,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRV8ZFEF",
+          "code": "CR33LNGT",
           "amount": 100000,
           "usedAmount": 75000,
           "usedCount": 2,
@@ -282,7 +331,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRV8ZFEF",
+          "code": "CR33LNGT",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 3,
@@ -363,7 +412,7 @@
       "creditStates": [
         {
           "id": 1,
-          "code": "CRV8ZFEF",
+          "code": "CR33LNGT",
           "amount": 100000,
           "usedAmount": 100000,
           "usedCount": 3,

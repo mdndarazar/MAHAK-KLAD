@@ -4,7 +4,7 @@
   "promo": "fixed",
   "targetBase": 11000000,
   "targetType": "higher-retail",
-  "isolatedDatabase": "/tmp/mahak-global-exchange-active-fixed-11m-IN21oM/isolated.db",
+  "isolatedDatabase": "/tmp/mahak-global-exchange-active-fixed-11m-MWWw7Q/isolated.db",
   "status": "PASS",
   "priceAdjustment": {
     "batchId": 1,

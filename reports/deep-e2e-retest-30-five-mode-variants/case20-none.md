@@ -2,7 +2,7 @@
 
 - جریان مرجع: 20 — تعویض مثبت و برگشت child invoice
 - وضعیت: **PASS**
-- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-20-none-TohlSW/isolated.db)
+- پایگاه داده: SQLite موقت ایزوله (/tmp/mahak-retest30-20-none-wpaSu1/isolated.db)
 - فاکتور نمونه: 300000 ناخالص، 10000 تخفیف، 290000 خالص.
 - قلم/اقلام برگشتی خالص: 90000.
 - نتیجهٔ مالی نهایی: {"cash":145000,"card":145000,"refundCash":0,"refundCard":0,"blue":290000} (expected); {"cash":145000,"card":145000,"refundCash":0,"refundCard":0} (actual); blue=290000.
