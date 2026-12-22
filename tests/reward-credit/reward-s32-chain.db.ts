@@ -1,10 +1,10 @@
-// دفتر آزمون S32 و S34 (بخش ۱۵-۳): زنجیرهٔ کامل با برگشت جزئی G و جانشین.
+// دفتر آزمون S32 و S34 (بخش ۱۵-۳): زنجیرهٔ کامل؛ ماندهٔ reward پس از افت آستانه می‌سوزد.
 // X = ۱۰۰ میلیون، Y = ۵۰۰ هزار. F = ۱۰۰ میلیون نقد (A = ۳۰، B = ۷۰)، پاداش ۵۰۰ هزار.
 // G = ۵ میلیون (C1 = ۲۰۰ هزار، C2 = ۴٫۸ میلیون؛ ۵۰۰ هزار پاداش + ۴٫۵ میلیون نقد).
 // برگشت C1 ⇒ جانشین REWARD ۲۰۰ هزار (usedAmount = ۳۰۰). H = ۵۰ هزار با همان جانشین ⇒ usedAmount = ۳۵۰.
 // برگشت F ⇒ x = ۳۵۰ هزار؛ N = ۷۰ زیر آستانه؛ بازپرداخت خالص ۲۹٫۶۵ میلیون.
-// مانده‌ی زنجیره = ۱۵۰ هزار ⇒ جانشین (مطابق تصمیم مالک: مانده‌ی خرج‌شده‌دار جانشین دارد).
-// S34: جانشین ۱۵۰ هزاری قابل خرج نیست؛ R2 قبلی `CANCELED` است.
+// مانده‌ی زنجیره = ۱۵۰ هزار ⇒ می‌سوزد؛ reward successor صادر نمی‌شود.
+// پس از برگشت H، سهم clawback تسویه‌شده طبق قانون موجود اعتبار، به credit عادی برمی‌گردد.
 //
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-s32-chain.db.ts
 import assert from 'node:assert/strict'
@@ -109,17 +109,15 @@ const originalPayments = sql.prepare('SELECT overpayAmount FROM "Payment" WHERE 
 assert.equal(originalPayments.reduce((sum, row) => sum + Number(row.overpayAmount ?? 0), 0), 0,
   'S39/S43: زنجیرهٔ S32 بدون اضافه‌دریافت و هشدار overpay کاذب ثبت شود')
 
-// مانده‌ی ۱۵۰ هزار: جانشین با sourceInvoiceId = F؛ R2 قبلی باطل
+// مانده‌ی ۱۵۰ هزار باید بسوزد؛ R2 قبلی باطل و جانشین پاداش صادر نشود
 const r2Now = sql.prepare('SELECT status, voidedAt FROM "StoreCredit" WHERE id=?').get(Number(r2.id)) as any
 assert.equal(r2Now.status, 'CANCELED', 'S34: R2 باطل شد')
 assert.ok(r2Now.voidedAt, 'R2 با voidedAt باطل شود')
-const successor = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE returnId=? AND source='REWARD' AND status='ACTIVE'").get(rid) as any
-assert.ok(successor, 'مانده‌ی خرج‌شده‌دار جانشین بگیرد')
-assert.equal(Number(successor.amount), 150_000, 'مانده = ۳۵۰ − ۳۵۰ از ۵۰۰')
-assert.equal(Number(successor.sourceInvoiceId), F.id)
-assert.equal(Number(sql.prepare('SELECT voidedUnusedAmount FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)).voidedUnusedAmount), 0)
+const successors = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE returnId=? AND source='REWARD'").all(rid) as any[]
+assert.equal(successors.length, 0, 'برای ماندهٔ سوخته هیچ reward successor صادر نشود')
+assert.equal(Number(sql.prepare('SELECT voidedUnusedAmount FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)).voidedUnusedAmount), 150_000)
 
-// S34: جانشین ۱۵۰ هزاری و R2 باطل‌شده قابل خرج نیستند
+// S34: R2 باطل‌شده قابل خرج نیست
 const K1 = mk('s32-K', 150_000)
 await assert.rejects(
   salesService.create({
@@ -146,27 +144,31 @@ const { statements } = await buildStatements(scope, { withDrillDown: false })
 const report: any = statements
 assert.equal(Number(report.bridge.unexplained), 0, 'S39: پل زنجیرهٔ S32 صفر-تراز باشد')
 assert.equal(Number(report.storeCredits.rewardClawback), 350_000, 'S39: گزارش x را دقیقاً یک‌بار بشمارد')
-assert.equal(Number(report.storeCredits.rewardOutstanding), 150_000, 'S39: جانشین ماندهٔ خرج‌نشدهٔ پاداش را نشان دهد')
+assert.equal(Number(report.storeCredits.rewardOutstanding), 0, 'S39: ماندهٔ پاداش سوخته در اعتبارهای فعال شمرده نشود')
+assert.equal(Number(report.storeCredits.rewardVoided), 150_000, 'S39: ماندهٔ ۱۵۰هزاری در مقدار باطل‌شده گزارش شود')
 assert.equal(Number(report.bridge.rows.find((row: any) => row.key === 'storeCreditIssued')?.amount), 200_000,
   'S39: R2 برگشت مقصد وارد پل باشد اما R3 ماندهٔ جانشین برگشت ریشه دوباره‌شماری نشود')
 const issuedDrill: any = await readBridgeSources(scope, 'storeCreditIssued')
 const issuedIds = new Set((issuedDrill.sources ?? []).map((row: any) => Number(row.id)))
 assert.equal(issuedIds.has(Number(r2.id)), true, 'S39: R2 مقصد در ریزمنبع پل باقی بماند')
-assert.equal(issuedIds.has(Number(successor.id)), false, 'S39: جانشین ماندهٔ برگشت ریشه در ریزمنبع پل دوباره‌شماری نشود')
 assert.equal((issuedDrill.sources ?? []).reduce((sum: number, row: any) => sum + Number(row.amount), 0), 200_000,
   'S39: جمع ریزمنابع با ردیف پل برابر باشد')
 
-// S42: پس از CANCELED شدن R2، برگشت H که ۵۰ هزارش از همان lineage تأمین شده
-// نه جانشین تازه صادر می‌کند و نه آن بخش تسویه‌شده را نقداً به مشتری می‌دهد.
+// S42: پس از تسویهٔ x و CANCELED شدن R2، برگشت H باید ۵۰هزار اعتبار عادی بدهد؛
+// پاداش را احیا نکند و وجه نقدی هم بابت همان سهم پرداخت نکند.
 const hReturn: any = await salesService.createReturn({
   userId, shiftId, invoiceId: H.id, full: true,
   lines: [{ saleItemId: hLineId, qty: 1 }], refundMethod: 'NONE', refundDecision: 'DECLINED', refundNote: 'S42: سهم خرید از اعتبار پاداش قبلاً تسویه شده است'
 } as any)
 const hReturnId = Number(hReturn.id ?? hReturn.returnId)
 assert.equal(Number(sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(hReturnId).refundAmount), 0,
-  'S42: مبلغی که با سهم تسویه‌شدهٔ پاداش پرداخت شده به مشتری بازپرداخت نشود')
+  'S42: از این برگشت وجه نقد پرداخت نشود')
+const hCredit: any = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE source='EXCHANGE' AND returnId=?").get(hReturnId)
+assert.ok(hCredit, 'S42: سهم clawback قبلاً تسویه‌شده به اعتبار عادی برگردد')
+assert.equal(Number(hCredit.amount), 50_000, 'S42: مبلغ اعتبار برگشتی همان 50هزارِ اعتبار خرج‌شده باشد')
+assert.notEqual(Number(hCredit.lineageId), Number(grant.lineageId), 'S42: پاداش باطل‌شده احیا نشود')
 assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=?").get(hReturnId).n), 0,
-  'S42: برای سهم پاداشِ CANCELED جانشین صادر نشود')
+  'S42: جانشین از نوع reward صادر نشود')
 assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"CashMovement\" WHERE type='RETURN_REFUND' AND refType='SaleReturn' AND refId=?").get(hReturnId).n), 0,
   'S42: هیچ خروج نقدی بابت سهم تسویه‌شده ثبت نشود')
 const cashPreview = await cashboxService.expectedPhysicalTotal({ shiftId })

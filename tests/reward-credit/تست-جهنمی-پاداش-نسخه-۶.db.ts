@@ -132,28 +132,22 @@ const g3 = grantFor(Number(F.id))
 assert.equal(g3.status, 'VOIDED', 'stage 3 falls below X: 95m')
 assert.equal(Number(g3.voidBasisN), 95_000_000)
 assert.equal(Number(g3.clawbackAmount), 200_000, 'only the consumed 200k is clawed back')
-assert.equal(Number(g3.voidedUnusedAmount), 0, 'unspent 300k is transferred to a successor')
+assert.equal(Number(g3.voidedUnusedAmount), 300_000, 'unspent 300k is burned without a reward successor')
 assert.equal(sql.prepare('SELECT status FROM "StoreCredit" WHERE id=?').get(Number(g0.storeCreditId)).status, 'CANCELED',
   'the original barcode must no longer be redeemable')
-const successor = sql.prepare(
-  "SELECT * FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=? ORDER BY id DESC LIMIT 1"
-).get(Number(ex3.returnId)) as any
-assert.ok(successor, '300k unspent amount is represented by a successor barcode')
-assert.equal(Number(successor.amount), 300_000)
-assert.equal(successor.status, 'ACTIVE')
-assert.equal(Number(successor.sourceInvoiceId), Number(F.id))
+const successors = sql.prepare(
+  "SELECT * FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=?"
+).all(Number(ex3.returnId)) as any[]
+assert.equal(successors.length, 0, 'no reward successor is issued for the unspent remainder')
 assert.equal(await cashRef(), 169_800_000, 'checkpoint 3 has no additional physical payment/refund')
 
-// Trying the remaining 300k using the OLD barcode must fail; use the successor
-// barcode only if business rules deliver it to the customer.
+// The old barcode is canceled and the burned remainder has no successor barcode.
 const blockedItem = item(300_000)
 await assert.rejects(() => salesService.create({
   userId, shiftId,
   lines: [{ variantId: blockedItem, qty: 1, unitPrice: 300_000, discount: 0, tax: 0 }],
   storeCredits: [{ code: rewardCode, requestedAmount: 300_000 }], payments: []
 } as any), /./, 'old canceled reward barcode cannot be spent')
-assert.equal(Number((sql.prepare('SELECT usedAmount FROM "StoreCredit" WHERE id=?').get(Number(successor.id)) as any).usedAmount), 0,
-  'rejecting the original code does not consume the successor')
 
 // A separate zero-expiry MANUAL gift/credit card, used only partially.
 const gift: any = await issueStoreCredit(db as any, {

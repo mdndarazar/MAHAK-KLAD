@@ -1,5 +1,5 @@
 /**
- * بخش ۸ گام ۴–۶ (مرحله‌ی ساخت ۲): N زنجیره، باطل‌سازی بارکد پاداش، تسویه‌ی x و جانشین.
+ * بخش ۸ گام ۴–۶: N زنجیره، باطل‌سازی بارکد پاداش، تسویه‌ی x و سوزاندن مانده.
  *
  * این ماژول فقط دیتابیس را می‌خواند و می‌نویسد؛ تصمیم‌ها در `@shared/rewardCredit`
  * هستند (`verdictFor`، `clawbackFromLineage`). هر تابع داخل تراکنش صدازننده اجرا
@@ -7,12 +7,10 @@
  */
 import { audit } from './AuditService'
 import { AuditAction, StoreCreditStatus } from '@shared/enums'
-import { CreditSource } from '@shared/credit'
 import { merchandiseLineNets, verdictFor, clawbackFromLineage } from '@shared/rewardCredit'
 import { returnValueOf } from '@shared/returnValue'
 import { toJalaliDate } from '@shared/jalali'
 import { BusinessError } from '../errors'
-import { issueStoreCredit } from './StoreCreditService'
 
 const MAX_CHAIN_SIZE = 500
 
@@ -217,8 +215,8 @@ export interface RewardChainVerdictResult {
  * - KEEP: هیچ کاری.
  * - VOID با x = ۰: همه‌ی بارکدهای زنده `CANCELED` و کل مانده در `voidedUnusedAmount`.
  * - VOID با x > ۰ (بارکد خرج‌شده): همان `CANCELED`؛ x از بازپرداخت کم می‌شود و در
- *   `RewardClawbackPayment` ثبت می‌شود؛ مانده‌ی تسویه‌نشده (مانده‌ی خالص زنجیره) با **جانشین**
- *   بارکد پاداش (`sourceInvoiceId` = فاکتور اصلی) صادر می‌شود و `voidedUnusedAmount` صفر است.
+ *   `RewardClawbackPayment` ثبت می‌شود؛ تمام مانده‌ی خرج‌نشده می‌سوزد، reward successor صادر نمی‌شود
+ *   و `voidedUnusedAmount` همان مانده را ثبت می‌کند.
  * - `allowClawback = false`: x > ۰ fail-closed رد می‌شود؛ caller باید تسویه‌ی کامل و تطبیق‌داده‌شده ارائه کند.
  */
 export async function applyRewardChainVerdicts(
@@ -236,6 +234,7 @@ export async function applyRewardChainVerdicts(
     /** تسویه‌ی بازپرداخت (لازم وقتی x > ۰). */
     settlement?: RewardClawbackSettlement | null
     shiftId?: number | null
+    originTerminalNumber?: number | null
   }
 ): Promise<RewardChainVerdictResult> {
   const root = await rootInvoiceIdOf(tx, input.invoiceId)
@@ -303,34 +302,9 @@ export async function applyRewardChainVerdicts(
       })
     }
 
-    let successorId: number | null = null
-    if (x > 0 && unusedAfterX > 0) {
-      const invoice = await tx.saleInvoice.findUnique({
-        where: { id: Number(grant.invoiceId) },
-        select: { customerId: true, receiptNo: true }
-      })
-      const successor: any = await issueStoreCredit(tx as any, {
-        amount: unusedAfterX,
-        source: CreditSource.REWARD,
-        rewardIssueAuthorized: true,
-        lineageId: Number(grant.lineageId),
-        returnId: input.returnId,
-        sourceInvoiceId: Number(grant.invoiceId),
-        customerId: invoice?.customerId ?? null,
-        userId: input.userId,
-        issuedAt: input.now,
-        days: null,
-        multiUse: false,
-        maxUses: 1,
-        carryRemainder: true,
-        restrictScope: 'ALL',
-        note: `جانشین مانده‌ی پاداش؛ فاکتور ${invoice?.receiptNo ?? grant.invoiceId}`
-      } as any)
-      successorId = Number(successor.id)
-      out.successorCreditIds.push(successorId)
-    }
-    // مانده‌ی جانشین‌دار دیگر «باطل‌شده» نیست؛ بی‌جانشین با x>۰ مانده‌ای ندارد.
-    const unusedRecorded = successorId != null ? 0 : x > 0 ? 0 : liveTotal
+    // هر ماندهٔ استفاده‌نشده می‌سوزد؛ مبلغ clawback فقط x خرج‌شده را تسویه می‌کند.
+    // هیچ reward successor صادر نمی‌شود، چه x صفر باشد چه مثبت.
+    const unusedRecorded = unusedAfterX
 
     await tx.saleRewardGrant.update({
       where: { id: grant.id },
@@ -362,6 +336,7 @@ export async function applyRewardChainVerdicts(
           method: input.settlement?.method ?? 'NONE',
           userId: input.userId,
           shiftId: input.shiftId ?? null,
+          originTerminalNumber: input.originTerminalNumber ?? null,
           paidAtJalali: toJalaliDate(input.now),
           idempotencyKey: `reward-clawback:${grant.id}:${input.returnId}`
         }
@@ -375,7 +350,7 @@ export async function applyRewardChainVerdicts(
       entityId: Number(grant.id),
       userId: input.userId,
       before: JSON.stringify({ status: 'ISSUED', thresholdSnapshot: Number(grant.thresholdSnapshot) }),
-      after: JSON.stringify({ status: 'VOIDED', basisN: out.basisN, clawback: x, unused: unusedRecorded, successorId }),
+      after: JSON.stringify({ status: 'VOIDED', basisN: out.basisN, clawback: x, unused: unusedRecorded, successorId: null }),
       note: input.reason
     })
 

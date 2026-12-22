@@ -1,6 +1,6 @@
 // دفتر آزمون پیش‌نمایش تسویه‌ی پاداش (بخش ۹-۱): فقط‌خواندنی و هم‌عدد با ثبت.
 // F = ۱۰۰ میلیون نقد (A = ۳۰، B = ۷۰)، پاداش ۵۰۰ هزار، G از آن ۳۰۰ هزار خرج می‌کند.
-// پیش‌نمایش برگشت A باید x=۳۰۰ هزار و ماندهٔ جانشین=۲۰۰ هزار بدهد؛ پیش‌نمایش نباید چیزی بنویسد.
+// پیش‌نمایش برگشت A باید x=۳۰۰ هزار و burn ماندهٔ ۲۰۰ هزار را نشان دهد؛ پیش‌نمایش نباید چیزی بنویسد.
 //
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-clawback-preview.db.ts
 import assert from 'node:assert/strict'
@@ -65,7 +65,7 @@ const before = snapshot()
 const p1 = await salesService.previewRewardReturnClawback({ invoiceId: F.id, lines: [{ saleItemId: lineA, qty: 1 }] })
 assert.equal(p1.ok, true, 'پیش‌نمایش معتبر')
 assert.equal(p1.clawback, 300_000, 'x برابر مصرف واقعیِ ۳۰۰ هزار است')
-assert.equal(p1.successorAmount, 200_000, 'ماندهٔ خرج‌نشدهٔ ۲۰۰ هزار به جانشین می‌رود')
+assert.equal(p1.successorAmount, 0, 'هیچ مانده‌ای به جانشین پاداش تبدیل نشود')
 assert.equal(p1.grantCount, 1, 'یک پاداش زنده')
 assert.deepEqual(snapshot(), before, 'پیش‌نمایش هیچ ردیفی ننوشت')
 
@@ -81,8 +81,9 @@ const ret: any = await salesService.createReturn({
 } as any)
 assert.equal(Number(ret.refundAmount), 29_700_000, 'بازپرداخت خالص = ۳۰ میلیون − x سیصد هزار')
 const successor = sql.prepare('SELECT amount, source FROM "StoreCredit" WHERE returnId=? AND source=?').get(Number(ret.id), 'REWARD') as any
-assert.ok(successor, 'جانشین REWARD صادر شده باشد')
-assert.equal(Number(successor.amount), 200_000, 'ماندهٔ پاداش ۲۰۰ هزار محفوظ بماند')
+assert.equal(successor, undefined, 'هیچ جانشین REWARD صادر نشود')
+assert.equal(Number(sql.prepare('SELECT voidedUnusedAmount FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)).voidedUnusedAmount), 200_000,
+  'ماندهٔ ۲۰۰هزاری در ledger به‌عنوان سوخته ثبت شود')
 const p2 = await salesService.previewRewardReturnClawback({ invoiceId: F.id, lines: [{ saleItemId: lineB, qty: 1 }] })
 assert.equal(p2.ok, true)
 assert.equal(p2.clawback, 0, 'بعد از VOID، پیش‌نمایش x ندارد')

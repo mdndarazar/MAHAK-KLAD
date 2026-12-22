@@ -1,4 +1,4 @@
-// N15: چرخهٔ پاداش بین سه صندوق/شیفت؛ پول دریافتی بابت x به صندوقِ برگشت می‌رسد و در بستن آن شیفت شمرده می‌شود.
+// N15: چرخهٔ پاداش بین شیفت‌ها؛ وصول cash/card بابت x دقیقاً یک‌بار به مرجع صندوق/کارتخوان می‌رسد.
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-clawback-cashbox-n15.db.ts
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -59,14 +59,23 @@ const returnLine = sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId
 const ret: any = await salesService.createReturn({
   userId, shiftId: s3, invoiceId: F.id, full: false,
   lines: [{ saleItemId: Number(returnLine.id), qty: 1 }],
-  refundMethod: 'CASH', refundAmount: 300_000, rewardClawbackCash: 200_000
+  refundMethod: 'CASH', refundAmount: 300_000, rewardClawbackCash: 100_000, rewardClawbackCard: 100_000
 } as any)
 const clawbackCashIn = sql.prepare("SELECT amount,shiftId FROM \"CashMovement\" WHERE refType='RewardClawbackPayment' AND refId=? AND type='CASH_IN'").get(Number(ret.id)) as any
-assert.equal(Number(clawbackCashIn.amount), 200_000, 'N15: ورود نقدی تفاوت x به‌درستی ثبت شود')
+assert.equal(Number(clawbackCashIn.amount), 100_000, 'N15: فقط سهم نقدی تفاوت x در CashMovement ثبت شود')
+const clawbackLedger: any = sql.prepare('SELECT customerPaidCash,customerPaidCard,originTerminalNumber FROM "RewardClawbackPayment" WHERE returnId=?').get(Number(ret.id))
+assert.equal(Number(clawbackLedger.customerPaidCash), 100_000, 'N15: سهم نقدی در دفتر clawback ثبت باشد')
+assert.equal(Number(clawbackLedger.customerPaidCard), 100_000, 'N15: سهم کارتی در دفتر clawback ثبت باشد')
+assert.equal(clawbackLedger.originTerminalNumber, null, 'N15: main box به صورت null ثبت شود')
 assert.equal(Number(clawbackCashIn.shiftId), s3, 'N15: وجه به صندوقِ شیفت برگشت نسبت داده شود')
 assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"CashMovement\" WHERE refType='RewardClawbackPayment' AND refId=? AND shiftId=?").get(Number(ret.id), s1).n), 0, 'N15: صندوق صدور آلوده نشود')
 assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"CashMovement\" WHERE refType='RewardClawbackPayment' AND refId=? AND shiftId=?").get(Number(ret.id), s2).n), 0, 'N15: صندوق خرج آلوده نشود')
-const close = await cashboxService.close({ shiftId: s3, explicitShift: true, userId, openingFloat: 0, countedCash: 200_000, closeShift: false } as any)
-assert.equal(Number(close.cashClose?.expectedCash ?? close.expectedCash), 200_000, 'N15: بستن صندوق شیفت ۳ وجه دریافتی x را در انتظار نقد بیاورد')
-assert.equal(Number(close.cashClose?.cashDifference ?? close.cashDifference ?? close.difference), 0, 'N15: شمارش دقیق وجه ورودی x مغایرت نسازد')
-console.log('N15 three-shift reward cashbox PASS')
+const close = await cashboxService.close({ shiftId: s3, explicitShift: true, userId, openingFloat: 0, countedCash: 100_000, closeShift: false } as any)
+assert.equal(Number(close.cashClose?.expectedCash ?? close.expectedCash), 100_000, 'N15: سهم نقدی x فقط در انتظار نقد بیاید')
+assert.equal(Number(close.cashClose?.components?.cardExpected ?? 0), 100_000, 'N15: سهم کارتی x فقط در انتظار کارتخوان بیاید')
+assert.equal(Number(close.cashClose?.cashDifference ?? close.cashDifference ?? close.difference), 0, 'N15: شمارش دقیق نقد مغایرت نسازد')
+const physical = await cashboxService.expectedPhysicalTotal({ shiftId: s3 })
+assert.equal(Number(physical.cash), 100_000)
+assert.equal(Number(physical.card), 100_000)
+assert.equal(Number(physical.total), 200_000, 'N15: official MAIN+7+8 شامل cash+card هرکدام یک‌بار باشد')
+console.log('N15 three-shift reward cash/card reference PASS')

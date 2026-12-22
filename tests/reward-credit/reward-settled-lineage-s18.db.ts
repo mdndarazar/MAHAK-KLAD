@@ -1,4 +1,4 @@
-// S18: x که در F تسویه شد، حتی با مصرف پخش‌شده بین G1/G2 و برگشت G1 برنمی‌گردد.
+// S18: clawback تسویه‌شده پس از برگشت هر فاکتور مصرف‌کننده، فقط همان سهم را به اعتبار عادی برمی‌گرداند؛ پاداش احیا نمی‌شود.
 // node --import ./test/harness/register.mjs tests/reward-credit/reward-settled-lineage-s18.db.ts
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -74,10 +74,30 @@ await salesService.createReturn({
   lines: [{ saleItemId: Number(G1line.id), qty: 1 }], refundMethod: 'CASH', refundAmount: 4_700_000
 } as any)
 currentGrant = sql.prepare('SELECT status,clawbackAmount FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)) as any
-assert.equal(currentGrant.status, 'VOIDED', 'S18: برگشت G1 وضعیت تسویهٔ F را عوض نکند')
-assert.equal(Number(currentGrant.clawbackAmount), 500_000, 'S18: x تسویه‌شده به مشتری برنگردد')
-assert.equal(Number(sql.prepare('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?').get(Number(grant.lineageId)).usedAmount), 500_000, 'S18: سهم تسویه‌شده از lineage خارج نشود')
-assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "StoreCredit" WHERE lineageId=?').get(Number(grant.lineageId)).n), 1, 'S18: برای سهم کاملاً تسویه‌شده جانشین تازه صادر نشود')
-assert.equal(sql.prepare('SELECT reversedAt FROM "StoreCreditRedemption" WHERE invoiceId=?').get(G1.id).reversedAt, null, 'S18: مصرفِ سهمی که تسویه شده، مصرف معتبر باقی بماند')
-assert.equal(Number(sql.prepare('SELECT amount FROM "CreditReturnAllocation" WHERE returnId=(SELECT id FROM "SaleReturn" WHERE invoiceId=? ORDER BY id DESC LIMIT 1) AND creditRestored=0').get(G1.id)?.amount ?? 0), 0, 'S18: روی سند برگشت G1 اعتبار تسویه‌شده جایگزین نشود')
-console.log('S18 settled reward across successor lineage PASS')
+assert.equal(currentGrant.status, 'VOIDED', 'S18: برگشت G1 وضعیت تسویهٔ فاکتور منبع را عوض نکند')
+assert.equal(Number(currentGrant.clawbackAmount), 500_000, 'S18: سابقهٔ clawback قبلی تغییر نکند')
+assert.equal(Number(sql.prepare('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?').get(Number(grant.lineageId)).usedAmount), 500_000, 'S18: lineage پاداش باطل‌شده زنده/کم نشود')
+const G1return: any = sql.prepare('SELECT id FROM "SaleReturn" WHERE invoiceId=? ORDER BY id DESC LIMIT 1').get(G1.id)
+const G1restore: any = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE returnId=? AND source='EXCHANGE'").get(Number(G1return.id))
+assert.ok(G1restore, 'S18: clawback سهم G1 به اعتبار عادی برگردد')
+assert.equal(Number(G1restore.amount), 300_000, 'S18: فقط سهم 300هزاری مصرف‌شده در G1 برگردد')
+assert.notEqual(Number(G1restore.lineageId), Number(grant.lineageId), 'S18: اعتبار برگشتی lineage پاداش را احیا نکند')
+assert.equal(Number(sql.prepare('SELECT COUNT(*) AS n FROM "StoreCredit" WHERE lineageId=?').get(Number(grant.lineageId)).n), 1, 'S18: reward successor صادر نشود')
+assert.ok(sql.prepare('SELECT reversedAt FROM "StoreCreditRedemption" WHERE invoiceId=?').get(G1.id).reversedAt, 'S18: مصرف G1 پس از برگشت کامل علامت برگشتی بخورد')
+const G1allocation: any = sql.prepare('SELECT amount,creditRestored,restoredCreditId FROM "CreditReturnAllocation" WHERE returnId=? AND sourceCreditId=? AND amount>0 ORDER BY id DESC LIMIT 1').get(Number(G1return.id), Number(rootCredit.id))
+assert.equal(Number(G1allocation.amount), 300_000, 'S18: دفتر برگشت سهم 300هزاری را ثبت کند')
+assert.equal(Number(G1allocation.creditRestored), 1, 'S18: دفتر، اعتبار برگشتی را تأیید کند')
+assert.equal(Number(G1allocation.restoredCreditId), Number(G1restore.id), 'S18: دفتر به بارکد جانشین عادی پیوند بخورد')
+
+const G2line: any = sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?').get(G2.id)
+await salesService.createReturn({
+  userId, shiftId, invoiceId: G2.id, full: true,
+  lines: [{ saleItemId: Number(G2line.id), qty: 1 }], refundMethod: 'CASH', refundAmount: 4_800_000
+} as any)
+const G2return: any = sql.prepare('SELECT id FROM "SaleReturn" WHERE invoiceId=? ORDER BY id DESC LIMIT 1').get(G2.id)
+const G2restore: any = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE returnId=? AND source='EXCHANGE'").get(Number(G2return.id))
+assert.ok(G2restore, 'S18: clawback سهم G2 نیز به اعتبار عادی برگردد')
+assert.equal(Number(G2restore.amount), 200_000, 'S18: سهم G2 دقیقاً 200هزار باشد')
+assert.equal(Number(sql.prepare('SELECT SUM(amount) AS n FROM "CreditReturnAllocation" WHERE sourceCreditId=? AND creditRestored=1').get(Number(rootCredit.id)).n), 500_000, 'S18: کل restore از 500هزار تسویه‌شده بیشتر نشود')
+assert.equal(Number(sql.prepare('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?').get(Number(grant.lineageId)).usedAmount), 500_000, 'S18: برگشت فاکتورهای مصرف‌کننده lineage reward باطل‌شده را دست‌کاری نکند')
+console.log('S18 settled reward returns as ordinary credit across consumer invoices PASS')

@@ -68,7 +68,7 @@ const rid = Number(ret.id ?? ret.returnId)
 const g = sql.prepare('SELECT * FROM "SaleRewardGrant" WHERE id=?').get(Number(grant.id)) as any
 assert.equal(g.status, 'VOIDED', 'N = 70 < 100 ⇒ باطل')
 assert.equal(Number(g.clawbackAmount), 200_000, 'x = مصرف خالص = 200 هزار')
-assert.equal(Number(g.voidedUnusedAmount), 0, 'مانده با جانشین تسویه شده؛ voidedUnused صفر')
+assert.equal(Number(g.voidedUnusedAmount), 300_000, 'ماندهٔ خرج‌نشده بسوزد')
 
 const original = sql.prepare('SELECT status, voidedAt FROM "StoreCredit" WHERE id=?').get(Number(grant.storeCreditId)) as any
 assert.equal(original.status, 'CANCELED', 'بارکد اصلی باطل شود')
@@ -77,12 +77,7 @@ assert.ok(original.voidedAt, 'زمان ابطال ثبت شود')
 const successors = sql.prepare(
   "SELECT id, amount, status, source, sourceInvoiceId, lineageId, returnId FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=?"
 ).all(rid) as any[]
-assert.equal(successors.length, 1, 'یک جانشین پاداش برای مانده صادر شود')
-const s = successors[0]
-assert.equal(Number(s.amount), 300_000, 'جانشین = مانده‌ی ۵۰۰ − ۲۰۰ هزار')
-assert.equal(s.status, 'ACTIVE', 'جانشین فعال و قابل تحویل')
-assert.equal(Number(s.sourceInvoiceId), F.id, 'sourceInvoiceId = فاکتور اصلی F')
-assert.equal(Number(s.lineageId), Number(rewardRow.lineageId ?? grant.lineageId), 'همان lineage')
+assert.equal(successors.length, 0, 'برای ماندهٔ پاداش هیچ جانشین REWARD صادر نشود')
 
 const r = sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(rid) as any
 assert.equal(Number(r.refundAmount), 29_800_000, 'بازپرداخت خالص = 30 − 0٫2 میلیون')
