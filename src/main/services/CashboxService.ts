@@ -575,12 +575,21 @@ async function paymentMutationsInWindow(from: Date, to: Date) {
  * باشد پول کجا رفته و هیچ مبلغی «بی‌توضیح» نماند.
  * ===========================================================================
  */
+async function rewardClawbackCardTotal(input: { from: Date; to: Date; shiftId?: number | null; box?: number | 'MAIN' | null }) {
+  const where: any = { createdAt: { gte: input.from, lte: input.to } }
+  if (input.shiftId != null) where.shiftId = input.shiftId
+  if (input.box !== undefined) where.originTerminalNumber = input.box === 'MAIN' || input.box == null ? null : input.box
+  const result = await prisma.rewardClawbackPayment.aggregate({ where, _sum: { customerPaidCard: true } })
+  return Number(result?._sum?.customerPaidCard ?? 0)
+}
+
 function cashCloseComponents(input: {
   openingFloat: number
   acc: { cash: any; cheques: any; credit: any; returns: any } | null
   fallbackCash: number
   deposits: number
   withdrawals: number
+  rewardClawbackCard?: number
 }) {
   const acc = input.acc
   return {
@@ -610,13 +619,15 @@ function cashCloseComponents(input: {
     /** ---- دو ردیفِ صرفاً توضیحی: در `expectedCash` نیستند ---- */
     managerAccountReceived: acc?.cash.managerAccountReceived ?? 0,
     destinationUnknownReceived: acc?.cash.destinationUnknownReceived ?? 0,
-    /** «انتظار کارتخوان» = دریافتی کارت + چکی که با کارتخوان وصول شد + سهم کارتِ وصولی قبل */
+    /** «انتظار کارتخوان» = دریافتی کارت + چکِ کارت + clawback کارتیِ این بازه */
+    rewardClawbackCard: input.rewardClawbackCard ?? 0,
     /**
      * نشست ۱۶۴ · Y21 — `cardReceived` و `clearedToCard` از قبل وصول دوره‌ی قبل را دارند؛
      * `settledPriorCard` دیگر جدا جمع زده نمی‌شود (همان دوبارشماریِ نقد، سمت کارتخوان).
+     * clawback کارتی از دفتر مستقل RewardClawbackPayment می‌آید و در Payment فروش نیست.
      */
     cardExpected:
-      (acc?.cash.cardReceived ?? 0) + (acc?.cheques.clearedToCard ?? 0)
+      (acc?.cash.cardReceived ?? 0) + (acc?.cheques.clearedToCard ?? 0) + (input.rewardClawbackCard ?? 0)
   }
 }
 
@@ -821,6 +832,7 @@ export const cashboxService = {
      */
     const winFrom = shift ? shift.openedAt : range.from
     const winTo = shift ? (shift.closedAt ?? new Date()) : range.to
+    const rewardClawbackCard = await rewardClawbackCardTotal({ from: winFrom, to: winTo, shiftId: shift?.id ?? null })
     const [paymentCount, returnCount, movementCount] = await Promise.all([
       prisma.payment.count({ where: { createdAt: { gte: winFrom, lte: winTo } } }),
       prisma.saleReturn.count({ where: { returnedAt: { gte: winFrom, lte: winTo } } }),
@@ -1133,7 +1145,8 @@ export const cashboxService = {
           acc,
           fallbackCash: s.cashTotal,
           deposits: movements.deposits,
-          withdrawals: movements.withdrawals
+          withdrawals: movements.withdrawals,
+          rewardClawbackCard
         })
       },
       accounting: acc,
@@ -1173,6 +1186,12 @@ export const cashboxService = {
       selectedShift?.openedAt != null
         ? { from: selectedShift.openedAt, to: selectedShift.closedAt ?? range.to }
         : { from: range.from, to: range.to }
+    const rewardClawbackCard = await rewardClawbackCardTotal({
+      from: window.from,
+      to: window.to,
+      shiftId: input.shiftId ?? null,
+      ...(input.box !== undefined ? { box: input.box } : {})
+    })
     const filter: SaleReportFilter = {
       ...boxFilter,
       ...(input.shiftId != null
@@ -1209,7 +1228,8 @@ export const cashboxService = {
       acc,
       fallbackCash: report.totals.cashTotal,
       deposits: movements.deposits,
-      withdrawals: movements.withdrawals
+      withdrawals: movements.withdrawals,
+      rewardClawbackCard
     })
     /**
      * ⚠️ پیش‌نمایش و ثبتِ نهایی **باید** یک عدد بدهند، وگرنه کاربر عددی را تأیید
