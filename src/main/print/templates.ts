@@ -128,6 +128,8 @@ export interface ReceiptData {
   taxTotal?: number
   deliveryFee?: number
   grandTotal: number
+  /** Amount redeemed from store-credit barcodes for this invoice; display-only on receipt. */
+  storeCreditApplied?: number | null
   /** مبلغ پرداختی مشتری (فاکتور فروش عمده می‌تواند جزئی پرداخت شده باشد) */
   paidTotal?: number | null
   /** مانده بدهی با فرمول واحد (`remainingOf`)؛ اگر نباشد از grandTotal − paid ساخته می‌شود. */
@@ -243,7 +245,20 @@ export function receiptHtml(d: ReceiptData, template?: Partial<ReceiptTemplate>,
   if (t.showDiscount) sums.push(sumRow(t.discountLabel, d.discountTotal ?? 0))
   if (t.showTax) sums.push(sumRow(t.taxLabel, d.taxTotal ?? 0))
   if ((d.deliveryFee ?? 0) > 0) sums.push(sumRow('هزینه پیک', d.deliveryFee ?? 0))
-  if (t.showPayable) sums.push(sumRow(t.payableLabel, d.grandTotal, true))
+  const storeCreditApplied = Math.max(0, Math.min(Math.round(d.grandTotal), Math.round(d.storeCreditApplied ?? 0)))
+  if (storeCreditApplied > 0) {
+    // Keep the invoice total immutable/visible, then show the credit deduction and
+    // the amount actually payable. This is receipt-only presentation; ledger values
+    // (grandTotal, paidTotal and remaining) are not recalculated or mutated.
+    sums.push(sumRow('جمع کل فاکتور', d.grandTotal))
+    sums.push(sumRow('پرداخت از بارکد اعتباری', storeCreditApplied))
+    // This line is mandatory for credit-funded receipts even when a generic
+    // template hides the legacy payable row; otherwise the customer sees the
+    // pre-credit total as the amount to pay.
+    sums.push(sumRow('قابل پرداخت پس از کسر اعتبار', Math.max(0, Math.round(d.grandTotal) - storeCreditApplied), true))
+  } else if (t.showPayable) {
+    sums.push(sumRow(t.payableLabel, d.grandTotal, true))
+  }
 
   // «مبلغ پرداختی» و «مانده حساب»: فقط وقتی فاکتور کامل پرداخت نشده است
   // (مثلاً فاکتور عمده‌ی ۲۰ میلیونی که مشتری ۱۰ میلیون داده). در فروش تکی که

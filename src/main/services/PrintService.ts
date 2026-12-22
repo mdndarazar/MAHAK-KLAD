@@ -450,6 +450,9 @@ export const printService = {
       taxTotal: toNumberRial(inv.taxTotal),
       deliveryFee: toNumberRial(inv.deliveryFee),
       grandTotal: toNumberRial(inv.grandTotal),
+      storeCreditApplied: inv.payments
+        .filter(isCreditPay)
+        .reduce((sum, payment) => sum + toNumberRial(payment.amount), 0),
       paidTotal: toNumberRial(inv.paidTotal),
       remaining: (await invoiceRemaining(prisma, inv.id, toNumberRial(inv.grandTotal), toNumberRial(inv.paidTotal))).remaining,
       /**
