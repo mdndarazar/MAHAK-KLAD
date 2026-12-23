@@ -1149,8 +1149,11 @@ export default function SalesReturn() {
           return setErr(`جمع سهم نقد و کارت پس از اعتبار باید دقیقاً ${money(exCashDuePreview)} ریال باشد و هر دو سهم مثبت باشند.`)
       }
       const exchangeRewardX = Math.max(0, Math.round(Number(exFundingPreview?.rewardClawback ?? 0)))
-      const exchangeRewardGross = exSettlementDiff < 0 ? Math.max(0, Math.round(Number(exFundingPreview?.realMoneySurplus ?? 0))) : 0
-      const exchangeRewardOwed = Math.max(0, exchangeRewardX - exchangeRewardGross)
+      // Use the server's net settlement result: eligible source-credit restoration
+      // also offsets clawback, not only the cash/card surplus.
+      const exchangeRewardOwed = exSettlementDiff < 0
+        ? Math.max(0, Math.round(Number(exFundingPreview?.rewardSettlement?.customerOwes ?? 0)))
+        : 0
       const exchangeRewardCash = exRewardCashPay ? Number(exRewardCashPay) : 0
       const exchangeRewardCard = exRewardCardPay ? Number(exRewardCardPay) : 0
       if (!Number.isSafeInteger(exchangeRewardCash) || !Number.isSafeInteger(exchangeRewardCard) || exchangeRewardCash < 0 || exchangeRewardCard < 0)

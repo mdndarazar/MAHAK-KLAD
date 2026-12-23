@@ -26,6 +26,8 @@ assert.match(page, /data-testid="exchange-reward-clawback-box"/, 'تعویض م�
 assert.match(page, /expectedRewardClawback:\s*Number\(exFundingPreview/, 'تعویض x را با مقدار preview قفل می‌کند')
 assert.match(page, /rewardClawbackCash:\s*exRewardCashPay/, 'دریافت مستقیم نقدی x در تعویض ارسال می‌شود')
 assert.match(page, /rewardClawbackCard:\s*exRewardCardPay/, 'دریافت مستقیم کارتی x در تعویض ارسال می‌شود')
+assert.match(page, /const exchangeRewardOwed = exSettlementDiff < 0[\s\S]{0,180}rewardSettlement\?\.customerOwes/, 'اعتبارسنجی ثبت از مبلغ خالص بدهی preview استفاده می‌کند، شامل تهاتر اعتبار منبع‌دار')
+assert.doesNotMatch(page, /exchangeRewardX - exchangeRewardGross/, 'اعتبارسنجی UI نباید فقط وجه نقد را از clawback کم کند')
 assert.match(page, /بازپرداختِ برآوردی:/, 'مبلغ کسرشده و بازپرداخت برآوردی به زبان ساده نمایش داده می‌شود')
 assert.match(page, /ماندهٔ خرج‌نشدهٔ پاداش[\s\S]{0,120}دیگر قابل استفاده نیست/, 'سوختن ماندهٔ استفاده‌نشده توضیح داده می‌شود')
 assert.match(svc, /allowClawback:\s*true,[\s\S]{0,100}settlement:\s*rewardClawbackSettlement/, 'تعویض فقط با settlement محاسبه‌شده گارد را باز می‌کند')
