@@ -27,6 +27,20 @@ export function roundRial(x: number): number {
 }
 
 /**
+ * Cash/card settlement controls must cap against the server's source-aware
+ * money share, not the gross merchandise return (which may include barcode
+ * tender restored separately). Null means the server preview is unavailable;
+ * do not display a misleading gross amount as a selectable cash payout.
+ */
+export function returnMoneyShareFromPreview(
+  preview: { ok?: boolean; returnTotal?: number; fourLines?: { money?: number; barcode?: number } } | null | undefined
+): number | null {
+  if (preview?.ok !== true) return null
+  const amount = Number(preview.fourLines?.money)
+  return Number.isSafeInteger(amount) && amount >= 0 ? amount : null
+}
+
+/**
  * نشست ۱۸۱ — ورودی محاسبه است، نه خروجی نمایش: ردیف Prisma (که حالا `bigint`
  * می‌دهد) باید بدون تبدیل دستی در هر صدازننده پذیرفته شود. همه‌ی مقادیر داخل
  * این فایل از `Number(...)`/`Math.round(...)` عبور می‌کنند و خروجی `number` است.

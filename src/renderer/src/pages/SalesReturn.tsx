@@ -28,7 +28,7 @@ import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/
 import { normalizeCustomerFullName, normalizeCustomerPhone, normalizeCustomerAccountNo } from '@shared/customerContact'
 import CustomerCardTransferDialog, { type CustomerCardDraft } from '../components/returns/CustomerCardTransferDialog'
 import RewardExchangeDisclosure from '../components/returns/RewardExchangeDisclosure'
-import { returnValueOf, isReturnableStatus } from '@shared/returnValue'
+import { returnMoneyShareFromPreview, returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
 import InvoiceFinanceBadge from '../components/returns/InvoiceFinanceBadge'
@@ -673,6 +673,9 @@ export default function SalesReturn() {
     const amount = selected.reduce((s, i) => s + returnValueFor(i, qty[i.saleItemId] ?? 0), 0)
     return { count, qty: q, amount }
   }, [selected, qty])
+  // The seller may settle only the actual-money share. Barcode restoration
+  // remains separately returned by the existing source-credit allocation.
+  const returnSettlementMoneyShare = returnMoneyShareFromPreview(returnPreview)
 
   /**
    * مابه‌التفاوت زنده‌ی تعویض. عیناً همان فرمول سمت main
@@ -2743,7 +2746,7 @@ export default function SalesReturn() {
                   if (m !== 'CARD') setCardPosOverride(null)
                 }}
                 onCardPosLocked={() => setCardPosDialog(true)}
-                returnTotal={totals.amount}
+                returnTotal={returnSettlementMoneyShare}
                 paidTotal={lookup.paidTotal}
               />
               {rewardPreview?.ok && rewardPreview.clawback > 0 && (
@@ -2793,7 +2796,7 @@ export default function SalesReturn() {
                        */
                       value={groupThousands(refundAmount)}
                       onChange={(e) => setRefundAmount(digitsOnly(e.target.value))}
-                      placeholder={groupThousands(String(totals.amount))}
+                      placeholder={returnSettlementMoneyShare == null ? undefined : groupThousands(String(returnSettlementMoneyShare))}
                       inputMode="numeric"
                     />
                   </label>
