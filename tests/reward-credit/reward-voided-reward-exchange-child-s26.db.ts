@@ -86,7 +86,7 @@ const childId = Number(exchange.exchangeInvoiceId)
 const childItem = sql.prepare(`SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?`).get(childId) as any
 const childReturn: any = await salesService.createReturn({
   userId, shiftId, invoiceId: childId, full: true,
-  lines: [{ saleItemId: Number(childItem.id), qty: 1 }], refundMethod: 'STORE_CREDIT', refundAmount: 5_000_000
+  lines: [{ saleItemId: Number(childItem.id), qty: 1 }], refundMethod: 'STORE_CREDIT', refundAmount: 4_800_000
 } as any)
 const childReturnId = Number(childReturn.id ?? childReturn.returnId)
 assert.equal(Number(childReturn.exchangeSourceCreditClosedExpiredAmount ?? 0), 0, 'سهم REWARD باطل‌شده منقضی شمرده نشود')

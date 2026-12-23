@@ -21,6 +21,6 @@ function greenBlock(text: string): string {
 
 const current = greenBlock(readFileSync(FILE, 'utf8'))
 assert.match(current, /data-testid="return-reward-clawback-result"/, 'N11: نتیجهٔ ثبت‌شده دلیل و مبلغ x را نشان می‌دهد')
-assert.match(current, /خالص \{money\(retResult\.rewardClawback\.netRefund\)\}/, 'N11: فروشنده مبلغ نهایی خالص را می‌بیند')
+assert.match(current, /از \{money\(retResult\.rewardClawback\.gross\)\} ریال، \{money\(retResult\.rewardClawback\.netRefund\)\} ریال به مشتری برمی‌گردد/, 'N11: مبلغ دریافتی مشتری با زبان روشن نمایش داده می‌شود')
 
 console.log('N11 green box OK')

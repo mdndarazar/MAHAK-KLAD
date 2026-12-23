@@ -245,7 +245,7 @@ export default function SalesReturn() {
   // دفتر آزمون ۴-۷۸ — آخرین پیش‌نمایش فقط‌خوانندهٔ خلاصهٔ برگشت (برای نمایش پس از ثبت هم نگه داشته می‌شود)
   const [returnPreview, setReturnPreview] = useState<FundingPreview | null>(null)
   /** بخش ۹-۱: x بارکد پاداش خرج‌شده‌ای که این برگشت تسویه می‌کند (فقط‌خواندنی) و پرداخت تفاوت مشتری */
-  const [rewardPreview, setRewardPreview] = useState<{ ok: boolean; error?: string; clawback: number; successorAmount?: number } | null>(null)
+  const [rewardPreview, setRewardPreview] = useState<{ ok: boolean; error?: string; clawback: number; successorAmount?: number; burnedUnusedAmount?: number } | null>(null)
   const [rewardCashPay, setRewardCashPay] = useState('')
   const [rewardCardPay, setRewardCardPay] = useState('')
   const [stageClosed, setStageClosed] = useState(false)
@@ -1724,8 +1724,8 @@ export default function SalesReturn() {
           </span>
           {retResult.rewardClawback?.amount > 0 && (
             <span className="px-2 py-1 rounded bg-amber-50 border border-amber-400 font-bold" data-testid="return-reward-clawback-result">
-              دلیل کسر بازپرداخت: x پاداش {money(retResult.rewardClawback.amount)} ریال؛
-              {' '}بازپرداخت ناخالص {money(retResult.rewardClawback.gross)} − x = خالص {money(retResult.rewardClawback.netRefund)} ریال
+              از بازپرداختِ این برگشت، {money(retResult.rewardClawback.amount)} ریال بابت پاداشی که قبلاً خرج شده کم شد؛
+              {' '}از {money(retResult.rewardClawback.gross)} ریال، {money(retResult.rewardClawback.netRefund)} ریال به مشتری برمی‌گردد.
               {(retResult.rewardClawback.customerPaidCash ?? 0) + (retResult.rewardClawback.customerPaidCard ?? 0) > 0 &&
                 ` · دریافت مستقیم از مشتری ${money((retResult.rewardClawback.customerPaidCash ?? 0) + (retResult.rewardClawback.customerPaidCard ?? 0))} ریال`}
             </span>
@@ -1803,10 +1803,10 @@ export default function SalesReturn() {
           <span className="kbd">{exResult.settlementLabel}</span>
           {(exResult.rewardClawback ?? 0) > 0 && (
             <span className="px-2 py-1 rounded bg-amber-50 border border-amber-400 font-bold" data-testid="exchange-reward-clawback-result">
-              x پاداش: {money(exResult.rewardClawback)} ریال
+              {money(exResult.rewardClawback)} ریال بابت پاداش خرج‌شده از بازپرداخت کم شد
               {(exResult.rewardClawbackCustomerPaidCash ?? 0) + (exResult.rewardClawbackCustomerPaidCard ?? 0) > 0
-                ? ` · دریافتی مستقیم نقد/کارت ${money((exResult.rewardClawbackCustomerPaidCash ?? 0) + (exResult.rewardClawbackCustomerPaidCard ?? 0))} ریال`
-                : ' · از بازپرداخت/اعتبار کسر شد'}
+                ? ` · مشتری ${money((exResult.rewardClawbackCustomerPaidCash ?? 0) + (exResult.rewardClawbackCustomerPaidCard ?? 0))} ریال را نقد/کارت پرداخت کرد`
+                : ' · پرداخت جداگانه‌ای از مشتری گرفته نشد'}
             </span>
           )}
           {(exResult.sourceCreditRestoredAmount ?? 0) > 0 && (
@@ -2371,8 +2371,8 @@ export default function SalesReturn() {
                 )}
                 {Number(exFundingPreview?.rewardClawback ?? 0) > 0 && (
                   <div className="col-span-2 md:col-span-4 rounded border-2 border-amber-400 bg-amber-50 p-3 space-y-2" data-testid="exchange-reward-clawback-box">
-                    <b>تسویهٔ پاداش خرج‌شده: {money(Number(exFundingPreview.rewardClawback))} ریال</b>
-                    <div className="kbd">این x از وجه واقعیِ قابل‌بازپرداخت تعویض کم می‌شود. اگر x از آن بیشتر باشد، تفاوت باید جداگانه نقد یا کارت دریافت شود؛ این مبلغ جزو دریافتی فاکتور تعویض نیست.</div>
+                    <b>این تعویض، بارکد پاداش را باطل می‌کند.</b>
+                    <div className="kbd">مشتری قبلاً {money(Number(exFundingPreview.rewardClawback))} ریال از پاداش خرج کرده است. این مبلغ را از پولی که باید به او برگردانیم کم می‌کنیم؛ اگر بازپرداخت کافی نباشد، فقط تفاوت را نقد یا با کارت می‌گیریم.</div>
                     {(() => {
                       const gross = exSettlementDiff < 0 ? Math.max(0, Number(exFundingPreview.realMoneySurplus ?? 0)) : 0
                       const owed = Math.max(0, Number(exFundingPreview.rewardClawback) - gross)
@@ -2743,7 +2743,7 @@ export default function SalesReturn() {
               />
               {rewardPreview?.ok && rewardPreview.clawback > 0 && (
                 <div className="bg-amber-50 border-2 border-amber-400 rounded p-3 space-y-2" data-testid="reward-clawback-box">
-                  <b className="text-amber-900">تسویه‌ی بارکد پاداش خرج‌شده: {money(rewardPreview.clawback)} ریال</b>
+                  <b className="text-amber-900">پاداشی که مشتری قبلاً خرج کرده و از بازپرداخت کم می‌شود: {money(rewardPreview.clawback)} ریال</b>
                   {(() => {
                     const typedGross = refundAmount.trim() ? Number(refundAmount.replace(/[^0-9]/g, '')) : null
                     const estimatedGross = typedGross != null && Number.isSafeInteger(typedGross)
@@ -2753,13 +2753,12 @@ export default function SalesReturn() {
                     const customerOwes = Math.max(0, Number(rewardPreview.clawback) - estimatedGross)
                     return (
                       <div className="rounded border border-amber-300 bg-white p-2 space-y-1 kbd leading-6">
-                        <div>مبلغ ناخالصِ وجه واقعیِ برآوردشده: <b>{money(estimatedGross)}</b> ریال</div>
-                        <div>کسرِ مبلغ پاداشی که قبلاً خرج شده (x): <b>− {money(rewardPreview.clawback)}</b> ریال</div>
-                        <div className="text-emerald-800 font-extrabold">بازپرداخت خالص برآوردی از طرف فروشگاه: {money(netRefund)} ریال</div>
-                        {customerOwes > 0 && <div className="text-rose-800 font-bold">چون x از بازپرداخت بیشتر است، مشتری باید {money(customerOwes)} ریال نقد یا کارت بپردازد.</div>}
-                        {(rewardPreview.successorAmount ?? 0) > 0 && <div>ماندهٔ خرج‌نشدهٔ پاداش ({money(rewardPreview.successorAmount ?? 0)} ریال): بارکد قبلی باطل می‌شود و این مانده به‌صورت بارکد جانشین صادر می‌شود؛ این مبلغ نقد نیست.</div>}
-                        <div className="text-slate-600">این برآورد از پیش‌نمایش برگشت/مبلغ واردشده ساخته شده؛ سرور سقف پشتوانهٔ وجه و مبلغ نهایی را دوباره محاسبه می‌کند و اگر با آن ناسازگار باشد ثبت را رد می‌کند.</div>
-                        <div>تفاوت x با بارکد اعتباری یا کارت‌به‌کارت مدیر تسویه نمی‌شود.</div>
+                        <div>این برگشت باعث می‌شود خریدِ پاداش‌دهنده دیگر به حد لازم نرسد؛ پس بارکد پاداش باطل می‌شود.</div>
+                        <div>مشتری قبلاً <b>{money(rewardPreview.clawback)}</b> ریال از آن پاداش را خرج کرده است. این مبلغ از پولی که قرار است به او برگردانیم کم می‌شود.</div>
+                        <div>بازپرداختِ برآوردی: <b>{money(estimatedGross)}</b> − مبلغ پاداشِ خرج‌شده <b>{money(rewardPreview.clawback)}</b> = <b className="text-emerald-800">{money(netRefund)}</b> ریال.</div>
+                        {customerOwes > 0 && <div className="text-rose-800 font-bold">این بار مبلغ پاداشِ خرج‌شده از بازپرداخت بیشتر است؛ مشتری باید فقط تفاوتِ {money(customerOwes)} ریال را نقد یا با کارت بپردازد.</div>}
+                        {(rewardPreview.burnedUnusedAmount ?? 0) > 0 && <div>ماندهٔ خرج‌نشدهٔ پاداش، {money(rewardPreview.burnedUnusedAmount ?? 0)} ریال، هم باطل می‌شود و دیگر قابل استفاده نیست؛ بارکد تازه‌ای برای این مانده صادر نمی‌شود.</div>}
+                        <div className="text-slate-600">این مبلغ برآوردی است؛ مبلغ نهایی را سیستم هنگام ثبت دوباره حساب می‌کند.</div>
                       </div>
                     )
                   })()}

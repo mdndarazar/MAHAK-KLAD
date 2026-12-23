@@ -76,7 +76,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
-import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue } from '@shared/rewardCredit'
+import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue, settledSlices } from '@shared/rewardCredit'
 import { applyRewardChainVerdicts, previewRewardClawback, type RewardClawbackSettlement } from './rewardChainVoid'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
@@ -2823,6 +2823,65 @@ async function exchangeReturnFundingBuckets(
 }
 
 
+/**
+ * Shares of voided reward redemptions already settled by clawback. Such shares
+ * have become paid-for source credit and may fund an exchange replacement; an
+ * unspent reward remainder is never included.
+ */
+async function settledRewardReturnShares(
+  tx: Prisma.TransactionClient,
+  buckets: Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>[]
+): Promise<Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>> {
+  const result = new Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>()
+  const remainingByRedemption = new Map<number, number>()
+  const loadedLineages = new Set<number>()
+  const rewardBuckets = buckets.filter((bucket) =>
+    String(bucket.credit?.source ?? '') === CreditSource.REWARD && isVoidedRewardBarcode(bucket.credit)
+  ).slice().sort((a, b) => Number(a.sourceRedemptionId ?? 0) - Number(b.sourceRedemptionId ?? 0))
+  for (const bucket of rewardBuckets) {
+    const lineageId = Number(bucket.credit.lineageId ?? bucket.credit.id)
+    if (loadedLineages.has(lineageId)) continue
+    loadedLineages.add(lineageId)
+    const grant = await (tx as any).saleRewardGrant.findFirst({
+      where: { lineageId }, select: { status: true, clawbackAmount: true }
+    })
+    if (!grant || String(grant.status) !== 'VOIDED' || toNumberRial(grant.clawbackAmount ?? 0) <= 0) continue
+    const uses: Array<{ id: number; amount: unknown }> = await tx.storeCreditRedemption.findMany({
+      where: { lineageId, reversedAt: null }, orderBy: { id: 'asc' }, select: { id: true, amount: true }
+    })
+    const ids = uses.map((use) => Number(use.id))
+    const priorRows = ids.length ? await tx.creditReturnAllocation.findMany({
+      where: { redemptionId: { in: ids }, creditRestored: true },
+      select: { returnId: true, redemptionId: true, amount: true }
+    }) : []
+    const returnIds = [...new Set((priorRows as any[]).map((row) => Number(row.returnId)))]
+    const active = returnIds.length ? await tx.saleReturn.findMany({
+      where: { id: { in: returnIds }, voidedAt: null }, select: { id: true }
+    }) : []
+    const activeIds = new Set((active as any[]).map((row) => Number(row.id)))
+    const priorByRedemption = new Map<number, number>()
+    for (const row of priorRows as any[]) {
+      if (!activeIds.has(Number(row.returnId))) continue
+      const id = Number(row.redemptionId)
+      priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
+    }
+    const slices = settledSlices(uses.map((use) => ({
+      id: Number(use.id),
+      amount: Math.max(0, toNumberRial(use.amount as any) - (priorByRedemption.get(Number(use.id)) ?? 0))
+    })), toNumberRial(grant.clawbackAmount))
+    for (const [id, amount] of slices) remainingByRedemption.set(id, amount)
+  }
+  for (const bucket of rewardBuckets) {
+    const id = Number(bucket.sourceRedemptionId ?? 0)
+    if (!id) throw new BusinessError('مصرف تاریخیِ اعتبار پاداش در تعویض پیدا نشد؛ منشأ مالی قابل اثبات نیست.')
+    const available = remainingByRedemption.get(id) ?? 0
+    const settled = Math.min(Math.max(0, Math.round(bucket.amount)), available)
+    result.set(bucket, settled)
+    remainingByRedemption.set(id, available - settled)
+  }
+  return result
+}
+
 async function planExchangeFunding(
   tx: Prisma.TransactionClient,
   input: {
@@ -2866,8 +2925,24 @@ async function planExchangeFunding(
     true,
     directDebtAllowance
   )
+  const sourceCreditBuckets = returnedFunding.filter(
+    (bucket): bucket is Extract<ExchangeFundingBucket, { kind: 'CREDIT' }> => bucket.kind === 'CREDIT'
+  )
+  const settledRewardByBucket = await settledRewardReturnShares(tx, sourceCreditBuckets)
+  // A canceled reward barcode is not redeemable, but the slice already clawed
+  // back from the customer is now paid-for value. Let only that settled slice
+  // fund replacement goods. The still-unused reward remainder stays canceled.
+  const replacementFunding = returnedFunding.map((bucket) => {
+    if (bucket.kind !== 'CREDIT' || !isVoidedRewardBarcode(bucket.credit)) return bucket
+    const settled = settledRewardByBucket.get(bucket) ?? 0
+    if (settled <= 0) return bucket
+    return {
+      ...bucket, amount: settled,
+      credit: { ...bucket.credit, source: CreditSource.EXCHANGE, status: CreditStatus.ACTIVE, voidedAt: null }
+    }
+  })
   const eligibleSourceCreditFunding = await planReplacementSourceCredit(
-    tx, returnedFunding, input.replacements, input.exchangeTotal, input.now
+    tx, replacementFunding, input.replacements, input.exchangeTotal, input.now
   )
   const refund = projectExchangeRefundValue(
     returnedFunding,
@@ -9168,7 +9243,7 @@ export const salesService = {
   async previewRewardReturnClawback(input: {
     invoiceId?: number
     lines?: Array<{ saleItemId?: number; qty?: number }>
-  }): Promise<{ ok: boolean; error?: string; clawback: number; basisN: number; grantCount: number; successorAmount: number }> {
+  }): Promise<{ ok: boolean; error?: string; clawback: number; basisN: number; grantCount: number; successorAmount: number; burnedUnusedAmount: number }> {
     try {
       if (!Number.isSafeInteger(Number(input?.invoiceId)) || Number(input.invoiceId) <= 0)
         throw new BusinessError('فاکتور اصلی برای پیش‌نمایش تسویه‌ی پاداش معتبر نیست.')
@@ -9183,10 +9258,12 @@ export const salesService = {
         clawback: preview.clawback,
         basisN: preview.basisN,
         grantCount: preview.plans.length,
-        successorAmount: preview.plans.filter((plan) => plan.x > 0).reduce((sum, plan) => sum + plan.liveTotal, 0)
+        successorAmount: 0,
+        burnedUnusedAmount: preview.plans.filter((plan) => plan.x > 0)
+          .reduce((sum, plan) => sum + Math.max(0, plan.liveTotal), 0)
       }
     } catch (error) {
-      return { ok: false, error: String((error as Error)?.message ?? error), clawback: 0, basisN: 0, grantCount: 0, successorAmount: 0 }
+      return { ok: false, error: String((error as Error)?.message ?? error), clawback: 0, basisN: 0, grantCount: 0, successorAmount: 0, burnedUnusedAmount: 0 }
     }
   },
 
@@ -10397,20 +10474,63 @@ export const salesService = {
       // Return every source-credit share that was not actually consumed on an
       // eligible replacement. This runs for positive, zero, and negative
       // settlements alike; scope/expiry are never converted into cash.
-      const restoreByCreditId = new Map<number, { credit: any; amount: number }>()
+      const settledShareByBucket = await settledRewardReturnShares(tx, sourceCreditRestoreBuckets)
+      const restoreByCreditId = new Map<number, { credit: any; amount: number; settledClawbackAmount: number }>()
       for (const bucket of sourceCreditRestoreBuckets) {
         const id = Number(bucket.credit.id)
         const prior = restoreByCreditId.get(id)
-        restoreByCreditId.set(id, { credit: bucket.credit, amount: (prior?.amount ?? 0) + bucket.amount })
+        restoreByCreditId.set(id, {
+          credit: bucket.credit,
+          amount: (prior?.amount ?? 0) + bucket.amount,
+          settledClawbackAmount: (prior?.settledClawbackAmount ?? 0) + (settledShareByBucket.get(bucket) ?? 0)
+        })
       }
       const sourceCreditRestoreSucceeded = new Map<number, boolean>()
       const sourceCreditRestoreCreditId = new Map<number, number | null>()
-      for (const { credit: sourceCredit, amount } of restoreByCreditId.values()) {
+      const settledRewardSourceCreditIds = new Set<number>()
+      for (const { credit: sourceCredit, amount, settledClawbackAmount } of restoreByCreditId.values()) {
         const sourceExpired = String(sourceCredit.status) === CreditStatus.EXPIRED || isExpiredAt(sourceCredit, now)
         const terminal = ['CANCELED', 'VOIDED', 'SUSPENDED'].includes(String(sourceCredit.status))
         if (sourceExpired) {
           sourceCreditClosedExpiredAmount += amount
           sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
+          continue
+        }
+        if (String(sourceCredit.source ?? '') === CreditSource.REWARD && settledClawbackAmount > 0) {
+          const lineageId = Number(sourceCredit.lineageId ?? sourceCredit.id)
+          const grant = await (tx as any).saleRewardGrant.findFirst({
+            where: { lineageId }, select: { status: true, clawbackAmount: true, lineageId: true }
+          })
+          if (!grant || String(grant.status) !== 'VOIDED' || Number(grant.lineageId) !== lineageId ||
+              toNumberRial(grant.clawbackAmount ?? 0) < settledClawbackAmount)
+            throw new BusinessError('سهم اعتبار برگشتی با مبلغ پاداشِ قبلاً تسویه‌شده تطبیق ندارد؛ تعویض بدون تغییر متوقف شد.')
+          const restored = await issueStoreCredit(tx, {
+            amount: settledClawbackAmount, source: CreditSource.EXCHANGE,
+            returnId: Number(back.id), exchangeInvoiceId: Number(exchangeInvoice.id),
+            sourceInvoiceId: Number(source.id), lineageId: Number(lineageId),
+            customerId: sourceCredit.customerId ?? null, customerName: sourceCredit.customerName ?? null,
+            expiresAtExact: sourceCredit.expiresAt ?? null,
+            length: Math.max(6, String(sourceCredit.code ?? '').length),
+            maxUses: Math.max(1, Number(sourceCredit.maxUses ?? 1)), multiUse: sourceCredit.multiUse === true,
+            carryRemainder: sourceCredit.carryRemainder !== false,
+            restrictScope: String(sourceCredit.restrictScope ?? 'ALL'),
+            restrictCategoryIds: parseIdList(sourceCredit.restrictCategoryIdsJson),
+            restrictVariantIds: parseIdList(sourceCredit.restrictVariantIdsJson),
+            minPurchase: toNumberRial(sourceCredit.minPurchase ?? 0),
+            maxPerTransaction: toNumberRial(sourceCredit.maxPerTransaction ?? 0),
+            customerLocked: sourceCredit.customerLocked === true,
+            holderCompany: sourceCredit.holderCompany ?? null, holderNationalId: sourceCredit.holderNationalId ?? null,
+            holderPhone: sourceCredit.holderPhone ?? null, holderAddress: sourceCredit.holderAddress ?? null,
+            holderAgent: sourceCredit.holderAgent ?? null, holderNote: sourceCredit.holderNote ?? null,
+            note: `اعتبار عادیِ سهم تسویه‌شدهٔ پاداش برگشتی · ${money(settledClawbackAmount)} ریال`,
+            userId: input.userId ?? null, issuedAt: now
+          })
+          settledRewardSourceCreditIds.add(Number(sourceCredit.id))
+          sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), true)
+          sourceCreditRestoreCreditId.set(Number(sourceCredit.id), Number(restored.id))
+          sourceCreditRestoredAmount += settledClawbackAmount
+          sourceCreditSuccessors.push(restored)
+          if (!credit) credit = restored
           continue
         }
         if (terminal) {
@@ -10469,7 +10589,7 @@ export const salesService = {
       await reverseRestoredExchangeCreditLineage(tx, {
         returnId: Number(back.id),
         at: now,
-        shares: sourceCreditRestoreBuckets,
+        shares: sourceCreditRestoreBuckets.filter((bucket) => !settledRewardSourceCreditIds.has(Number(bucket.credit.id))),
         restoredCreditIdBySource: sourceCreditRestoreCreditId
       })
 

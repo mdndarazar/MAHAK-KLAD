@@ -154,31 +154,62 @@ assert.equal(issuedIds.has(Number(r2.id)), true, 'S39: R2 مقصد در ریزم
 assert.equal((issuedDrill.sources ?? []).reduce((sum: number, row: any) => sum + Number(row.amount), 0), 200_000,
   'S39: جمع ریزمنابع با ردیف پل برابر باشد')
 
-// S42: پس از تسویهٔ x و CANCELED شدن R2، برگشت H باید ۵۰هزار اعتبار عادی بدهد؛
-// پاداش را احیا نکند و وجه نقدی هم بابت همان سهم پرداخت نکند.
-const hReturn: any = await salesService.createReturn({
-  userId, shiftId, invoiceId: H.id, full: true,
-  lines: [{ saleItemId: hLineId, qty: 1 }], refundMethod: 'NONE', refundDecision: 'DECLINED', refundNote: 'S42: سهم خرید از اعتبار پاداش قبلاً تسویه شده است'
+// S42: پس از clawback، تعویض هم‌قیمت H باید با همان اعتبارِ قبلاً تسویه‌شده تأمین شود؛
+// فروشنده نباید دوباره از مشتری ۵۰هزار ریال بگیرد یا عدد مرجع را بالا ببرد.
+const replacement = mk('s32-H-replacement', 50_000)
+const exchangePreview: any = await salesService.previewExchangeFunding({
+  invoiceId: H.id, lines: [{ saleItemId: hLineId, qty: 1 }],
+  replacements: [{ variantId: replacement, qty: 1, unitPrice: 50_000, discount: 0, tax: 0 }],
+  discountTransferOption: 'NO'
 } as any)
-const hReturnId = Number(hReturn.id ?? hReturn.returnId)
-assert.equal(Number(sql.prepare('SELECT refundAmount FROM "SaleReturn" WHERE id=?').get(hReturnId).refundAmount), 0,
-  'S42: از این برگشت وجه نقد پرداخت نشود')
-const hCredit: any = sql.prepare("SELECT * FROM \"StoreCredit\" WHERE source='EXCHANGE' AND returnId=?").get(hReturnId)
-assert.ok(hCredit, 'S42: سهم clawback قبلاً تسویه‌شده به اعتبار عادی برگردد')
-assert.equal(Number(hCredit.amount), 50_000, 'S42: مبلغ اعتبار برگشتی همان 50هزارِ اعتبار خرج‌شده باشد')
-assert.notEqual(Number(hCredit.lineageId), Number(grant.lineageId), 'S42: پاداش باطل‌شده احیا نشود')
-assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"StoreCredit\" WHERE source='REWARD' AND returnId=?").get(hReturnId).n), 0,
-  'S42: جانشین از نوع reward صادر نشود')
-assert.equal(Number(sql.prepare("SELECT COUNT(*) AS n FROM \"CashMovement\" WHERE type='RETURN_REFUND' AND refType='SaleReturn' AND refId=?").get(hReturnId).n), 0,
-  'S42: هیچ خروج نقدی بابت سهم تسویه‌شده ثبت نشود')
+assert.equal(exchangePreview.ok, true, exchangePreview.error)
+assert.equal(Number(exchangePreview.rewardClawback ?? 0), 0, 'S42: clawback قبلاً در فاکتور ریشه ثبت شده؛ دوباره تسویه نشود')
+assert.equal(Number(exchangePreview.effectiveDiff), 0, 'S42: اعتبار ۵۰هزاریِ clawback‌شده، جایگزین هم‌قیمت را کامل تأمین کند')
+assert.equal(Number(exchangePreview.exchangeCreditApplied), 50_000, 'S42: اعتبارِ قبلاً تسویه‌شده برای کالای جایگزین اعمال شود')
+const cashBeforeHExchange = Number(sql.prepare("SELECT COALESCE(SUM(amount),0) n FROM \"CashMovement\" WHERE type IN ('EXCHANGE_CASH_IN','EXCHANGE_REFUND')").get().n)
+const hExchange: any = await salesService.createExchange({
+  userId, shiftId, invoiceId: H.id, lines: [{ saleItemId: hLineId, qty: 1 }],
+  replacements: [{ variantId: replacement, qty: 1, unitPrice: 50_000, discount: 0, tax: 0 }],
+  discountTransferOption: 'NO', expectedSettlementDiff: Number(exchangePreview.effectiveDiff),
+  expectedRewardClawback: Number(exchangePreview.rewardClawback ?? 0)
+} as any)
+assert.equal(Number(hExchange.diff), 0, 'S42: مابه‌التفاوت ثبت‌شده صفر باشد')
+assert.equal(Number(hExchange.sourceCreditRestoredAmount ?? 0), 0, 'سهم مصرف‌شده برای کالای جایگزین به کار رفت، پس credit جداگانه صادر نشود')
+const hExchangeCredit: any = sql.prepare('SELECT amount,creditRestored FROM \"CreditReturnAllocation\" WHERE returnId=? AND sourceCreditId=?').get(Number(hExchange.returnId), Number(r2.id))
+assert.equal(Number(hExchangeCredit.amount), 50_000)
+assert.equal(Number(hExchangeCredit.creditRestored), 0, 'سهم منبع در همان تعویض مصرف شد، نه اینکه دوباره برگردد')
+const exchangeTender: any = sql.prepare('SELECT COALESCE(SUM(p.amount),0) amount FROM \"Payment\" p JOIN \"PaymentMethod\" m ON m.id=p.methodId WHERE p.invoiceId=? AND m.kind=\'EXCHANGE_CREDIT\'').get(Number(hExchange.exchangeInvoiceId))
+assert.equal(Number(exchangeTender.amount), 50_000, 'ارزش برگشتی به‌عنوان tender غیرنقدی تعویض ثبت شود')
+const realTender: any = sql.prepare('SELECT COALESCE(SUM(p.amount),0) amount FROM "Payment" p JOIN "PaymentMethod" m ON m.id=p.methodId WHERE p.invoiceId=? AND m.kind IN (\'CASH\',\'CARD\')').get(Number(hExchange.exchangeInvoiceId))
+assert.equal(Number(realTender.amount), 0, 'تعویض هم‌قیمت هیچ دریافت واقعی نقد/کارت ندارد')
+const cashAfterHExchange = Number(sql.prepare("SELECT COALESCE(SUM(amount),0) n FROM \"CashMovement\" WHERE type IN ('EXCHANGE_CASH_IN','EXCHANGE_REFUND')").get().n)
+assert.equal(cashAfterHExchange, cashBeforeHExchange, 'S42: تعویض هم‌قیمت نباید پول نقد تازه یا تغییر مرجع صندوق بسازد')
+assert.equal(Number(sql.prepare("SELECT COUNT(*) n FROM \"StoreCredit\" WHERE returnId=? AND source='REWARD'").get(Number(hExchange.returnId)).n), 0, 'پاداش باطل‌شده احیا نشود')
+// Stage 2: an exchange cheaper by 10,000 returns only the unused settled slice as ordinary credit.
+const hExchangeLine: any = sql.prepare('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?').get(Number(hExchange.exchangeInvoiceId))
+const cheaperReplacement = mk('s32-H-stage2-cheaper', 40_000)
+const stage2Preview: any = await salesService.previewExchangeFunding({
+  invoiceId: Number(hExchange.exchangeInvoiceId), lines: [{ saleItemId: Number(hExchangeLine.id), qty: 1 }],
+  replacements: [{ variantId: cheaperReplacement, qty: 1, unitPrice: 40_000, discount: 0, tax: 0 }],
+  discountTransferOption: 'NO'
+} as any)
+assert.equal(stage2Preview.ok, true, stage2Preview.error)
+assert.equal(Number(stage2Preview.effectiveDiff), 0, 'تعویض ارزان‌تر با ۱۰هزار اعتبار برگشتی، پول تازه از مشتری نمی‌گیرد')
+assert.equal(Number(stage2Preview.sourceCreditRestoration), 10_000, 'فقط سهم پرداخت‌شدهٔ باقی‌مانده بازگردد')
+const stage2Exchange: any = await salesService.createExchange({
+  userId, shiftId, invoiceId: Number(hExchange.exchangeInvoiceId),
+  lines: [{ saleItemId: Number(hExchangeLine.id), qty: 1 }],
+  replacements: [{ variantId: cheaperReplacement, qty: 1, unitPrice: 40_000, discount: 0, tax: 0 }],
+  discountTransferOption: 'NO', refundMode: 'STORE_CREDIT',
+  expectedSettlementDiff: Number(stage2Preview.effectiveDiff), expectedRewardClawback: 0
+} as any)
+const returnedStage2Credit: any = sql.prepare("SELECT amount,source FROM \"StoreCredit\" WHERE returnId=? AND source='EXCHANGE'").get(Number(stage2Exchange.returnId))
+assert.ok(returnedStage2Credit, 'باقی‌ماندهٔ پرداخت‌شدهٔ تعویض ارزان‌تر به اعتبار عادی برگردد')
+assert.equal(Number(returnedStage2Credit.amount), 10_000)
+assert.equal(String(returnedStage2Credit.source), 'EXCHANGE')
 const cashPreview = await cashboxService.expectedPhysicalTotal({ shiftId })
-assert.equal(Number(cashPreview.total), 74_850_000,
-  'S39: پیش‌نمایش رسمی صندوق زنجیره با ۱۰۰ + ۴٫۵ − ۲۹٫۶۵ هم‌خوان باشد')
-const cashClose = await cashboxService.close({
-  shiftId, explicitShift: true, userId, openingFloat: 0, countedCash: 74_850_000, closeShift: false
-} as any)
-assert.equal(Number(cashClose.cashClose?.expectedCash ?? cashClose.expectedCash), 74_850_000,
-  'S39: بستن صندوقِ زنجیره مقدار نقد خالص ۱۰۰ + ۴٫۵ − ۲۹٫۶۵ را نشان دهد')
-assert.equal(Number(cashClose.cashClose?.cashDifference ?? cashClose.cashDifference ?? cashClose.difference), 0,
-  'S39: شمارش دقیق صندوق در زنجیره مغایرت نسازد')
-console.log('S32/S34/S39/S42 OK')
+assert.equal(Number(cashPreview.total), 74_850_000, 'S39/S42: مرجع صندوق بعد از تعویض هم‌قیمت ثابت بماند')
+const cashClose = await cashboxService.close({ shiftId, explicitShift: true, userId, openingFloat: 0, countedCash: 74_850_000, closeShift: false } as any)
+assert.equal(Number(cashClose.cashClose?.expectedCash ?? cashClose.expectedCash), 74_850_000)
+assert.equal(Number(cashClose.cashClose?.cashDifference ?? cashClose.cashDifference ?? cashClose.difference), 0)
+console.log('S32/S34/S39/S42 post-clawback equal-price exchange PASS')

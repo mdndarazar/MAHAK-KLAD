@@ -66,6 +66,7 @@ const p1 = await salesService.previewRewardReturnClawback({ invoiceId: F.id, lin
 assert.equal(p1.ok, true, 'پیش‌نمایش معتبر')
 assert.equal(p1.clawback, 300_000, 'x برابر مصرف واقعیِ ۳۰۰ هزار است')
 assert.equal(p1.successorAmount, 0, 'هیچ مانده‌ای به جانشین پاداش تبدیل نشود')
+assert.equal(p1.burnedUnusedAmount, 200_000, 'ماندهٔ خرج‌نشده در پیش‌نمایش به‌روشنی سوخته اعلام شود')
 assert.equal(p1.grantCount, 1, 'یک پاداش زنده')
 assert.deepEqual(snapshot(), before, 'پیش‌نمایش هیچ ردیفی ننوشت')
 
