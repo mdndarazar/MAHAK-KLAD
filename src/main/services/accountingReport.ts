@@ -585,21 +585,25 @@ async function paymentStatement(
  * نبود Prisma relation). پول مشتری داخل `realCash` می‌رود (S24)، چون پول واقعاً وارد
  * کشو یا عدد مرجع شده است.
  */
-async function rewardClawbackStatement(scope: StatementScope): Promise<{ settled: number; customerPaid: number }> {
+async function rewardClawbackStatement(scope: StatementScope): Promise<{ settled: number; customerPaid: number; customerPaidCash: number; customerPaidCard: number }> {
   const range = dateRange(scope.from, scope.to)
   const returns = await prisma.saleReturn.findMany({
     where: { invoice: returnInvoiceWhere(scope), ...returnScopeWhere(scope), voidedAt: null, ...(range ? { returnedAt: range } : {}) },
     select: { id: true }
   })
   const ids = returns.map((r) => Number(r.id))
-  const out = { settled: 0, customerPaid: 0 }
+  const out = { settled: 0, customerPaid: 0, customerPaidCash: 0, customerPaidCard: 0 }
   for (let i = 0; i < ids.length; i += 500) {
     const agg = await prisma.rewardClawbackPayment.aggregate({
       where: { returnId: { in: ids.slice(i, i + 500) } },
       _sum: { clawbackAmount: true, customerPaidCash: true, customerPaidCard: true }
     })
+    const paidCash = Number(agg._sum.customerPaidCash ?? 0)
+    const paidCard = Number(agg._sum.customerPaidCard ?? 0)
     out.settled += Number(agg._sum.clawbackAmount ?? 0)
-    out.customerPaid += Number(agg._sum.customerPaidCash ?? 0) + Number(agg._sum.customerPaidCard ?? 0)
+    out.customerPaidCash += paidCash
+    out.customerPaidCard += paidCard
+    out.customerPaid += paidCash + paidCard
   }
   return out
 }
@@ -2694,6 +2698,7 @@ export async function buildStatements(
       usedStories: sc.usedStories ?? []
     },
     cash,
+    rewardClawback,
     bridge: {
       rows,
       explainedTotal: bridgeRaw.explainedTotal,

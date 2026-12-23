@@ -1695,6 +1695,8 @@ export interface SaleAccountingStatements {
   cheques: SaleChequeBlock
   storeCredits: SaleStoreCreditBlock
   cash: SaleCashBlock
+  /** Direct reward-clawback tender, split by actual channel for cashbox/report controls. */
+  rewardClawback: { settled: number; customerPaid: number; customerPaidCash: number; customerPaidCard: number }
   bridge: SaleBridgeBlock
   /**
    * جاهایی که یک فیلتر ذاتاً روی یک عدد قابل اعمال نبود.

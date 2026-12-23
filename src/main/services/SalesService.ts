@@ -8356,8 +8356,10 @@ export const salesService = {
       totals.deliveryTotal = a.invoice.deliveryFees
       totals.grandTotal =
         a.invoice.grossSales - a.invoice.discounts + a.invoice.taxes + a.invoice.serviceCharges + a.invoice.deliveryFees
-      totals.cashTotal = a.cash.cashReceived
-      totals.cardTotal = a.cash.cardReceived
+      // Clawback tender is recorded outside Payment rows; include each actual
+      // tender in its physical destination tile as well as the official total.
+      totals.cashTotal = a.cash.cashReceived + a.rewardClawback.customerPaidCash
+      totals.cardTotal = a.cash.cardReceived + a.rewardClawback.customerPaidCard
       totals.otherTotal = a.cash.otherReceived
       /**
        * ---------------- کار الف (جلسه ۳۶): مقصد پول در جمع‌های بازه ----------------
@@ -8376,7 +8378,7 @@ export const salesService = {
        * قبلی عوض نشود.
        */
       totals.receivedTotal =
-        a.cash.cashReceived + a.cash.cardReceived + a.cash.otherReceived +
+        a.cash.cashReceived + a.cash.cardReceived + a.rewardClawback.customerPaid + a.cash.otherReceived +
         a.cash.destinationUnknownReceived + totals.creditTotal
       totals.returnedTotal = a.returns.simpleReturns
       totals.exchangeReturnedTotal = a.returns.exchangeReturned
