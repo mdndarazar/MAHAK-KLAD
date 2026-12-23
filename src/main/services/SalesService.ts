@@ -76,7 +76,7 @@ import {
 } from '@shared/credit'
 /** نشست ۶۱ — تشخیص «پول واقعی» برای پشتوانه‌ی اعتبار اضافه‌دریافت (همان نگاشت پل تطبیق) */
 import { receiptBucketOf } from '@shared/accounting'
-import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, planRewardIssue, settledSlices } from '@shared/rewardCredit'
+import { isVoidedRewardBarcode, merchandiseLineNets, netMerchandiseOf, netRewardClawback, planRewardIssue, settledSlices } from '@shared/rewardCredit'
 import { applyRewardChainVerdicts, previewRewardClawback, type RewardClawbackSettlement } from './rewardChainVoid'
 import { ZERO_CASH_SHARE_REASON } from '@shared/returnGuidance'
 import { allocateLineNet, returnValueOf, roundRial, returnListPriceOf, mergeReturnTargets, isReturnableStatus } from '@shared/returnValue'
@@ -2951,6 +2951,27 @@ async function planExchangeFunding(
     debtReduction,
     input.now
   )
+  // Match the source-credit restoration branch below exactly. Only an active,
+  // non-expired source share (or a clawback-settled reward slice) is customer-
+  // return value eligible to offset the clawback.
+  const creditConsumedLeft = new Map(refund.consumedEligibleCreditBySource)
+  let restorableCreditTotal = 0
+  for (const bucket of sourceCreditBuckets) {
+    const consumed = Math.min(bucket.amount, creditConsumedLeft.get(bucket.sourceKey) ?? 0)
+    if (consumed > 0) creditConsumedLeft.set(bucket.sourceKey, (creditConsumedLeft.get(bucket.sourceKey) ?? 0) - consumed)
+    const remaining = Math.max(0, bucket.amount - consumed)
+    if (remaining <= 0) continue
+    const source = String(bucket.credit?.source ?? '')
+    const status = String(bucket.credit?.status ?? '')
+    if (source === CreditSource.REWARD) {
+      restorableCreditTotal += Math.min(remaining, settledRewardByBucket.get(bucket) ?? 0)
+    } else if (status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, input.now) &&
+      !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status)) {
+      restorableCreditTotal += remaining
+    }
+  }
+  refund.sourceCreditRestoration = restorableCreditTotal
+  refund.finalRefundValue = restorableCreditTotal + refund.realMoneySurplus
   return {
     returnedFunding,
     eligibleSourceCreditFunding,
@@ -9709,7 +9730,19 @@ export const salesService = {
         const rawRequested = input.refundAmount == null ? null : Number(input.refundAmount)
         const requestedValid = rawRequested == null ||
           (Number.isSafeInteger(rawRequested) && rawRequested >= 0)
-        const moneySurplus = Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0)))
+        const grossMoneySurplus = Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0)))
+        const selectedRewardNetting = netRewardClawback(
+          Math.max(0, Math.round(Number(selected.refund.finalRefundValue ?? 0))),
+          Math.max(0, Math.round(Number(selected.rewardClawback ?? 0)))
+        )
+        const moneyClawbackOffset = Math.min(grossMoneySurplus, selectedRewardNetting.offsetFromReturn)
+        const sourceCreditClawbackOffset = Math.min(
+          Math.max(0, Math.round(Number(selected.refund.sourceCreditRestoration ?? 0))),
+          selectedRewardNetting.offsetFromReturn - moneyClawbackOffset
+        )
+        const moneySurplus = Math.max(0, grossMoneySurplus - moneyClawbackOffset)
+        const sourceCreditRefundAfterClawback = Math.max(0,
+          Math.round(Number(selected.refund.sourceCreditRestoration ?? 0)) - sourceCreditClawbackOffset)
         const requestedPayout = requestedValid && rawRequested != null ? rawRequested : null
         const payoutAmount = requestedPayout == null ? moneySurplus : Math.min(requestedPayout, moneySurplus)
         const overRequested = requestedPayout != null && requestedPayout > moneySurplus
@@ -9775,10 +9808,9 @@ export const salesService = {
           // input, transfer formula, or mutation is changed by these fields.
           rewardDisclosure: selected.rewardDisclosure,
           rewardSettlement: {
-            grossRealMoney: Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0))),
-            clawback: Math.max(0, Math.round(Number(selected.rewardClawback ?? 0))),
-            netRefund: Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0)) - Math.round(Number(selected.rewardClawback ?? 0))),
-            customerOwes: Math.max(0, Math.round(Number(selected.rewardClawback ?? 0)) - Math.max(0, Math.round(Number(selected.refund.realMoneySurplus ?? 0))))
+            ...selectedRewardNetting,
+            moneyRefund: moneySurplus,
+            sourceCreditRefund: sourceCreditRefundAfterClawback
           },
           realMoneySurplus: selected.refund.realMoneySurplus,
           sourceCreditRestoration: selected.refund.sourceCreditRestoration,
@@ -10236,6 +10268,7 @@ export const salesService = {
       const creditConsumptionLeft = new Map(consumedEligibleCreditBySource)
       const consumedSourceCreditBuckets: Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>[] = []
       const sourceCreditRestoreBuckets: Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>[] = []
+      const sourceCreditOffsetByBucket = new Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>()
       for (const bucket of sourceCreditBuckets) {
         if (bucket.amount <= 0) continue
         const left = creditConsumptionLeft.get(bucket.sourceKey) ?? 0
@@ -10327,25 +10360,50 @@ export const salesService = {
       if (!Number.isSafeInteger(expectedRewardX) || expectedRewardX !== Number(exchangeRewardPreview.clawback))
         throw new BusinessError('مبلغ تسویهٔ پاداش از زمان پیش‌نمایش تغییر کرده است؛ هیچ تغییری ثبت نشد. پیش‌نمایش تعویض را تازه کنید.')
       const rewardX = Number(exchangeRewardPreview.clawback)
-      const rewardGross = diff < 0 ? Math.max(0, Number(fundingPlan.realMoneySurplus ?? 0)) : 0
-      const rewardOwed = Math.max(0, rewardX - rewardGross)
+      const rewardGross = diff < 0 ? Math.max(0, Number(fundingPlan.refund.finalRefundValue ?? 0)) : 0
+      const rewardNetting = netRewardClawback(rewardGross, rewardX)
+      const rewardOwed = rewardNetting.customerOwes
       const rewardPaidCash = Number(input.rewardClawbackCash ?? 0)
       const rewardPaidCard = Number(input.rewardClawbackCard ?? 0)
       if (!Number.isSafeInteger(rewardPaidCash) || !Number.isSafeInteger(rewardPaidCard) || rewardPaidCash < 0 || rewardPaidCard < 0)
         throw new BusinessError('پرداخت مستقیم بابت پاداش باید عدد صحیح ریالیِ نامنفی باشد؛ تعویض ثبت نشد.')
       if (rewardPaidCash + rewardPaidCard !== rewardOwed)
-        throw new BusinessError(`برای تسویهٔ پاداش خرج‌شده باید دقیقاً ${money(rewardOwed)} ریال نقد/کارت ثبت شود؛ تعویض ثبت نشد.`)
+        throw new BusinessError(`برای تسویهٔ خالص پاداش باید دقیقاً ${money(rewardOwed)} ریال نقد/کارت ثبت شود؛ تعویض ثبت نشد.`)
+      const settledShareByBucket = await settledRewardReturnShares(tx, sourceCreditRestoreBuckets)
       const rewardClawbackSettlement: RewardClawbackSettlement | null = rewardX > 0 ? {
         expected: rewardX,
         gross: rewardGross,
-        net: Math.max(0, rewardGross - rewardX),
+        net: rewardNetting.netRefund,
         owed: rewardOwed,
         paidCash: rewardPaidCash,
         paidCard: rewardPaidCard,
-        method: rewardPaidCash > 0 ? 'CASH' : rewardPaidCard > 0 ? 'CARD' : rewardGross > 0 ? 'REFUND_OFFSET' : 'NONE'
+        method: rewardPaidCash > 0 ? 'CASH' : rewardPaidCard > 0 ? 'CARD' : rewardNetting.offsetFromReturn > 0 ? 'REFUND_OFFSET' : 'NONE'
       } : null
-      if (rewardX > 0 && diff < 0)
-        realMoneySurplusBeforeDebt = Math.max(0, realMoneySurplusBeforeDebt - rewardX)
+      if (rewardX > 0 && diff < 0) {
+        // Net the reward clawback against the customer's complete eligible return
+        // value. Preserve source type: real-money refund first, then eligible
+        // credit restorations in the existing source-bucket order.
+        let offsetLeft = rewardNetting.offsetFromReturn
+        const moneyOffset = Math.min(realMoneySurplusBeforeDebt, offsetLeft)
+        realMoneySurplusBeforeDebt -= moneyOffset
+        offsetLeft -= moneyOffset
+        for (const bucket of sourceCreditRestoreBuckets) {
+          if (offsetLeft <= 0) break
+          const source = String(bucket.credit?.source ?? '')
+          const status = String(bucket.credit?.status ?? '')
+          const eligible = source === CreditSource.REWARD
+            ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+            : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
+              !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
+          const offset = Math.min(eligible, offsetLeft)
+          if (offset > 0) {
+            sourceCreditOffsetByBucket.set(bucket, offset)
+            offsetLeft -= offset
+          }
+        }
+        if (offsetLeft > 0)
+          throw new BusinessError('سهم بازپرداخت قابل‌استفاده برای تهاتر پاداش با محاسبهٔ منبع اعتبار تطبیق ندارد؛ تعویض ثبت نشد.')
+      }
 
       const discountEventRequestKey = requestKey ?? `exchange-return-${back.id}`
       for (const allocation of discountEventPlan) {
@@ -10474,25 +10532,38 @@ export const salesService = {
       // Return every source-credit share that was not actually consumed on an
       // eligible replacement. This runs for positive, zero, and negative
       // settlements alike; scope/expiry are never converted into cash.
-      const settledShareByBucket = await settledRewardReturnShares(tx, sourceCreditRestoreBuckets)
-      const restoreByCreditId = new Map<number, { credit: any; amount: number; settledClawbackAmount: number }>()
+      const restoreByCreditId = new Map<number, { credit: any; amount: number; grossAmount: number; offsetAmount: number; settledClawbackAmount: number }>()
       for (const bucket of sourceCreditRestoreBuckets) {
         const id = Number(bucket.credit.id)
         const prior = restoreByCreditId.get(id)
+        const source = String(bucket.credit?.source ?? '')
+        const status = String(bucket.credit?.status ?? '')
+        const restorable = source === CreditSource.REWARD
+          ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+          : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
+            !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
+        const offsetAmount = sourceCreditOffsetByBucket.get(bucket) ?? 0
+        const restoreAmount = Math.max(0, restorable - offsetAmount)
         restoreByCreditId.set(id, {
           credit: bucket.credit,
-          amount: (prior?.amount ?? 0) + bucket.amount,
-          settledClawbackAmount: (prior?.settledClawbackAmount ?? 0) + (settledShareByBucket.get(bucket) ?? 0)
+          amount: (prior?.amount ?? 0) + restoreAmount,
+          grossAmount: (prior?.grossAmount ?? 0) + bucket.amount,
+          offsetAmount: (prior?.offsetAmount ?? 0) + offsetAmount,
+          settledClawbackAmount: (prior?.settledClawbackAmount ?? 0) + (source === CreditSource.REWARD ? restoreAmount : 0)
         })
       }
       const sourceCreditRestoreSucceeded = new Map<number, boolean>()
       const sourceCreditRestoreCreditId = new Map<number, number | null>()
       const settledRewardSourceCreditIds = new Set<number>()
-      for (const { credit: sourceCredit, amount, settledClawbackAmount } of restoreByCreditId.values()) {
+      for (const { credit: sourceCredit, amount, grossAmount, settledClawbackAmount } of restoreByCreditId.values()) {
         const sourceExpired = String(sourceCredit.status) === CreditStatus.EXPIRED || isExpiredAt(sourceCredit, now)
         const terminal = ['CANCELED', 'VOIDED', 'SUSPENDED'].includes(String(sourceCredit.status))
         if (sourceExpired) {
-          sourceCreditClosedExpiredAmount += amount
+          sourceCreditClosedExpiredAmount += grossAmount
+          sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
+          continue
+        }
+        if (amount <= 0) {
           sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
           continue
         }
@@ -10570,26 +10641,65 @@ export const salesService = {
         if (!bucket.sourceRedemptionId)
           throw new BusinessError('سهم اعتبار برگشتی شمارهٔ مصرف منشأ ندارد؛ ثبت تعویض متوقف شد.')
         const saleItemId = bucket.allocationSaleItemId ?? null
-        await tx.creditReturnAllocation.create({ data: {
-          eventKey: `exchange-return-credit:v${RETURN_CREDIT_POLICY_VERSION}:r${back.id}:d${bucket.sourceRedemptionId}:i${saleItemId ?? 'POOL'}`,
-          invoiceId: Number(source.id),
-          returnId: Number(back.id),
-          redemptionId: Number(bucket.sourceRedemptionId),
-          sourceCreditId: Number(bucket.credit.id),
-          restoredCreditId: sourceCreditRestoreCreditId.get(Number(bucket.credit.id)) ?? null,
-          amount: bucket.amount,
-          creditRestored: sourceCreditRestoreSucceeded.get(Number(bucket.credit.id)) === true,
-          settlementAdjusted: false,
-          restrictScope: String(bucket.credit.restrictScope ?? 'ALL'),
-          saleItemId,
-          policyVersion: RETURN_CREDIT_POLICY_VERSION,
-          createdAt: now
-        } })
+        const baseEventKey = `exchange-return-credit:v${RETURN_CREDIT_POLICY_VERSION}:r${back.id}:d${bucket.sourceRedemptionId}:i${saleItemId ?? 'POOL'}`
+        const sourceCreditId = Number(bucket.credit.id)
+        const offsetAmount = sourceCreditOffsetByBucket.get(bucket) ?? 0
+        if (offsetAmount <= 0) {
+          await tx.creditReturnAllocation.create({ data: {
+            eventKey: baseEventKey,
+            invoiceId: Number(source.id), returnId: Number(back.id), redemptionId: Number(bucket.sourceRedemptionId),
+            sourceCreditId,
+            restoredCreditId: sourceCreditRestoreCreditId.get(sourceCreditId) ?? null,
+            amount: bucket.amount,
+            creditRestored: sourceCreditRestoreSucceeded.get(sourceCreditId) === true,
+            settlementAdjusted: false,
+            restrictScope: String(bucket.credit.restrictScope ?? 'ALL'), saleItemId,
+            policyVersion: RETURN_CREDIT_POLICY_VERSION, createdAt: now
+          } })
+        } else {
+          const creditSourceKind = String(bucket.credit?.source ?? '')
+          const status = String(bucket.credit?.status ?? '')
+          const restorableBeforeOffset = creditSourceKind === CreditSource.REWARD
+            ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+            : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
+              !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
+          const restoredAmount = sourceCreditRestoreSucceeded.get(sourceCreditId) === true
+            ? Math.max(0, restorableBeforeOffset - offsetAmount) : 0
+          const unreturnedAmount = Math.max(0, bucket.amount - offsetAmount - restoredAmount)
+          const writeAllocation = async (suffix: string, amount: number, creditRestored: boolean) => {
+            if (amount <= 0) return
+            await tx.creditReturnAllocation.create({ data: {
+              eventKey: `${baseEventKey}:${suffix}`,
+              invoiceId: Number(source.id), returnId: Number(back.id), redemptionId: Number(bucket.sourceRedemptionId),
+              sourceCreditId,
+              restoredCreditId: creditRestored ? sourceCreditRestoreCreditId.get(sourceCreditId) ?? null : null,
+              amount,
+              creditRestored,
+              settlementAdjusted: false,
+              restrictScope: String(bucket.credit.restrictScope ?? 'ALL'), saleItemId,
+              policyVersion: RETURN_CREDIT_POLICY_VERSION, createdAt: now
+            } })
+          }
+          await writeAllocation('clawback-offset', offsetAmount, false)
+          await writeAllocation('restored', restoredAmount, true)
+          await writeAllocation('unreturned', unreturnedAmount, false)
+        }
       }
       await reverseRestoredExchangeCreditLineage(tx, {
         returnId: Number(back.id),
         at: now,
-        shares: sourceCreditRestoreBuckets.filter((bucket) => !settledRewardSourceCreditIds.has(Number(bucket.credit.id))),
+        shares: sourceCreditRestoreBuckets
+          .filter((bucket) => !settledRewardSourceCreditIds.has(Number(bucket.credit.id)))
+          .map((bucket) => {
+            const source = String(bucket.credit?.source ?? '')
+            const status = String(bucket.credit?.status ?? '')
+            const restorable = source === CreditSource.REWARD
+              ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+              : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
+                !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
+            return { ...bucket, amount: Math.max(0, restorable - (sourceCreditOffsetByBucket.get(bucket) ?? 0)) }
+          })
+          .filter((bucket) => bucket.amount > 0),
         restoredCreditIdBySource: sourceCreditRestoreCreditId
       })
 
@@ -10628,6 +10738,8 @@ export const salesService = {
       }
 
       finalRefundValue = sourceCreditRestoredAmount + realMoneySurplusBeforeDebt
+      if (rewardX > 0 && diff < 0 && finalRefundValue !== rewardNetting.netRefund)
+        throw new BusinessError('جمع بازپرداختِ منبع‌دار پس از تهاتر پاداش با پیش‌نمایش برابر نیست؛ تعویض کامل برگشت خورد.')
       const noTransferRefundValue = Number(
         transferPreview.discountTransfer?.options.find((option) => option.option === 'NO')?.refundValue ?? finalRefundValue
       )

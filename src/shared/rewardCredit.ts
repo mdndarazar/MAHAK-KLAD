@@ -280,3 +280,32 @@ export function normalizeRewardSettingsRaw(raw: unknown):
   if (!checked.ok) return checked
   return { ok: true, json: JSON.stringify(checked.value) }
 }
+
+/**
+ * Net the clawback against the complete eligible customer-return value. This
+ * computes only the aggregate; callers retain source/tender buckets and apply
+ * the existing allocation policy to any remaining refund.
+ */
+export interface RewardClawbackNetting {
+  gross: number
+  clawback: number
+  offsetFromReturn: number
+  netRefund: number
+  customerOwes: number
+}
+
+export function netRewardClawback(grossInput: unknown, clawbackInput: unknown): RewardClawbackNetting {
+  const asRial = (value: unknown) => {
+    const n = Number(value)
+    return Number.isSafeInteger(n) && n > 0 ? n : 0
+  }
+  const gross = asRial(grossInput)
+  const clawback = asRial(clawbackInput)
+  return {
+    gross,
+    clawback,
+    offsetFromReturn: Math.min(gross, clawback),
+    netRefund: Math.max(0, gross - clawback),
+    customerOwes: Math.max(0, clawback - gross)
+  }
+}

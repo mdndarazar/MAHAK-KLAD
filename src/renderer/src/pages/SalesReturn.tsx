@@ -2374,15 +2374,15 @@ export default function SalesReturn() {
                     <b>این تعویض، بارکد پاداش را باطل می‌کند.</b>
                     <div className="kbd">مشتری قبلاً {money(Number(exFundingPreview.rewardClawback))} ریال از پاداش خرج کرده است. این مبلغ را از پولی که باید به او برگردانیم کم می‌کنیم؛ اگر بازپرداخت کافی نباشد، فقط تفاوت را نقد یا با کارت می‌گیریم.</div>
                     {(() => {
-                      const gross = exSettlementDiff < 0 ? Math.max(0, Number(exFundingPreview.realMoneySurplus ?? 0)) : 0
-                      const owed = Math.max(0, Number(exFundingPreview.rewardClawback) - gross)
+                      const gross = exSettlementDiff < 0 ? Math.max(0, Number(exFundingPreview.rewardSettlement?.gross ?? exFundingPreview.finalRefundValue ?? 0)) : 0
+                      const owed = Math.max(0, Number(exFundingPreview.rewardSettlement?.customerOwes ?? (Number(exFundingPreview.rewardClawback) - gross)))
                       return owed > 0 ? (
                         <div className="flex flex-wrap gap-2 items-end">
-                          <div className="w-full font-bold">مشتری باید {money(owed)} ریال بابت x پرداخت کند.</div>
+                          <div className="w-full font-bold">مشتری فقط {money(owed)} ریالِ باقی‌مانده را نقد یا با کارت می‌پردازد.</div>
                           <label><div className="kbd">نقد دریافتی</div><input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(exRewardCashPay)} onChange={(e) => setExRewardCashPay(digitsOnly(e.target.value))} /></label>
                           <label><div className="kbd">کارت دریافتی</div><input className="inp w-44" dir="ltr" inputMode="numeric" value={groupThousands(exRewardCardPay)} onChange={(e) => setExRewardCardPay(digitsOnly(e.target.value))} /></label>
                         </div>
-                      ) : <div className="kbd">مبلغ x به‌طور کامل از وجه واقعیِ تعویض کسر می‌شود؛ پرداخت جداگانه لازم نیست.</div>
+                      ) : <div className="kbd">مبلغ پاداش از ارزش قابل‌بازگشت همین تعویض حساب شد؛ پرداخت جداگانه لازم نیست.</div>
                     })()}
                   </div>
                 )}
@@ -2392,7 +2392,9 @@ export default function SalesReturn() {
                     grants={exFundingPreview.rewardDisclosure.grants ?? []}
                     returnTotal={Number(exFundingPreview.returnTotal ?? 0)}
                     exchangeTotal={Number(exFundingPreview.exchangeTotal ?? 0)}
-                    grossRealMoney={Number(exFundingPreview.rewardSettlement?.grossRealMoney ?? exFundingPreview.realMoneySurplus ?? 0)}
+                    grossEligibleReturn={Number(exFundingPreview.rewardSettlement?.gross ?? exFundingPreview.finalRefundValue ?? 0)}
+                    moneyRefund={Number(exFundingPreview.rewardSettlement?.moneyRefund ?? 0)}
+                    sourceCreditRefund={Number(exFundingPreview.rewardSettlement?.sourceCreditRefund ?? 0)}
                     clawback={Number(exFundingPreview.rewardSettlement?.clawback ?? exFundingPreview.rewardClawback ?? 0)}
                     netRefund={Number(exFundingPreview.rewardSettlement?.netRefund ?? 0)}
                     customerOwes={Number(exFundingPreview.rewardSettlement?.customerOwes ?? 0)}

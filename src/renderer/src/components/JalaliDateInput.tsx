@@ -21,22 +21,29 @@ export default function JalaliDateInput({
 }) {
   const ok = isValidJalaliDate(value)
   const parts = splitJalaliParts(value)
+  // Keep the just-typed part visible to onBlur even when auto-advance blurs
+  // before React has committed the parent-controlled value.
+  const latestPartsRef = useRef(parts)
+  latestPartsRef.current = parts
   const refs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)]
   const focusPart = (i: number) => {
     const box = refs[i]?.current
     if (box) { box.focus(); box.select() }
   }
   const setPart = (i: number, raw: string) => {
-    const next = [...parts]
+    const next = [...latestPartsRef.current]
     next[i] = cleanJalaliPart(raw, i)
+    latestPartsRef.current = next as typeof parts
     onChange(joinJalaliParts(next))
     if (next[i].length === JALALI_PART_LENGTHS[i] && i < 2) focusPart(i + 1)
   }
   const padOnBlur = (i: number) => {
-    const padded = padJalaliPart(parts[i], i)
-    if (padded !== parts[i]) {
-      const next = [...parts]
+    const latest = latestPartsRef.current
+    const padded = padJalaliPart(latest[i], i)
+    if (padded !== latest[i]) {
+      const next = [...latest]
       next[i] = padded
+      latestPartsRef.current = next as typeof parts
       onChange(joinJalaliParts(next))
     }
   }
@@ -50,6 +57,7 @@ export default function JalaliDateInput({
       className={`${width} bg-transparent text-center outline-none`}
       placeholder={i === 0 ? '1405' : '01'}
       value={parts[i]}
+      onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setPart(i, e.target.value)}
       onBlur={() => padOnBlur(i)}
       onKeyDown={(e) => {

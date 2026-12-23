@@ -16,7 +16,9 @@ export interface RewardExchangeDisclosureProps {
   grants: RewardExchangeDisclosureGrant[]
   returnTotal: number
   exchangeTotal: number
-  grossRealMoney: number
+  grossEligibleReturn: number
+  moneyRefund: number
+  sourceCreditRefund: number
   clawback: number
   netRefund: number
   customerOwes: number
@@ -24,7 +26,7 @@ export interface RewardExchangeDisclosureProps {
 
 /** Plain-language preview only; this component never chooses or records settlement. */
 export default function RewardExchangeDisclosure(props: RewardExchangeDisclosureProps) {
-  const { basisN, grants, returnTotal, exchangeTotal, grossRealMoney, clawback, netRefund, customerOwes } = props
+  const { basisN, grants, returnTotal, exchangeTotal, grossEligibleReturn, moneyRefund, sourceCreditRefund, clawback, netRefund, customerOwes } = props
   if (grants.length === 0 && clawback <= 0) return null
   return (
     <div className="col-span-2 md:col-span-4 rounded border border-amber-300 bg-white p-3 space-y-2" data-testid="exchange-reward-readonly-disclosure" aria-live="polite">
@@ -39,7 +41,8 @@ export default function RewardExchangeDisclosure(props: RewardExchangeDisclosure
         </div>
       ))}
       <div>ارزش کالای برگشتی {money(returnTotal)} ریال است و کالای جایگزین {money(exchangeTotal)} ریال.</div>
-      <div>پولِ قابل بازپرداخت پیش از این کسر {money(grossRealMoney)} ریال است؛ پس از کم‌کردن {money(clawback)} ریال بابت پاداش خرج‌شده، بازپرداخت خالص {money(netRefund)} ریال می‌شود.</div>
+      <div>ارزشِ قابل بازگشت پیش از حساب‌کردن پاداش {money(grossEligibleReturn)} ریال است؛ پس از حساب‌کردن {money(clawback)} ریال پاداش خرج‌شده، بازگشت خالص {money(netRefund)} ریال می‌شود.</div>
+      <div>از مبلغ خالص، {money(moneyRefund)} ریال به‌صورت وجه واقعی و {money(sourceCreditRefund)} ریال به‌صورت اعتبارِ همان نوع برمی‌گردد؛ اعتبار نقد نمی‌شود.</div>
       {customerOwes > 0 ? (
         <div className="font-bold text-rose-800">پولِ قابل بازپرداخت برای پوشاندن کل مبلغ پاداش کافی نیست؛ مشتری فقط تفاوتِ {money(customerOwes)} ریال را نقد یا با کارت می‌پردازد. فقط همین پولی که واقعاً دریافت شود در دریافتی صندوق/کارت ثبت می‌شود.</div>
       ) : (
