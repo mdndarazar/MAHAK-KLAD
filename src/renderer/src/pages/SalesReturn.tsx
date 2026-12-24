@@ -28,6 +28,7 @@ import { normalizeCustomerCardNumber, isValidCustomerCardNumber } from '@shared/
 import { normalizeCustomerFullName, normalizeCustomerPhone, normalizeCustomerAccountNo } from '@shared/customerContact'
 import CustomerCardTransferDialog, { type CustomerCardDraft } from '../components/returns/CustomerCardTransferDialog'
 import RewardExchangeDisclosure from '../components/returns/RewardExchangeDisclosure'
+import { exchangeSettlementDisplay } from '../components/returns/exchangeSettlementDisplay'
 import { returnMoneyShareFromPreview, returnValueOf, isReturnableStatus } from '@shared/returnValue'
 import { discountTransferExplanation } from '@shared/discountTransfer'
 import type { ExchangeSaleResult, ReturnLookup, ReturnLookupItem, CardPosOverrideInput } from '@shared/types'
@@ -801,6 +802,17 @@ export default function SalesReturn() {
   const exSettlementDiff = exFundingPreview?.ok === true
     ? Math.round(Number(exFundingPreview.effectiveDiff ?? exTotals.diff))
     : exTotals.diff
+  // Read-only seller display: show the exact net payout projection, not the broad settlement diff.
+  const exRequestedPayout = exRefundPayoutAmount.trim() ? parseGroupedInteger(exRefundPayoutAmount) : null
+  const exSettlementDisplay = exchangeSettlementDisplay({
+    realMoneySurplus: Number(exFundingPreview?.realMoneySurplus ?? 0),
+    rewardClawback: Number(exFundingPreview?.rewardClawback ?? 0),
+    netMoneyAvailable: exFundingPreview?.rewardSettlement?.netRefund == null
+      ? null
+      : Number(exFundingPreview.rewardSettlement.netRefund),
+    method: exRefundMode,
+    requestedPayout: exRequestedPayout
+  })
   const effectiveExchangeTotal = Number(exFundingPreview?.exchangeTotal ?? exTotals.exchangeTotal)
   const effectiveTaxTotal = exFundingPreview?.replacementTaxes
     ? (exFundingPreview.replacementTaxes as number[]).reduce((sum, tax) => sum + Number(tax ?? 0), 0) + Number(exFundingPreview.invoiceTax ?? 0)
@@ -1126,13 +1138,13 @@ export default function SalesReturn() {
       const splitPreview = exFundingPreview?.ok === true ? (exFundingPreview as any).settlementSplit : null
       if (splitPreview?.overRequested)
         return setErr(
-          `مبلغ پرداختی (${money(Number(splitPreview.requestedPayout ?? 0))} ریال) از سهم وجه واقعیِ قابل‌پرداخت ` +
-            `(${money(Number(splitPreview.moneySurplus ?? 0))} ریال) بیشتر است؛ ابتدا مبلغ را اصلاح کنید.`
+          `مبلغ پرداختی (${money(Number(splitPreview.requestedPayout ?? 0))} ریال) از وجه واقعیِ خالصِ قابل‌پرداخت ` +
+            `(${money(exSettlementDisplay.netMoneyAvailable)} ریال) بیشتر است؛ ابتدا مبلغ را اصلاح کنید.`
         )
       if (splitPreview?.invalidReason) return setErr(String(splitPreview.invalidReason))
       if (exSettlementDiff < 0 && (exRefundMode === 'CASH' || exRefundMode === 'CARD') && requestedPayout != null &&
         (!Number.isSafeInteger(requestedPayout) || requestedPayout < 0 || requestedPayout > -exSettlementDiff))
-        return setErr(`مبلغ پرداختی باید نامنفی و از اختلاف کل (${money(-exSettlementDiff)} ریال) بیشتر نباشد؛ سقف سهم وجه واقعی جداگانه در سرور کنترل می‌شود.`)
+        return setErr(`مبلغ پرداختی به مشتری نباید از وجه واقعی خالصِ قابل‌پرداخت (${money(exSettlementDisplay.netMoneyAvailable)} ریال) بیشتر باشد؛ سرور هم این سقف را دوباره کنترل می‌کند.`)
       if (creditLimitNeeded && !creditLimitPw.trim())
         return setErr('برای عبور از سقف صدور اعتبار در تعویض، رمز اختصاصی همین مجوز را وارد کنید.')
       if (exSettlementDiff > 0 && exCreditCode.trim() && exCreditVerifiedCode !== exCreditCode.trim())
@@ -1801,9 +1813,9 @@ export default function SalesReturn() {
           <span className="kbd">کالای جایگزین {money(exResult.exchangeTotal)} ریال</span>
           <span className="font-bold">
             {exResult.diff > 0
-              ? `دریافتی از مشتری ${money(exResult.diff)} ریال`
+              ? `مبلغ دریافتنی طبق تسویه ${money(exResult.diff)} ریال`
               : exResult.diff < 0
-                ? `بدهی ما ${money(-exResult.diff)} ریال`
+                ? `بازپرداخت وجه واقعی: ${money((exResult.cashRefunded ?? 0) + (exResult.cardRefunded ?? 0))} ریال · اعتبار عادی تازه: ${money(exResult.storeCredit?.amount ?? 0)} ریال`
                 : 'مابه‌التفاوت صفر'}
           </span>
           <span className="kbd">{exResult.settlementLabel}</span>
@@ -2278,24 +2290,61 @@ export default function SalesReturn() {
                     مبلغ نهایی دریافت یا بازپرداخت پس از انتخاب یکی از گزینه‌های انتقال تخفیف نمایش داده می‌شود.
                   </div>
                 ) : (
-                  <>
-                    <div>
-                      <div className="kbd">ارزش کالای برگشتی</div>
-                      <div className="font-bold">{money(totals.amount)}</div>
-                    </div>
-                    <div>
-                      <div className="kbd">جمع کالای جایگزین</div>
-                      <div className="font-bold">{money(Number(exFundingPreview?.exchangeTotal ?? exTotals.exchangeTotal))}</div>
-                    </div>
-                    <div>
-                      <div className="kbd">مابه‌التفاوت</div>
-                      <div className="font-bold text-base">{money(Math.abs(exSettlementDiff))}</div>
-                    </div>
-                    <div>
-                      <div className="kbd">نحوه‌ی تسویه</div>
-                      <div className="font-bold">{diffLabel}</div>
-                    </div>
-                  </>
+                  exSettlementDiff < 0 ? (
+                    <>
+                      <div>
+                        <div className="kbd">ارزش کالای برگشتی</div>
+                        <div className="font-bold">{money(totals.amount)} ریال</div>
+                      </div>
+                      <div>
+                        <div className="kbd">جمع کالای جایگزین</div>
+                        <div className="font-bold">{money(Number(exFundingPreview?.exchangeTotal ?? exTotals.exchangeTotal))} ریال</div>
+                      </div>
+                      <div className="rounded bg-white border border-emerald-300 p-2">
+                        <div className="kbd">وجه واقعیِ خالصِ قابل‌تسویه پس از کسر بدهی و پاداش</div>
+                        <div className="font-extrabold text-emerald-800">{money(exSettlementDisplay.netMoneyAvailable)} ریال</div>
+                      </div>
+                      <div className="rounded bg-white border border-indigo-300 p-2">
+                        <div className="kbd">اعتبار منشأدار که جداگانه برمی‌گردد</div>
+                        <div className="font-extrabold text-indigo-800">{money(Number(exFundingPreview?.sourceCreditRestoration ?? 0))} ریال</div>
+                      </div>
+                      <div className="col-span-2 md:col-span-4 rounded border border-slate-300 bg-white p-2 space-y-1" data-testid="exchange-actionable-settlement-preview">
+                        <b>نتیجهٔ تسویه برای فروشنده</b>
+                        {exRefundMode === 'CASH' && <div>پرداخت نقدی از صندوق: <b>{money(exSettlementDisplay.cashRefund)} ریال</b></div>}
+                        {exRefundMode === 'CARD' && <div>بازپرداخت به کارت: <b>{money(exSettlementDisplay.cardRefund)} ریال</b></div>}
+                        {exRefundMode === 'CARD_TO_CARD' && <div>درخواست کارت‌به‌کارت مدیر (هنوز پرداخت نشده): <b>{money(exSettlementDisplay.managerTransferRequest)} ریال</b></div>}
+                        {exRefundMode === 'STORE_CREDIT' && <div>بارکد اعتبار عادیِ تازه: <b>{money(exSettlementDisplay.newOrdinaryCredit)} ریال</b></div>}
+                        {(exRefundMode === 'CASH' || exRefundMode === 'CARD') && exSettlementDisplay.requestInvalid && (
+                          <div className="font-bold text-rose-700">مبلغ واردشده از وجه واقعی خالص بیشتر است؛ آن را کم کنید. ثبت نهایی غیرفعال می‌ماند.</div>
+                        )}
+                        {(exRefundMode === 'CASH' || exRefundMode === 'CARD') && !exSettlementDisplay.requestInvalid && exSettlementDisplay.newOrdinaryCredit > 0 && (
+                          <div>اعتبار عادیِ تازه برای باقیمانده: <b>{money(exSettlementDisplay.newOrdinaryCredit)} ریال</b></div>
+                        )}
+                        {!exRefundMode && <div className="font-semibold text-amber-800">روش تسویه را انتخاب کنید تا مبلغ پرداختی یا اعتبار عادیِ تازه مشخص شود.</div>}
+                        {Number(exFundingPreview?.rewardClawback ?? 0) > 0 && <div className="text-amber-900">پاداش خرج‌شده که از وجه واقعی کسر می‌شود: <b>{money(Number(exFundingPreview.rewardClawback))} ریال</b></div>}
+                        {Number(exFundingPreview?.sourceCreditClosedExpired ?? 0) > 0 && <div className="text-amber-800">اعتبار منشأدار منقضی که بسته می‌شود و برنمی‌گردد: <b>{money(Number(exFundingPreview.sourceCreditClosedExpired))} ریال</b></div>}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <div className="kbd">ارزش کالای برگشتی</div>
+                        <div className="font-bold">{money(totals.amount)}</div>
+                      </div>
+                      <div>
+                        <div className="kbd">جمع کالای جایگزین</div>
+                        <div className="font-bold">{money(Number(exFundingPreview?.exchangeTotal ?? exTotals.exchangeTotal))}</div>
+                      </div>
+                      <div>
+                        <div className="kbd">مابه‌التفاوت</div>
+                        <div className="font-bold text-base">{money(Math.abs(exSettlementDiff))}</div>
+                      </div>
+                      <div>
+                        <div className="kbd">نحوه‌ی تسویه</div>
+                        <div className="font-bold">{diffLabel}</div>
+                      </div>
+                    </>
+                  )
                 )}
                 {exFundingPreviewBusy && (
                   <div className="col-span-2 md:col-span-4 rounded border border-sky-300 bg-sky-50 p-2 font-semibold">
@@ -2414,7 +2463,7 @@ export default function SalesReturn() {
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <b>تسویه‌ی مابه‌التفاوت منفی — {money(-exSettlementDiff)} ریال</b>
+                      <b>تسویهٔ بازپرداخت و اعتبار ناشی از تعویض</b>
                       {!exRefundMode && <span className="text-amber-900 font-bold">اگر پس از کسر بدهی و برگرداندن اعتبار منشأدار، وجه واقعی باقی بماند، انتخاب روش تسویه اجباری است؛ هیچ روش یا اعتباری خودکار انتخاب نمی‌شود.</span>}
                     </div>
                     <div className="kbd mb-2">
@@ -2504,22 +2553,22 @@ export default function SalesReturn() {
                         {(() => {
                           const split: any = exFundingPreview?.ok === true ? (exFundingPreview as any).settlementSplit : null
                           if (!split) return null
-                          const over = Boolean(split.overRequested)
+                          const over = Boolean(split.overRequested) || exSettlementDisplay.requestInvalid
                           return (
                             <div className={`rounded border p-2 space-y-1 ${over ? 'border-rose-400 bg-rose-50' : 'border-emerald-300 bg-white'}`}>
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1">
                                 <div>
-                                  <div className="kbd">سهم وجه واقعیِ قابل‌پرداخت</div>
-                                  <b>{money(Number(split.moneySurplus ?? 0))} ریال</b>
+                                  <div className="kbd">وجه واقعیِ خالصِ قابل‌پرداخت</div>
+                                  <b>{money(exSettlementDisplay.netMoneyAvailable)} ریال</b>
                                 </div>
                                 <div>
                                   <div className="kbd">پرداخت واقعی</div>
-                                  <b>{money(Number(split.payoutAmount ?? 0))} ریال</b>
+                                  <b>{money(exSettlementDisplay.payoutAmount ?? 0)} ریال</b>
                                 </div>
                                 <div>
                                   <div className="kbd">تبدیل به بارکد اعتبار</div>
-                                  <b className={Number(split.remainderAsCredit ?? 0) > 0 ? 'text-amber-800' : ''}>
-                                    {money(Number(split.remainderAsCredit ?? 0))} ریال
+                                  <b className={exSettlementDisplay.newOrdinaryCredit > 0 ? 'text-amber-800' : ''}>
+                                    {money(exSettlementDisplay.newOrdinaryCredit)} ریال
                                   </b>
                                 </div>
                               </div>
@@ -2531,7 +2580,7 @@ export default function SalesReturn() {
                               ) : (
                                 <div className="kbd leading-5">
                                   {Number(split.remainderAsCredit ?? 0) > 0
-                                    ? `این مبلغ نقد/کارت خارج می‌شود و ${money(Number(split.remainderAsCredit ?? 0))} ریال از سهم وجه واقعی، بارکد اعتبار خرید می‌شود. سهم اعتبار منشأدار همچنان جداگانه به منبعش برمی‌گردد.`
+                                    ? `این مبلغ نقد/کارت خارج می‌شود و ${money(exSettlementDisplay.newOrdinaryCredit)} ریال از سهم وجه واقعی، بارکد اعتبار خرید می‌شود. سهم اعتبار منشأدار همچنان جداگانه به منبعش برمی‌گردد.`
                                     : 'کل سهم وجه واقعی با روش انتخابی پرداخت می‌شود؛ بارکد اعتباری از این بابت صادر نمی‌شود.'}
                                 </div>
                               )}
