@@ -807,9 +807,9 @@ export default function SalesReturn() {
   const exSettlementDisplay = exchangeSettlementDisplay({
     realMoneySurplus: Number(exFundingPreview?.realMoneySurplus ?? 0),
     rewardClawback: Number(exFundingPreview?.rewardClawback ?? 0),
-    netMoneyAvailable: exFundingPreview?.rewardSettlement?.netRefund == null
+    netMoneyAvailable: exFundingPreview?.rewardSettlement?.moneyRefund == null
       ? null
-      : Number(exFundingPreview.rewardSettlement.netRefund),
+      : Number(exFundingPreview.rewardSettlement.moneyRefund),
     method: exRefundMode,
     requestedPayout: exRequestedPayout
   })

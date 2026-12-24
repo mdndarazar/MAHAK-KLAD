@@ -47,6 +47,18 @@ const spentRewardCredit = exchangeSettlementDisplay({
 assert.equal(spentRewardCredit.newOrdinaryCredit, 32_381)
 assert.notEqual(spentRewardCredit.newOrdinaryCredit, 42_381)
 
+// Full hell combination: 500k source-credit restoration is included in the
+// server's aggregate netRefund (16.245m), but only moneyRefund (15.745m) is
+// available for a CARD payout. Never turn that noncash 500k into payout funds.
+const mixedSourceAndReward = exchangeSettlementDisplay({
+  realMoneySurplus: 15_945_000,
+  rewardClawback: 200_000,
+  netMoneyAvailable: 15_745_000,
+  method: 'CARD'
+})
+assert.equal(mixedSourceAndReward.cardRefund, 15_745_000)
+assert.notEqual(mixedSourceAndReward.cardRefund, 16_245_000)
+
 const fullCash = exchangeSettlementDisplay({ realMoneySurplus: 2_700_000, rewardClawback: 200_000, netMoneyAvailable: 2_500_000, method: 'CASH' })
 assert.equal(fullCash.cashRefund, 2_500_000)
 assert.equal(fullCash.newOrdinaryCredit, 0)
@@ -64,5 +76,6 @@ assert.match(page, /تسویهٔ بازپرداخت و اعتبار ناشی ا�
 assert.doesNotMatch(page, /تسویه‌ی مابه‌التفاوت منفی — \{money\(-exSettlementDiff\)\}/, 'the ambiguous total difference is not presented as a payout')
 assert.match(page, /data-testid="exchange-actionable-settlement-preview"/, 'cashier-facing settlement preview exists')
 assert.match(page, /money\(exSettlementDisplay\.netMoneyAvailable\)/, 'cashier-facing preview uses net available money projection')
+assert.match(page, /rewardSettlement\?\.moneyRefund/, 'UI reads the money-only net, not aggregate netRefund that includes source credit')
 assert.match(page, /exSettlementDisplay\.newOrdinaryCredit/, 'ordinary credit remainder is displayed from the same model')
 console.log('exchange settlement display cases: PASS (hell-case amounts, payout methods, source credit, and misleading-total regression)')
