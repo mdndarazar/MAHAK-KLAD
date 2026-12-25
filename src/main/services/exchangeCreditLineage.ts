@@ -106,9 +106,16 @@ export async function reverseRestoredExchangeCreditLineage(
     const redemptionAmount = toNumberRial(redemption.amount)
     if (activeAmount > redemptionAmount)
       throw new BusinessError('سهم‌های فعال برگشتی از مصرف اعتبار بیشتر شده‌اند؛ lineage تغییر نکرد.')
-    if (redemption.reversedAt != null)
-      throw new BusinessError('مصرف تاریخی تعویض قبلاً معکوس شده است؛ برگشت تکراری lineage را تغییر نداد.')
-    if (activeAmount === redemptionAmount) {
+    // A source redemption can be fully accounted for by an earlier exchange:
+    // part of its value was transferred to replacement goods and the remainder
+    // was restored. A later-generation return may legitimately restore another
+    // descendant share from that same source. Keep the first reversal marker
+    // immutable, but apply this new return's amount delta to lineage usage.
+    // Reversal for unrelated reasons is not evidence of a return-chain event.
+    if (redemption.reversedAt != null &&
+        !String(redemption.reversedReason ?? '').startsWith('برگشت سهم مصرف‌شده در برگشت #'))
+      throw new BusinessError('مصرف تاریخی اعتبار به دلیل دیگری معکوس شده است؛ سهم جدید به lineage نسبت داده نشد.')
+    if (activeAmount === redemptionAmount && redemption.reversedAt == null) {
       const changed = await tx.storeCreditRedemption.updateMany({
         where: { id: redemptionId, reversedAt: null },
         data: { reversedAt: input.at, reversedReason: `برگشت سهم مصرف‌شده در برگشت #${input.returnId}` }

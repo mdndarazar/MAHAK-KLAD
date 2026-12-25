@@ -168,9 +168,17 @@ const stage4Replacement=[s4Replacements[1]]
 const p4=await salesService.previewExchangeFunding({invoiceId:e3.exchangeInvoiceId,lines:stage4Lines.map(saleItemId=>({saleItemId,qty:1})),replacements:stage4Replacement.map(v=>makeLine(v)),discountTransferOption:'NO'})
 assert.equal(p4.ok,true,`stage4 preview unexpectedly blocked: ${p4.error??''}`)
 const exchangeSnapshot=()=>({invoices:seed.count('SaleInvoice'),returns:seed.count('SaleReturn'),payments:seed.count('Payment'),credits:seed.count('StoreCredit'),redemptions:seed.rows('SELECT id,reversedAt FROM "StoreCreditRedemption" ORDER BY id'),allocations:seed.rows('SELECT id,returnId,redemptionId,amount,creditRestored FROM "CreditReturnAllocation" ORDER BY id'),stock:seed.rows('SELECT id,stock FROM "ProductVariant" ORDER BY id'),cashboxes:snapshots.at(-1)})
-const beforeBlockedStage4=exchangeSnapshot()
-await assert.rejects(()=>at(7,()=>salesService.createExchange({userId,shiftId,invoiceId:e3.exchangeInvoiceId,lines:stage4Lines.map(saleItemId=>({saleItemId,qty:1})),replacements:stage4Replacement.map(v=>makeLine(v)),discountTransferOption:'NO',expectedDiscountTransferAmount:n(p4.discountTransfer?.selectedAmount??0),expectedSettlementDiff:n(p4.effectiveDiff),expectedRewardClawback:n(p4.rewardClawback),...(n(p4.effectiveDiff)>0?{methodId:cash}:{})})),/مصرف تاریخی تعویض قبلاً معکوس شده است/)
-assert.deepEqual(exchangeSnapshot(),beforeBlockedStage4,'failed stage4 commit must roll back all documents, money, credit lineage and stock')
+const beforeStage4=exchangeSnapshot()
+const stage4ExchangeInput={userId,shiftId,invoiceId:e3.exchangeInvoiceId,lines:stage4Lines.map(saleItemId=>({saleItemId,qty:1})),replacements:stage4Replacement.map(v=>makeLine(v)),discountTransferOption:'NO',expectedDiscountTransferAmount:n(p4.discountTransfer?.selectedAmount??0),expectedSettlementDiff:n(p4.effectiveDiff),expectedRewardClawback:n(p4.rewardClawback),requestIdempotencyKey:'30line-stage4-lineage-once',...(n(p4.effectiveDiff)>0?{methodId:cash}:{})}
+const e4=await at(7,()=>salesService.createExchange(stage4ExchangeInput))
+assert.equal(n(e4.diff),n(p4.effectiveDiff),'stage4 exchange commit must match its successful preview')
+assert.equal(n(e4.returnTotal),n(p4.returnTotal),'stage4 source return amount matches preview')
+assert.equal(seed.count('SaleInvoice'),beforeStage4.invoices+1,'stage4 creates one replacement invoice')
+assert.equal(seed.count('SaleReturn'),beforeStage4.returns+1,'stage4 creates one return record')
+const retryStage4=await at(7,()=>salesService.createExchange(stage4ExchangeInput))
+assert.equal(Number(retryStage4.exchangeInvoiceId),Number(e4.exchangeInvoiceId),'stage4 idempotency replay returns the same invoice')
+assert.equal(seed.count('SaleInvoice'),beforeStage4.invoices+1,'stage4 retry does not duplicate invoice')
+await checkpoint('stage4 exchange continues previously reversed lineage')
 const stage4ReturnLines=[child2[1],child2[4]].map(x=>({saleItemId:n(x.id),qty:1}))
 const stage4Preview=await salesService.previewReturnFunding({invoiceId:n(e2.exchangeInvoiceId),lines:stage4ReturnLines})
 assert.equal(stage4Preview.ok,true,stage4Preview.error)
@@ -195,8 +203,8 @@ assert.equal(rewardSuccessorRows.reduce((sum,x)=>sum+n(x.amount),0),50_000,'rewa
 assert.equal(n(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?',n(reward.id)).usedAmount),0,'all 50k of the original reward is restored exactly once by stage4')
 assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?',grant.id).status,'ISSUED','separate qualifying invoice grant remains valid')
 
-const summary={verdict:'FINDING',rootLines:30,rootTotal:rootGross,credits:8,creditTotal:n(root.storeCreditApplied),stages:[{stage:1,exchangeItems:6,returnItems:8,exchangeDiff:n(e1.diff),returnTotal:n(r1.total),restored:n(r1.sourceCreditRestoredAmount)},{stage:2,exchangeItems:5,returnItems:9,exchangeDiff:n(e2.diff),returnTotal:n(r2.total),restored:n(r2.sourceCreditRestoredAmount)},{stage:3,exchangeItems:2,returnItems:1,exchangeDiff:n(e3.diff),returnTotal:n(r3.total),restored:n(r3.sourceCreditRestoredAmount),cashRefund:n(r3.refundAmount)},{stage:4,exchangeItems:0,exchangePreviewItems:1,exchangeCommit:'BLOCKED_AFTER_PREVIEW_OK',returnItems:2,returnTotal:n(r4.total),restored:n(r4.sourceCreditRestoredAmount),cashRefund:n(r4.refundAmount)}],stage2ChildInvoice:e2.exchangeInvoiceId,cashboxes:snapshots}
-summary.finding='Stage-4 exchange preview accepts a valid stage-3 child item, but commit rejects due to a source redemption already reversed by stage-3 multi-item exchange; no transactional side effects occurred.'
+const summary={verdict:'PASS',rootLines:30,rootTotal:rootGross,credits:8,creditTotal:n(root.storeCreditApplied),stages:[{stage:1,exchangeItems:6,returnItems:8,exchangeDiff:n(e1.diff),returnTotal:n(r1.total),restored:n(r1.sourceCreditRestoredAmount)},{stage:2,exchangeItems:5,returnItems:9,exchangeDiff:n(e2.diff),returnTotal:n(r2.total),restored:n(r2.sourceCreditRestoredAmount)},{stage:3,exchangeItems:2,returnItems:1,exchangeDiff:n(e3.diff),returnTotal:n(r3.total),restored:n(r3.sourceCreditRestoredAmount),cashRefund:n(r3.refundAmount)},{stage:4,exchangeItems:1,exchangeDiff:n(e4.diff),returnItems:2,returnTotal:n(r4.total),restored:n(r4.sourceCreditRestoredAmount),cashRefund:n(r4.refundAmount)}],stage2ChildInvoice:e2.exchangeInvoiceId,cashboxes:snapshots}
+summary.lineageReversal='Stage-4 commit matched preview after a prior source redemption reversal; the original reversal marker remained unchanged and the new restoration was recorded once.'
 summary.stage4PreviewEffectiveDiff=n(p4.effectiveDiff)
 summary.stage4PreviewBreakdown={nominalDiff:p4.nominalDiff,effectiveDiff:p4.effectiveDiff,returnTotal:p4.returnTotal,exchangeTotal:p4.exchangeTotal,exchangeCreditApplied:p4.exchangeCreditApplied,sourceCreditRestoration:p4.sourceCreditRestoration,realMoneySurplus:p4.realMoneySurplus,settlementSplit:p4.settlementSplit,payments:p4.payments,fourLines:p4.fourLines}
 summary.stage3ChildRedemptions=seed.rows('SELECT r.id,r.amount,r.reversedAt,r.reversedReason,c.id AS creditId,c.source,c.status,c.lineageId FROM "StoreCreditRedemption" r JOIN "StoreCredit" c ON c.id=r.creditId WHERE r.invoiceId=? ORDER BY r.id',e3.exchangeInvoiceId)
