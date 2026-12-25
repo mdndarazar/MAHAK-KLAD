@@ -10362,7 +10362,10 @@ export const salesService = {
       if (!Number.isSafeInteger(expectedRewardX) || expectedRewardX !== Number(exchangeRewardPreview.clawback))
         throw new BusinessError('مبلغ تسویهٔ پاداش از زمان پیش‌نمایش تغییر کرده است؛ هیچ تغییری ثبت نشد. پیش‌نمایش تعویض را تازه کنید.')
       const rewardX = Number(exchangeRewardPreview.clawback)
-      const rewardGross = diff < 0 ? Math.max(0, Number(fundingPlan.refund.finalRefundValue ?? 0)) : 0
+      // The reward clawback offsets every eligible value returned to the customer,
+      // including source-credit restoration when the exchange price difference is zero.
+      // Do not gate this on `diff < 0`: a zero-diff exchange can still return source credit.
+      const rewardGross = Math.max(0, Number(fundingPlan.refund.finalRefundValue ?? 0))
       const rewardNetting = netRewardClawback(rewardGross, rewardX)
       const rewardOwed = rewardNetting.customerOwes
       const rewardPaidCash = Number(input.rewardClawbackCash ?? 0)
@@ -10381,7 +10384,7 @@ export const salesService = {
         paidCard: rewardPaidCard,
         method: rewardPaidCash > 0 ? 'CASH' : rewardPaidCard > 0 ? 'CARD' : rewardNetting.offsetFromReturn > 0 ? 'REFUND_OFFSET' : 'NONE'
       } : null
-      if (rewardX > 0 && diff < 0) {
+      if (rewardX > 0 && rewardNetting.offsetFromReturn > 0) {
         // Net the reward clawback against the customer's complete eligible return
         // value. Preserve source type: real-money refund first, then eligible
         // credit restorations in the existing source-bucket order.
