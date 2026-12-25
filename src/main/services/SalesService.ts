@@ -10535,23 +10535,44 @@ export const salesService = {
       // eligible replacement. This runs for positive, zero, and negative
       // settlements alike; scope/expiry are never converted into cash.
       const restoreByCreditId = new Map<number, { credit: any; amount: number; grossAmount: number; offsetAmount: number; settledClawbackAmount: number }>()
+      const normalRewardRestorationByBucket = new Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>()
       for (const bucket of sourceCreditRestoreBuckets) {
         const id = Number(bucket.credit.id)
         const prior = restoreByCreditId.get(id)
         const source = String(bucket.credit?.source ?? '')
         const status = String(bucket.credit?.status ?? '')
-        const restorable = source === CreditSource.REWARD
-          ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
-          : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
-            !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
         const offsetAmount = sourceCreditOffsetByBucket.get(bucket) ?? 0
-        const restoreAmount = Math.max(0, restorable - offsetAmount)
+        const settledShare = source === CreditSource.REWARD
+          ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+          : 0
+        // A reward share settled through clawback returns as ordinary EXCHANGE credit.
+        // The rest of a still-live reward keeps its normal barcode lineage and must
+        // be restored as REWARD; clawback settlement must not suppress that share.
+        const settledClawbackAmount = Math.max(0, settledShare - offsetAmount)
+        let rewardRestoration = 0
+        if (source === CreditSource.REWARD && !isVoidedRewardBarcode(bucket.credit) &&
+            status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now)) {
+          const grant = await (tx as any).saleRewardGrant.findFirst({
+            where: { lineageId: Number(bucket.credit.lineageId ?? bucket.credit.id) },
+            select: { status: true, invoiceId: true }
+          })
+          // A still-live reward used as tender on a different invoice follows the
+          // ordinary source-credit return rules. A reward issued by the invoice
+          // currently being reversed is governed by its grant/clawback verdict instead.
+          if (grant && String(grant.status) === 'ISSUED' && Number(grant.invoiceId) !== Number(source.id))
+            rewardRestoration = Math.max(0, bucket.amount - settledShare)
+        }
+        normalRewardRestorationByBucket.set(bucket, rewardRestoration)
+        const otherCreditRestoration = source !== CreditSource.REWARD &&
+          status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
+          !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? Math.max(0, bucket.amount - offsetAmount) : 0
+        const restoreAmount = rewardRestoration + otherCreditRestoration
         restoreByCreditId.set(id, {
           credit: bucket.credit,
           amount: (prior?.amount ?? 0) + restoreAmount,
           grossAmount: (prior?.grossAmount ?? 0) + bucket.amount,
           offsetAmount: (prior?.offsetAmount ?? 0) + offsetAmount,
-          settledClawbackAmount: (prior?.settledClawbackAmount ?? 0) + (source === CreditSource.REWARD ? restoreAmount : 0)
+          settledClawbackAmount: (prior?.settledClawbackAmount ?? 0) + settledClawbackAmount
         })
       }
       const sourceCreditRestoreSucceeded = new Map<number, boolean>()
@@ -10565,7 +10586,7 @@ export const salesService = {
           sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
           continue
         }
-        if (amount <= 0) {
+        if (amount <= 0 && settledClawbackAmount <= 0) {
           sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
           continue
         }
@@ -10604,8 +10625,8 @@ export const salesService = {
           sourceCreditRestoredAmount += settledClawbackAmount
           sourceCreditSuccessors.push(restored)
           if (!credit) credit = restored
-          continue
         }
+        if (amount <= 0) continue
         if (terminal) {
           sourceCreditRestoreSucceeded.set(Number(sourceCredit.id), false)
           continue
@@ -10661,8 +10682,11 @@ export const salesService = {
         } else {
           const creditSourceKind = String(bucket.credit?.source ?? '')
           const status = String(bucket.credit?.status ?? '')
-          const restorableBeforeOffset = creditSourceKind === CreditSource.REWARD
+          const settledShare = creditSourceKind === CreditSource.REWARD
             ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+            : 0
+          const restorableBeforeOffset = creditSourceKind === CreditSource.REWARD
+            ? settledShare + (normalRewardRestorationByBucket.get(bucket) ?? 0)
             : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
               !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
           const restoredAmount = sourceCreditRestoreSucceeded.get(sourceCreditId) === true
@@ -10695,8 +10719,11 @@ export const salesService = {
           .map((bucket) => {
             const source = String(bucket.credit?.source ?? '')
             const status = String(bucket.credit?.status ?? '')
-            const restorable = source === CreditSource.REWARD
+            const settledShare = source === CreditSource.REWARD
               ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+              : 0
+            const restorable = source === CreditSource.REWARD
+              ? settledShare + (normalRewardRestorationByBucket.get(bucket) ?? 0)
               : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
                 !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
             return { ...bucket, amount: Math.max(0, restorable - (sourceCreditOffsetByBucket.get(bucket) ?? 0)) }
