@@ -199,8 +199,11 @@ for(const red of seed.rows('SELECT id,amount FROM "StoreCreditRedemption" ORDER 
  assert.ok(n(restored.amount)<=n(red.amount),`redemption ${red.id} restored allocations stay within original redemption`)
 }
 const rewardSuccessorRows=seed.rows('SELECT id,amount,status,lineageId FROM "StoreCredit" WHERE source=? AND lineageId=? AND id<>? ORDER BY id','REWARD',n(reward.id),n(reward.id))
-assert.equal(rewardSuccessorRows.reduce((sum,x)=>sum+n(x.amount),0),50_000,'reward successor chain restores the full 50k reward across returned lines')
-assert.equal(n(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?',n(reward.id)).usedAmount),0,'all 50k of the original reward is restored exactly once by stage4')
+const rewardRestoredTotal=rewardSuccessorRows.reduce((sum,x)=>sum+n(x.amount),0)
+const rewardStillUsed=n(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?',n(reward.id)).usedAmount)
+assert.equal(rewardRestoredTotal,30_000,'only reward value actually restored from returned merchandise becomes successor credit')
+assert.equal(rewardStillUsed,20_000,'reward value still carried by live replacement merchandise remains consumed')
+assert.equal(rewardRestoredTotal+rewardStillUsed,n(reward.amount),'reward lineage conserves the original 50k across restored and still-used shares')
 assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?',grant.id).status,'ISSUED','separate qualifying invoice grant remains valid')
 
 const summary={verdict:'PASS',rootLines:30,rootTotal:rootGross,credits:8,creditTotal:n(root.storeCreditApplied),stages:[{stage:1,exchangeItems:6,returnItems:8,exchangeDiff:n(e1.diff),returnTotal:n(r1.total),restored:n(r1.sourceCreditRestoredAmount)},{stage:2,exchangeItems:5,returnItems:9,exchangeDiff:n(e2.diff),returnTotal:n(r2.total),restored:n(r2.sourceCreditRestoredAmount)},{stage:3,exchangeItems:2,returnItems:1,exchangeDiff:n(e3.diff),returnTotal:n(r3.total),restored:n(r3.sourceCreditRestoredAmount),cashRefund:n(r3.refundAmount)},{stage:4,exchangeItems:1,exchangeDiff:n(e4.diff),returnItems:2,returnTotal:n(r4.total),restored:n(r4.sourceCreditRestoredAmount),cashRefund:n(r4.refundAmount)}],stage2ChildInvoice:e2.exchangeInvoiceId,cashboxes:snapshots}
