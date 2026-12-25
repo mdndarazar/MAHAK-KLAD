@@ -2882,6 +2882,31 @@ async function settledRewardReturnShares(
   return result
 }
 
+/**
+ * An unvoided REWARD barcode issued by a different invoice remains a valid
+ * source credit when this invoice returns goods. Preview, clawback netting, and
+ * commit must all recognize that same restorable slice; a reward from the
+ * invoice currently being reversed is handled by its own clawback verdict.
+ */
+async function activeExternalRewardRestoration(
+  tx: Prisma.TransactionClient,
+  bucket: Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>,
+  sourceInvoiceId: number,
+  now: Date,
+  settledShare: number
+): Promise<number> {
+  const credit = bucket.credit
+  if (String(credit?.source ?? '') !== CreditSource.REWARD ||
+      isVoidedRewardBarcode(credit) || String(credit?.status ?? '') === CreditStatus.EXPIRED ||
+      isExpiredAt(credit, now)) return 0
+  const grant = await (tx as any).saleRewardGrant.findFirst({
+    where: { lineageId: Number(credit.lineageId ?? credit.id) },
+    select: { status: true, invoiceId: true }
+  })
+  if (!grant || String(grant.status) !== 'ISSUED' || Number(grant.invoiceId) === sourceInvoiceId) return 0
+  return Math.max(0, bucket.amount - Math.min(bucket.amount, Math.max(0, settledShare)))
+}
+
 async function planExchangeFunding(
   tx: Prisma.TransactionClient,
   input: {
@@ -2964,7 +2989,11 @@ async function planExchangeFunding(
     const source = String(bucket.credit?.source ?? '')
     const status = String(bucket.credit?.status ?? '')
     if (source === CreditSource.REWARD) {
-      restorableCreditTotal += Math.min(remaining, settledRewardByBucket.get(bucket) ?? 0)
+      const settledShare = Math.min(remaining, settledRewardByBucket.get(bucket) ?? 0)
+      const externalRewardRestoration = await activeExternalRewardRestoration(
+        tx, { ...bucket, amount: remaining }, Number(input.invoiceId), input.now, settledShare
+      )
+      restorableCreditTotal += settledShare + externalRewardRestoration
     } else if (status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, input.now) &&
       !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status)) {
       restorableCreditTotal += remaining
@@ -10375,6 +10404,14 @@ export const salesService = {
       if (rewardPaidCash + rewardPaidCard !== rewardOwed)
         throw new BusinessError(`برای تسویهٔ خالص پاداش باید دقیقاً ${money(rewardOwed)} ریال نقد/کارت ثبت شود؛ تعویض ثبت نشد.`)
       const settledShareByBucket = await settledRewardReturnShares(tx, sourceCreditRestoreBuckets)
+      const normalRewardRestorationByBucket = new Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>()
+      for (const bucket of sourceCreditRestoreBuckets) {
+        const settledShare = Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+        const normalRestoration = await activeExternalRewardRestoration(
+          tx, bucket, Number(source.id), now, settledShare
+        )
+        if (normalRestoration > 0) normalRewardRestorationByBucket.set(bucket, normalRestoration)
+      }
       const rewardClawbackSettlement: RewardClawbackSettlement | null = rewardX > 0 ? {
         expected: rewardX,
         gross: rewardGross,
@@ -10397,7 +10434,7 @@ export const salesService = {
           const source = String(bucket.credit?.source ?? '')
           const status = String(bucket.credit?.status ?? '')
           const eligible = source === CreditSource.REWARD
-            ? Math.min(bucket.amount, settledShareByBucket.get(bucket) ?? 0)
+            ? Math.min(bucket.amount, (settledShareByBucket.get(bucket) ?? 0) + (normalRewardRestorationByBucket.get(bucket) ?? 0))
             : status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
               !['CANCELED', 'VOIDED', 'SUSPENDED'].includes(status) ? bucket.amount : 0
           const offset = Math.min(eligible, offsetLeft)
@@ -10538,7 +10575,6 @@ export const salesService = {
       // eligible replacement. This runs for positive, zero, and negative
       // settlements alike; scope/expiry are never converted into cash.
       const restoreByCreditId = new Map<number, { credit: any; amount: number; grossAmount: number; offsetAmount: number; settledClawbackAmount: number }>()
-      const normalRewardRestorationByBucket = new Map<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>, number>()
       for (const bucket of sourceCreditRestoreBuckets) {
         const id = Number(bucket.credit.id)
         const prior = restoreByCreditId.get(id)
@@ -10552,19 +10588,11 @@ export const salesService = {
         // The rest of a still-live reward keeps its normal barcode lineage and must
         // be restored as REWARD; clawback settlement must not suppress that share.
         const settledClawbackAmount = Math.max(0, settledShare - offsetAmount)
-        let rewardRestoration = 0
-        if (source === CreditSource.REWARD && !isVoidedRewardBarcode(bucket.credit) &&
-            status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now)) {
-          const grant = await (tx as any).saleRewardGrant.findFirst({
-            where: { lineageId: Number(bucket.credit.lineageId ?? bucket.credit.id) },
-            select: { status: true, invoiceId: true }
-          })
-          // A still-live reward used as tender on a different invoice follows the
-          // ordinary source-credit return rules. A reward issued by the invoice
-          // currently being reversed is governed by its grant/clawback verdict instead.
-          if (grant && String(grant.status) === 'ISSUED' && Number(grant.invoiceId) !== Number(source.id))
-            rewardRestoration = Math.max(0, bucket.amount - settledShare)
-        }
+        // Use the same live-external-reward eligibility computed before clawback
+        // netting. Only the portion left after an offset is restored to its source.
+        const rewardRestoration = Math.max(
+          0, (normalRewardRestorationByBucket.get(bucket) ?? 0) - offsetAmount
+        )
         normalRewardRestorationByBucket.set(bucket, rewardRestoration)
         const otherCreditRestoration = source !== CreditSource.REWARD &&
           status !== CreditStatus.EXPIRED && !isExpiredAt(bucket.credit, now) &&
