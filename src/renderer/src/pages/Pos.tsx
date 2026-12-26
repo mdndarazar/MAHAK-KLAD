@@ -732,6 +732,8 @@ export default function Pos() {
       scaledLineDisc,
       /** عوارض هر ردیف — همیشه روی همان ردیف ثبت و چاپ می‌شود (بند ۲) */
       taxPerLine: breakdown.taxPerLine,
+      /** جمع تعداد فیزیکی اقلام سبد؛ فقط برای نمایش زیر ستون تعداد */
+      qty: lines.reduce((sum, line) => sum + line.qty, 0),
       service,
       tax,
       payable: netAfterDiscount + service + tax
@@ -2020,6 +2022,15 @@ export default function Pos() {
                 </tr>
               )}
             </tbody>
+            {!!lines.length && (
+              <tfoot>
+                <tr className="bg-slate-100 font-bold">
+                  <td colSpan={3}>جمع تعداد</td>
+                  <td className="text-center">{faDigits(totals.qty)}</td>
+                  <td colSpan={5}></td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
 
