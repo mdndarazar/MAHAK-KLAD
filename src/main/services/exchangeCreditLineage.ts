@@ -79,6 +79,13 @@ export async function reverseRestoredExchangeCreditLineage(
   for (const row of allAllocations as any[]) {
     if (!activeReturnIds.has(Number(row.returnId))) continue
     const id = Number(row.redemptionId)
+    // A descendant exchange allocation carries the ancestor redemption id for
+    // provenance, but it is not another restoration of that ancestor's
+    // redemption. Count only restores issued from the credit actually consumed
+    // by this redemption; otherwise multi-generation returns double-count the
+    // same lineage share and falsely exceed redemption.amount.
+    const sourceCreditId = sourceCreditByRedemption.get(id)
+    if (sourceCreditId == null || Number(row.sourceCreditId) !== sourceCreditId) continue
     activeAmountByRedemption.set(id, (activeAmountByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
   }
 
@@ -130,10 +137,18 @@ export async function reverseRestoredExchangeCreditLineage(
   }
 
   for (const [lineageId, usage] of usageByLineage) {
+    const lineage = await (tx as any).storeCreditLineage.findUnique({ where: { id: lineageId } })
+    if (!lineage) throw new BusinessError(`دفتر سهم مشترک اعتبار #${lineageId} پیدا نشد؛ lineage تغییر نکرد.`)
+    // Returned descendant allocations can carry a source share whose amount was
+    // already released by an earlier generation. Release only the amount/use
+    // still represented as consumed in the shared lineage; never underflow it.
+    const amountToRelease = Math.min(usage.amount, toNumberRial(lineage.usedAmount))
+    const usesToRelease = Math.min(usage.uses, Math.max(0, Math.round(Number(lineage.usedCount ?? 0))))
+    if (amountToRelease === 0 && usesToRelease === 0) continue
     await adjustStoreCreditLineageUsage(tx as any, {
       lineageId,
-      amountDelta: -usage.amount,
-      useDelta: -usage.uses
+      amountDelta: -amountToRelease,
+      useDelta: -usesToRelease
     })
   }
 }

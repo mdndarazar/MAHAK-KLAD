@@ -9396,7 +9396,14 @@ export const salesService = {
           for (const row of open)
             await assertCreditScopeUnchangedSinceRedemption(tx, { creditId: Number(row.creditId), redemptionAt: row.at })
           const priorByRedemption = new Map<number, number>()
-          for (const allocation of await tx.creditReturnAllocation.findMany({ where: { invoiceId: invoice.id }, orderBy: [{ id: 'asc' }] })) {
+          // Preview mirrors CreditReturnService: exchange-transferred source
+          // credit (creditRestored=false, settlementAdjusted=false) is not a
+          // customer refund and must not erase the remaining ALL/REWARD refund
+          // entitlement on later returns from this invoice.
+          for (const allocation of await tx.creditReturnAllocation.findMany({
+            where: { invoiceId: invoice.id, OR: [{ settlementAdjusted: true }, { creditRestored: true }] },
+            orderBy: [{ id: 'asc' }]
+          })) {
             const id = Number(allocation.redemptionId)
             priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
           }

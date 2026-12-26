@@ -65,11 +65,17 @@ export async function planCreditReturn(
   }
 
   const priorRows = await tx.creditReturnAllocation.findMany({
-    where: { invoiceId: input.invoiceId }, orderBy: [{ id: 'asc' }]
+    where: {
+      invoiceId: input.invoiceId,
+      OR: [{ settlementAdjusted: true }, { creditRestored: true }]
+    },
+    orderBy: [{ id: 'asc' }]
   })
   const priorByRedemption = new Map<number, number>()
-  // Allocations are append-only facts: a return void/correction must add an
-  // explicit compensating event, never erase prior source history.
+  // Only a prior return settlement consumes return entitlement. A non-restored,
+  // non-settlement-adjusted allocation is value transferred into an exchange
+  // replacement; it remains in chain provenance but is not a customer refund.
+  // Keep append-only history intact and count only the settled/restored facts.
   for (const row of priorRows as any[]) {
     const id = Number(row.redemptionId)
     priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
