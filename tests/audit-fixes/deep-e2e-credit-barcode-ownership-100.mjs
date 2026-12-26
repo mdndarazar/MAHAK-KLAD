@@ -2040,12 +2040,23 @@ const iRunners = [
     // ۴) تعویضِ قلم اول با نقد
     setStage('exchange')
     const b = newVariant(ctx, 'I12-B', 110_000)
+    const creditsBeforeExchange = [c1, c2].map((credit) => {
+      const row = rawCredit(credit.id)
+      return { id: n(row.id), amount: n(row.amount), usedAmount: n(row.usedAmount), status: row.status }
+    })
     const out = await applyExchange(ctx, {
       label: '۴) تعویضِ مثبت با نقد', tender: 'CASH', realMoneyBacking: 0,
       input: { userId, shiftId: ctx.shiftId, invoiceId: sale.id, lines: [{ saleItemId: saleItems(sale.id)[0].id, qty: 1 }], replacements: [line(b)], methodId: cash },
       stockDelta: { [v1.id]: 1, [b.id]: -1 }
     })
     assert.ok(out.ok)
+    assert.equal(out.diff, 20_000, '90k source item → 110k replacement: customer owes exactly the 20k price difference')
+    assert.equal(n(out.operation.cashReceived), 20_000, 'collect the positive difference; never treat the 10k source-credit share as cash')
+    assert.equal(n(out.operation.barcodeCreditApplied), 0, 'no extra barcode is used to pay the positive exchange difference')
+    assert.deepEqual([c1, c2].map((credit) => {
+      const row = rawCredit(credit.id)
+      return { id: n(row.id), amount: n(row.amount), usedAmount: n(row.usedAmount), status: row.status }
+    }), creditsBeforeExchange, 'successful exchange preserves the correctly restored 70k and remaining 10k source-credit state')
     // ۵) خرجِ کدِ برگشتی در فروشِ تازه (بزرگترین کدِ بازگشته، تا سقفِ ماندهاش)
     setStage('spend-ret')
     const spendable = seed.rows('SELECT code,amount,usedAmount FROM "StoreCredit" WHERE returnId=? AND status IN (\'ACTIVE\',\'PARTIALLY_USED\') ORDER BY amount DESC', ret.id)

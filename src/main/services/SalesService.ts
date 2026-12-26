@@ -2726,6 +2726,19 @@ async function exchangeReturnFundingBuckets(
   debtBackingAllowanceOverride?: number | null
 ): Promise<ExchangeFundingBucket[]> {
   const rawAvailable = await exchangeInvoiceFundingBuckets(tx, invoiceId, visited, allowDebtBackedRemainder)
+  const previous = await tx.saleReturn.findMany({
+    where: { invoiceId, ...(returnId == null ? {} : { id: { lt: returnId } }), voidedAt: null },
+    orderBy: { id: 'asc' },
+    select: { id: true, total: true, debtReduction: true, exchangeCreditReversed: true, exchangeInvoiceId: true, items: { select: { saleItemId: true, variantId: true, lineTotal: true } } }
+  })
+  const priorIds = previous.map((prior: any) => Number(prior.id))
+  const priorCreditAllocations = priorIds.length
+    ? await tx.creditReturnAllocation.findMany({
+        where: { invoiceId, returnId: { in: priorIds } },
+        select: { returnId: true, redemptionId: true, amount: true, creditRestored: true }
+      })
+    : []
+  const priorAllocationReturnIds = new Set((priorCreditAllocations as any[]).map((row) => Number(row.returnId)))
   // Restored credit issued in an earlier generation is no longer an unreturned
   // source share. Transfers remain live provenance; only successful restorations
   // reduce the global redemption balance, so pooled ALL can still fund sibling
@@ -2751,6 +2764,10 @@ async function exchangeReturnFundingBuckets(
   const restoredByRedemption = new Map<number, number>()
   for (const allocation of priorRestored as any[]) {
     if (!livePriorReturnIds.has(Number(allocation.returnId))) continue
+    // Same-invoice prior returns are removed from `remaining` below using their
+    // immutable allocation records. Do not also subtract those allocations here:
+    // doing both erases pooled credit restored on a sibling item a second time.
+    if (priorAllocationReturnIds.has(Number(allocation.returnId))) continue
     // A historical event can only see restorations committed before its own
     // return ID; descendants and sibling operations written later must not rewrite it.
     if (returnId != null && Number(allocation.returnId) >= Number(returnId)) continue
@@ -2785,19 +2802,7 @@ async function exchangeReturnFundingBuckets(
     : debtBackingAllowanceOverride != null
       ? Math.max(0, Math.round(Number(debtBackingAllowanceOverride)))
       : Math.max(0, linkedDebtAvailable - Math.max(0, Math.round(debtReduction)))
-  const previous = await tx.saleReturn.findMany({
-    where: { invoiceId, ...(returnId == null ? {} : { id: { lt: returnId } }), voidedAt: null },
-    orderBy: { id: 'asc' },
-    select: { id: true, total: true, debtReduction: true, exchangeCreditReversed: true, exchangeInvoiceId: true, items: { select: { saleItemId: true, variantId: true, lineTotal: true } } }
-  })
   let remaining = available
-  const priorIds = previous.map((prior: any) => Number(prior.id))
-  const priorCreditAllocations = priorIds.length
-    ? await tx.creditReturnAllocation.findMany({
-        where: { invoiceId, returnId: { in: priorIds } },
-        select: { returnId: true, redemptionId: true, amount: true, creditRestored: true }
-      })
-    : []
   const allocationsByReturn = new Map<number, Array<{ redemptionId: number; amount: number; creditRestored: boolean }>>()
   let unbucketedPriorDebtFunding = 0
   for (const row of priorCreditAllocations as any[]) {
