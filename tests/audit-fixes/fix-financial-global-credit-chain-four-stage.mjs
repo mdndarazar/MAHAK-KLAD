@@ -141,7 +141,7 @@ const stage1 = await exchange(root.id, stage1Source, stage1Replacements, 'stage-
 assert.equal(n(stage1.result.diff), 80_000)
 const afterExchange = await previewReturn(root.id, [rootItems[5], rootItems[6]], 'after stage-1 exchange: B2+B3')
 assert.equal(n(afterExchange.returnTotal), 1_120_000)
-assert.equal(n(afterExchange.fourLines?.barcode), 400_000, 'transferred source allocations must not erase pooled ALL return entitlement')
+assert.equal(n(afterExchange.fourLines?.barcode), 400_000, `transferred source allocations must not erase pooled ALL return entitlement; preview=${JSON.stringify(afterExchange)} allocations=${JSON.stringify(seed.rows('SELECT invoiceId,returnId,redemptionId,sourceCreditId,amount,creditRestored,settlementAdjusted,restrictScope,saleItemId FROM CreditReturnAllocation WHERE invoiceId=? ORDER BY id',root.id))}`)
 assert.equal(n(afterExchange.fourLines?.money), 720_000, 'only remaining real-money right is settled by seller choice')
 const stage1Return = await returnItems(root.id, [rootItems[5], rootItems[6]], 'stage-1 return B2+B3 from root')
 assert.equal(n(stage1Return.result.sourceCreditRestoredAmount), 400_000)

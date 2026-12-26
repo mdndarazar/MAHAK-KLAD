@@ -3130,6 +3130,7 @@ async function restoreExchangeChildCreditShares(
   const redemptionIds = [...new Set(buckets.map((bucket) => Number(bucket.sourceRedemptionId)).filter((id) => id > 0))]
   if (redemptionIds.length !== new Set(buckets.map((bucket) => Number(bucket.sourceRedemptionId))).size)
     throw new BusinessError('سهم اعتبار برگشتی در زنجیره شمارهٔ مصرفِ منشأ ندارد؛ برگشت ثبت نشد.')
+
   const redemptions = redemptionIds.length
     ? await tx.storeCreditRedemption.findMany({ where: { id: { in: redemptionIds } } })
     : []
@@ -3139,8 +3140,11 @@ async function restoreExchangeChildCreditShares(
 
   const priorAllocations = redemptionIds.length
     ? await tx.creditReturnAllocation.findMany({
+        // A redeemed source share has one restoration allowance across every
+        // invoice generation. Child documents keep the ancestor redemption id;
+        // limiting this ledger to the current invoice can issue it repeatedly.
         where: { redemptionId: { in: redemptionIds }, creditRestored: true },
-        select: { returnId: true, redemptionId: true, amount: true }
+        select: { invoiceId: true, returnId: true, redemptionId: true, sourceCreditId: true, amount: true }
       })
     : []
   const priorReturnIds = [...new Set((priorAllocations as any[]).map((row) => Number(row.returnId)))]
@@ -3152,6 +3156,11 @@ async function restoreExchangeChildCreditShares(
   for (const row of priorAllocations as any[]) {
     if (!activeReturnIds.has(Number(row.returnId))) continue
     const id = Number(row.redemptionId)
+    const sourceCreditId = Number(redemptionById.get(id)?.creditId ?? 0)
+    // Descendant allocations keep the original redemption for provenance but
+    // may refer to a different successor credit. Only count a true restoration
+    // of this redemption's consumed source credit against its face amount.
+    if (Number(row.sourceCreditId) !== sourceCreditId) continue
     priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
   }
   const currentByRedemption = new Map<number, number>()
@@ -3160,7 +3169,6 @@ async function restoreExchangeChildCreditShares(
     currentByRedemption.set(id, (currentByRedemption.get(id) ?? 0) + bucket.amount)
   }
   const fullyRestoredRedemptions = new Set<number>()
-  const lineageIdByCredit = new Map<number, number>()
   for (const [id, currentAmount] of currentByRedemption) {
     const redemption = redemptionById.get(id)
     if (!redemption) throw new BusinessError('مصرف منشأ اعتبار پیدا نشد؛ برگشت بدون تغییر متوقف شد.')
@@ -3174,6 +3182,7 @@ async function restoreExchangeChildCreditShares(
 
   // Match each prior allocation back to a still-active return. The allocation
   // ledger remains append-only; voided returns do not count toward this use.
+  const lineageIdByCredit = new Map<number, number>()
   for (const [creditId, creditBuckets] of byCredit) {
     const rawCredit = creditBuckets[0].credit
     const { credit: creditWithLineage, lineage } = await ensureStoreCreditLineage(tx as any, rawCredit)
@@ -3263,10 +3272,17 @@ async function restoreExchangeChildCreditShares(
     lineageUsage.set(lineageId, entry)
   }
   for (const [lineageId, usage] of lineageUsage) {
+    const lineage = await (tx as any).storeCreditLineage.findUnique({ where: { id: lineageId } })
+    if (!lineage) throw new BusinessError(`دفتر lineage اعتبار #${lineageId} پیدا نشد؛ برگشت بدون تغییر متوقف شد.`)
+    // Ancestor shares may already have been released by an earlier return in
+    // another generation. Release only allowance still represented as used.
+    const amountToRelease = Math.min(usage.amount, toNumberRial(lineage.usedAmount))
+    const usesToRelease = Math.min(usage.uses, Math.max(0, Math.round(Number(lineage.usedCount ?? 0))))
+    if (amountToRelease === 0 && usesToRelease === 0) continue
     await adjustStoreCreditLineageUsage(tx as any, {
       lineageId,
-      amountDelta: -usage.amount,
-      useDelta: -usage.uses
+      amountDelta: -amountToRelease,
+      useDelta: -usesToRelease
     })
   }
   return result
@@ -9396,14 +9412,12 @@ export const salesService = {
           for (const row of open)
             await assertCreditScopeUnchangedSinceRedemption(tx, { creditId: Number(row.creditId), redemptionAt: row.at })
           const priorByRedemption = new Map<number, number>()
-          // Preview mirrors CreditReturnService: exchange-transferred source
-          // credit (creditRestored=false, settlementAdjusted=false) is not a
-          // customer refund and must not erase the remaining ALL/REWARD refund
-          // entitlement on later returns from this invoice.
+          // Preview mirrors CreditReturnService: only settled/restored facts on
+          // this invoice consume return entitlement. Transfer-only provenance
+          // does not erase pooled ALL credit on a later sibling return.
           for (const allocation of await tx.creditReturnAllocation.findMany({
             where: { invoiceId: invoice.id, OR: [{ settlementAdjusted: true }, { creditRestored: true }] },
-            orderBy: [{ id: 'asc' }]
-          })) {
+            orderBy: [{ id: 'asc' }] })) {
             const id = Number(allocation.redemptionId)
             priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
           }
@@ -10750,6 +10764,7 @@ export const salesService = {
         }
       }
       await reverseRestoredExchangeCreditLineage(tx, {
+        invoiceId: Number(source.id),
         returnId: Number(back.id),
         at: now,
         shares: sourceCreditRestoreBuckets

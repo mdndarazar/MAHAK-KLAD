@@ -18,6 +18,7 @@ type CreditShare = {
 export async function reverseRestoredExchangeCreditLineage(
   tx: Prisma.TransactionClient,
   input: {
+    invoiceId: number
     returnId: number
     at: Date
     shares: CreditShare[]
@@ -67,8 +68,8 @@ export async function reverseRestoredExchangeCreditLineage(
   }
 
   const allAllocations = await tx.creditReturnAllocation.findMany({
-    where: { redemptionId: { in: redemptionIds }, creditRestored: true },
-    select: { returnId: true, redemptionId: true, amount: true }
+    where: { invoiceId: input.invoiceId, redemptionId: { in: redemptionIds }, creditRestored: true },
+    select: { returnId: true, redemptionId: true, sourceCreditId: true, amount: true }
   })
   const returnIds = [...new Set((allAllocations as any[]).map((row) => Number(row.returnId)))]
   const activeReturns = returnIds.length
@@ -112,7 +113,7 @@ export async function reverseRestoredExchangeCreditLineage(
     const activeAmount = activeAmountByRedemption.get(redemptionId) ?? 0
     const redemptionAmount = toNumberRial(redemption.amount)
     if (activeAmount > redemptionAmount)
-      throw new BusinessError('سهم‌های فعال برگشتی از مصرف اعتبار بیشتر شده‌اند؛ lineage تغییر نکرد.')
+      throw new BusinessError('سهم‌های فعال بازگردانده‌شده در این سند از مبلغ مصرف تاریخی بیشتر است؛ lineage تغییر نکرد.')
     // A source redemption can be fully accounted for by an earlier exchange:
     // part of its value was transferred to replacement goods and the remainder
     // was restored. A later-generation return may legitimately restore another

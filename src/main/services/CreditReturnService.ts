@@ -72,10 +72,9 @@ export async function planCreditReturn(
     orderBy: [{ id: 'asc' }]
   })
   const priorByRedemption = new Map<number, number>()
-  // Only a prior return settlement consumes return entitlement. A non-restored,
-  // non-settlement-adjusted allocation is value transferred into an exchange
-  // replacement; it remains in chain provenance but is not a customer refund.
-  // Keep append-only history intact and count only the settled/restored facts.
+  // Only settlement/restoration events on this source invoice consume the
+  // current return entitlement. Transfer-only exchange provenance is retained
+  // separately and does not erase a pooled ALL share for a later sibling return.
   for (const row of priorRows as any[]) {
     const id = Number(row.redemptionId)
     priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
@@ -454,10 +453,18 @@ export async function restoreCreditReturnSources(
   }
 
   for (const [lineageId, usage] of lineageUsageById) {
+    const lineage = await (tx as any).storeCreditLineage.findUnique({ where: { id: lineageId } })
+    if (!lineage) fail()
+    // A descendant may return a share whose ancestor already released part or
+    // all of the shared allowance. Never underflow lineage usage on a repeated
+    // branch; only reverse the allowance still recorded as consumed.
+    const amountToRelease = Math.min(usage.amount, Math.max(0, toNumberRial(lineage.usedAmount ?? 0)))
+    const usesToRelease = Math.min(usage.uses, Math.max(0, Math.round(Number(lineage.usedCount ?? 0))))
+    if (amountToRelease === 0 && usesToRelease === 0) continue
     await adjustStoreCreditLineageUsage(tx as any, {
       lineageId,
-      amountDelta: -usage.amount,
-      useDelta: -usage.uses
+      amountDelta: -amountToRelease,
+      useDelta: -usesToRelease
     })
   }
 

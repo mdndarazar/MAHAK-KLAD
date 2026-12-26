@@ -196,12 +196,12 @@ for(const row of seed.rows('SELECT id,issuedAmount,usedAmount,usedCount FROM "St
 }
 for(const red of seed.rows('SELECT id,amount FROM "StoreCreditRedemption" ORDER BY id')){
  const restored=seed.one('SELECT COALESCE(SUM(amount),0) AS amount FROM "CreditReturnAllocation" WHERE redemptionId=? AND creditRestored=1',red.id)
- assert.ok(n(restored.amount)<=n(red.amount),`redemption ${red.id} restored allocations stay within original redemption`)
+ assert.ok(n(restored.amount)<=n(red.amount),`redemption ${red.id} restored allocations ${n(restored.amount)} exceed original ${n(red.amount)}: ${JSON.stringify({redemption:red,rows:seed.rows('SELECT invoiceId,returnId,amount,creditRestored,sourceCreditId,restoredCreditId FROM CreditReturnAllocation WHERE redemptionId=? ORDER BY id',red.id),credits:seed.rows('SELECT id,source,amount,usedAmount,status,lineageId FROM StoreCredit WHERE id IN (SELECT sourceCreditId FROM CreditReturnAllocation WHERE redemptionId=? UNION SELECT restoredCreditId FROM CreditReturnAllocation WHERE redemptionId=? AND restoredCreditId IS NOT NULL) ORDER BY id',red.id,red.id),successorRedemptions:seed.rows('SELECT id,invoiceId,creditId,amount,reversedAt FROM StoreCreditRedemption WHERE creditId IN (SELECT restoredCreditId FROM CreditReturnAllocation WHERE redemptionId=? AND restoredCreditId IS NOT NULL) ORDER BY id',red.id)})}`)
 }
 const rewardSuccessorRows=seed.rows('SELECT id,amount,status,lineageId FROM "StoreCredit" WHERE source=? AND lineageId=? AND id<>? ORDER BY id','REWARD',n(reward.id),n(reward.id))
 const rewardRestoredTotal=rewardSuccessorRows.reduce((sum,x)=>sum+n(x.amount),0)
 const rewardStillUsed=n(seed.one('SELECT usedAmount FROM "StoreCreditLineage" WHERE id=?',n(reward.id)).usedAmount)
-assert.equal(rewardRestoredTotal,30_000,'only reward value actually restored from returned merchandise becomes successor credit')
+assert.equal(rewardRestoredTotal,30_000,`only reward value actually restored from returned merchandise becomes successor credit: total=${rewardRestoredTotal}, successors=${JSON.stringify(rewardSuccessorRows)}, redemptions=${JSON.stringify(seed.rows('SELECT * FROM StoreCreditRedemption WHERE creditId=? OR lineageId=? ORDER BY id',n(reward.id),n(reward.id)))} allocations=${JSON.stringify(seed.rows('SELECT invoiceId,returnId,redemptionId,amount,creditRestored,sourceCreditId,restoredCreditId FROM CreditReturnAllocation WHERE sourceCreditId=? ORDER BY id',n(reward.id)))}`)
 assert.equal(rewardStillUsed,20_000,'reward value still carried by live replacement merchandise remains consumed')
 assert.equal(rewardRestoredTotal+rewardStillUsed,n(reward.amount),'reward lineage conserves the original 50k across restored and still-used shares')
 assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?',grant.id).status,'ISSUED','separate qualifying invoice grant remains valid')

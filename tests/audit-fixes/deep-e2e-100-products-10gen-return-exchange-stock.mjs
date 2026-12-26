@@ -251,7 +251,7 @@ for(const credit of seed.rows('SELECT id,amount,usedAmount,status,source,lineage
 }
 for(const red of seed.rows('SELECT id,amount FROM "StoreCreditRedemption" ORDER BY id')){
   const restored=seed.one('SELECT COALESCE(SUM(amount),0) AS amount FROM "CreditReturnAllocation" WHERE redemptionId=? AND creditRestored=1',red.id)
-  assert.ok(n(restored.amount)<=n(red.amount),`redemption ${red.id} restored no more than redeemed`)
+  assert.ok(n(restored.amount)<=n(red.amount),`redemption ${red.id} restored ${n(restored.amount)} > ${n(red.amount)}: ${JSON.stringify({red,allocations:seed.rows('SELECT invoiceId,returnId,amount,creditRestored,sourceCreditId,restoredCreditId FROM CreditReturnAllocation WHERE redemptionId=? ORDER BY id',red.id)})}`)
 }
 const finalCashbox=await checkCashbox('final 10-generation audit')
 const report={verdict:'PASS',rootItems:100,rootTotal:n(root.grandTotal),initialBarcodeCount:5,initialBarcodes:issuedCodes,initialCreditsApplied:n(root.storeCreditApplied),cash:4_525_000,card:4_525_000,mainChainExchangeGenerations:10,returnAndExchangeActions:actions.length,actions,cashboxCheckpoints,finalCashbox,finalItem:{invoiceId:n(current.output.exchangeInvoiceId),itemId:n(current.child[0].id),variantId:n(current.child[0].variantId),lineTotal:n(current.child[0].lineTotal),stock:stock(current.child[0].variantId)},checks:{sameInvoiceItemDuplicateBlocked:true,sameInvoiceItemDuplicateExchangeBlocked:true,resoldSameSkuNewInvoiceEligible:true,exchangeChildCanReturnOnce:true,returnedProductsRestocked:true,expiringRestrictedCreditHasDeadlineAndPartialUse:true,stage10ChildCanContinue:true}}
