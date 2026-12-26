@@ -2020,6 +2020,20 @@ export default function Pos() {
                 </tr>
               )}
             </tbody>
+            {/* ردیف جمعِ تعداد اقلام — فقط نمایشی؛ زیر ستون «مقدار» قرار می‌گیرد.
+                مجموع تعداد کالاها را از همان lines محاسبه می‌کند و هیچ منطقی
+                (محاسبات totals، فروش، برگشت، تعویض، چاپ) را تغییر نمی‌دهد. */}
+            <tfoot>
+              <tr className="bg-slate-50 font-bold border-t-2 border-slate-300">
+                <td colSpan={3} className="text-right px-2 py-1">
+                  جمع تعداد اقلام
+                </td>
+                <td className="text-center py-1">
+                  {faDigits(lines.reduce((s, l) => s + l.qty, 0))}
+                </td>
+                <td colSpan={5}></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
 
