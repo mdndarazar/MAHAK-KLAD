@@ -116,7 +116,8 @@ async function exchangeRound(label, invoiceId, sourceItems, replacements, termin
     userId,shiftId,invoiceId,lines:inputs,replacements:replacementLines,discountTransferOption:'NO',
     expectedDiscountTransferAmount:n(preview.discountTransfer?.selectedAmount??0),
     expectedSettlementDiff:n(preview.effectiveDiff),expectedRewardClawback:n(preview.rewardClawback),
-    ...(n(preview.effectiveDiff)>0?{methodId:terminal===8?card:cash}:{})
+    ...(n(preview.effectiveDiff)>0?{methodId:terminal===8?card:cash}:{}),
+    ...(n(preview.realMoneySurplus)>0?{refundMode:'STORE_CREDIT'}:{})
   }))
   assert.equal(n(output.diff),n(preview.effectiveDiff),`${label}: commit diff equals preview`)
   assert.equal(n(output.returnTotal),n(preview.returnTotal),`${label}: source total equals preview`)

@@ -2175,6 +2175,8 @@ type ExchangeFundingBucket =
        * incorrectly turn that credit into cash).
        */
       pooledOnExchangeInvoice?: boolean
+      /** Global restoration allowance already applied by the parent return plan. */
+      restorationAllowanceApplied?: boolean
     }
 
 /**
@@ -2217,7 +2219,7 @@ async function exchangeInvoiceFundingBuckets(
       const inheritedDebtAllowance = allowDebtBackedRemainder
         ? await exchangeChainDebtAvailable(tx, Number(parentReturn.invoiceId))
         : undefined
-      const inherited = await exchangeReturnFundingBuckets(
+      let inherited = await exchangeReturnFundingBuckets(
         tx,
         Number(parentReturn.invoiceId),
         Number(parentReturn.id),
@@ -2228,6 +2230,31 @@ async function exchangeInvoiceFundingBuckets(
         allowDebtBackedRemainder,
         inheritedDebtAllowance
       )
+      // The invoice tender carries only source shares actually transferred into
+      // replacement goods. A sibling share restored as a new barcode in the
+      // same return is not also funding for this invoice; reconstructing it from
+      // the ancestor redemption double-counts it in every later generation.
+      const consumePrefix = `exchange-consume-credit:v${RETURN_CREDIT_POLICY_VERSION}:r${Number(parentReturn.id)}:`
+      const parentAllocations = await tx.creditReturnAllocation.findMany({
+        where: { returnId: Number(parentReturn.id) }, select: { eventKey: true, redemptionId: true, amount: true }
+      })
+      const consumedByRedemption = new Map<number, number>()
+      for (const allocation of parentAllocations as any[]) {
+        if (!String(allocation.eventKey ?? '').startsWith(consumePrefix)) continue
+        const id = Number(allocation.redemptionId)
+        consumedByRedemption.set(id, (consumedByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
+      }
+      if (consumedByRedemption.size > 0) {
+        const remainingByRedemption = new Map(consumedByRedemption)
+        inherited = inherited.flatMap((bucket) => {
+          if (bucket.kind !== 'CREDIT' || !bucket.sourceRedemptionId) return [bucket]
+          const id = Number(bucket.sourceRedemptionId)
+          const remaining = remainingByRedemption.get(id) ?? 0
+          const amount = Math.min(bucket.amount, remaining)
+          remainingByRedemption.set(id, Math.max(0, remaining - amount))
+          return amount > 0 ? [{ ...bucket, amount }] : []
+        })
+      }
       // createExchange allocates replacement value MONEY-first, then source
       // credit. Preserve that exact order in descendants; otherwise a later
       // return could mistake barcode value for the money that actually funded B.
@@ -2301,6 +2328,7 @@ async function exchangeInvoiceFundingBuckets(
   const restoredCreditAllocations = await tx.creditReturnAllocation.findMany({
     where: {
       creditRestored: true,
+      ...(invoice.exchangeReturnId != null ? { returnId: { not: Number(invoice.exchangeReturnId) } } : {}),
       OR: [
         { invoiceId },
           ...(reversedOnInvoice.length
@@ -2374,6 +2402,53 @@ function takeExchangeFunding(buckets: ExchangeFundingBucket[], amount: number): 
  * its product/category scope for subsequent returns. Real money remains a separate
  * bucket, and replacement consumption is MONEY-first so credit cannot become cash.
  */
+async function activeRestorationAllowanceByRedemption(
+  tx: Prisma.TransactionClient,
+  buckets: Array<Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>>,
+  beforeReturnId?: number | null
+): Promise<Map<number, number>> {
+  const ids = [...new Set(buckets.map((bucket) => Number(bucket.sourceRedemptionId)).filter((id) => id > 0))]
+  if (!ids.length) return new Map()
+  const redemptions = await tx.storeCreditRedemption.findMany({ where: { id: { in: ids } }, select: { id: true, creditId: true, amount: true } })
+  const redemptionById = new Map((redemptions as any[]).map((row) => [Number(row.id), row]))
+  const rows = await tx.creditReturnAllocation.findMany({
+    where: { redemptionId: { in: ids }, creditRestored: true },
+    select: { returnId: true, redemptionId: true, sourceCreditId: true, restoredCreditId: true, amount: true }
+  })
+  const returnIds = [...new Set((rows as any[]).map((row) => Number(row.returnId)))]
+  const returns = returnIds.length
+    ? await tx.saleReturn.findMany({ where: { id: { in: returnIds }, voidedAt: null }, select: { id: true } })
+    : []
+  const activeReturns = new Set((returns as any[]).map((row) => Number(row.id)))
+  const successorIds = [...new Set((rows as any[]).map((row) => Number(row.restoredCreditId ?? 0)).filter((id) => id > 0))]
+  const successors = successorIds.length
+    ? await tx.storeCredit.findMany({ where: { id: { in: successorIds } }, select: { id: true, amount: true, usedAmount: true } })
+    : []
+  const successorById = new Map((successors as any[]).map((row) => [Number(row.id), row]))
+  const allocated = new Map<number, number>()
+  const redemptionForSuccessor = new Map<number, number>()
+  for (const row of rows as any[]) {
+    if (!activeReturns.has(Number(row.returnId)) ||
+        (beforeReturnId != null && Number(row.returnId) >= Number(beforeReturnId))) continue
+    const id = Number(row.redemptionId)
+    const redemption = redemptionById.get(id)
+    const successorId = Number(row.restoredCreditId ?? 0)
+    if (!redemption || Number(row.sourceCreditId) !== Number(redemption.creditId) || !successorById.has(successorId)) continue
+    allocated.set(successorId, (allocated.get(successorId) ?? 0) + toNumberRial(row.amount))
+    redemptionForSuccessor.set(successorId, id)
+  }
+  const liveByRedemption = new Map<number, number>()
+  for (const [successorId, amount] of allocated) {
+    const successor = successorById.get(successorId)
+    const unused = Math.max(0, toNumberRial(successor.amount) - toNumberRial(successor.usedAmount))
+    const redemptionId = redemptionForSuccessor.get(successorId)!
+    liveByRedemption.set(redemptionId, (liveByRedemption.get(redemptionId) ?? 0) + Math.min(amount, unused))
+  }
+  return new Map(ids.map((id) => [id, Math.max(0,
+    toNumberRial(redemptionById.get(id)?.amount ?? 0) - (liveByRedemption.get(id) ?? 0)
+  )]))
+}
+
 async function planExchangeReturnFunding(
   tx: Prisma.TransactionClient,
   buckets: ExchangeFundingBucket[],
@@ -2487,7 +2562,7 @@ async function planExchangeReturnFunding(
     const sourceKey = sourceIdByPlanId.get(share.redemptionId)
     const bucket = sourceKey ? bucketBySource.get(sourceKey) : null
     if (!bucket) throw new BusinessError('منشأ اعتبار در زنجیره‌ی تعویض پیدا نشد؛ هیچ تسویه‌ای ثبت نشد.')
-    return { ...bucket, amount: share.amount, allocationSaleItemId: share.saleItemId }
+    return { ...bucket, amount: share.amount, allocationSaleItemId: share.saleItemId, restorationAllowanceApplied: true }
   })
   const allocatedSourceKeys = new Set(plan.shares.map((share) => sourceIdByPlanId.get(share.redemptionId)).filter(Boolean))
   const explicitZeroShares = sources
@@ -2650,7 +2725,58 @@ async function exchangeReturnFundingBuckets(
   allowDebtBackedRemainder = false,
   debtBackingAllowanceOverride?: number | null
 ): Promise<ExchangeFundingBucket[]> {
-  const available = await exchangeInvoiceFundingBuckets(tx, invoiceId, visited, allowDebtBackedRemainder)
+  const rawAvailable = await exchangeInvoiceFundingBuckets(tx, invoiceId, visited, allowDebtBackedRemainder)
+  // Restored credit issued in an earlier generation is no longer an unreturned
+  // source share. Transfers remain live provenance; only successful restorations
+  // reduce the global redemption balance, so pooled ALL can still fund sibling
+  // returns without issuing the same successor twice.
+  const redemptionIds = [...new Set(rawAvailable
+    .filter((bucket): bucket is Extract<ExchangeFundingBucket, { kind: 'CREDIT' }> => bucket.kind === 'CREDIT' && !bucket.restorationAllowanceApplied)
+    .map((bucket) => Number(bucket.sourceRedemptionId ?? 0)).filter((id) => id > 0))]
+  const redemptions = redemptionIds.length
+    ? await tx.storeCreditRedemption.findMany({ where: { id: { in: redemptionIds } }, select: { id: true, creditId: true, amount: true } })
+    : []
+  const redemptionById = new Map((redemptions as any[]).map((row) => [Number(row.id), row]))
+  const priorRestored = redemptionIds.length
+    ? await tx.creditReturnAllocation.findMany({
+        where: { redemptionId: { in: redemptionIds }, creditRestored: true },
+        select: { returnId: true, redemptionId: true, sourceCreditId: true, amount: true }
+      })
+    : []
+  const priorReturnIds = [...new Set((priorRestored as any[]).map((row) => Number(row.returnId)))]
+  const livePriorReturns = priorReturnIds.length
+    ? await tx.saleReturn.findMany({ where: { id: { in: priorReturnIds }, voidedAt: null }, select: { id: true } })
+    : []
+  const livePriorReturnIds = new Set((livePriorReturns as any[]).map((row) => Number(row.id)))
+  const restoredByRedemption = new Map<number, number>()
+  for (const allocation of priorRestored as any[]) {
+    if (!livePriorReturnIds.has(Number(allocation.returnId))) continue
+    // A historical event can only see restorations committed before its own
+    // return ID; descendants and sibling operations written later must not rewrite it.
+    if (returnId != null && Number(allocation.returnId) >= Number(returnId)) continue
+    const id = Number(allocation.redemptionId)
+    const redemption = redemptionById.get(id)
+    if (!redemption || Number(allocation.sourceCreditId) !== Number(redemption.creditId)) continue
+    restoredByRedemption.set(id, (restoredByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
+  }
+  const availableByRedemption = new Map<number, number>()
+  const available: ExchangeFundingBucket[] = []
+  for (const bucket of rawAvailable) {
+    if (bucket.kind !== 'CREDIT' || !bucket.sourceRedemptionId || bucket.restorationAllowanceApplied) {
+      available.push(bucket)
+      continue
+    }
+    const id = Number(bucket.sourceRedemptionId)
+    const redemption = redemptionById.get(id)
+    if (!redemption) throw new BusinessError('مصرف منشأ اعتبار در زنجیره پیدا نشد؛ برگشت بدون تغییر متوقف شد.')
+    const restoredForCurrentState = restoredByRedemption.get(id) ?? 0
+    const left = availableByRedemption.has(id)
+      ? availableByRedemption.get(id)!
+      : Math.max(0, toNumberRial(redemption.amount) - restoredForCurrentState)
+    const amount = Math.min(Math.max(0, Math.round(Number(bucket.amount) || 0)), left)
+    availableByRedemption.set(id, left - amount)
+    if (amount > 0) available.push({ ...bucket, amount })
+  }
   const linkedDebtAvailable = allowDebtBackedRemainder
     ? await exchangeChainDebtAvailable(tx, invoiceId)
     : 0
@@ -2693,16 +2819,11 @@ async function exchangeReturnFundingBuckets(
     const nonFundingReduction = priorDebtReduction + priorExchangeCreditReversed
     const fundedReturn = Math.max(0, priorTotal - nonFundingReduction)
     const creditAllocations = allocationsByReturn.get(priorId) ?? []
-    const creditByRedemption = new Map<number, { amount: number; consumedIntoExchange: number }>()
+    const creditByRedemption = new Map<number, { amount: number }>()
     for (const allocation of creditAllocations) {
       const id = Number(allocation.redemptionId)
-      const priorAllocation = creditByRedemption.get(id) ?? { amount: 0, consumedIntoExchange: 0 }
+      const priorAllocation = creditByRedemption.get(id) ?? { amount: 0 }
       priorAllocation.amount += allocation.amount
-      // A non-restored share was consumed by the replacement side of the
-      // earlier exchange. It is absent from the parent's current source bucket
-      // by design; only a restored share must still be subtracted here.
-      if (!allocation.creditRestored && prior.exchangeInvoiceId != null)
-        priorAllocation.consumedIntoExchange += allocation.amount
       creditByRedemption.set(id, priorAllocation)
     }
     const creditRemoved = [...creditByRedemption.values()].reduce((sum, allocation) => sum + allocation.amount, 0)
@@ -2753,11 +2874,10 @@ async function exchangeReturnFundingBuckets(
         const keep = bucket.amount - remove
         return keep > 0 ? [{ ...bucket, amount: keep } as ExchangeFundingBucket] : []
       })
-      // Missing non-restored value is accounted for as consumed by the earlier
-      // exchange replacement. Any missing restored value remains unexplained
-      // and must fail closed.
-      if (left > allocation.consumedIntoExchange)
-        throw new BusinessError(`برگشت قبلی #${priorId} به مصرف اعتبار #${sourceKey.slice('redemption:'.length)} اشاره دارد که در زنجیرهٔ مالی فعلی پیدا نشد؛ هیچ تغییری ثبت نشد.`)
+      // Any residual is accounted for by the immutable prior allocation: restored
+      // value has already become a successor credit, while non-restored value was
+      // consumed by the exchange/settlement. Neither residual is money, so never
+      // carry it into the real-money bucket.
     }
 
     const nonCreditFundingToRemove = Math.max(0, fundedReturn - creditRemoved)
@@ -2969,6 +3089,13 @@ async function planExchangeFunding(
   const eligibleSourceCreditFunding = await planReplacementSourceCredit(
     tx, replacementFunding, input.replacements, input.exchangeTotal, input.now
   )
+  // Exchange-credit is invoice-pooled ALL value. Consume that fungible pool
+  // before item/category-bound sources so a partial invoice-level use does not
+  // consume a restricted source share that remains available for its matching
+  // returned item. Keep source order stable within each class.
+  const pooledFirst = (bucket: Extract<ExchangeFundingBucket, { kind: 'CREDIT' }>): number =>
+    bucket.pooledOnExchangeInvoice === true && String(bucket.credit?.source ?? '') !== CreditSource.REWARD ? 0 : 1
+  eligibleSourceCreditFunding.sort((a, b) => pooledFirst(a) - pooledFirst(b))
   const refund = projectExchangeRefundValue(
     returnedFunding,
     eligibleSourceCreditFunding,
@@ -2980,11 +3107,16 @@ async function planExchangeFunding(
   // non-expired source share (or a clawback-settled reward slice) is customer-
   // return value eligible to offset the clawback.
   const creditConsumedLeft = new Map(refund.consumedEligibleCreditBySource)
+  const restorationAllowance = await activeRestorationAllowanceByRedemption(tx, sourceCreditBuckets, input.returnId)
   let restorableCreditTotal = 0
   for (const bucket of sourceCreditBuckets) {
     const consumed = Math.min(bucket.amount, creditConsumedLeft.get(bucket.sourceKey) ?? 0)
     if (consumed > 0) creditConsumedLeft.set(bucket.sourceKey, (creditConsumedLeft.get(bucket.sourceKey) ?? 0) - consumed)
-    const remaining = Math.max(0, bucket.amount - consumed)
+    const unconsumed = Math.max(0, bucket.amount - consumed)
+    const id = Number(bucket.sourceRedemptionId ?? 0)
+    const allowance = restorationAllowance.has(id) ? restorationAllowance.get(id)! : unconsumed
+    const remaining = Math.min(unconsumed, allowance)
+    if (id > 0) restorationAllowance.set(id, Math.max(0, allowance - remaining))
     if (remaining <= 0) continue
     const source = String(bucket.credit?.source ?? '')
     const status = String(bucket.credit?.status ?? '')
@@ -3144,9 +3276,15 @@ async function restoreExchangeChildCreditShares(
         // invoice generation. Child documents keep the ancestor redemption id;
         // limiting this ledger to the current invoice can issue it repeatedly.
         where: { redemptionId: { in: redemptionIds }, creditRestored: true },
-        select: { invoiceId: true, returnId: true, redemptionId: true, sourceCreditId: true, amount: true }
+        select: { invoiceId: true, returnId: true, redemptionId: true, sourceCreditId: true, restoredCreditId: true, amount: true }
       })
     : []
+  const priorSuccessorIds = [...new Set((priorAllocations as any[])
+    .map((row) => Number(row.restoredCreditId ?? 0)).filter((id) => id > 0))]
+  const priorSuccessors = priorSuccessorIds.length
+    ? await tx.storeCredit.findMany({ where: { id: { in: priorSuccessorIds } }, select: { id: true, amount: true, usedAmount: true } })
+    : []
+  const priorSuccessorById = new Map((priorSuccessors as any[]).map((row) => [Number(row.id), row]))
   const priorReturnIds = [...new Set((priorAllocations as any[]).map((row) => Number(row.returnId)))]
   const activePriorReturns = priorReturnIds.length
     ? await tx.saleReturn.findMany({ where: { id: { in: priorReturnIds }, voidedAt: null }, select: { id: true } })
@@ -3154,15 +3292,32 @@ async function restoreExchangeChildCreditShares(
   const activeReturnIds = new Set((activePriorReturns as any[]).map((row) => Number(row.id)))
   const priorByRedemption = new Map<number, number>()
   for (const row of priorAllocations as any[]) {
-    if (!activeReturnIds.has(Number(row.returnId))) continue
+    if (!activeReturnIds.has(Number(row.returnId)) || Number(row.returnId) >= Number(input.returnId)) continue
+    const successor = row.restoredCreditId == null ? null : priorSuccessorById.get(Number(row.restoredCreditId))
+    if (!successor) continue
+    const unusedSuccessor = Math.max(0, toNumberRial(successor.amount) - toNumberRial(successor.usedAmount))
+    if (unusedSuccessor <= 0) continue
     const id = Number(row.redemptionId)
     const sourceCreditId = Number(redemptionById.get(id)?.creditId ?? 0)
-    // Descendant allocations keep the original redemption for provenance but
-    // may refer to a different successor credit. Only count a true restoration
-    // of this redemption's consumed source credit against its face amount.
     if (Number(row.sourceCreditId) !== sourceCreditId) continue
-    priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
+    priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + Math.min(toNumberRial(row.amount), unusedSuccessor))
   }
+
+  // Restoration already represented by an unused successor remains live value.
+  // Do not issue it again from the same historical redemption on another return.
+  const allowedByRedemption = new Map<number, number>()
+  for (const bucket of buckets) {
+    const id = Number(bucket.sourceRedemptionId)
+    const face = toNumberRial(redemptionById.get(id)?.amount ?? 0)
+    const alreadyLive = priorByRedemption.get(id) ?? 0
+    const left = allowedByRedemption.has(id)
+      ? allowedByRedemption.get(id)!
+      : Math.max(0, face - alreadyLive)
+    const allowed = Math.min(bucket.amount, left)
+    bucket.amount = allowed
+    allowedByRedemption.set(id, Math.max(0, left - allowed))
+  }
+
   const currentByRedemption = new Map<number, number>()
   for (const bucket of buckets) {
     const id = Number(bucket.sourceRedemptionId)
@@ -5649,7 +5804,7 @@ async function runReturn(
       (opts.kind ?? ReturnKind.RETURN) === ReturnKind.RETURN &&
       invoice.orderType === OrderType.EXCHANGE && invoice.sourceInvoiceId != null
     const childDebtReduction = Math.min(returnTotal, Math.max(0, debtBefore.remaining))
-    const exchangeChildFunding = isExchangeChildReturn
+    let exchangeChildFunding = isExchangeChildReturn
       ? await exchangeReturnFundingBuckets(
           tx,
           Number(invoice.id),
@@ -5671,13 +5826,27 @@ async function runReturn(
           activeReturnIds: invoice.returns.map((row: any) => Number(row.id))
         })
       : null
-    const exchangeChildCreditReturned = (exchangeChildFunding ?? [])
-      .filter((bucket) => bucket.kind === 'CREDIT')
-      .reduce((sum, bucket) => sum + bucket.amount, 0)
+    const exchangeChildCreditBuckets = (exchangeChildFunding ?? [])
+      .filter((bucket): bucket is Extract<ExchangeFundingBucket, { kind: 'CREDIT' }> => bucket.kind === 'CREDIT')
+    const childRestorationAllowance = exchangeChildFunding
+      ? await activeRestorationAllowanceByRedemption(tx, exchangeChildCreditBuckets)
+      : new Map<number, number>()
+    const exchangeChildCreditFundingAmount = exchangeChildCreditBuckets.reduce((sum, bucket) => sum + bucket.amount, 0)
+    const childAllowanceLeft = new Map(childRestorationAllowance)
+    let exchangeChildCarriedCreditValue = 0
+    const exchangeChildCreditReturned = exchangeChildCreditBuckets.reduce((sum, bucket) => {
+      const id = Number(bucket.sourceRedemptionId ?? 0)
+      const left = childAllowanceLeft.has(id) ? childAllowanceLeft.get(id)! : bucket.amount
+      const allowed = Math.min(bucket.amount, left)
+      childAllowanceLeft.set(id, Math.max(0, left - allowed))
+      exchangeChildCarriedCreditValue += Math.max(0, bucket.amount - allowed)
+      return sum + bucket.amount
+    }, 0)
     const exchangeChildMoneyAvailable = (exchangeChildFunding ?? [])
       .filter((bucket) => bucket.kind === 'MONEY')
       .reduce((sum, bucket) => sum + bucket.amount, 0)
-    const returnCreditAmount = returnCreditPlan?.plan.credit ?? exchangeChildCreditReturned
+    const returnCreditAmount = returnCreditPlan?.plan.credit ??
+      (exchangeChildFunding ? exchangeChildCreditFundingAmount : exchangeChildCreditReturned)
     const realMoneyEntitlementBeforeExchangeDebt = exchangeChildFunding
       ? exchangeChildMoneyAvailable
       : returnCreditPlan
@@ -6332,7 +6501,7 @@ async function runReturn(
     }
     const sourceCreditReturn = {
       amount: ordinarySourceCreditReturn.amount + exchangeChildCreditReturned,
-      restoredAmount: ordinarySourceCreditReturn.restoredAmount + exchangeSourceCreditRestoredAmount,
+      restoredAmount: ordinarySourceCreditReturn.restoredAmount + exchangeSourceCreditRestoredAmount + exchangeChildCarriedCreditValue,
       closedExpiredAmount: ordinarySourceCreditReturn.closedExpiredAmount + exchangeSourceCreditClosedExpiredAmount,
       successors: [...ordinarySourceCreditReturn.successors, ...exchangeSourceCreditSuccessors],
       restoredSources: ordinarySourceCreditReturn.restoredSources
@@ -9412,15 +9581,22 @@ export const salesService = {
           for (const row of open)
             await assertCreditScopeUnchangedSinceRedemption(tx, { creditId: Number(row.creditId), redemptionAt: row.at })
           const priorByRedemption = new Map<number, number>()
-          // Preview mirrors CreditReturnService: only settled/restored facts on
-          // this invoice consume return entitlement. Transfer-only provenance
-          // does not erase pooled ALL credit on a later sibling return.
-          for (const allocation of await tx.creditReturnAllocation.findMany({
-            where: { invoiceId: invoice.id, OR: [{ settlementAdjusted: true }, { creditRestored: true }] },
-            orderBy: [{ id: 'asc' }] })) {
-            const id = Number(allocation.redemptionId)
-            priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(allocation.amount))
-          }
+          const localPriorByRedemption = new Map<number, number>()
+          const restoredPriorByRedemption = new Map<number, number>()
+          const priorAllocations = await tx.creditReturnAllocation.findMany({
+            where: {
+              OR: [
+                { invoiceId: invoice.id },
+                { redemptionId: { in: open.map((row: any) => Number(row.id)) }, creditRestored: true }
+              ]
+            },
+            orderBy: [{ id: 'asc' }]
+          })
+          const priorReturnIds = [...new Set((priorAllocations as any[]).map((row) => Number(row.returnId)))]
+          const activePriorReturns = priorReturnIds.length
+            ? await tx.saleReturn.findMany({ where: { id: { in: priorReturnIds }, voidedAt: null }, select: { id: true } })
+            : []
+          const activePriorReturnIds = new Set((activePriorReturns as any[]).map((row: any) => Number(row.id)))
           const scoped = open.filter((row) => {
             const credit = creditsById.get(Number(row.creditId))
             return credit && String(credit.restrictScope ?? 'ALL').toUpperCase() !== 'ALL'
@@ -9451,11 +9627,60 @@ export const salesService = {
               categoryPath: variant?.product?.categoryId == null ? [] : categoryPath(Number(variant.product.categoryId))
             }
           })
+          const openRedemptionIds = new Set(open.map((row: any) => Number(row.id)))
+          for (const allocation of priorAllocations as any[]) {
+            if (!activePriorReturnIds.has(Number(allocation.returnId))) continue
+            const redemptionId = Number(allocation.redemptionId)
+            if (!openRedemptionIds.has(redemptionId)) continue
+            const redemption = redemptions.find((row: any) => Number(row.id) === redemptionId)
+            if (!redemption || Number(allocation.sourceCreditId) !== Number(redemption.creditId)) continue
+            let consumesEntitlement = allocation.creditRestored === true
+            if (!consumesEntitlement && Number(allocation.invoiceId) === Number(invoice.id) && allocation.settlementAdjusted === true)
+              consumesEntitlement = true
+            if (!consumesEntitlement && Number(allocation.invoiceId) === Number(invoice.id) &&
+                allocation.creditRestored !== true && allocation.settlementAdjusted !== true) {
+              const credit = creditsById.get(Number(redemption.creditId))
+              const sourceKind = String(credit?.source ?? '').toUpperCase()
+              const scope = String(credit?.restrictScope ?? 'ALL').toUpperCase()
+              if (sourceKind === 'REWARD') consumesEntitlement = policyLines.length > 0
+              else if (scope === 'VARIANTS') {
+                const allowed = new Set(parseIdList(credit?.restrictVariantIdsJson))
+                consumesEntitlement = policyLines.some((line) => allowed.has(Number(line.variantId)))
+              } else if (scope === 'CATEGORY') {
+                const allowed = new Set(parseIdList(credit?.restrictCategoryIdsJson))
+                consumesEntitlement = policyLines.some((line) => line.categoryPath.some((id) => allowed.has(Number(id))))
+              }
+            }
+            if (consumesEntitlement) {
+              const target = Number(allocation.invoiceId) === Number(invoice.id) ? localPriorByRedemption : restoredPriorByRedemption
+              target.set(redemptionId, (target.get(redemptionId) ?? 0) + toNumberRial(allocation.amount))
+            }
+          }
+          const rewardLineageIds = [...new Set(open
+            .filter((row: any) => String(creditsById.get(Number(row.creditId))?.source ?? '').toUpperCase() === 'REWARD')
+            .map((row: any) => Number(creditsById.get(Number(row.creditId))?.lineageId ?? row.creditId)))]
+          const rewardLineages = rewardLineageIds.length
+            ? await tx.storeCreditLineage.findMany({ where: { id: { in: rewardLineageIds } }, select: { id: true, usedAmount: true } })
+            : []
+          const rewardLineageById = new Map((rewardLineages as any[]).map((row) => [Number(row.id), toNumberRial(row.usedAmount)]))
+          for (const row of open) {
+            const id = Number(row.id)
+            const restored = restoredPriorByRedemption.get(id) ?? 0
+            const local = localPriorByRedemption.get(id) ?? 0
+            const credit = creditsById.get(Number(row.creditId))
+            const isReward = String(credit?.source ?? '').toUpperCase() === 'REWARD'
+            const sourceAmount = toNumberRial(row.amount)
+            const rewardRestorable = isReward
+              ? Math.max(0, (rewardLineageById.get(Number(credit?.lineageId ?? row.creditId)) ?? 0) - restored)
+              : 0
+            const prior = restored > 0 ? restored : local
+            priorByRedemption.set(id, isReward ? Math.max(prior, sourceAmount - rewardRestorable) : prior)
+          }
           const sources = open.map((row) => {
             const credit = creditsById.get(Number(row.creditId))
             return {
               redemptionId: Number(row.id), creditId: Number(row.creditId), amount: toNumberRial(row.amount),
-              priorAmount: priorByRedemption.get(Number(row.id)) ?? 0, expiresAt: credit?.expiresAt ?? null,
+              priorAmount: Math.min(toNumberRial(row.amount), priorByRedemption.get(Number(row.id)) ?? 0), expiresAt: credit?.expiresAt ?? null,
               restrictScope: credit?.restrictScope ?? 'ALL', restrictVariantIdsJson: credit?.restrictVariantIdsJson ?? null,
               restrictCategoryIdsJson: credit?.restrictCategoryIdsJson ?? null
             }
@@ -9478,8 +9703,10 @@ export const salesService = {
               true
             )
           : null
+        const previewChildCredits = (exchangeChildFunding ?? [])
+          .filter((bucket): bucket is Extract<ExchangeFundingBucket, { kind: 'CREDIT' }> => bucket.kind === 'CREDIT')
         const barcode = exchangeChildFunding
-          ? exchangeChildFunding.filter((bucket) => bucket.kind === 'CREDIT').reduce((sum, bucket) => sum + bucket.amount, 0)
+          ? previewChildCredits.reduce((sum, bucket) => sum + bucket.amount, 0)
           : await previewCreditShare()
         const money = exchangeChildFunding
           ? exchangeChildFunding.filter((bucket) => bucket.kind === 'MONEY').reduce((sum, bucket) => sum + bucket.amount, 0)
@@ -10332,6 +10559,13 @@ export const salesService = {
         const restoreAmount = bucket.amount - consumed
         if (restoreAmount > 0)
           sourceCreditRestoreBuckets.push({ ...bucket, amount: restoreAmount })
+      }
+      const restorationAllowance = await activeRestorationAllowanceByRedemption(tx, sourceCreditRestoreBuckets, Number(back.id))
+      for (const bucket of sourceCreditRestoreBuckets) {
+        const id = Number(bucket.sourceRedemptionId ?? 0)
+        const left = restorationAllowance.has(id) ? restorationAllowance.get(id)! : bucket.amount
+        bucket.amount = Math.min(bucket.amount, left)
+        if (id > 0) restorationAllowance.set(id, Math.max(0, left - bucket.amount))
       }
       if ([...creditConsumptionLeft.values()].some((amount) => amount > 0))
         throw new BusinessError('تخصیص مصرف اعتبارِ مجاز با سهم برگشتی تطبیق ندارد؛ تعویض ثبت نشد.')

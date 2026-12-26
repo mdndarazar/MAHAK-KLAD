@@ -46,7 +46,7 @@ export async function planCreditReturn(
   const creditsById = new Map<number, any>()
   for (const rawCredit of credits as any[]) {
     const { credit, lineage } = await ensureStoreCreditLineage(tx as any, rawCredit)
-    creditsById.set(Number(credit.id), credit)
+    creditsById.set(Number(credit.id), { ...credit, __lineage: lineage })
     for (const redemption of redemptions as any[]) {
       if (Number(redemption.creditId) === Number(credit.id) && redemption.lineageId != null &&
           Number(redemption.lineageId) !== Number(lineage.id)) fail()
@@ -64,21 +64,24 @@ export async function planCreditReturn(
     })
   }
 
+  const sourceRedemptionIds = openRedemptions.map((row: any) => Number(row.id))
   const priorRows = await tx.creditReturnAllocation.findMany({
     where: {
-      invoiceId: input.invoiceId,
-      OR: [{ settlementAdjusted: true }, { creditRestored: true }]
+      OR: [
+        { invoiceId: input.invoiceId },
+        { redemptionId: { in: sourceRedemptionIds }, creditRestored: true }
+      ]
     },
     orderBy: [{ id: 'asc' }]
   })
+  const priorReturnIds = [...new Set((priorRows as any[]).map((row) => Number(row.returnId)))]
+  const activePriorReturns = priorReturnIds.length
+    ? await tx.saleReturn.findMany({ where: { id: { in: priorReturnIds }, voidedAt: null }, select: { id: true } })
+    : []
+  const activePriorReturnIds = new Set((activePriorReturns as any[]).map((row: any) => Number(row.id)))
   const priorByRedemption = new Map<number, number>()
-  // Only settlement/restoration events on this source invoice consume the
-  // current return entitlement. Transfer-only exchange provenance is retained
-  // separately and does not erase a pooled ALL share for a later sibling return.
-  for (const row of priorRows as any[]) {
-    const id = Number(row.redemptionId)
-    priorByRedemption.set(id, (priorByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
-  }
+  const localPriorByRedemption = new Map<number, number>()
+  const restoredPriorByRedemption = new Map<number, number>()
 
   const scopedSources = openRedemptions.filter((row) => {
     const credit = creditsById.get(Number(row.creditId))
@@ -124,13 +127,59 @@ export async function planCreditReturn(
         ? [] : categoryPath(Number(variant.product.categoryId))
     }
   })
+  const openRedemptionIds = new Set(openRedemptions.map((row: any) => Number(row.id)))
+  for (const row of priorRows as any[]) {
+    const redemptionId = Number(row.redemptionId)
+    if (!activePriorReturnIds.has(Number(row.returnId)) || !openRedemptionIds.has(redemptionId)) continue
+    const redemption = redemptionsById.get(redemptionId)
+    if (!redemption || Number(row.sourceCreditId) !== Number(redemption.creditId)) continue
+    let consumesEntitlement = row.creditRestored === true
+    if (!consumesEntitlement && Number(row.invoiceId) === input.invoiceId && row.settlementAdjusted === true)
+      consumesEntitlement = true
+    if (!consumesEntitlement && Number(row.invoiceId) === input.invoiceId &&
+        row.creditRestored !== true && row.settlementAdjusted !== true) {
+      const credit = creditsById.get(Number(redemption.creditId))
+      const sourceKind = String(credit?.source ?? '').toUpperCase()
+      const scope = String(credit?.restrictScope ?? 'ALL').toUpperCase()
+      // ALL stays pooled across sibling returns. Scoped manual sources and REWARD
+      // are tied to their current eligibility rules, so transferred shares from
+      // eligible goods cannot be restored again elsewhere in the chain.
+      if (sourceKind === 'REWARD') consumesEntitlement = lines.length > 0
+      else if (scope === 'VARIANTS') {
+        const allowed = new Set(parseIdList(credit?.restrictVariantIdsJson))
+        consumesEntitlement = lines.some((line) => allowed.has(Number(line.variantId)))
+      } else if (scope === 'CATEGORY') {
+        const allowed = new Set(parseIdList(credit?.restrictCategoryIdsJson))
+        consumesEntitlement = lines.some((line) => line.categoryPath.some((id) => allowed.has(Number(id))))
+      }
+    }
+    if (!consumesEntitlement) continue
+    const target = Number(row.invoiceId) === input.invoiceId ? localPriorByRedemption : restoredPriorByRedemption
+    target.set(redemptionId, (target.get(redemptionId) ?? 0) + toNumberRial(row.amount))
+  }
+  for (const redemption of openRedemptions) {
+    const id = Number(redemption.id)
+    const restored = restoredPriorByRedemption.get(id) ?? 0
+    const local = localPriorByRedemption.get(id) ?? 0
+    const sourceRedemption = redemptionsById.get(id)
+    const credit = creditsById.get(Number(sourceRedemption?.creditId))
+    const sourceKind = String(credit?.source ?? '').toUpperCase()
+    const sourceAmount = toNumberRial(redemptionsById.get(id)?.amount)
+    const prior = restored > 0 ? restored : local
+    const rewardRestorable = sourceKind === 'REWARD'
+      ? Math.max(0, toNumberRial(credit?.__lineage?.usedAmount) - restored)
+      : 0
+    priorByRedemption.set(id, sourceKind === 'REWARD'
+      ? Math.max(prior, sourceAmount - rewardRestorable)
+      : prior)
+  }
   const sources: ReturnCreditSource[] = openRedemptions.map((redemption) => {
     const credit = creditsById.get(Number(redemption.creditId))
     return {
       redemptionId: Number(redemption.id),
       creditId: Number(redemption.creditId),
       amount: toNumberRial(redemption.amount),
-      priorAmount: priorByRedemption.get(Number(redemption.id)) ?? 0,
+      priorAmount: Math.min(toNumberRial(redemption.amount), priorByRedemption.get(Number(redemption.id)) ?? 0),
       expiresAt: credit?.expiresAt ?? null,
       restrictScope: credit?.restrictScope ?? 'ALL',
       restrictVariantIdsJson: credit?.restrictVariantIdsJson ?? null,

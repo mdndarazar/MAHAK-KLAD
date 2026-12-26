@@ -80,11 +80,9 @@ export async function reverseRestoredExchangeCreditLineage(
   for (const row of allAllocations as any[]) {
     if (!activeReturnIds.has(Number(row.returnId))) continue
     const id = Number(row.redemptionId)
-    // A descendant exchange allocation carries the ancestor redemption id for
-    // provenance, but it is not another restoration of that ancestor's
-    // redemption. Count only restores issued from the credit actually consumed
-    // by this redemption; otherwise multi-generation returns double-count the
-    // same lineage share and falsely exceed redemption.amount.
+    // Count only restorations from the credit actually consumed by this
+    // redemption; descendant transfers retain provenance but are not new source
+    // restoration events for an ancestor credit.
     const sourceCreditId = sourceCreditByRedemption.get(id)
     if (sourceCreditId == null || Number(row.sourceCreditId) !== sourceCreditId) continue
     activeAmountByRedemption.set(id, (activeAmountByRedemption.get(id) ?? 0) + toNumberRial(row.amount))
