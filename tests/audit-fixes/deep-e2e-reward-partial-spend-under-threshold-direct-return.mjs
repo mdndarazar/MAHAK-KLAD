@@ -69,14 +69,38 @@ const afterSpend = seed.one('SELECT amount,usedAmount,status FROM "StoreCredit" 
 assert.equal(n(afterSpend.usedAmount), 75_000)
 assert.equal(afterSpend.status, 'PARTIALLY_USED')
 
-const tinyItem = seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', root.id, variants[0])
-const returnLines = [{ saleItemId: n(tinyItem.id), qty: 1 }]
-const returnPreview = await salesService.previewReturnFunding({ invoiceId: n(root.id), lines: returnLines })
+// Three neutral exchange generations keep the family at the exact threshold;
+// stage four returns the 50k child item and is the first operation below it.
+let familyInvoiceId = n(root.id)
+let familyItemId = n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', root.id, variants[0]).id)
+for (let stage = 1; stage <= 3; stage++) {
+  const source = seed.one('SELECT id,lineTotal FROM "SaleInvoiceItem" WHERE id=? AND invoiceId=?', familyItemId, familyInvoiceId)
+  const replacementVariant = variant(`PRD-neutral-stage-${stage}`, n(source.lineTotal))
+  const lines = [{ saleItemId: n(source.id), qty: 1 }]
+  const replacements = [line(replacementVariant, n(source.lineTotal))]
+  const preview = await salesService.previewExchangeFunding({ invoiceId: familyInvoiceId, lines, replacements, discountTransferOption: 'NO' })
+  assert.equal(preview.ok, true, `neutral stage ${stage}: ${preview.error ?? ''}`)
+  assert.equal(n(preview.effectiveDiff), 0, `neutral stage ${stage} stays value-neutral`)
+  assert.equal(n(preview.rewardClawback), 0, `neutral stage ${stage} does not yet cross threshold`)
+  assert.equal(n(preview.rewardDisclosure?.basisN), rootTotal, `neutral stage ${stage} preserves exact qualifying basis`)
+  const exchange = await salesService.createExchange({
+    userId, shiftId, invoiceId: familyInvoiceId, lines, replacements,
+    discountTransferOption: 'NO', expectedSettlementDiff: 0, expectedRewardClawback: 0
+  })
+  assert.equal(n(exchange.diff), 0)
+  assert.equal(n(exchange.rewardClawback), 0)
+  familyInvoiceId = n(exchange.exchangeInvoiceId)
+  familyItemId = n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?', familyInvoiceId).id)
+  assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', grant.id).status, 'ISSUED')
+  assert.equal(seed.one('SELECT status FROM "StoreCredit" WHERE id=?', reward.id).status, 'PARTIALLY_USED')
+}
+const returnLines = [{ saleItemId: familyItemId, qty: 1 }]
+const returnPreview = await salesService.previewReturnFunding({ invoiceId: familyInvoiceId, lines: returnLines })
 assert.equal(returnPreview.ok, true, returnPreview.error)
 assert.equal(n(returnPreview.returnTotal), 50_000)
 assert.equal(n(returnPreview.fourLines?.money), 50_000)
 assert.equal(n(returnPreview.fourLines?.barcode), 0)
-const rewardPreview = await salesService.previewRewardReturnClawback({ invoiceId: n(root.id), lines: returnLines })
+const rewardPreview = await salesService.previewRewardReturnClawback({ invoiceId: familyInvoiceId, lines: returnLines })
 assert.equal(rewardPreview.ok, true, rewardPreview.error)
 assert.equal(n(rewardPreview.basisN), rootTotal - 50_000)
 assert.ok(n(rewardPreview.basisN) < rootTotal)
@@ -85,18 +109,18 @@ const amountCustomerOwes = n(rewardPreview.clawback) - n(returnPreview.fourLines
 assert.equal(amountCustomerOwes, 25_000)
 
 const returnInput = {
-  userId, shiftId, invoiceId: n(root.id), full: false, lines: returnLines,
+  userId, shiftId, invoiceId: familyInvoiceId, full: false, lines: returnLines,
   refundDecision: 'METHOD', refundMethod: 'CASH', refundAmount: 50_000,
   rewardClawbackCash: amountCustomerOwes,
   refundNote: 'selected cash refund offset plus exact reward clawback shortfall'
 }
-const returnsBeforeBadAttempt = seed.count('SaleReturn', 'invoiceId=?', root.id)
+const returnsBeforeBadAttempt = seed.count('SaleReturn', 'invoiceId=?', familyInvoiceId)
 await assert.rejects(
   salesService.createReturn({ ...returnInput, rewardClawbackCash: amountCustomerOwes - 1 }),
   /دقیقاً|برابر نیست/,
   'one-rial short payment must reject the entire return before any write'
 )
-assert.equal(seed.count('SaleReturn', 'invoiceId=?', root.id), returnsBeforeBadAttempt)
+assert.equal(seed.count('SaleReturn', 'invoiceId=?', familyInvoiceId), returnsBeforeBadAttempt)
 assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', grant.id).status, 'ISSUED')
 assert.equal(seed.one('SELECT status FROM "StoreCredit" WHERE id=?', reward.id).status, 'PARTIALLY_USED')
 const result = await salesService.createReturn(returnInput)
@@ -119,8 +143,9 @@ assert.equal(n(clawback.customerPaidCash), 25_000)
 assert.equal(n(spend.paidTotal), 75_000)
 
 console.log(JSON.stringify({
-  verdict: 'PASS partial reward direct return clawback', isolatedDatabase: process.env.HARNESS_DB,
+  verdict: 'PASS three neutral exchanges then partial reward direct-return clawback at stage four', isolatedDatabase: process.env.HARNESS_DB,
   reward: { issued: 200_000, spent: 75_000, voidedUnused: 125_000 },
+  neutralExchangeGenerations: 3, finalInvoiceId: familyInvoiceId,
   return: { total: 50_000, selectedCashRefund: 50_000, cashRefundAfterOffset: n(result.refundAmount), clawback: 75_000, customerPaidCash: 25_000 }
 }, null, 2))
 await db.$disconnect?.()

@@ -91,18 +91,41 @@ const rewardAfterSpend = seed.one('SELECT usedAmount,status FROM "StoreCredit" W
 assert.equal(n(rewardAfterSpend.usedAmount), 75_000)
 assert.equal(rewardAfterSpend.status, 'PARTIALLY_USED')
 
-// Stage 3: exchange the 25m root line for an 8.555m item. This crosses below
-// threshold. The 125k unused reward remainder is voided; only the 75k already
-// spent is clawed back, offset against the real-money refund—not the broad diff.
-const rootItem = seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', root.id, rootVariants[1])
-const returnedLines = [{ saleItemId: n(rootItem.id), qty: 1 }]
-const replacementVariant = variant('stage3-replacement-8500000', 8_500_000)
+// Exchange generations 1-3 carry one source-funded item at equal value. Each
+// must preserve the qualifying basis and partial reward; generation 4 changes
+// 8.555m to 8.500m and is the first operation below threshold.
+let familyInvoiceId = n(root.id)
+let familyItemId = n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=? AND variantId=?', root.id, rootVariants[1]).id)
+for (let stage = 1; stage <= 3; stage++) {
+  const source = seed.one('SELECT id,lineTotal FROM "SaleInvoiceItem" WHERE id=? AND invoiceId=?', familyItemId, familyInvoiceId)
+  const amount = n(source.lineTotal)
+  const neutralVariant = variant(`neutral-stage-${stage}`, amount)
+  const lines = [{ saleItemId: n(source.id), qty: 1 }]
+  const replacements = [line(neutralVariant, amount)]
+  const neutralPreview = await salesService.previewExchangeFunding({ invoiceId: familyInvoiceId, lines, replacements, discountTransferOption: 'NO' })
+  assert.equal(neutralPreview.ok, true, `neutral generation ${stage}: ${neutralPreview.error ?? ''}`)
+  assert.equal(n(neutralPreview.effectiveDiff), 0, `neutral generation ${stage} is exactly value-neutral`)
+  assert.equal(n(neutralPreview.rewardClawback), 0, `neutral generation ${stage} remains above threshold`)
+  assert.equal(n(neutralPreview.rewardDisclosure?.basisN), 101_995_000, `neutral generation ${stage} preserves reward basis`)
+  const neutralExchange = await salesService.createExchange({
+    userId, shiftId, invoiceId: familyInvoiceId, lines, replacements, discountTransferOption: 'NO',
+    expectedSettlementDiff: 0, expectedRewardClawback: 0
+  })
+  assert.equal(n(neutralExchange.diff), 0)
+  assert.equal(n(neutralExchange.rewardClawback), 0)
+  familyInvoiceId = n(neutralExchange.exchangeInvoiceId)
+  familyItemId = n(seed.one('SELECT id FROM "SaleInvoiceItem" WHERE invoiceId=?', familyInvoiceId).id)
+  assert.equal(seed.one('SELECT status FROM "SaleRewardGrant" WHERE id=?', grant.id).status, 'ISSUED')
+  assert.equal(seed.one('SELECT status FROM "StoreCredit" WHERE id=?', reward.id).status, 'PARTIALLY_USED')
+}
+const returnedLines = [{ saleItemId: familyItemId, qty: 1 }]
+const replacementVariant = variant('stage4-replacement-8500000', 8_500_000)
 const replacements = [line(replacementVariant, 8_500_000)]
 const preview = await salesService.previewExchangeFunding({
-  invoiceId: n(root.id), lines: returnedLines, replacements, discountTransferOption: 'NO'
+  invoiceId: familyInvoiceId, lines: returnedLines, replacements, discountTransferOption: 'NO'
 })
 assert.equal(preview.ok, true, preview.error)
-console.log('STAGE3_PREVIEW', JSON.stringify({ nominalDiff: preview.nominalDiff, effectiveDiff: preview.effectiveDiff, sourceCreditRestoration: preview.sourceCreditRestoration, realMoneySurplus: preview.realMoneySurplus, rewardClawback: preview.rewardClawback, rewardSettlement: preview.rewardSettlement, basis: preview.rewardDisclosure?.basisN }, null, 2))
+console.log('STAGE4_PREVIEW', JSON.stringify({ nominalDiff: preview.nominalDiff, effectiveDiff: preview.effectiveDiff, sourceCreditRestoration: preview.sourceCreditRestoration, realMoneySurplus: preview.realMoneySurplus, rewardClawback: preview.rewardClawback, rewardSettlement: preview.rewardSettlement, basis: preview.rewardDisclosure?.basisN }, null, 2))
 assert.equal(n(preview.nominalDiff), -55_000)
 assert.equal(n(preview.rewardClawback), 75_000)
 assert.equal(n(preview.rewardSettlement?.customerOwes), 20_000, '75k clawback exceeds 55k money refund by 20k')
@@ -123,10 +146,10 @@ assert.equal(ui.cardRefund, 0)
 assert.equal(ui.newOrdinaryCredit, 0)
 
 const exchange = await salesService.createExchange({
-  userId, shiftId, invoiceId: n(root.id), lines: returnedLines, replacements,
+  userId, shiftId, invoiceId: familyInvoiceId, lines: returnedLines, replacements,
   discountTransferOption: 'NO', expectedSettlementDiff: n(preview.effectiveDiff),
   expectedRewardClawback: n(preview.rewardClawback), refundMode: 'CARD', rewardClawbackCard: 20_000,
-  cardPosOverride: { acknowledgedNoReverse: true, reason: 'isolated stage-3 full reward clawback test', managerPassword: DEFAULT_MANAGER_PASSWORD }
+  cardPosOverride: { acknowledgedNoReverse: true, reason: 'isolated stage-4 partial reward clawback chain test', managerPassword: DEFAULT_MANAGER_PASSWORD }
 })
 assert.equal(n(exchange.diff), n(preview.effectiveDiff))
 assert.equal(n(exchange.rewardClawback), 75_000)
@@ -158,8 +181,8 @@ assert.equal(allRestored.length, 0, 'no successor is issued for value already of
 console.log(JSON.stringify({
   verdict: 'PASS', isolatedDatabase: process.env.HARNESS_DB,
   stage1: { total: n(root.grandTotal), allBarcode200Used: 200_000, allBarcode300Used: 300_000, earnedReward: n(grant.rewardAmount) },
-  stage2: { rewardSpent: n(spend.storeCreditApplied), unusedRemainderVoidedAtStage3: 125_000 },
-  stage3: {
+  stage2: { rewardSpent: n(spend.storeCreditApplied), unusedRemainderVoidedAtExchangeStage4: 125_000 },
+  exchangeStage4: {
     returned: 8_555_000, replacement: 8_500_000, nominalDiff: n(preview.nominalDiff),
     rewardBasis: n(preview.rewardDisclosure?.basisN), clawback: n(preview.rewardClawback),
     realMoneyGross: n(preview.realMoneySurplus), netRefundPreview: n(preview.rewardSettlement?.netRefund),
