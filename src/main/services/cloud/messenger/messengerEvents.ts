@@ -30,8 +30,8 @@ export const EVENT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.
   SALE_RETURN: ['receiptNo', 'total', 'fullyReturned'],
   RETURN_REFUND: ['receiptNo', 'returnTotal', 'refundMethod', 'refundAmount'],
   SALE_EXCHANGE: ['sourceReceiptNo', 'exchangeReceiptNo', 'returnTotal', 'exchangeTotal', 'diff', 'settlement'],
-  STORE_CREDIT_ISSUE: ['publicReference', 'amount', 'source', 'expiresAtJalali', 'maxUses'],
-  CREDIT_ISSUE_MANUAL: ['publicReference', 'amount', 'source', 'expiresAtJalali', 'maxUses'],
+  STORE_CREDIT_ISSUE: ['publicReference', 'amount', 'source', 'expiresAtJalali', 'maxUses', 'returnId', 'exchangeInvoiceId'],
+  CREDIT_ISSUE_MANUAL: ['publicReference', 'amount', 'source', 'expiresAtJalali', 'maxUses', 'returnId', 'exchangeInvoiceId'],
   CREDIT_BULK_GENERATE: ['created', 'amountEach', 'totalAmount', 'expiresAtJalali'],
   STORE_CREDIT_REDEEM: ['applied', 'receiptNo', 'remainderAfter', 'paymentId'],
   STORE_CREDIT_OVER_LIMIT: ['amount', 'limit'],
@@ -616,12 +616,24 @@ function mapRow(row: AuditRowLite, ctx: EventContext, h: ReturnType<typeof makeH
       ])]
     }
     case 'STORE_CREDIT_ISSUE':
-    case 'CREDIT_ISSUE_MANUAL':
-      return [h.event(row, `🎫 صدور اعتبار${typeof f.publicReference === 'string' ? ` · ${faDigits(f.publicReference.slice(0, 40))}` : ''}`, [
-        `مبلغ: ${rialOrMissing(f.amount)} · ${CREDIT_SOURCE_LABELS[String(f.source)] ?? 'منشأ ثبت‌نشده'}`,
+    case 'CREDIT_ISSUE_MANUAL': {
+      // A successor keeps the source's MANUAL provenance for its lineage, but
+      // it is issued automatically by a return/exchange. Keep that distinction
+      // in the manager-facing message without changing the credit or audit math.
+      const manualSourceSuccessor = String(f.source) === 'MANUAL' &&
+        (n(f.returnId) !== null || n(f.exchangeInvoiceId) !== null)
+      const title = manualSourceSuccessor
+        ? '🎫 صدور اعتبار اجباری ناشی از برگشت/تعویض (بارکد منبع قبلاً توسط مدیر صادر شده بود)'
+        : '🎫 صدور اعتبار'
+      const sourceLabel = manualSourceSuccessor
+        ? 'جانشینِ بارکد اعتباریِ قبلاً صادرشده توسط مدیریت'
+        : CREDIT_SOURCE_LABELS[String(f.source)] ?? 'منشأ ثبت‌نشده'
+      return [h.event(row, `${title}${typeof f.publicReference === 'string' ? ` · ${faDigits(f.publicReference.slice(0, 40))}` : ''}`, [
+        `مبلغ: ${rialOrMissing(f.amount)} · ${sourceLabel}`,
         `مهلت: ${typeof f.expiresAtJalali === 'string' ? faDigits(f.expiresAtJalali) : 'بدون انقضا'}${n(f.maxUses) && (f.maxUses as number) > 1 ? ` · تا ${num(f.maxUses)} بار` : ''}`,
         `صادرکننده: ${h.who(row.userId)}`
       ], { important: true })]
+    }
     case 'CREDIT_BULK_GENERATE':
       return [h.event(row, '🎫 صدور گروهی اعتبار', [
         `تعداد: ${num(f.created)} · هر کدام ${rialOrMissing(f.amountEach)} · جمع ${rialOrMissing(f.totalAmount)}`,
