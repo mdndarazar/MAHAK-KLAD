@@ -141,9 +141,6 @@ export async function planCreditReturn(
       const credit = creditsById.get(Number(redemption.creditId))
       const sourceKind = String(credit?.source ?? '').toUpperCase()
       const scope = String(credit?.restrictScope ?? 'ALL').toUpperCase()
-      // ALL stays pooled across sibling returns. Scoped manual sources and REWARD
-      // are tied to their current eligibility rules, so transferred shares from
-      // eligible goods cannot be restored again elsewhere in the chain.
       if (sourceKind === 'REWARD') consumesEntitlement = lines.length > 0
       else if (scope === 'VARIANTS') {
         const allowed = new Set(parseIdList(credit?.restrictVariantIdsJson))
@@ -165,9 +162,14 @@ export async function planCreditReturn(
     const credit = creditsById.get(Number(sourceRedemption?.creditId))
     const sourceKind = String(credit?.source ?? '').toUpperCase()
     const sourceAmount = toNumberRial(redemptionsById.get(id)?.amount)
-    const prior = restored > 0 ? restored : local
+    // Local transferred allocations and restored descendant allocations are
+    // independent evidence for this redemption. Prefer the larger watermark;
+    // choosing only the restored side can reopen entitlement already transferred.
+    const prior = Math.max(restored, local)
+    // The lineage balance already reflects prior restorations; subtracting
+    // the restored allocations again would count them twice.
     const rewardRestorable = sourceKind === 'REWARD'
-      ? Math.max(0, toNumberRial(credit?.__lineage?.usedAmount) - restored)
+      ? Math.max(0, toNumberRial(credit?.__lineage?.usedAmount))
       : 0
     priorByRedemption.set(id, sourceKind === 'REWARD'
       ? Math.max(prior, sourceAmount - rewardRestorable)

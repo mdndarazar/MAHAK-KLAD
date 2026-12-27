@@ -6448,6 +6448,7 @@ async function runReturn(
         (bucket): bucket is Extract<ExchangeFundingBucket, { kind: 'CREDIT' }> => bucket.kind === 'CREDIT'
       )
       const creditBuckets = allCreditBuckets.filter((bucket) => bucket.amount > 0)
+      const originalAmountByBucket = new Map(creditBuckets.map((bucket) => [bucket, bucket.amount]))
       const restoredByBucket = await restoreExchangeChildCreditShares(tx, creditBuckets, {
         returnId: Number(ret.id),
         exchangeInvoiceId: Number(invoice.id),
@@ -6480,6 +6481,23 @@ async function runReturn(
           saleItemId,
           policyVersion: RETURN_CREDIT_POLICY_VERSION,
           createdAt: now
+        } })
+      }
+      // The restore planner caps a child return by unused successors and mutates
+      // each bucket down to the amount eligible for a fresh restoration. Preserve
+      // the excess as credit provenance too: it funded this return, but was already
+      // restored on an ancestor and must not be mistaken for money in a later stage.
+      for (const bucket of creditBuckets) {
+        const carried = Math.max(0, (originalAmountByBucket.get(bucket) ?? bucket.amount) - bucket.amount)
+        if (carried <= 0) continue
+        const saleItemId = bucket.allocationSaleItemId ?? null
+        await tx.creditReturnAllocation.create({ data: {
+          eventKey: `exchange-child-return-credit:v${RETURN_CREDIT_POLICY_VERSION}:r${ret.id}:d${bucket.sourceRedemptionId}:i${saleItemId ?? 'POOL'}:already-restored`,
+          invoiceId: Number(invoice.id), returnId: Number(ret.id),
+          redemptionId: Number(bucket.sourceRedemptionId), sourceCreditId: Number(bucket.credit.id),
+          restoredCreditId: null, amount: carried, creditRestored: false, settlementAdjusted: true,
+          restrictScope: String(bucket.credit.restrictScope ?? 'ALL'), saleItemId,
+          policyVersion: RETURN_CREDIT_POLICY_VERSION, createdAt: now
         } })
       }
       // Preserve an immutable zero-share fact when a restricted source does not
@@ -9675,10 +9693,12 @@ export const salesService = {
             const credit = creditsById.get(Number(row.creditId))
             const isReward = String(credit?.source ?? '').toUpperCase() === 'REWARD'
             const sourceAmount = toNumberRial(row.amount)
+            // usedAmount is the outstanding lineage balance after prior
+            // restorations; don't subtract restored allocations a second time.
             const rewardRestorable = isReward
-              ? Math.max(0, (rewardLineageById.get(Number(credit?.lineageId ?? row.creditId)) ?? 0) - restored)
+              ? Math.max(0, rewardLineageById.get(Number(credit?.lineageId ?? row.creditId)) ?? 0)
               : 0
-            const prior = restored > 0 ? restored : local
+            const prior = Math.max(restored, local)
             priorByRedemption.set(id, isReward ? Math.max(prior, sourceAmount - rewardRestorable) : prior)
           }
           const sources = open.map((row) => {
